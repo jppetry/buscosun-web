@@ -83,6 +83,25 @@ export const MQC_CONSTANTS = Object.freeze({
 
 export const MQC_RULES = Object.freeze(['contract', 'age', 'position', 'buried', 'radiation', 'neighbours']);
 
+/**
+ * B4: stations the mountain file (`obs/v1m`) never carries, each with its reason. The position rule's permanent drops (GLO-30 cell
+ * against the catalogue elevation, `station-terrain.json` of 28.11.2026, build 20261120-1; DEM − catalogue in brackets) and the
+ * stations that do not measure free air. A new entry is a decision, not a measurement.
+ */
+export const MQC_EXCLUDED = Object.freeze({
+  'bz:42700MS': 'position: St. Veit in Prags, GLO-30 +64 m above the catalogue 1285 m',
+  'bz:61720WS': 'position: Abtei Piz Pisciadù, GLO-30 −250 m below the catalogue 2985 m',
+  'tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a': 'position: Franz-Senn-Hütte Kl Horntal, GLO-30 +74 m above the catalogue 2503 m',
+  'tirol:8766d854-57e3-7431-b2b6-4b7f038cd1f6': 'position: Nachtweide, GLO-30 +79 m above the catalogue 2030 m',
+  'tirol:94847e60-bd4c-9ddd-f2e5-6aee95b9f670': 'position: Mosesgipfel Windstation, GLO-30 −1037 m below the catalogue 2550 m',
+  'tirol:a0d72b32-48f7-c4c2-c62f-47f637f8de9c': 'position: Silberspitze Schneemessung, GLO-30 +171 m above the catalogue 1941 m',
+  'tirol:c7090291-4792-77cd-d84c-25bce6b29118': 'position: Dias, GLO-30 +65 m above the catalogue 2380 m',
+  'tirol:d76794f6-f8bd-72ab-a449-99b347e88103': 'position: Medrigkopf, GLO-30 −287 m below the catalogue 2680 m',
+  'tirol:dd47ae8b-054e-e7f0-4013-bad33013c3ba': 'position: Ganotzkogel, GLO-30 +188 m above the catalogue 2335 m',
+  'tirol:edee7151-0f19-94ed-9e04-d455177dd851': 'position: Eselrücken, GLO-30 −440 m below the catalogue 2450 m',
+  'tirol:45868281-809d-7913-e063-40900a0afd0f': 'siting: Felbertauerntunnel-Nordportal reads tunnel air',
+});
+
 const isNum = (x) => typeof x === 'number' && Number.isFinite(x);
 const keep = (rule, why) => ({ rule, verdict: 'keep', why });
 const flag = (rule, why) => ({ rule, verdict: 'flag', why });
