@@ -566,6 +566,12 @@ export interface FuseCubeOptions {
   nowcastToleranceMs?: number;
   /** AP4: PAP 4 auf das Cube-Member anwenden (Voreinstellung ja). `false` = AP2-Verhalten (lineare Lapse des Motors) — Negativkontrolle. */
   vertical?: boolean;
+  /**
+   * Candidate for buscosun Fusion 15 (register entry n 15, task E1 = rule (a) of D2, `audit/fusion-15.md` §1): PAP 4 does not
+   * continue a SEATED inversion below the model ground — below its base the point gets case A with Γ_eff over the whole
+   * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Default off ⇒ byte-identical.
+   */
+  valleyCaseA?: boolean;
   /** AP3: PAP 3 (Nachbargewichtung) anwenden, wenn die Reihe Nachbarn trägt (Voreinstellung ja). `false` = die nächste Zelle (N = 1). */
   grid?: boolean;
   /** AP6: PAP 6 — σ des Cube-Members aus dem Cube, Konsistenz-Ops, Konfidenz (Voreinstellung ja). `false` = Streuungs-Prior des Motors (AP3-Verhalten). */
@@ -1013,9 +1019,9 @@ export function z0ModelMix(
  * Motor überlassen (DEWPOINT_LAPSE_PER_M über `sourceElevation`), der Druck wird hier
  * hydrostatisch übertragen (der Motor kennt ihn nicht).
  */
-export function applyVertical(sample: PointSourceSample, hTrue: number, lapseEngine: number): VerticalResult | null {
+export function applyVertical(sample: PointSourceSample, hTrue: number, lapseEngine: number, seatedCaseA = false): VerticalResult | null {
   if (sample.temperature == null || sample.hModEff == null || !Number.isFinite(sample.hModEff)) return null;
-  const v = verticalCorrection({ tMean: sample.temperature, hModEff: sample.hModEff, hTrue, profile: sample.profile ?? null, ps: sample.pressure ?? null });
+  const v = verticalCorrection({ tMean: sample.temperature, hModEff: sample.hModEff, hTrue, profile: sample.profile ?? null, ps: sample.pressure ?? null, ...(seatedCaseA ? { seatedCaseA: true } : {}) });
   sample.temperature = v.t - lapseEngine * (sample.hModEff - hTrue);
   if (v.ps != null) sample.pressure = v.ps;
   return v;
@@ -1603,7 +1609,7 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
       : a.step;
     const cubeSample = cubeSampleOf(a.tier, stepForSample, a.series);
     // AP4: PAP 4 auf das Cube-Member, bevor es in den Motor geht (braucht h_true).
-    const vertical = useVertical && hTrue != null ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M) : null;
+    const vertical = useVertical && hTrue != null ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M, opts.valleyCaseA === true) : null;
     if (vertical) for (const f of vertical.flags) if (f !== 'gammaImplausible' && !flags.includes(f)) flags.push(f);
     if (useUnc) cubeSample.cloudTotal = consistentCloudTotal({ clct: cubeSample.cloudTotal, clcl: cubeSample.cloudLow, clcm: cubeSample.cloudMid, clch: cubeSample.cloudHigh });
     const v = a.step.values;
@@ -2666,6 +2672,12 @@ export interface CubeIo {
    * one: not a single extra request beyond the box rule, the point computes as without the field, and the notes say so.
    */
   obsMountain?: boolean;
+  /**
+   * Fusion 15 candidate, the valley rule (register entry n 15, `FuseCubeOptions.valleyCaseA`; value 0 = not a stand): `true` turns
+   * the engine option on for testing (`?valley=1`); `false` is its named fallback once the stand is on (`?valley=0`) — it takes
+   * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
+   */
+  valleyCaseA?: boolean;
 }
 
 /** AP13: der Anteil der Io-Optionen am Cache-Schlüssel — leer ohne Optionen (byte-gleicher Schlüssel wie bisher). */
@@ -2696,10 +2708,12 @@ export function cubeIoVariantKey(io: CubeIo): string {
   const ap = io.anchorBeforeAxis === false ? 'ancpre0' : null;
   // Fusion 15 candidate: the mountain measurements are another product — into the key, no suffix without the field.
   const mtn = io.obsMountain ? 'mtn' : null;
-  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn) return '';
+  // Fusion 15 candidate, the valley rule: on for testing or switched back — another product either way; no suffix without the field.
+  const vca = io.valleyCaseA === true ? 'vca' : io.valleyCaseA === false ? 'vca0' : null;
+  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca) return '';
   const stable = (o: Record<string, unknown>): string => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   // Ohne `crossChunk` exakt der Schlüssel von AP13 (keine Verschiebung bestehender Einträge).
-  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}`;
+  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}`;
 }
 
 /** V-FI-17: so lange (ab Start) wartet der nicht-progressive Modus höchstens auf z0 — nie länger als `OBS_GRACE_MS` nach dem Bündel (set). */
@@ -3025,8 +3039,11 @@ export function defaultCubeIo(): CubeIo {
     ...(sigmaScaleHourFlag ? {} : { sigmaScaleHour: false }),
     // buscosun Fusion 14 (E-RUC-16): `?rucm=0` takes the RUC member back (no fetch, the stage sets `rucMember` through fusionStageIo).
     ...(rucMemberFlag ? {} : { rucMember: false }),
-    // Fusion 15 candidate: `?mtn=1` turns the mountain measurements on for testing (no entry otherwise, key unchanged).
-    ...(mountainFlag ? { obsMountain: true } : {}),
+    // Fusion 15 candidate: `?mtn=1` turns the mountain measurements on for testing, `?mtn=0` is their fallback once the stand is on
+    // (no entry otherwise, key unchanged).
+    ...(mountainFlag != null ? { obsMountain: mountainFlag } : {}),
+    // Fusion 15 candidate: `?valley=1` turns the valley rule on for testing, `?valley=0` is its fallback (no entry otherwise, key unchanged).
+    ...(valleyFlag != null ? { valleyCaseA: valleyFlag } : {}),
     // AX-8: `?st=s` / `?st=fresh` schalten das Stationsprodukt um; ohne Schalter MOSMIX-L (kein Eintrag, Schlüssel unverändert).
     ...(stationSourceFlag !== 'mosmix_l' ? { stationSource: stationSourceFlag } : {}),
   };
@@ -3042,7 +3059,14 @@ const sigmaScaleHourFlag = pfSigmaScaleHourFrom(typeof window !== 'undefined' ? 
 const rucMemberFlag = pfRucMemberFrom(typeof window !== 'undefined' ? window.location.search : '');
 const obsVarFlag = pfObsVarFrom(typeof window !== 'undefined' ? window.location.search : '');
 const anchorBeforeAxisFlag = pfAnchorBeforeAxisFrom(typeof window !== 'undefined' ? window.location.search : '');
-const mountainFlag = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mtn') === '1';
+/** Fusion 15 candidate: `=1` → true, `=0` → false, anything else → no entry (the stage decides). */
+const onOffFlag = (name: string): boolean | null => {
+  if (typeof window === 'undefined') return null;
+  const v = new URLSearchParams(window.location.search).get(name);
+  return v === '1' ? true : v === '0' ? false : null;
+};
+const mountainFlag = onOffFlag('mtn');
+const valleyFlag = onOffFlag('valley');
 
 interface CubeCacheEntry { hours: number; forecast: PointForecast; ts: number; update?: Promise<PointForecast | null> }
 const CUBE_CACHE = new Map<string, CubeCacheEntry>();
@@ -3150,6 +3174,11 @@ function forecastFromBundle(
     // Phase AX, AX-3 (E-AX-3): T zwischen den nativen Schritten als Anomalie gegen μ_c — braucht nur das Klimatologieprodukt
     // (Orakel: 6-h-Schritte −15,5 %, 3-h −4,1 % MAE; `audit/fusion-ausbau.md` §3). Ohne Produkt linear wie bisher, benannt.
     if (t.climaProduct?.product) { stageFuse.anomalyInterp = true; input.notes.push('stage:fs — Interpolation der Temperatur als Anomalie gegen den Tagesgang μ_c (AX-3)'); }
+  }
+  // Fusion 15 candidate, the valley rule: `?valley=1` for testing while the stand is not on (its fallback `false` acts through the register).
+  if (io.valleyCaseA === true && stageFuse.valleyCaseA !== true) {
+    stageFuse.valleyCaseA = true;
+    input.notes.push('valleyCaseA: Talregel zum Testen an — unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (Kandidat Fusion 15, kein Stand)');
   }
   // E-AX-16: der Leser hat die Stundenmittel des Spiegels geholt (wo der Slot sie führt) — der Motor muss sie als Stundenmittel lesen.
   if (io.nowcastHourMean) {
