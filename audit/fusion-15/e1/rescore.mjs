@@ -1,29 +1,37 @@
 // E1 — re-score of the point-archive part of D2 with the REAL engine of this checkout (option `valleyCaseA`), same frozen rule.
 //   node --max-old-space-size=4096 --experimental-strip-types --disable-warning=ExperimentalWarning --import ./scripts/lib/register-ts.mjs \
-//        --import file:///<e1>/register.mjs <e1>/rescore.mjs --d2=<d2 dir> --out=<e1> --freeze=<sha256 of d2/freeze.json>
+//        --import file:///<e1>/register.mjs <e1>/rescore.mjs --d2=<d2 dir with state.json> --out=<e1> --freeze=<sha256 of d2/freeze.json>
+//   node audit/fusion-15/e1/rescore.mjs --check --freeze=<sha256>      only the hash checks of the frozen D2 files (default --d2 = ../d2)
 // Variants per station and issue: base (option off), opt (FuseCubeOptions.valleyCaseA: true), hook (the D2 hook of rule (a), option off).
 // The tap only records the prep values the D2 row filter needs (mix, PAP 4); it changes no value.
+// E2: every hash is taken over the text with CRLF normalised to LF (as the frozen rules of the glacier snow model), so a checkout
+// with autocrlf passes; the hashes in freeze.json were taken over the LF files and stay valid. The run of rescore.json used the
+// version before E2 (its `script` hash); E2 changed only the hashing and this --check mode.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { freemem } from 'node:os';
 import { createHash } from 'node:crypto';
 
 const REPO = 'C:/dev/buscosun-web';
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] ?? true] : [a, true]; }));
-const D2DIR = args.d2, OUT = args.out;
+const D2DIR = args.d2 ?? fileURLToPath(new URL('../d2/', import.meta.url)), OUT = args.out;
 const H = 3_600_000, DAY = 86_400_000, GB = 1024 ** 3;
 const sha = (b) => createHash('sha256').update(b).digest('hex');
+const shaText = (p) => sha(readFileSync(p, 'utf8').replace(/\r\n/g, '\n'));
 const J = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const log = (m) => console.error(`[e1 ${new Date().toISOString().slice(11, 19)}] ${m}`);
 
-// ── the frozen rule of D2: freeze.json by hash, its files by hash, constants from it ─────────────────────────────────────
-const fSha = sha(readFileSync(join(D2DIR, 'freeze.json')));
+// ── the frozen rule of D2: freeze.json by hash, every file it names by hash, constants from it ───────────────────────────
+const fSha = shaText(join(D2DIR, 'freeze.json'));
 if (args.freeze !== fSha) throw new Error(`freeze.json sha256 ${fSha} ≠ --freeze`);
 const freeze = J(join(D2DIR, 'freeze.json'));
-for (const f of ['d2-regel.md', 'groups.json', 'd2.mjs', 'hooks.mjs']) { const got = sha(readFileSync(join(D2DIR, f))); if (got !== freeze.files[f]) throw new Error(`frozen file ${f} changed`); }
+for (const [f, h] of Object.entries(freeze.files)) { const got = shaText(join(D2DIR, f)); if (got !== h) throw new Error(`frozen file ${f} changed (${got.slice(0, 12)} ≠ ${h.slice(0, 12)})`); }
 const D2 = freeze.constants;
-const result = J(join(D2DIR, 'result.json')), d2state = J(join(D2DIR, 'state.json'));
+const result = J(join(D2DIR, 'result.json'));
 if (result.freeze !== fSha) throw new Error('result.json belongs to another freeze');
+if (args.check) { log(`check: freeze.json ${fSha.slice(0, 12)} and ${Object.keys(freeze.files).length} frozen files match (CRLF → LF), result.json belongs to this freeze`); process.exit(0); }
+const d2state = J(join(D2DIR, 'state.json'));
 
 const imp = (rel) => import(`file:///${REPO}/${rel}`);
 const { loadProtocol } = await imp('scripts/pruefstand/lib/protokoll.mjs');
@@ -127,6 +135,6 @@ for (const grp of ['valley', 'control']) {
   cmp[grp] = { e1, d2, estDiff: e1.est - d2.est, match3: e1.est.toFixed(3) === d2.est.toFixed(3) && e1.n === d2.n && e1.days === d2.days, sameDayN: `${dayN}/${Object.keys(days[grp] ?? {}).length}`, maxDayAbsDiff: { base: dayBase, a: dayA } };
 }
 const mae = Object.fromEntries(Object.entries(acc).map(([k, x]) => [k, { n: x[0], bias: x[1] / x[0], mae: x[2] / x[0] }]));
-const out = { kind: 'e1/rescore', d2freeze: fSha, script: sha(readFileSync(new URL(import.meta.url))), engine: REPO, options: D2.version, issues: issues.length, optVsHook: { steps: optVsHookSteps, differ: optVsHookDiff, hookHits: globalThis.__e1HookHits ?? 0 }, optVsBaseSteps: optVsBaseDiff, caseCsurfSteps: caseCsurf, compare: cmp, mae, verdict: Object.values(cmp).every((c) => c.match3) ? 'reproduces' : 'DIFFERS' };
+const out = { kind: 'e1/rescore', d2freeze: fSha, script: shaText(fileURLToPath(import.meta.url)), engine: REPO, options: D2.version, issues: issues.length, optVsHook: { steps: optVsHookSteps, differ: optVsHookDiff, hookHits: globalThis.__e1HookHits ?? 0 }, optVsBaseSteps: optVsBaseDiff, caseCsurfSteps: caseCsurf, compare: cmp, mae, verdict: Object.values(cmp).every((c) => c.match3) ? 'reproduces' : 'DIFFERS' };
 writeFileSync(join(OUT, 'rescore.json'), JSON.stringify(out, null, 1));
 log(`rescore.json · ${out.verdict} · valley ${cmp.valley.e1.est.toFixed(4)} vs ${cmp.valley.d2.est.toFixed(4)} · control ${cmp.control.e1.est.toFixed(4)} vs ${cmp.control.d2.est.toFixed(4)} · opt≠hook ${optVsHookDiff}/${optVsHookSteps}`);

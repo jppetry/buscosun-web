@@ -253,6 +253,10 @@ MAE der Ausgabe ohne → mit Option: 200–400 m 1,819 → 1,536 · 400–600 m 
   - `decomp-e1.mjs`, `tap-hooks.mjs`, `tap-register.mjs`, dazu `decomp-v0.log` und `decomp-v1.log` (Sölden, Paznaun, Ginzling aus und an)
   - `ident.log` (Identitätslauf)
 - **Aufrufe:** jeweils im Kopf der Skripte. Sie lesen `C:\dev\buscosun-hindcast`, `C:\dev\buscosun-archiv` und den Prüfstand nur.
+- **Hash-Prüfung (E2):** `node audit/fusion-15/e1/rescore.mjs --check --freeze=90d36d80…` prüft `freeze.json` und alle sechs eingefrorenen Dateien.
+  - Gehasht wird der Text mit CRLF → LF, wie bei den eingefrorenen Regeln des Gletscher-Schneemodells.
+  - `d2.mjs` ist selbst eingefroren und hasht byteweise; seinen Check kann ich nicht ändern, ohne den Freeze zu brechen. Deshalb hält `.gitattributes` (`audit/fusion-15/d2/** -text`) die D2-Dateien bei jedem Checkout LF.
+  - Der Lauf von `rescore.json` lief mit der Fassung vor E2, deren Hash im Feld `script` steht. E2 hat nur das Hashen und `--check` geändert.
 
 ### 1.10 Offen (Jan)
 
