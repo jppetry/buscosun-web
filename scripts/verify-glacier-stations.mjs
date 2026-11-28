@@ -546,7 +546,9 @@ const { GlacierStationBlock, createElement: h, renderToStaticMarkup: html } = aw
   // nothing in the engine, the point readers or the sources imports the product or names its path
   const dirs = ['src/pointForecast', 'src/point', 'src/sources', 'src/fusion', 'src/ml', 'src/nowcast', 'scripts/point', 'scripts/obs', 'scripts/pruefstand'];
   const NEEDLE = /glacierStation|GlacierStation|glacier\/v1\/stn|glacier\/stations(-archive)?\.mjs|['"`]stn\//;
-  const hits = dirs.flatMap((d) => (existsSync(join(ROOT, d)) ? walk(join(ROOT, d)).filter((f) => /\.(ts|tsx|mjs|js)$/.test(f)).filter((f) => NEEDLE.test(readFileSync(join(ROOT, d, f), 'utf8'))).map((f) => `${d}/${f}`) : []));
+  // Fusion 15 (B2/B4, Jan 28.11.2026): the mountain QC rules, their archive report and the producer of `obs/v1m` read the glacier stations ON PURPOSE — admitted by name, nothing else
+  const ADMITTED = ['scripts/obs/mountainQc.mjs', 'scripts/obs/mountain-obs.mjs', 'scripts/obs/mountain-qc-report.mjs'];
+  const hits = dirs.flatMap((d) => (existsSync(join(ROOT, d)) ? walk(join(ROOT, d)).filter((f) => /\.(ts|tsx|mjs|js)$/.test(f)).filter((f) => NEEDLE.test(readFileSync(join(ROOT, d, f), 'utf8'))).map((f) => `${d}/${f}`) : [])).filter((p) => !ADMITTED.includes(p));
   const nFiles = dirs.reduce((n, d) => n + (existsSync(join(ROOT, d)) ? walk(join(ROOT, d)).length : 0), 0);
   const producer = src('scripts/glacier/stations.mjs'), contract = src('src/glacier/glacierStationContract.ts');
   add('H4 keine Verbindung im Code: keine Datei des Motors, der Punkt-Leser, der Quellen, der Rasterfusion, des Nowcasts, des Punkt-Crons, des Messspiegels oder des Prüfstands nennt den Vertrag, den Producer oder den Pfad; der Vertrag importiert nur den Gletscher-Vertrag, der Producer schreibt keinen Pfad unter `obs/` (er liest dort) — und das Suchmuster findet den Vertrag selbst',
@@ -590,10 +592,10 @@ const { GlacierStationBlock, createElement: h, renderToStaticMarkup: html } = aw
     && catName === '2026-11-21/stn-stations-20261121T073500Z.json.gz' && r1.catalog === 'stn-stations-20261121T073500Z.json.gz' && r2.written.length === 0 && r2.held === 1 && r2.slots === 4 && r2.hours === 3 && r2.catalog === null && !existsSync(join(tmp, 'aout2')),
     JSON.stringify(r1));
   const wf = src('scripts/glacier/workflow-glacier-stations.yml'), wa = src('scripts/glacier/workflow-glacier-stations-archiv.yml'), pub = src('scripts/glacier/glacier-publish.mjs');
-  add('I4 Workflow-Vorlagen: alle 30 Minuten (:12 und :42, 18 min hinter der Slot-Grenze) bzw. alle 6 h (:53), ohne Secrets und Token, Producer frisch aus `buscosun-web` mit Leerlauf, solange er dort fehlt, Kill-Schalter, `set -o pipefail` vor `tee`, Veröffentlichen nur über `glacier-publish.mjs` (`--line=stations` bzw. `--archive`), nie `--force`; kein Schritt schreibt nach `obs/`',
+  add('I4 Workflow-Vorlagen: alle 30 Minuten (:12 und :42, 18 min hinter der Slot-Grenze) bzw. alle 6 h (:53), ohne Secrets und Token, Producer frisch aus `buscosun-web` mit Leerlauf, solange er dort fehlt, Kill-Schalter, `set -o pipefail` vor `tee`, Veröffentlichen nur über `glacier-publish.mjs` (`--line=stations` bzw. `--archive`), nie `--force`; kein Schritt schreibt nach `obs/v1` (`obs/v1m` erlaubt, Fusion 15 B4)',
     /cron: '12,42 \* \* \* \*'/.test(wf) && !/cron: '27 /.test(wf) && /cron: '53 \*\/6 \* \* \*'/.test(wa) && [wf, wa].every((y) => !/secrets\./.test(y) && !/token/i.test(y) && /producer not on \$REF yet/.test(y) && /set -o pipefail/.test(y) && !/git push|--force(?!-)/.test(y.replace(/^#.*$/gm, '').replace(/^\s*- name:.*$/gm, '')))
     && /--line=stations --src=out/.test(wf) && /Kill switch/.test(wf) && /scripts\/glacier\/stations\.mjs --store=\.\.\/data\/glacier\/v1 --out=\.\.\/out --patch=\.\.\/patch/.test(wf) && /group: glacier-stations\n/.test(wf.replace(/\r/g, ''))
-    && /glacier-publish\.mjs --archive --repo=archiv/.test(wa) && /stations-archive\.mjs/.test(wa) && /sparse-checkout set --no-cone \/glacier\/v1\/stn\//.test(wa) && !/obs\/v1/.test((wf + wa).replace(/^#.*$/gm, '').replace(/^\s*- name:.*$/gm, ''))
+    && /glacier-publish\.mjs --archive --repo=archiv/.test(wa) && /stations-archive\.mjs/.test(wa) && /sparse-checkout set --no-cone \/glacier\/v1\/stn\//.test(wa) && !/obs\/v1(?!m)/.test((wf + wa).replace(/^#.*$/gm, '').replace(/^\s*- name:.*$/gm, ''))
     && /stations: \['stn'\]/.test(pub) && /grep -q "stations: \\\['stn'\\\]"/.test(wf));
   const readme = stnReadme();
   add('I5 README beim Produkt: Namensnennung, Lizenz mit Adresse und „Geändert“ für alle Netze (auch das SLF mit www.slf.ch) stehen neben den Daten (CC BY 4.0), dazu der Satz, dass buscosun Fusion die Dateien nicht liest, und die benannten Grenzen; erzeugt aus dem Vertrag',

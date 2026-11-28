@@ -113,9 +113,9 @@ jobs:
             --index-patch=patch/index-patch.json --status-patch=patch/status-patch.json \
             --message="glacier(stations): $(date -u +%Y-%m-%dT%H:%MZ)"
 
-      # Fusion 15, B4: the temperature of imis/tirol/bz after `scripts/obs/mountainQc.mjs` as `obs/v1m/` (contract of obs/v1, temperature
+      # Fusion 15, B4: the temperature of imis/tirol/bz after `scripts/obs/mountainQc.mjs` as `obs/v1m/` (contract of the obs mirror, temperature
       # only; held-back fifth in `held.json`). Reads the slot just written (`out/`) and the 26 h before it (`data/glacier/v1/stn/h`), pushes
-      # ONLY `obs/v1m/` (fresh base each attempt, never --force; the sparse pattern is added by the script) and purges its four files at
+      # ONLY `obs/v1m/` (fresh base each attempt, no forced push; the sparse pattern is added by the script) and purges its four files at
       # jsDelivr like the obs mirror. No reader loads `obs/v1m/` yet. A failure here does not undo the glacier publish above.
       - name: Mountain measurements (obs/v1m)
         if: steps.run.outcome == 'success'
