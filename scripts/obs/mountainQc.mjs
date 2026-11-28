@@ -8,16 +8,17 @@
  *   contract   the checks of the producer (`checkReading` of `src/glacier/glacierStationContract.ts`, the module
  *              `scripts/glacier/stations.mjs` imports them from): range, jump, stuck against the station's earlier values. Reused by
  *              import, not copied. (Its age limit of 3 h is wider than `MQC_MAX_AGE_MIN` below and never decides here.)
- *   age        decision 4 (Jan 28.11.): only values at most 90 min old when the slot is written.
- *   position   the catalogue elevation differs from the GLO-30 cell at the catalogue coordinates by more than 50 m ⇒ drop (the
- *              coordinates or the elevation are wrong, the lapse reduction to the target would be wrong by > 0,3 K).
+ *   age        decision 4 (Jan 28.11.): only values at most 90 min old when the slot is written. B2b: a value that changed under an
+ *              unchanged stamp counts from the previous slot (`freshnessOf`, marked `stampUnreliable`); unchanged value and stamp age on.
+ *   position   B2b: the GLO-30 cell at the catalogue coordinates lies more than 50 m ABOVE or more than 150 m BELOW the catalogue
+ *              elevation ⇒ drop (the coordinates or the elevation are wrong; a 30-m cell flattens summits, hence the wider margin below).
  *   buried     over the last 24 h every value lies within ±1 K of 0 °C and the range is below `MQC_BURIED_RANGE_K` ⇒ drop (a sensor
  *              in the snow pack reads the pack, not the air). The second form — the station's own snow depth above the sensor
  *              height — needs a sensor height; none of the three catalogues carries one (`sensorHeightCm` stays null ⇒ no verdict).
  *   radiation  sun above `MQC_RAD_SUN_ELEV_DEG`, a network without forced ventilation, and (where the station measures wind) wind
- *              below `MQC_RAD_WIND_MS` ⇒ flag (never drop: the error is a warm bias of unknown size, not a broken value).
- *   neighbours the value against the median of the other stations within 30 km, each brought to the station's elevation with
- *              6,5 K/km: more than `MQC_NB_FLAG_K` ⇒ flag, more than `MQC_NB_DROP_K` ⇒ drop; fewer than three neighbours ⇒ no verdict.
+ *              below `MQC_RAD_WIND_MS` ⇒ flag (never drop, no consequence: a marker whose size the report measures).
+ *   neighbours the value against the median of the other stations within 40 km AND within ±300 m of the station's elevation, each
+ *              brought to it with 6,5 K/km: more than `MQC_NB_FLAG_K` ⇒ flag, more than `MQC_NB_DROP_K` ⇒ drop; fewer than three ⇒ no verdict.
  *              The caller hands in only neighbour values that passed the other rules (no circular verdicts).
  *
  * Constants carry `origin` as the project uses it: `set` = chosen, not measured.
@@ -29,8 +30,13 @@ const MIN = 60_000, HOUR = 3_600_000;
 
 /** Decision 4 (Jan 28.11.2026): the mountain file carries only values at most this old. */
 export const MQC_MAX_AGE_MIN = 90;
-/** Largest |GLO-30 cell − catalogue elevation| a station may have. */
-export const MQC_ELEV_MAX_DIFF_M = 50;
+/**
+ * B2b: the GLO-30 cell may lie at most this far ABOVE the catalogue elevation … (a cell above the station's stated height means the
+ * coordinates or the height are wrong; a summit station can only stand above its 30-m cell, never below it)
+ */
+export const MQC_DEM_ABOVE_MAX_M = 50;
+/** … and at most this far BELOW it (a 30-m cell flattens a summit or ridge by tens of metres; more than this is a wrong position). */
+export const MQC_DEM_BELOW_MAX_M = 150;
 /** Buried sensor: every value of the window within ±this of 0 °C … */
 export const MQC_BURIED_ZERO_K = 1;
 /** … and the range (max − min) of the window below this. */
@@ -44,8 +50,12 @@ export const MQC_RAD_SUN_ELEV_DEG = 10;
 export const MQC_RAD_WIND_MS = 2;
 /** Networks whose temperature sensor is force-ventilated. No catalogue says it; all three are taken as naturally ventilated. */
 export const MQC_VENTILATED = Object.freeze({ imis: false, tirol: false, bz: false });
-/** Neighbours: radius, lapse rate of the reduction, least number, flag and drop limits (K). */
-export const MQC_NB_RADIUS_KM = 30;
+/**
+ * Neighbours: radius, elevation band (only stations within ±band of the station's own elevation count — B2b: the first run's hits
+ * were mostly valley cold pools and summits above them), lapse rate of the reduction, least number, flag and drop limits (K).
+ */
+export const MQC_NB_RADIUS_KM = 40;
+export const MQC_NB_BAND_M = 300;
 export const MQC_LAPSE_K_PER_M = 0.0065;
 export const MQC_NB_MIN = 3;
 export const MQC_NB_FLAG_K = 4;
@@ -54,15 +64,17 @@ export const MQC_NB_DROP_K = 8;
 /** The constants with their origin, for reports. Decisions of Jan are `set` by Jan (decision n). */
 export const MQC_CONSTANTS = Object.freeze({
   maxAgeMin: { v: MQC_MAX_AGE_MIN, origin: 'set', note: 'decision 4, Jan 28.11.' },
-  elevMaxDiffM: { v: MQC_ELEV_MAX_DIFF_M, origin: 'set', note: 'Jan 28.11.' },
-  buriedZeroK: { v: MQC_BURIED_ZERO_K, origin: 'set', note: 'Jan 28.11.' },
-  buriedRangeK: { v: MQC_BURIED_RANGE_K, origin: 'set' },
-  buriedWindowH: { v: MQC_BURIED_WINDOW_H, origin: 'set', note: 'Jan 28.11.' },
-  buriedMinN: { v: MQC_BURIED_MIN_N, origin: 'set' },
+  demAboveMaxM: { v: MQC_DEM_ABOVE_MAX_M, origin: 'set', note: 'Jan 28.11. (B2b)' },
+  demBelowMaxM: { v: MQC_DEM_BELOW_MAX_M, origin: 'set', note: 'Jan 28.11. (B2b)' },
+  buriedZeroK: { v: MQC_BURIED_ZERO_K, origin: 'set', note: 'Jan 28.11.; not verified, no case in the archive' },
+  buriedRangeK: { v: MQC_BURIED_RANGE_K, origin: 'set', note: 'not verified, no case in the archive' },
+  buriedWindowH: { v: MQC_BURIED_WINDOW_H, origin: 'set', note: 'Jan 28.11.; not verified, no case in the archive' },
+  buriedMinN: { v: MQC_BURIED_MIN_N, origin: 'set', note: 'not verified, no case in the archive' },
   radSunElevDeg: { v: MQC_RAD_SUN_ELEV_DEG, origin: 'set' },
   radWindMs: { v: MQC_RAD_WIND_MS, origin: 'set' },
   ventilated: { v: MQC_VENTILATED, origin: 'set', note: 'no catalogue gives the shield type' },
-  nbRadiusKm: { v: MQC_NB_RADIUS_KM, origin: 'set', note: 'Jan 28.11.' },
+  nbRadiusKm: { v: MQC_NB_RADIUS_KM, origin: 'set', note: 'Jan 28.11. (B2b)' },
+  nbBandM: { v: MQC_NB_BAND_M, origin: 'set', note: 'Jan 28.11. (B2b)' },
   lapseKPerM: { v: MQC_LAPSE_K_PER_M, origin: 'set', note: 'Jan 28.11.; = STANDARD_LAPSE_PER_M of buscosun Fusion' },
   nbMin: { v: MQC_NB_MIN, origin: 'set', note: 'Jan 28.11.' },
   nbFlagK: { v: MQC_NB_FLAG_K, origin: 'set' },
@@ -90,18 +102,43 @@ export function checkContract(reading, src, nowMs, history = []) {
   return keep('contract', 'passes');
 }
 
-/** age — `valueMs` = the stamp of the temperature, `writtenMs` = when the slot is written. */
-export function checkAge(valueMs, writtenMs, maxAgeMin = MQC_MAX_AGE_MIN) {
-  if (!isNum(valueMs) || !isNum(writtenMs)) return drop('age', 'no stamp');
-  const min = (writtenMs - valueMs) / MIN;
-  return min > maxAgeMin ? drop('age', `${Math.round(min)} min old (> ${maxAgeMin})`) : keep('age', `${Math.round(min)} min old`);
+/**
+ * B2b — the time a value stands for, when the station's stamp cannot be trusted (Land Tirol: some stations deliver a NEW value under an
+ * UNCHANGED stamp in consecutive slots). `cur` = `{ stampMs, t, writtenMs }` of this slot, `prev` = what this function returned for the
+ * station's previous archived reading (`{ stampMs, t, writtenMs, effMs, stampUnreliable }`) or null:
+ *   stamp moved (or no previous reading)        ⇒ the stamp
+ *   stamp did not move, the value changed        ⇒ the previous slot's write time (age = time between the slots), `stampUnreliable`
+ *   neither moved                                ⇒ whatever the previous reading stood for (so it ages and turns stale after 90 min)
+ */
+export function freshnessOf(cur, prev) {
+  const base = { stampMs: cur.stampMs, t: cur.t, writtenMs: cur.writtenMs };
+  if (!prev || prev.stampMs !== cur.stampMs) return { ...base, effMs: cur.stampMs, stampUnreliable: false };
+  if (prev.t !== cur.t) return { ...base, effMs: prev.writtenMs, stampUnreliable: true };
+  return { ...base, effMs: prev.effMs, stampUnreliable: prev.stampUnreliable };
 }
 
-/** position — `terrain` = the station's row of `station-terrain.json` (`demMinusCat` = GLO-30 cell − catalogue elevation, m). */
-export function checkPosition(terrain, maxDiffM = MQC_ELEV_MAX_DIFF_M) {
+/**
+ * age — `valueMs` = the time the value stands for (its stamp, or `freshnessOf(...).effMs`), `writtenMs` = when the slot is written.
+ * `stampUnreliable` only marks the result (verdict unchanged).
+ */
+export function checkAge(valueMs, writtenMs, maxAgeMin = MQC_MAX_AGE_MIN, { stampUnreliable = false } = {}) {
+  if (!isNum(valueMs) || !isNum(writtenMs)) return drop('age', 'no stamp');
+  const min = (writtenMs - valueMs) / MIN;
+  const tag = stampUnreliable ? ' (stamp unreliable: value changed under the same stamp, age from the previous slot)' : '';
+  const r = min > maxAgeMin ? drop('age', `${Math.round(min)} min old (> ${maxAgeMin})${tag}`) : keep('age', `${Math.round(min)} min old${tag}`);
+  return stampUnreliable ? { ...r, stampUnreliable: true } : r;
+}
+
+/**
+ * position — `terrain` = the station's row of `station-terrain.json` (`demMinusCat` = GLO-30 cell − catalogue elevation, m). Drop when
+ * the cell lies more than `MQC_DEM_ABOVE_MAX_M` above or more than `MQC_DEM_BELOW_MAX_M` below the catalogue elevation.
+ */
+export function checkPosition(terrain, aboveMaxM = MQC_DEM_ABOVE_MAX_M, belowMaxM = MQC_DEM_BELOW_MAX_M) {
   const d = terrain?.demMinusCat;
   if (!isNum(d)) return none('position', terrain?.why ? `no DEM verdict (${terrain.why})` : 'no DEM verdict');
-  return Math.abs(d) > maxDiffM ? drop('position', `DEM ${d > 0 ? '+' : ''}${r1(d)} m against the catalogue (> ${maxDiffM})`) : keep('position', `DEM ${r1(d)} m`);
+  if (d > aboveMaxM) return drop('position', `DEM +${r1(d)} m above the catalogue (> ${aboveMaxM})`);
+  if (d < -belowMaxM) return drop('position', `DEM ${r1(d)} m below the catalogue (> ${belowMaxM})`);
+  return keep('position', `DEM ${d > 0 ? '+' : ''}${r1(d)} m`);
 }
 
 /**
@@ -154,11 +191,12 @@ export function checkNeighbours(st, t, others) {
   const adj = [], dz = [];
   for (const o of others ?? []) {
     if (o.id === st.id || !isNum(o.t) || !isNum(o.elev) || !isNum(st.elev)) continue;
+    if (Math.abs(o.elev - st.elev) > MQC_NB_BAND_M) continue;
     if (distanceKm(st.lat, st.lon, o.lat, o.lon) > MQC_NB_RADIUS_KM) continue;
     adj.push(o.t + (o.elev - st.elev) * MQC_LAPSE_K_PER_M);
     dz.push(st.elev - o.elev);
   }
-  if (adj.length < MQC_NB_MIN) return { ...none('neighbours', `${adj.length} neighbours within ${MQC_NB_RADIUS_KM} km (< ${MQC_NB_MIN})`), n: adj.length, ref: null };
+  if (adj.length < MQC_NB_MIN) return { ...none('neighbours', `${adj.length} neighbours within ${MQC_NB_RADIUS_KM} km and ±${MQC_NB_BAND_M} m (< ${MQC_NB_MIN})`), n: adj.length, ref: null };
   const ref = median(adj), d = t - ref;
   const txt = `${d > 0 ? '+' : ''}${r1(d)} K against the median ${r1(ref)} °C of ${adj.length} neighbours`;
   const v = Math.abs(d) > MQC_NB_DROP_K ? drop('neighbours', txt) : Math.abs(d) > MQC_NB_FLAG_K ? flag('neighbours', txt) : keep('neighbours', txt);
@@ -183,7 +221,8 @@ export function combine(results) {
 export function qcOwn(x) {
   const res = [
     checkContract(x.reading, x.src, x.writtenMs, x.history),
-    checkAge(x.valueMs, x.writtenMs),
+    // B2b: `fresh` = freshnessOf(...) of this reading; without it the stamp decides (as before B2b)
+    checkAge(x.fresh ? x.fresh.effMs : x.valueMs, x.writtenMs, MQC_MAX_AGE_MIN, { stampUnreliable: !!x.fresh?.stampUnreliable }),
     checkPosition(x.terrain),
     checkBuried(x.series, x.valueMs, { snowCm: x.snowCm ?? null, sensorHeightCm: x.sensorHeightCm ?? null }),
     checkRadiation({ lat: x.st.lat, lon: x.st.lon, ms: x.valueMs, net: x.st.net, ff: x.ff ?? null }),

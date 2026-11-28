@@ -10,7 +10,10 @@
  *
  *   node --experimental-strip-types --disable-warning=ExperimentalWarning --import ./scripts/lib/register-ts.mjs scripts/obs/mountain-qc-report.mjs \
  *        --archive=<dir holding the day folders of glacier/v1> --catalog=<glacier/v1/stn/stations.json> --terrain=<station-terrain.json>
- *        [--night=02] [--noon=11] [--json=<out.json>]
+ *        [--night=02] [--noon=11] [--json=<out.json>] [--ex=<id>[@rule],…]
+ *        [--obs-stations=<obs/v1/stations.json> --ref=<10-min temperatures of the reference stations: { t0Ms, stepMs, n, stations: { id: { t: [] } } }>]
+ *
+ * With `--obs-stations` and `--ref` (B2b point 4): the size of the radiation error against the nearest ventilated obs/v1 station.
  *
  * Read only; writes nothing but the optional JSON.
  */
@@ -18,7 +21,7 @@ import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { STN_REJECT_TEXT } from '../../src/glacier/glacierStationContract.ts';
-import { MQC_CONSTANTS, MQC_RULES, qcOwn, withNeighbours, sunElevationDeg } from './mountainQc.mjs';
+import { MQC_CONSTANTS, MQC_RULES, MQC_MAX_AGE_MIN, MQC_LAPSE_K_PER_M, MQC_DEM_ABOVE_MAX_M, MQC_DEM_BELOW_MAX_M, qcOwn, withNeighbours, sunElevationDeg, freshnessOf, distanceKm } from './mountainQc.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^--([^=]+)=?(.*)$/.exec(a); return m ? [m[1], m[2] === '' ? true : m[2]] : [a, true]; }));
 for (const k of ['archive', 'catalog', 'terrain']) if (!args[k]) { console.error(`--${k}=… fehlt`); process.exit(2); }
@@ -99,6 +102,8 @@ for (const s of b1.never) console.log(`  ${pad(short(s.id), 15)} ${pad(s.name, 3
 const hist = new Map(); // id → [{ ms, v }] accepted entries, ascending
 const series = new Map(); // id → [{ ms, t }]
 const values = []; // judged values
+const lastFresh = new Map(); // id → freshnessOf(...) of the station's previous archived reading (B2b)
+const freshCount = { unreliable: 0, rescued: 0, staleByRepeat: 0 };
 for (const d of docs) {
   const slotVals = [];
   for (const [id, e] of Object.entries(d.entries)) {
@@ -108,7 +113,13 @@ for (const d of docs) {
     const h = (hist.get(id) ?? []).filter((p) => p.ms < Date.parse(e.t) && Date.parse(e.t) - p.ms <= 8 * HOUR).sort((a, b) => b.ms - a.ms);
     const reading = { id, ms: Date.parse(e.t), v: e.v ?? {}, ...(e.older ? { older: Object.fromEntries(Object.entries(e.older).map(([k, o]) => [k, { v: o.v, ms: Date.parse(o.t) }])) } : {}) };
     const ff = s.vars.includes('ff') && typeof e.v?.ff === 'number' && Date.parse(e.t) === x.ms ? e.v.ff : null;
-    const own = qcOwn({ reading, src: e.src ?? s.net, writtenMs: d.writtenMs, history: h, valueMs: x.ms, terrain: terrain[id], series: ser, snowCm: e.v?.snow ?? null, sensorHeightCm: null, st: { lat: s.lat, lon: s.lon, net: s.net }, ff });
+    const fresh = freshnessOf({ stampMs: x.ms, t: x.t, writtenMs: d.writtenMs }, lastFresh.get(id) ?? null);
+    lastFresh.set(id, fresh);
+    const stampOld = d.writtenMs - x.ms > MQC_MAX_AGE_MIN * MIN, effOld = d.writtenMs - fresh.effMs > MQC_MAX_AGE_MIN * MIN;
+    if (fresh.stampUnreliable) freshCount.unreliable++;
+    if (stampOld && !effOld) freshCount.rescued++;
+    if (!stampOld && effOld) freshCount.staleByRepeat++;
+    const own = qcOwn({ reading, src: e.src ?? s.net, writtenMs: d.writtenMs, history: h, valueMs: x.ms, fresh, terrain: terrain[id], series: ser, snowCm: e.v?.snow ?? null, sensorHeightCm: null, st: { lat: s.lat, lon: s.lon, net: s.net }, ff });
     slotVals.push({ id, s, t: x.t, ms: x.ms, own });
   }
   // the producer's own rejections of t: values that existed, never archived
@@ -122,6 +133,10 @@ for (const v of values) v.day = sunElevationDeg(v.s.lat, v.s.lon, v.ms) > 0 ? 'd
 console.log(`\n=== B3 — rules of scripts/obs/mountainQc.mjs over ${values.length} temperature values (${values.filter((v) => v.producer).length} of them rejected by the producer before the archive)`);
 console.log(`constants: ${Object.entries(MQC_CONSTANTS).map(([k, c]) => `${k} ${typeof c.v === 'object' ? JSON.stringify(c.v) : c.v} (${c.origin})`).join(' · ')}`);
 const grp = (fn) => { const m = new Map(); for (const v of values) { const k = fn(v); if (!m.has(k)) m.set(k, []); m.get(k).push(v); } return m; };
+console.log(`\nunreliable stamps (B2b): ${freshCount.unreliable} readings changed their value under an unchanged stamp (marked stampUnreliable, age from the previous slot) at ${new Set(values.filter((v) => v.final.results.some((r) => r.stampUnreliable)).map((v) => v.id)).size} stations; ${freshCount.rescued} readings rescued (stamp older than ${MQC_MAX_AGE_MIN} min, the value is not); ${freshCount.staleByRepeat} readings newly stale (value and stamp unchanged for more than ${MQC_MAX_AGE_MIN} min although the stamp alone was younger)`);
+const posDrop = [...byId.values()].filter((s) => { const d = terrain[s.id]?.demMinusCat; return typeof d === 'number' && (d > MQC_DEM_ABOVE_MAX_M || d < -MQC_DEM_BELOW_MAX_M); }).sort((a, b) => terrain[a.id].demMinusCat - terrain[b.id].demMinusCat);
+console.log(`\nposition: ${posDrop.length} stations dropped (GLO-30 cell more than ${MQC_DEM_ABOVE_MAX_M} m above or ${MQC_DEM_BELOW_MAX_M} m below the catalogue); ${[...byId.values()].filter((s) => typeof terrain[s.id]?.demMinusCat !== 'number').map((s) => `${short(s.id)} without DEM verdict`).join(', ') || 'every station has a DEM verdict'}`);
+for (const s of posDrop) console.log(`  ${pad(short(s.id), 15)} ${pad(s.name, 32)} catalogue ${lpad(s.elev, 5)} m  GLO-30 ${lpad(terrain[s.id].demZ.toFixed(0), 5)} m  (${terrain[s.id].demMinusCat > 0 ? '+' : ''}${terrain[s.id].demMinusCat.toFixed(0)} m)`);
 console.log(`\nfinal verdict per network and day/night (day = sun above 0° at the station):`);
 console.log(`${pad('network', 8)} ${pad('', 6)} ${lpad('values', 7)} ${lpad('keep', 8)} ${lpad('flag', 8)} ${lpad('drop', 8)}`);
 for (const n of NETS) for (const dn of ['day', 'night']) {
@@ -190,12 +205,60 @@ for (const k of steps) {
 console.log(`${pad('all', 13)} ${lpad(tot.s, 8)} ${lpad(`${tot.n.toFixed(1)} (${tot.nk.toFixed(1)})`, 22)} ${lpad(`${tot.d.toFixed(1)} (${tot.dk.toFixed(1)})`, 22)}`);
 
 // the neighbour verdicts by sign and by the station's place above or below its neighbours (an inversion lifts a summit above a lapse-reduced valley)
-console.log(`\nneighbour flags and drops by sign and position (dz = station − median neighbour elevation):`);
-console.log(`${pad('', 6)} ${pad('verdict', 5)} ${lpad('values', 7)} ${lpad('warmer', 8)} ${lpad('colder', 8)} ${lpad('warmer & dz > +300 m', 21)} ${lpad('colder & dz < −300 m', 21)}`);
+console.log(`\nneighbour flags and drops by sign and position (dz = station − median neighbour elevation; the two inversion patterns of the first run = warmer and above / colder and below its neighbours by ≥ 300 m — impossible now inside the ±300-m band, so also counted at ≥ 150 m):`);
+console.log(`${pad('', 6)} ${pad('verdict', 7)} ${lpad('values', 7)} ${lpad('stations', 8)} ${lpad('warmer', 8)} ${lpad('colder', 8)} ${lpad('≥300 m pattern', 15)} ${lpad('≥150 m pattern', 15)}`);
+const inv = (v, m) => (v.final.nb.d > 0 && v.final.nb.dzMedian >= m) || (v.final.nb.d < 0 && v.final.nb.dzMedian <= -m);
 for (const dn of ['day', 'night']) for (const k of ['flag', 'drop']) {
   const vs = values.filter((v) => v.day === dn && v.final.nb && v.final.results.some((r) => r.rule === 'neighbours' && r.verdict === k));
   const w = vs.filter((v) => v.final.nb.d > 0), c = vs.filter((v) => v.final.nb.d < 0);
-  console.log(`${pad(dn, 6)} ${pad(k, 5)} ${lpad(vs.length, 7)} ${lpad(pct(w.length, vs.length), 8)} ${lpad(pct(c.length, vs.length), 8)} ${lpad(pct(w.filter((v) => v.final.nb.dzMedian > 300).length, vs.length), 21)} ${lpad(pct(c.filter((v) => v.final.nb.dzMedian < -300).length, vs.length), 21)}`);
+  console.log(`${pad(dn, 6)} ${pad(k, 7)} ${lpad(vs.length, 7)} ${lpad(new Set(vs.map((v) => v.id)).size, 8)} ${lpad(pct(w.length, vs.length), 8)} ${lpad(pct(c.length, vs.length), 8)} ${lpad(pct(vs.filter((v) => inv(v, 300)).length, vs.length), 15)} ${lpad(pct(vs.filter((v) => inv(v, 150)).length, vs.length), 15)}`);
+}
+console.log(`\nstations with the most neighbour hits (day and night, |dz| < 150 m — candidates for a sensor or siting error):`);
+const nbHits = [...per].map(([id, vs]) => {
+  const h = vs.filter((v) => v.final.nb && v.final.results.some((r) => r.rule === 'neighbours' && r.verdict !== 'keep') && Math.abs(v.final.nb.dzMedian) < 150);
+  const judged = vs.filter((v) => v.final.nb && v.final.nb.ref != null).length;
+  return { id, s: byId.get(id), h, judged, day: h.filter((v) => v.day === 'day').length, night: h.filter((v) => v.day === 'night').length, md: h.length ? q(h.map((v) => v.final.nb.d), 0.5) : 0 };
+}).filter((r) => r.h.length).sort((a, b) => b.h.length - a.h.length);
+for (const r of nbHits.slice(0, 8)) console.log(`  ${pad(short(r.id), 15)} ${pad(r.s.name, 30)} ${lpad(r.s.elev, 5)} m  hits ${lpad(r.h.length, 3)} of ${lpad(r.judged, 3)} judged (day ${r.day}, night ${r.night}), median ${r.md > 0 ? '+' : ''}${r.md.toFixed(1)} K`);
+
+// B2b point 4: the size of the radiation error against the nearest ventilated obs/v1 station (tawes, smn, dwd10) within 30 km and ±300 m
+if (args['obs-stations'] && args.ref) {
+  const REF_KM = 30, REF_DZ = 300;
+  const obsSt = readJson(args['obs-stations']).stations;
+  const ref = readJson(args.ref);
+  const refs = obsSt.filter((r) => ref.stations[r.id]?.t?.some((x) => x != null));
+  const pairOf = new Map();
+  for (const s of byId.values()) {
+    let best = null;
+    for (const r of refs) { if (Math.abs(r.elev - s.elev) > REF_DZ) continue; const km = distanceKm(s.lat, s.lon, r.lat, r.lon); if (km <= REF_KM && (!best || km < best.km)) best = { r, km }; }
+    if (best) pairOf.set(s.id, best);
+  }
+  const refAt = (rid, ms) => { const R = ref.stations[rid]; const i = Math.round((ms - ref.t0Ms) / ref.stepMs); return i >= 0 && i < ref.n && Math.abs(ref.t0Ms + i * ref.stepMs - ms) <= 5 * MIN ? R.t[i] : null; };
+  const rows = []; // { net, id, grp, d }
+  for (const v of values) {
+    if (v.producer || v.final.verdict === 'drop') continue; // only values the other rules keep or flag
+    const p = pairOf.get(v.id); if (!p) continue;
+    const tr = refAt(p.r.id, v.ms); if (tr == null) continue;
+    const d = v.t - (tr + (p.r.elev - v.s.elev) * MQC_LAPSE_K_PER_M);
+    const radFlag = v.final.results.some((r) => r.rule === 'radiation' && r.verdict === 'flag');
+    rows.push({ net: v.s.net, id: v.id, grp: v.day === 'night' ? 'night' : radFlag ? 'day, flag' : 'day, no flag', d });
+  }
+  console.log(`\nradiation — mountain minus the nearest ventilated obs/v1 station (tawes, smn, dwd10; ≤ ${REF_KM} km, ±${REF_DZ} m; both at the mountain station's elevation with 6,5 K/km; only values the other rules keep):`);
+  console.log(`paired stations: ${NETS.map((n) => `${n} ${[...pairOf.keys()].filter((id) => byId.get(id).net === n).length}/${b1.net[n].stations}`).join(', ')} · ${new Set([...pairOf.values()].map((p) => p.r.id)).size} reference stations`);
+  console.log(`${pad('network', 8)} ${pad('group', 13)} ${lpad('values', 7)} ${lpad('stations', 8)} ${lpad('median', 8)} ${lpad('p10', 7)} ${lpad('p90', 7)} ${lpad('IQR', 6)}`);
+  for (const n of NETS) for (const g of ['day, flag', 'day, no flag', 'night']) {
+    const ds = rows.filter((r) => r.net === n && r.grp === g).map((r) => r.d);
+    if (!ds.length) { console.log(`${pad(n, 8)} ${pad(g, 13)} ${lpad(0, 7)}`); continue; }
+    console.log(`${pad(n, 8)} ${pad(g, 13)} ${lpad(ds.length, 7)} ${lpad(new Set(rows.filter((r) => r.net === n && r.grp === g).map((r) => r.id)).size, 8)} ${lpad(q(ds, 0.5).toFixed(2), 8)} ${lpad(q(ds, 0.1).toFixed(2), 7)} ${lpad(q(ds, 0.9).toFixed(2), 7)} ${lpad((q(ds, 0.75) - q(ds, 0.25)).toFixed(2), 6)}`);
+  }
+  // per station: median(day, flag) − median(night) — the station's own siting offset cancels; then the median over the stations
+  console.log(`per station, median(day with flag) − median(night), then across the stations (≥ 10 values in each group):`);
+  for (const n of [...NETS, 'all']) {
+    const ids = [...new Set(rows.filter((r) => n === 'all' || r.net === n).map((r) => r.id))];
+    const ex = ids.map((id) => { const a = rows.filter((r) => r.id === id && r.grp === 'day, flag').map((r) => r.d), b = rows.filter((r) => r.id === id && r.grp === 'night').map((r) => r.d), c = rows.filter((r) => r.id === id && r.grp === 'day, no flag').map((r) => r.d); return a.length >= 10 && b.length >= 10 ? { f: q(a, 0.5) - q(b, 0.5), nf: c.length >= 10 ? q(c, 0.5) - q(b, 0.5) : null } : null; }).filter(Boolean);
+    const f = ex.map((x) => x.f), nf = ex.map((x) => x.nf).filter((x) => x != null);
+    console.log(`  ${pad(n, 6)} stations ${lpad(f.length, 4)}  flag − night: median ${f.length ? q(f, 0.5).toFixed(2) : '—'} K (p10 ${f.length ? q(f, 0.1).toFixed(2) : '—'}, p90 ${f.length ? q(f, 0.9).toFixed(2) : '—'})  ·  no flag − night: median ${nf.length ? q(nf, 0.5).toFixed(2) : '—'} K (${nf.length} stations)`);
+  }
 }
 
 if (args.json && args.json !== true) writeFileSync(args.json, JSON.stringify({
