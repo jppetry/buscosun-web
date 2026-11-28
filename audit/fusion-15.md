@@ -263,3 +263,56 @@ MAE der Ausgabe ohne → mit Option: 200–400 m 1,819 → 1,536 · 400–600 m 
 - Ob der Kandidat ein Stand wird, ob er vorher einen Winter mit Profilen sehen soll, und wie die Spur-P-Abnahme aussieht.
 - (a) oder (c), oder ein Nachfit der Lernstufe (V-F15-1).
 - Ob der Bergmessungen-Teil getrennt gemessen wird.
+
+## §2 Beide Teile zusammen, mit Messungen wie im Browser (E2)
+
+**Aufbau:** Der Test von D0 wurde für vier Varianten wiederholt:
+- **Fusion 14:** buscosun Fusion 14 wie heute.
+- **Berg:** nur die Bergmessungen (`CubeIo.obsMountain: true`).
+- **Tal:** nur die Talregel (`CubeIo.valleyCaseA: true`).
+- **beide:** beide Teile zusammen.
+
+**Gerechnet:**
+- Lauf 26.11.2026 21:10 UTC, Kette wie im Browser: Messungen aus `obs/v1` und, je nach Variante, `obs/v1m`, Anker, Stationsprodukt und Nowcast.
+- An den 106 zurückgehaltenen Bergstationen (`held.json`, nie im Produkt), mit ihren eigenen Koordinaten und ihrer Höhe als h_true (die Geländeform bleibt aus dem DEM).
+- **Wahrheit:** +0 h aus `held.json` (Ablesungen 20:30 UTC); +6, +12 und +24 h aus den archivierten Stationsdateien nach denselben Prüfregeln (`buildMountainObs`, Fenster 26 h, ±30 min um die volle Stunde).
+- **Paarung:** Eine Station zählt in einem Vorlauf nur, wenn alle vier Varianten und die Messung da sind.
+- **dh:** Stationshöhe − Median der hModEff der nächsten t1-Zelle, wie in D2. Er wird über einen Lese-Abgriff an der Engine gelesen, der keinen Wert ändert.
+- **Skript:** im Scratchpad (`d0four.mjs`), nur lesend. Fusion 14 und „Berg“ ergeben dieselben Zahlen wie in D0.
+
+**+48 h ist noch nicht messbar:** Die Vorhersage gilt am 28.11. um 21:10 UTC. Zum Zeitpunkt des Laufs (28.11. 17:15 UTC) gab es diese Messung noch nicht, der Slot `2026112821` fehlt im Archiv.
+
+Jede Zelle zeigt MAE/Bias in K (Vorhersage − Messung) in der Reihenfolge Fusion 14 · Berg · Tal · beide, mit n gepaarten Stationen. Die Spalte +48 h ist weggelassen, weil es für sie noch keine Messung gibt.
+
+| Gruppe | +0 h | +6 h | +12 h | +24 h |
+|---|---|---|---|---|
+| alle | 103: 1,60/+0,62 · 1,15/+0,26 · 1,59/+0,63 · **1,13**/+0,28 | 101: 2,61/−0,50 · 2,50/−0,63 · 2,55/−0,43 · **2,44**/−0,56 | 101: 2,15/−0,27 · 2,13/−0,29 · 2,15/−0,21 · **2,13**/−0,23 | 98: 2,24/−0,14 · 2,15/−0,28 · 2,21/−0,10 · **2,12**/−0,24 |
+| 500–1000 m | 6: 1,01 · 0,84 · 1,01 · 0,84 | 6: 1,55 · 1,53 · 1,55 · 1,53 | 6: 1,40 · 1,40 · 1,40 · 1,40 | 6: 2,51/−2,42 · 2,45 · **1,84**/−1,75 · **1,78**/−1,74 |
+| 1000–1500 m | 12: 1,03 · 0,80 · 0,92 · **0,70** | 11: 3,17/−3,17 · 3,12 · 2,83 · **2,77**/−2,77 | 11: **1,05** · 1,05 · 1,19 · 1,19 | 11: 2,62 · 2,62 · 2,66 · 2,65 |
+| 1500–2000 m | 20: 1,50 · 1,16 · 1,50 · 1,16 | 20: 2,15 · 2,02 · 2,02 · **1,88** | 19: **2,14** · **2,11** · 2,18 · 2,15 | 18: 1,95 · **1,79** · 1,99 · 1,82 |
+| 2000–2500 m | 41: 1,30 · 0,96 · 1,30 · 0,96 | 40: 2,23 · 2,20 · 2,23 · 2,20 | 41: 2,19 · 2,19 · 2,14 · 2,13 | 39: 2,08 · 2,08 · 2,08 · 2,08 |
+| 2500–3000 m | 17: 2,38/+2,06 · **1,53**/+0,90 · 2,38 · 1,53 | 17: 3,76 · 3,54 · 3,76 · 3,54 | 18: 2,87 · 2,84 · 2,87 · 2,84 | 17: 2,45 · 2,28 · 2,45 · 2,28 |
+| 3000–3500 m | 7: 3,26/+3,26 · **2,13**/+2,13 · 3,26 · 2,13 | 7: 3,34 · 3,00 · 3,34 · 3,00 | 6: 2,50 · 2,46 · 2,50 · 2,46 | 7: 2,50 · 2,16 · 2,50 · 2,16 |
+| dh < −200 m | 22: 1,19/−0,89 · 0,82 · 1,14 · **0,76**/−0,55 | 21: 3,36/−3,18 · 3,27 · 3,05 · **2,95**/−2,74 | 21: **1,49**/−0,98 · 1,48 · 1,59 · 1,58/−0,75 | 20: 2,84/−2,15 · 2,71 · 2,69 · **2,57**/−1,83 |
+| \|dh\| ≤ 200 m | 28: 0,92/−0,28 · **0,80**/−0,43 · 0,92 · 0,80 | 27: **2,02** · 2,04 · 2,02 · 2,04 | 27: 2,06 · 2,06 · **1,97** · 1,98 | 27: **1,83**/−1,05 · 1,90/−1,10 · 1,83 · 1,90 |
+| dh > +200 m | 53: 2,14/+1,72 · **1,47**/+0,99 · 2,14 · 1,47 | 53: 2,61 · 2,44 · 2,61 · 2,44 | 53: 2,46 · 2,43 · 2,46 · 2,43 | 51: 2,22/+1,13 · 2,07/+0,84 · 2,22 · 2,07 |
+
+**Verteilung von dh** an den 106 Stationen: 22 unter −200 m, 28 innerhalb ±200 m, 56 über +200 m (Median +261 m, −882 … +1 071 m). Die Bergstationen liegen meist ÜBER ihrer Zelle.
+
+**Wo die Teile wirken** (Stationen mit anderem Wert als Fusion 14, je Vorlauf +0/6/12/24/48 h):
+- Berg: 104/99/90/100/99
+- Tal: 2/5/4/3/1
+- beide: 105/102/92/102/100
+
+**Sie addieren sich.** Die Änderung von „beide“ gegenüber Fusion 14 ist an jeder Station die Summe der beiden Einzeländerungen; die größte Lücke beträgt 0,01 K (+6 h), sonst 0,00. Sie überlappen kaum, weil sie an verschiedenen Stationen greifen:
+- Die Bergmessungen helfen vor allem den hohen Stationen über ihrer Zelle bei +0 h (dh > +200 m: 2,14 → 1,47; 3 000–3 500 m: 3,26 → 2,13).
+- Die Talregel greift nur an den wenigen Talstationen mit aufsitzender Inversion. Dort hilft sie bei +6 und +24 h (dh < −200 m: 3,36 → 3,05 und 2,84 → 2,69; 500–1 000 m bei +24 h: 2,51 → 1,84).
+
+**Wo sie gegeneinander arbeiten:** Bei +12 h ist die Talregel unter −200 m etwas schlechter (1,49 → 1,59), mit der Erwärmung der Mittagszeit: Bias −0,98 → −0,77. In beiden Fällen ist das das Talglied. Bei ±200 m und +24 h ist das Bergglied etwas schlechter (1,83 → 1,90). Gegenseitig heben sie sich nirgends auf.
+
+**Grenzen:**
+- Ein Lauf, eine Wetterlage: eine kalte Inversionsnacht Ende November.
+- 106 Stationen, davon nur 22 unter ihrer Zelle. Die Talregel wirkt dort an 1–5 Stationen.
+- Wahrheit sind Bergstationen auf Fels oder Grat, keine Talstationen des Prüfnetzes.
+- +48 h ist noch nicht messbar.
+- Kein Intervall: Das ist ein erster Blick, kein Urteil.
