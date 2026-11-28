@@ -147,9 +147,20 @@ export const FUSION13_SIGMA_SCALE: 0 | 6 = 6;
  * missing) the engine computes exactly Fusion 13 and says so.
  */
 export const FUSION14_RUC_MEMBER: 0 | 1 | 2 = 2;
+/**
+ * Candidate for buscosun Fusion 15 (phase Fusion 15 „mountain", tasks B4/C, 28.11.2026; NOT a stand, value 0): inside the box of the
+ * mountain stations (`OBS_MTN_BOX`, the stations of imis/tirol/bz plus 50 km) the READER also loads the mountain file `obs/v1m`
+ * (temperature of the three networks after `scripts/obs/mountainQc.mjs`, `scripts/obs/mountain-obs.mjs`) and hands the engine up to
+ * `OBS_MTN_ADD` temperature-only measurements out of the 40 nearest temperature stations of obs/v1 and obs/v1m (`mountainObsOf` in
+ * `cubeSource.ts`, outside `fuseCubePoint`); today's set stays as it is for every variable, and South Tyrol counts for points treated
+ * as AT. The engine is unchanged: its dense anchor takes the six best for T by spatialWeight out of the union, wind and gust never see
+ * the new measurements. `option` names the `CubeIo` field (a reader option, no `FuseCubeOptions` entry): with value 0 the stage never
+ * writes it, so nothing reaches the engine. For testing only: `?mtn=1` (`CubeIo.obsMountain: true`). Not measured on the bench.
+ */
+export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 0;
 
 /** The `CubeIo` fields a stand can be taken back with (`false` = the named fallback to the stand before). */
-export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember';
+export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain';
 
 export interface FusionRelease {
   /** The number of the stand: „buscosun Fusion <n>". Ascending, without gaps. */
@@ -226,6 +237,12 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
     option: 'rucMember', value: FUSION14_RUC_MEMBER,
     note: 'ICON-D2-RUC (5-min-Niederschlag, stündlich frisch, +27 h) als eigener Niederschlags-Member mit gefitteter ρ-Kurve 1–11 h und gesetztem Auslauf bis 27 h; eine RUC-Stunde behält K-2 wie eine Radar-Stunde (Phase RUC, E-RUC-16)', io: { key: 'rucMember', set: true, flag: '?rucm=0' },
     offLabel: 'RUC-Member per Schalter aus', needs: 'ruc',
+  },
+  {
+    n: 15, publicLabel: 'Bergstationen für die Temperatur', date: '2026-11-28', ref: 'Fusion 15 B4/C, Kandidat (Wert 0, kein Stand; nicht am Prüfstand gemessen)',
+    option: 'obsMountain', value: FUSION15_OBS_MOUNTAIN,
+    note: 'Temperatur zusätzlich aus den Bergstationen (obs/v1m: IMIS, Land Tirol, Südtirol nach der Bergprüfung; bis 6 Messungen nur für T aus den 40 nächsten Stationen, nur in der Box der Stationen)',
+    io: { key: 'obsMountain', flag: '?mtn=1' }, needs: 'measurement',
   },
 ] as const);
 
