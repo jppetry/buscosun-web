@@ -316,3 +316,281 @@ Jede Zelle zeigt MAE/Bias in K (Vorhersage − Messung) in der Reihenfolge Fusio
 - Wahrheit sind Bergstationen auf Fels oder Grat, keine Talstationen des Prüfnetzes.
 - +48 h ist noch nicht messbar.
 - Kein Intervall: Das ist ein erster Blick, kein Urteil.
+
+## §3 Bestandsaufnahme: drei weitere Quellen für buscosun Fusion 15 (F1)
+
+Nur gelesen und gemessen, nichts unter `src/` geändert. Fusion 14 wurde wie in D0/E2 lokal gerechnet: Start 26.11. 21:10 UTC, Checkout des Daten-Repos vom 26.11. 22:11, obs/v1 daraus, ohne Schalter von Fusion 15. Fremde APIs: 14 Abrufe bei DMI (1 Stationsliste, 10 Beobachtungen, 3 Lizenzseiten, davon 2 mit 404). An die Geländekacheln (AWS) ging kein Abruf hinaus; der Lauf hat sie gesperrt.
+
+### 3.1 Was buscosun Fusion 14 heute aus obs/v1 verankert
+
+- **Größen:** Ankerpaare gibt es nur für t, u/v (aus ff und dd) und die Böe (`cubeSource.ts:1732`, `:1782–1791`).
+  - **Feuchte wird nicht verankert.** Ein gemessener Taupunkt geht mit `obsDense` nur als Innovation in den Stationswert (`cubeSource.ts:1505–1508`).
+- **Einheiten:** t und td in °C, rh in %, ff und fx in m/s, dd in ° (`obsStore.ts:11`, `:80`).
+  - Der Producer nennt „Lufttemperatur 2 m“, „Wind 10-min-Mittel“ und „Böenspitze im Intervall“. Der Zeitstempel ist das Ende des 10-min-Intervalls (`scripts/obs/obs-mirror.mjs:47–52`).
+  - Die MeteoSwiss-Werte kommen in km/h und werden durch 3,6 geteilt.
+- **Sensorhöhe:** nur für t genannt (2 m). Für den Wind gibt es weder eine Höhe noch eine Höhenkorrektur im Anker („Wind und Böe roh“, `:1729`).
+  - T wird mit 0,0065 K/m auf die Punkthöhe gebracht.
+  - Die Abtastung der Böe (3 s?) ist nicht dokumentiert. Im Prüfstand gilt als Böe das Maximum der Stundenmaxima vor dem Stempel.
+- **Gewicht:** `spatialWeight` = 1/(1+(d/20 km)²) · 1/(1+(Δh/200 m)²) (`leadTimeWeights.ts:219–225`).
+  - Der Wind wird zusätzlich mit exp(−(d/10 km)²) gedämpft (`:1787`, `FUSION7_ANCHOR_WIND_KM`).
+  - Es gibt keine Höhengrenze. Mit `obsDense` zählen die sechs besten Stationen je Größe, Paare älter als 6 h fallen weg.
+- **Länder:** `obsCountriesOf` gibt für CH [CH, LI] zurück, für jedes andere Land nur das eigene (`obsStore.ts:349`).
+  - AT → [AT, IT] gibt es nur in der Bergdatei obs/v1m (`obsMountainCountriesOf`, `:272–273`), und dort nur für Temperatur.
+  - Ein Punkt ist DE, AT oder CH. Dänemark fällt auf DE (`countryOfPoint.ts`, DE-Box bis 55,5° N).
+
+### 3.2 A — Bergstationen (glacier/v1/stn: IMIS, Tirol, Bozen)
+
+**A.1 Netze und Größen.** Die Zahlen „mit Wind“ und „rh / td“ stammen aus dem Katalog vom 26.11. In Klammern steht, wie viele Stationen die Größe in den Slots tatsächlich geliefert haben.
+
+| Netz | Stationen | t | ff · fx · dd | rh / td | Einheit | Mittel | Böe | Sensorhöhe | Takt (Abstand neuer Messungen p50) | Alter bei Veröffentlichung p50 (p90) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Bozen | 98 | 98 | 84 · 84 · 84 (83) | 98 / 0 | m/s, %, °C | nicht belegt | nicht belegt | nicht belegt | 10 min Quelle, 30 min gesehen | 16 (20) min |
+| IMIS | 207 | 202 | 195 · 195 · 195 (198) | 202 / 0 | m/s, %, °C | 30-min-Vektormittel | stärkste 5-s-Messung der letzten 30 min | nicht belegt | 30 min (:00/:30) | 17 (36) min |
+| Tirol | 223 | 219 | 83 · 81 · 82 (84) | 171 / 173 | km/h → m/s, %, °C | nicht belegt | nicht belegt | nicht belegt | Datei alle ≈ 10 min, gesehen 40 min | 16 (39) min |
+
+- **Belege:**
+  - Größen und Umrechnung: `src/glacier/glacierStationContract.ts:299–309`, `:331–333`, `:400`.
+  - IMIS-Böe und -Wind: `audit/gletscher-imis.md:47–48`, `:429`.
+  - Takt: Cron `12,42 * * * *`. Die Slots bleiben im Daten-Repo 72 h liegen.
+- **Höchstalter:** Eine Messung darf höchstens 3 h alt sein (`STN_MAX_AGE_MS`).
+- **Siting:** Die einzige Angabe zur Lage ist „Station auf Fels oder Grat, nicht auf dem Eis“. Eine Messhöhe steht nirgends.
+- **Was der Producer in 6,9 Tagen verworfen hat:**
+  - IMIS: Wind 1 738-mal veraltet, rh 215-mal außerhalb des Wertebereichs.
+  - Bozen: Wind 44-mal hängend.
+  - Tirol: Wind 54-mal hängend.
+
+**A.2 Lage.** `scripts/obs/mountain-terrain.json` trägt nur `demZ`. Die Klassen stammen deshalb aus der Quelldatei `station-terrain.json` (28.11., GLO-30, Felder `pos500` und `slope`).
+
+Die Regel ist von mir gesetzt:
+- Grat/Gipfel: TPI500 ≥ +30 m
+- Mulde: TPI500 ≤ −30 m
+- sonst Hang; „flach“ heißt Hang mit Neigung < 10°
+
+| Netz | Grat/Gipfel | Hang (davon flach) | Mulde | ohne Gelände | mit Wind: Grat · Hang · Mulde |
+|---|---|---|---|---|---|
+| Bozen | 21 | 52 (35) | 25 | 0 | 20 · 47 · 16 |
+| IMIS | 94 | 80 (68) | 27 | 6 | 90 · 79 · 27 |
+| Tirol | 101 | 73 (29) | 45 | 4 | 72 · 5 · 5 |
+
+Die Tiroler Windstationen stehen fast alle auf Grat oder Gipfel.
+
+**A.3 Vereisung und hängende Fühler.** Ausgewertet sind die archivierten Slots vom 21.11. 08 bis 28.11. 06 UTC: 153 volle Stunden, 6,9 Tage. Das Archiv beginnt am 21.11., **14 Tage gibt es noch nicht**. Die Werte sind schon vom Producer gefiltert (hängend ≥ 6 h, veraltet, Wertebereich); die Anteile kommen also zu dessen Filter hinzu. Eine Messung zählt einmal, unter ihrem eigenen Stempel.
+
+| Netz | Windstunden | ff = 0 ≥ 3 h bei t < 0 °C und rh > 90 % | rh-Stunden | rh = 100 % ≥ 12 h | gleicher Wert ≥ 3 h: t · rh · ff |
+|---|---|---|---|---|---|
+| Bozen | 12 411 | 2,7 % (20 Stationen) | 14 578 | 3,1 % (16) | 0,3 · 12,3 · 0,1 % |
+| IMIS | 24 999 | 0,0 % (0) | 27 559 | **25,9 % (137)** | 1,2 · 0,5 · 0,0 % |
+| Tirol | 12 269 | 1,7 % (14) | 25 267 | 1,5 % (17) | 0,4 · 6,7 · 0,0 % |
+
+- Bei IMIS steht rh an 137 Stationen ein Viertel der Stunden in Läufen von mindestens 12 h auf 100 %. Der Producer verwirft dort zusätzlich 215 Werte über dem Wertebereich. Für Feuchte ist IMIS so nicht brauchbar.
+- In Bozen und Tirol bleibt rh oft gleich (12,3 % bzw. 6,7 %). Ursache ist die Auflösung in ganzen Prozent, kein hängender Fühler.
+
+**A.4 Fusion 14 an den 106 zurückgehaltenen Stationen.**
+- **Wahrheit:** die archivierten Slots, und zwar die Messung, die dem Gültigkeitszeitpunkt am nächsten liegt (höchstens ±30 min). Für t ist es der Rohwert, ohne die Prüfungen von `buildMountainObs`. Deshalb weicht +0 h leicht von §2 ab (1,56 statt 1,60 K).
+- **Wind und Böe:** Fusion gibt Wind in 10 m Höhe und die Böe als Stundenmaximum aus. Gemessen wird in unbekannter Höhe; bei IMIS ist die Böe das 30-min-Maximum aus 5 s.
+
+Je Zelle stehen n und MAE / Bias (Vorhersage − Messung); ff und fx in m/s, rh in %.
+
+| Gruppe | ff +0 | ff +6 | ff +24 | fx +0 | fx +6 | fx +24 | rh +0 | rh +6 | rh +24 |
+|---|---|---|---|---|---|---|---|---|---|
+| alle | 65 · 2,15/+1,09 | 68 · 1,90/+1,00 | 66 · 1,93/+1,53 | 66 · 2,94/+2,17 | 68 · 2,68/+1,78 | 66 · 2,54/+2,09 | 91 · 22,6/−13,9 | 91 · 22,2/−12,2 | 89 · 20,9/−8,5 |
+| Bozen | 10 · 1,21/+0,54 | 12 · 1,72/+1,36 | 12 · 1,15/+0,76 | 11 · 2,80/+2,36 | 12 · 2,68/+2,68 | 12 · 1,94/+1,46 | 14 · 17,5/−10,2 | 15 · 21,2/−17,9 | 15 · 14,2/−0,4 |
+| IMIS | 41 · 2,34/+1,07 | 42 · 1,82/+0,77 | 41 · 1,88/+1,35 | 41 · 3,01/+2,24 | 42 · 2,60/+1,50 | 41 · 2,44/+1,94 | 43 · 27,1/−14,3 | 43 · 23,9/−8,8 | 43 · 22,2/−8,2 |
+| Tirol | 14 · 2,27/+1,53 | 14 · 2,27/+1,41 | 13 · 2,79/+2,79 | 14 · 2,85/+1,81 | 14 · 2,92/+1,82 | 13 · 3,38/+3,10 | 34 · 19,2/−14,8 | 33 · 20,3/−14,0 | 31 · 22,3/−12,8 |
+| Grat/Gipfel (44) | 35 · 2,27/+0,63 | 37 · 2,17/+0,76 | 35 · 2,17/+1,60 | 36 · 3,03/+1,94 | 37 · 3,05/+2,02 | 35 · 3,17/+2,74 | 41 · 29,1/−24,2 | 42 · 28,5/−24,6 | 41 · 18,0/−9,9 |
+| Hang (42) | 22 · 2,11/+2,05 | 23 · 1,66/+1,36 | 23 · 1,77/+1,54 | 22 · 3,05/+2,97 | 23 · 2,43/+1,87 | 23 · 1,88/+1,46 | 33 · 16,4/−9,0 | 32 · 18,2/−1,4 | 31 · 26,0/−6,0 |
+| Mulde (20) | 8 · 1,71/+0,47 | 8 · 1,32/+1,08 | 8 · 1,33/+1,19 | 8 · 2,24/+0,99 | 8 · 1,69/+0,34 | 8 · 1,67/+1,02 | 17 · 19,1/+1,5 | 17 · 14,1/−1,6 | 17 · 18,4/−9,7 |
+| dh < −200 m (23) | 7 · 1,08/+0,52 | 7 · 1,29/+1,29 | 7 · 0,95/+0,87 | 7 · 1,51/+0,82 | 7 · 1,17/+1,17 | 7 · 1,08/+0,86 | 18 · 14,2/−6,4 | 18 · 11,8/−4,3 | 17 · 21,4/−16,2 |
+| \|dh\| ≤ 200 m (27) | 14 · 1,73/+1,43 | 14 · 1,78/+1,52 | 14 · 1,54/+1,54 | 14 · 3,57/+3,57 | 14 · 2,96/+2,96 | 14 · 2,15/+2,08 | 23 · 15,9/−5,2 | 22 · 19,3/−2,6 | 22 · 17,5/+0,5 |
+| dh > +200 m (56) | 44 · 2,45/+1,07 | 47 · 2,02/+0,81 | 45 · 2,20/+1,63 | 45 · 2,97/+1,94 | 47 · 2,82/+1,51 | 45 · 2,88/+2,28 | 50 · 28,8/−20,6 | 51 · 27,1/−19,1 | 50 · 22,2/−9,9 |
+
+Gemessen wurden im Mittel ff 3,0 / 2,9 / 1,9 m/s, fx 5,8 / 5,4 / 3,7 m/s und rh 84 / 65 / 52 % (+0 / +6 / +24 h).
+
+- **Wind:** Fusion 14 liegt in jeder Gruppe über der Messung: ff um +0,5 … +2,8 m/s, fx um +0,3 … +3,6 m/s (im Mittel +1,0 … +1,5 bzw. +1,8 … +2,2 m/s bei gemessen 1,9–3,0 bzw. 3,7–5,8 m/s).
+- **Feuchte:** Fusion 14 ist deutlich zu trocken, auf Grat und Gipfel um 24 %.
+- **Fallzahlen:** Die Gruppen mit Wind sind klein (Mulde 8, dh < −200 m 7).
+
+**A.5 Windstation im Umkreis.** Gezählt sind Windstationen der neuen Netze, die ff geliefert haben (364), im Umkreis von 10 km und ±300 m. Für die Gletscher gilt deren Medianhöhe `z[1]`.
+
+| | Punkte | mit neuer Bergstation mit Wind | mit obs/v1-Windstation (700 mit ff) | nur neue |
+|---|---|---|---|---|
+| Gletscherpunkte (Wetterzeilen des Laufs 2026112617) | 2 084 | 1 213 | 264 | 1 122 |
+| zurückgehaltene Stationen (ohne sich selbst) | 106 | 50 | 16 | 42 |
+
+Bei den Gletscherpunkten erreicht die Dämpfung exp(−(d/10 km)²) der nächsten neuen Station (±300 m) an 994 Punkten mindestens 0,5 und an 454 mindestens 0,8.
+
+### 3.3 B — Dänische Stationen (DMI metObs)
+
+**B.1 Stationen.** Die Stationsliste vom 27.11. (aktiv) hat 273 Einträge, davon 222 in Dänemark: 73 Synop, 67 Pluvio, 81 Schneemessung von Hand.
+
+| Auswahl | Stationen | t | Wind | Böe | rh | Druck | t + Wind + Böe |
+|---|---|---|---|---|---|---|---|
+| Dänemark gesamt | 222 | 69 | 70 | 67 | 66 | 62 | 64 |
+| im Cube (≤ 55,5° N) | 79 | 25 | 25 | 25 | 25 | 23 | 25 |
+| ≤ 100 km von der deutschen Landgrenze | 65 | 18 | 18 | 18 | 18 | 17 | 18 |
+| beides | 51 | 15 | 15 | 15 | 15 | 14 | 15 |
+
+- **Windmesshöhe** (Stationen im Cube mit Wind): 10 m an 19, 15 m an einer (Kegnæs Fyr), 9,3 m an einer, ohne Angabe an 4.
+- **Takt:** 10 min für Temperatur, Wind und Böe.
+- **Latenz** (`created` − `observed`, 20 942 Werte): p50 1,2 min, p90 1,6 min, p99 3,1 min.
+- **Definitionen:** `wind_speed` ist das 10-min-Mittel, `wind_max` das höchste 3-s-Mittel der letzten 10 min. Es sind Rohdaten ohne Qualitätskontrolle (`docs/API.md`).
+
+**B.2 Zugang.**
+- **Schlüssel:** keiner; DMI verlangt seit dem 02.12.2025 keinen mehr (`docs/API.md`). Alle 11 Datenabrufe liefen ohne Schlüssel mit 200.
+- **Ratenbegrenzung:** Die Seite sagt heute: „We will monitor traffic patterns and may apply rate limiting, if misuse is detected.“ Gemessen am 18.11.: 429 nach ≈ 40 Abrufen in einer Minute.
+- **Lizenz:** Die Seite sagt heute (gelesen am 29.11. auf `www.dmi.dk/friedata/dokumentation/terms-of-use`): „DMI's Open Data are distributed under the Creative Commons License CC BY 4.0“ und „Attribution - You must give appropriate credit, provide a link to the license, and indicate if changes were made“.
+  - Der Vermerk je Merkmal lautet bisher „DMI, CC BY 4.0“.
+  - Der alte Doku-Host `opendatadocs.dmi.govcloud.dk` antwortet mit 404.
+- **Runner oder Browser:** `scripts/sea/sea-dmi.mjs` holt im Runner nur Vorhersagen (DKSS-Wasserstand und -Wassertemperatur, HARMONIE-Wind). Die Messungen liest heute nur der Browser live (`loadDmiStationObs`, letzte Stunde). Einen metObs-Abruf im Runner gibt es nicht.
+
+**B.3 Wer gewinnen würde.** Gezählt sind Stationen im Umkreis von 20 km.
+
+| Punkt | obs/v1 heute (t / Wind) | DMI mit t + Wind | im Cube |
+|---|---|---|---|
+| Rømø | 1 / 1 | 1 | ja |
+| Fanø | 0 / 0 | 2 | ja |
+| Hvide Sande | 0 / 0 | 2 | nein |
+| Als Kegnæs | 0 / 0 | 2 | ja |
+| Langeland Bagenkop | 0 / 0 | 0 | ja |
+| Ærø Marstal | 0 / 0 | 1 | ja |
+| Middelfart | 0 / 0 | 0 | ja |
+| Gedser | 0 / 0 | 1 | ja |
+
+Deutsche Punkte bis 50 km von der Landgrenze:
+- Punktarchiv: 6 Punkte, im Median 1 / 1 obs/v1-Station; 1 Punkt bekäme eine DMI-Station dazu.
+- Deutsche Seespots: 13 Punkte, 1 / 1; 1 bekäme eine DMI-Station dazu.
+- Autobahn-Prognosepunkte: 25 Punkte, 1 / 1; 1 ist heute ohne Windstation, 4 bekämen eine DMI-Station dazu.
+
+Gewinnen würden also fast nur die dänischen Spots; an der deutschen Seite ist der Zugewinn klein.
+
+**B.4 Länderregel.** Dänische Punkte rechnet die Engine als 'DE'. `nearestObsStations` lässt für DE nur DE-Stationen zu, und `obsModelOf` macht aus jedem Land außer DE und AT den Quell-Tag `smn`. Für DMI gibt es zwei Wege:
+1. **DMI-Stationen direkt in obs/v1** (Land 'DK', eigener Tag, etwa `dmi_obs`), dazu `obsCountriesOf('DE')` → [DE, DK].
+   - Dann lässt jeder DE-Punkt DK-Stationen zu; die Gewichte nach Abstand entscheiden.
+   - Im Leser ist das eine Zeile plus der Tag. Die Arbeit liegt im Producer `obs-mirror.mjs`, einem neuen Netz im Runner.
+2. **Eine eigene Datei, wie beim IT-Fall.** Die Bergdatei obs/v1m hat einen eigenen Leser mit eigener Länderregel (AT → [AT, IT]), eigenen Memo-Schlüsseln und eigener Altersgrenze.
+   - Dort kommen höchstens sechs Stationen nur mit Temperatur zum Anker (`OBS_MTN_ADD`), nicht als volle Messpunkte.
+   - Für Dänemark mit Wind und Böe müsste dieser Leser volle Messpunkte liefern. Das ist mehr Code als Weg 1.
+
+In beiden Fällen bleibt: Dänemark rechnet mit den deutschen Landesparametern, „Kalibrierung für Deutschland, in Dänemark nicht geprüft“ (`audit/seewetter-daenemark.md`).
+
+**B.5 Fusion 14 an den zehn grenznächsten DMI-Stationen.**
+- **Stationen:** Store Jyndevad, Kegnæs Fyr, Sønderborg, Rømø/Juvre, Skrydstrup, Assens/Torø, Elvira Madigan, Nordby, Årslev, Kolding.
+- **Gelände:** Kacheln habe ich nicht abgerufen. Fusion rechnet deshalb mit einem flachen Ersatzgelände in Stationshöhe (Ringe flach, Horizont 0), ohne Rauigkeit (WorldCover-Spiegel ohne Kachel).
+- **Messwerte:** Nordby lieferte keine Werte, es bleiben 9 Stationen.
+- **Wahrheit:** `temp_dry`, `wind_speed` und `humidity` am Stempel; die Böe als Maximum der sechs `wind_max` der Stunde vor dem Stempel. Die Böe bei +0 h ist nicht messbar, weil der Abruf erst um 20:30 beginnt.
+
+| Größe | +0 h n · MAE · Bias | +6 h | +24 h |
+|---|---|---|---|
+| t (K) | 9 · 0,65 · +0,18 | 9 · 0,48 · +0,16 | 9 · 0,90 · −0,71 |
+| Wind (m/s) | 9 · 0,63 · −0,31 | 9 · 0,76 · +0,01 | 9 · 0,99 · −0,51 |
+| Böe (m/s) | — | 9 · 1,19 · −0,72 | 9 · 1,77 · −1,56 |
+| rh (%) | 9 · 3,7 · −3,4 | 9 · 5,1 · −3,2 | 9 · 5,4 · +1,0 |
+
+Jede Station hat heute schon 3 bis 6 Ankerpaare aus `dwd_obs`. Die Repräsentativität fällt von 0,89 an der Grenze (Store Jyndevad) auf 0,06–0,17 bei Skrydstrup, Årslev und Kolding.
+
+### 3.4 C — Straßenwetterstationen (SWIS, road/v1)
+
+**C.1 Stationen.** Der neueste Slot im Checkout hat 1 523 Punkte, der Katalog 1 688. Die Spalte „> 2 km“ zählt Stationen, die weiter als 2 km von jeder obs/v1-Station entfernt sind, also echte Zugänge. Die Spalten „gleiche Größe“ zählen den Abstand zur nächsten obs/v1-Station mit derselben Größe.
+
+| Größe | Stationen (alle DE) | > 2 km | > 2 km, gleiche Größe | > 10 km, gleiche Größe |
+|---|---|---|---|---|
+| Lufttemperatur ta | 1 316 | 1 168 | 1 279 | 762 |
+| Wind ws | 736 | 636 | 721 | 546 |
+| Böe wg | 656 | 571 | 643 | 488 |
+| rh | 1 302 | 1 157 | 1 265 | 755 |
+| td | 1 290 | 1 145 | 1 252 | 747 |
+
+- **Länder:** SWIS gibt es nur in Deutschland.
+- **Stationen mit ta je Bundesland:** BY 418, NW 172, NI 144, BW 77, RP 76, SH 57, HE 56, TH 44, MV 29, SN 26, SL 25, BB 18, ST 18, HH 8, HB 3. 145 Stationen sind ohne Katalogeintrag.
+
+**C.2 Lage, Messhöhe, bekannte Probleme, QC.**
+- **Lage:** Der Katalog hat für alle 1 688 Stationen eine Höhe `h` (Median 320 m, höchstens 1 148 m) sowie Streckentyp und Streckenlage. Was die Lage-Codes bedeuten, steht nicht im Repo.
+- **Messhöhe:** Ein Feld dafür gibt es nicht.
+  - Laut Audit „messen die Masten nicht in 10 m“ (Prognose-Bias +0,8 m/s Wind, +1,2 m/s Böe, `audit/autobahnwetter.md:1050`).
+  - `roadVsQc.ts` nennt einen 4-m-Sensor.
+- **Bekannte Probleme:**
+  - V-AW-62: Der Luftfühler N443 zeigte +41 °C. Seitdem gilt die Nachbarband-Regel (`roadContract.ts:801–829`).
+  - V-FB-6: 20 Anlagen liegen im Mittel mehr als 6 K zwischen Fahrbahn und Luft (E774: 54–74 °C) und kommen durch die harten Regeln.
+- **QC heute:**
+  - harte Regeln
+  - `ROAD_AIR_SOFT`: die Fahrbahn gegen die eigene Luft und die Nachbarn (8/15/6/4 K), greift nur mit Nachbarn
+  - `ROAD_PRECIP_FILL`: Füllwerte 20,16 und 21,6 mm/h
+  - `roadVsQc.ts` (nur für den virtuellen Sensor): konstant ≥ 4 h, Sprünge, Winterband −10 … +15 K, Tukey-Test auf den Residuen der Nachbarn, 4σ gegen das Modell
+  - Im neuesten Slot tragen alle Punkte `q: unchecked`.
+
+**C.3 Versatz gegen obs/v1.**
+- **Paare:** SWIS-Station gegen die nächste W1-Station (DE) im Umkreis von 5 km und ±50 m (Höhe aus dem Katalog). W1 ist die Prüfstand-Wahrheit aus obs-Netzen, stündlich.
+  - Es ergeben sich 93 SWIS- und 49 W1-Stationen, Abstand im Median 2,9 km.
+  - Zeitraum: Straßenarchiv 13.10.–26.10. (14 Tage, 336 volle Stunden).
+
+| Stunde (UTC) | 00–02 | 03–05 | 06–08 | 09–11 | 12–14 | 15–17 | 18–20 | 21–23 | alle |
+|---|---|---|---|---|---|---|---|---|---|
+| ta − t: Bias (K) | +0,22 | +0,17 | +0,10 | +0,12 | +0,26 | +0,40 | +0,31 | +0,16 | **+0,21** |
+| ta − t: MAE (K) | 0,68 | 0,63 | 0,55 | 0,57 | 0,57 | 0,61 | 0,61 | 0,63 | 0,60 |
+
+- **Temperatur:** n 12 882; an 1,3 % der Stunden weicht ta um mehr als 3 K ab.
+- **Taupunkt:** td − td über dieselben Paare und Stunden: n 12 405, Bias +0,37 K, MAE 0,72 K.
+- **Wind:** Das Archiv hält keinen Wind. Gemessen sind nur die 12 Slots des Checkouts (26.11. 18:00–20:45 UTC) gegen die 10-min-Reihe `obs/v1/series/dwd10.json`, gleiche Paarungsregel, gleiche Minute:
+  - ws − ff: n 280, Bias −1,31 m/s, MAE 1,38
+  - wg − fx: n 234, Bias −0,96 m/s, MAE 1,58
+  - ta − t: n 635, Bias +0,45 K, MAE 0,63
+
+**C.4 Lizenz.**
+- Die Daten stehen unter GeoNutzV, „entgeltfrei, ohne Registrierung, Quellenvermerk DWD“ (`audit/autobahnwetter-konzept.md:17`).
+- Der Vermerk im Produkt lautet „Deutscher Wetterdienst, Glättemeldeanlagen (SWIS) der Länder — opendata.dwd.de, GeoNutzV; verändert: dekodiert, geprüft, umkodiert“.
+- `docs/API.md` hat keinen Abschnitt zu SWIS. Zur Nutzung außerhalb der Autobahnseite steht im Repo nichts.
+- Eine Seite, die einen mit SWIS verankerten Wert zeigt, bräuchte diesen Vermerk.
+
+**C.5 Takt, Latenz, Ablage.**
+- **Takt:** 15-min-Slots.
+- **Latenz:** Ankunft p50 31 s, p90 139 s, p99 200 s. Spätester Publish ist Slot + 12 min, der Client fragt ab Slot + 10 min.
+- **Ablage im Daten-Repo:**
+  - `road/v1/obs/<YYMMDDHHMM>.json`: alle Größen, rund 490 KB roh bzw. 71 KB gz, 24 h aufbewahrt
+  - `h24/<Gruppe>/`: nur rs, ta, td, k
+  - Archiv in `buscosun-archiv/road/v1/<Tag>/{00,12}.json.gz`: nur rs, ta, td, k, kein Wind
+
+### 3.5 Abschluss
+
+Die Größen der Messdateien und des Lesercodes sind **geschätzt** (gz-KB), nicht gebaut.
+- **Bezug Messdateien:** obs/v1m latest hat heute 29,5 KB roh bzw. 6,1 KB gz (nur t), ein stn-Slot 87 KB bzw. 17 KB, obs/v1 latest 559 KB roh.
+- **Budget:** Es sind noch 0,7 KB übrig.
+
+| Quelle · Größe | Urteil | Stationen | Messdatei | Lesercode |
+|---|---|---|---|---|
+| Berg · ff | **mit Regel:** Vereisungsfilter (ff = 0 ≥ 3 h bei t < 0 °C und rh > 90 %) und ein Versatz je Station aus ≥ 14 Tagen vor dem Anker. Fusion 14 liegt heute 1–2 m/s über der Messung; ohne Versatz würde der Anker den Wind nur absenken, ob zu Recht, sagt eine Lage nicht. | 365 lieferten ff (Bozen 83, IMIS 198, Tirol 84), 364 davon im Katalog | obs/v1m + ff/fx/dd: ≈ +13 KB roh, +3 KB gz | ≈ 0,4–0,6 KB |
+| Berg · fx | **IMIS mit Regel:** 30-min-Maximum aus 5 s, die Stundenböe also aus zwei Werten, mit eigenem Faktor gegen die 3-s-Böe. **Tirol und Bozen nicht nutzbar**, solange die Böendefinition nicht belegt ist. | 198 (IMIS) | in ff enthalten | ≈ +0,1 KB |
+| Berg · rh/td | **Nicht nutzbar wie heute:** Die Engine verankert keine Feuchte, und IMIS steht 26 % der Stunden ≥ 12 h auf 100 %. **Mit Regel** ginge der Tiroler Taupunkt über den Stationswert; Fusion 14 ist dort 9–14 % zu trocken. | 175 (Tirol td) | ≈ +4 KB roh | ≈ 0,3 KB |
+| DMI · t | **mit Regel:** Länderregel DE → [DE, DK], Vermerk „DMI, CC BY 4.0“ mit Lizenzlink, neues Netz im Producer (Runner) | 25 im Cube | obs/v1 ≈ +9 KB roh, +2 KB gz | ≈ 0,1 KB |
+| DMI · Wind | **mit Regel:** nur Messhöhe 10 m (die anderen ohne Höhe oder mit 9,3 / 15 m auslassen) | 19 | in t enthalten | in t enthalten |
+| DMI · Böe | **mit Regel:** Stundenböe = Maximum der sechs `wind_max` (3 s, wie DWD), nur mit voller Stunde | 25 | in t enthalten | in t enthalten |
+| DMI · rh | wie Berg-rh: **nicht nutzbar wie heute** (kein Feuchte-Anker), mit Regel über den Taupunkt im Stationswert | 25 | in t enthalten | ≈ 0,1 KB |
+| DMI · Druck | **nicht nutzbar:** Die Engine verankert keinen Druck | 23 | — | — |
+| SWIS · ta | **mit Regel:** nur Werte nach der QC-Kette (harte Regeln, Nachbarband V-AW-62, Ausschluss der V-FB-6-Anlagen), Versatz +0,2 K (abends +0,4 K), Vermerk DWD/GeoNutzV | 1 316 (1 168 echte Zugänge) | eigene Datei ≈ 80 KB roh / 20 KB gz je Slot, Katalog ≈ 280 KB roh einmalig | ≈ 0,2 KB |
+| SWIS · td/rh | wie ta, **mit Regel** (td +0,37 K); als Feuchte nur über den Stationswert | 1 290 / 1 302 | in ta enthalten | in ta enthalten |
+| SWIS · ws/wg | **nicht nutzbar:** −1,3 m/s gegen DWD 10 m (nur 3 h gemessen), Masthöhe nicht 10 m und nirgends angegeben, kein Archiv für einen längeren Test | 736 / 656 | — | — |
+
+Ins Budget von 0,7 KB passen nur DMI-t und SWIS-ta zusammen. Der Bergwind, also der größte Zugewinn mit 1 122 Gletscherpunkten ohne Windstation, passt nicht hinein.
+
+### 3.6 Grenzen
+
+- **Ein Start:** 26.11. 21:10 UTC, eine kalte Inversionsnacht, wie in §2.
+- **Bergstationen:** 6,9 statt 14 Tage, weil das Archiv erst am 21.11. beginnt. Die Lage-Klassen folgen einer von mir gesetzten TPI-Regel. Die Windgruppen sind klein; die Messhöhe ist nicht bekannt.
+- **DMI:** 9 Stationen, ein flaches Ersatzgelände statt DEM, ohne Rauigkeit.
+- **SWIS:** Die Temperatur ist im Oktober gemessen (13.–26.10.), weil das lokale Straßenarchiv dort endet. Wind gibt es nur aus 3 h am 26.11.
+- **Schätzungen:** Die Größen von Dateien und Code sind nicht gebaut.
+
+### 3.7 Belege
+
+Die Skripte und Logs liegen nur im Scratchpad dieser Sitzung (`…/scratchpad/f1/`), nicht im Repo:
+- `a.mjs` / `a.log`: A.1–A.3 und A.5
+- `fc.mjs` mit `tap.mjs` und `register.mjs`: die Läufe von Fusion 14
+- `a4.mjs` / `a4.log`: A.4
+- `b.mjs` / `b.log`, `b5.mjs` / `b5.log`: B
+- `c.mjs` / `c.log`: C
+
+Die Datenquellen:
+- Archivkopie `glacier/v1` 21.–28.11. aus einer früheren Sitzung
+- `buscosun-glacier-cache/gm11/station-terrain.json`
+- Gletscherkatalog `20261120-1` aus `gm3c-snowpack/view-seed`
+- `buscosun-pruefstand/wahrheit/W1`
+- `buscosun-archiv/road/v1` mit Stand vom 28.10.
