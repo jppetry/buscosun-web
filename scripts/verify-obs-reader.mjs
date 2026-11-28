@@ -313,6 +313,23 @@ if (LIVE) {
   if (LIVE) { try { await V.liveVaf9({ add, O }); } catch (e) { add('(19) --live', false, String(e?.message ?? e)); } }
 }
 
+// (20) Fusion 15 candidate: every station of the glacier catalogue (imis, tirol, bz — the stations of obs/v1m) lies inside OBS_MTN_BOX
+{
+  const { existsSync } = await import('node:fs');
+  const local = join(ROOT, '..', 'buscosun-data', 'glacier', 'v1', 'stn', 'stations.json');
+  let cat = null, from = local;
+  try {
+    if (existsSync(local)) cat = JSON.parse(readFileSync(local, 'utf8'));
+    else { from = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1/stn/stations.json'; cat = await (await realFetch(from, { cache: 'no-cache' })).json(); }
+  } catch { cat = null; }
+  const st = [...(cat?.stations ?? []), ...(cat?.ext?.stations ?? [])].filter((s) => /^(imis|tirol|bz):/.test(s.id));
+  const out = st.filter((s) => !O.obsMountainCovers(s.lat, s.lon));
+  const b = O.OBS_MTN_BOX;
+  add('(20) Fusion-15-Kandidat: jede Station des Gletscher-Katalogs (imis, tirol, bz) liegt in OBS_MTN_BOX; Gegenprobe: ein Punkt knapp außerhalb jeder Kante liegt draußen',
+    st.length > 400 && out.length === 0 && !O.obsMountainCovers(b.s - 0.01, 10) && !O.obsMountainCovers(b.n + 0.01, 10) && !O.obsMountainCovers(47, b.w - 0.01) && !O.obsMountainCovers(47, b.e + 0.01) && O.obsMountainCovers(47, 10),
+    `${st.length} Stationen aus ${from} (${cat?.builtAt ?? '?'})${out.length ? `, draußen: ${out.slice(0, 3).map((s) => s.id).join(', ')}` : ''}`);
+}
+
 const passed = checks.filter((c) => c.ok).length;
 console.log(`\nverify:obs-reader ${passed}/${checks.length}`);
 process.exit(passed === checks.length ? 0 : 1);

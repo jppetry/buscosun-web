@@ -114,6 +114,8 @@ export function obsStoreOf(catalog: ObsCatalog, latest: ObsLatest, fetchedAt = D
 export interface ObsFetchOptions {
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
+  /** Fusion 15 candidate: the two ways of ANOTHER product of the same contract (`OBS_MTN_BASE`); absent = `obs/v1`. */
+  base?: { raw: string; cdn: string };
   hedgeMs?: number;
   timeoutMs?: number;
   /** Named events: the hedge fired, a way failed, which way answered. */
@@ -132,9 +134,10 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
   const f = opts.fetchImpl ?? fetch;
   const hedgeMs = opts.hedgeMs ?? OBS_HEDGE_MS;
   const timeoutMs = opts.timeoutMs ?? OBS_DEADLINE_MS;
+  const rawBase = opts.base?.raw ?? OBS_RAW_BASE, cdnBase = opts.base?.cdn ?? OBS_CDN_BASE;
   const ways: Array<{ name: 'raw' | 'cdn'; url: string }> = primary === 'raw'
-    ? [{ name: 'raw', url: `${OBS_RAW_BASE}/${path}` }, { name: 'cdn', url: `${OBS_CDN_BASE}/${path}` }]
-    : [{ name: 'cdn', url: `${OBS_CDN_BASE}/${path}` }, { name: 'raw', url: `${OBS_RAW_BASE}/${path}` }];
+    ? [{ name: 'raw', url: `${rawBase}/${path}` }, { name: 'cdn', url: `${cdnBase}/${path}` }]
+    : [{ name: 'cdn', url: `${cdnBase}/${path}` }, { name: 'raw', url: `${rawBase}/${path}` }];
   const acs = ways.map(() => new AbortController());
   return new Promise<unknown>((resolve, reject) => {
     let settled = false;
@@ -191,9 +194,9 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
 }
 
 interface Memo<T> { at: number; p: Promise<T> }
-const memo: { catalog: Memo<ObsCatalog> | null; latest: Memo<ObsLatest> | null } = { catalog: null, latest: null };
-/** Verifier: forget the memoised files. */
-export function resetObsMemo(): void { memo.catalog = null; memo.latest = null; }
+const memo: { catalog: Memo<ObsCatalog> | null; latest: Memo<ObsLatest> | null; mtnCatalog: Memo<ObsCatalog> | null; mtnLatest: Memo<ObsLatest> | null } = { catalog: null, latest: null, mtnCatalog: null, mtnLatest: null };
+/** Verifier: forget the memoised files (both products). */
+export function resetObsMemo(): void { memo.catalog = null; memo.latest = null; memo.mtnCatalog = null; memo.mtnLatest = null; }
 
 /** Waits for a shared promise, but gives up on the caller's signal (the shared fetch goes on for the next caller). */
 function withSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -206,7 +209,7 @@ function withSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-function memoised<T>(key: 'catalog' | 'latest', ttlMs: number, make: () => Promise<T>, nowMs: number): Promise<T> {
+function memoised<T>(key: 'catalog' | 'latest' | 'mtnCatalog' | 'mtnLatest', ttlMs: number, make: () => Promise<T>, nowMs: number): Promise<T> {
   const slot = memo as unknown as Record<string, Memo<T> | null>;
   const m = slot[key];
   if (m && nowMs - m.at < ttlMs) return m.p;
@@ -240,6 +243,98 @@ export function loadObsLatest(opts: ObsLoadOptions = {}): Promise<ObsLatest> {
 export async function loadObsStore(opts: ObsLoadOptions = {}): Promise<ObsStore> {
   const [catalog, latest] = await Promise.all([loadObsCatalog(opts), loadObsLatest(opts)]);
   return obsStoreOf(catalog, latest, opts.nowMs ?? Date.now());
+}
+
+// ---------------------------------------------------------------------------
+// Fusion 15 candidate (`CubeIo.obsMountain`, off by default): the mountain file `obs/v1m` - the temperature of the networks
+// imis/tirol/bz after the QC of `scripts/obs/mountainQc.mjs`, in the contract of `obs/v1` (`scripts/obs/mountain-obs.mjs`).
+// ---------------------------------------------------------------------------
+
+export const OBS_MTN_DIR = 'obs/v1m';
+export const OBS_MTN_BASE = Object.freeze({
+  raw: `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${OBS_MTN_DIR}`,
+  cdn: `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${OBS_MTN_DIR}`,
+});
+/** The mountain file is rebuilt every 30 min (glacier station run, cron :12/:42); older than this it is stale. set (Fusion 15, C1). */
+export const OBS_MTN_PRODUCT_MAX_AGE_MS = 75 * 60_000;
+/**
+ * The only points that read the mountain file: the box of the stations of the glacier catalogue (imis, tirol, bz; 26.11.2026:
+ * 45,972-47,672 N, 6,784-12,794 E) plus 50 km, rounded outwards. Outside it the candidate makes no request at all. set
+ * (Fusion 15, C1); `verify:obs-reader` checks that every station of the catalogue lies inside.
+ */
+export const OBS_MTN_BOX = Object.freeze({ s: 45.52, n: 48.13, w: 6.11, e: 13.47 });
+export const obsMountainCovers = (lat: number, lon: number): boolean =>
+  isNum(lat) && isNum(lon) && lat >= OBS_MTN_BOX.s && lat <= OBS_MTN_BOX.n && lon >= OBS_MTN_BOX.w && lon <= OBS_MTN_BOX.e;
+/** How many temperature stations (obs/v1 and obs/v1m together) the candidate pool takes, nearest first. set (C2). */
+export const OBS_MTN_POOL = 40;
+/** How many of them at most join the anchor as temperature-only measurements. set (C2). */
+export const OBS_MTN_ADD = 6;
+/** The product countries the mountain file serves a point of `country` with: South Tyrol (IT) only for points treated as AT. */
+export const obsMountainCountriesOf = (country: string): readonly string[] => (country === 'AT' ? ['AT', 'IT'] : obsCountriesOf(country));
+
+export type ObsMountainState = { ok: true; store: ObsStore; ageMin: number } | { ok: false; why: string };
+
+/**
+ * The mountain file (catalogue jsDelivr first, latest raw first - like `obs/v1`), with its own memo keys and age limit. Never
+ * throws: a missing, broken or stale file is `{ ok: false, why }`, and the caller computes as without the candidate.
+ */
+export async function loadObsMountain(opts: ObsLoadOptions = {}): Promise<ObsMountainState> {
+  const nowMs = opts.nowMs ?? Date.now();
+  const { signal, ...rest } = opts;
+  const o = { ...rest, base: OBS_MTN_BASE };
+  try {
+    const [catalog, latest] = await Promise.all([
+      withSignal(memoised('mtnCatalog', OBS_CATALOG_MEMO_MS, async () => {
+        const c = parseObsCatalog(await fetchObsJson(OBS_CATALOG_PATH, 'cdn', o));
+        if (!c) throw new Error(`${OBS_MTN_DIR}/${OBS_CATALOG_PATH} hat nicht die Form obs/stations Schema ${OBS_SCHEMA}`);
+        return c;
+      }, nowMs), signal),
+      withSignal(memoised('mtnLatest', OBS_LATEST_MEMO_MS, async () => {
+        const l = parseObsLatest(await fetchObsJson(OBS_LATEST_PATH, 'raw', o));
+        if (!l) throw new Error(`${OBS_MTN_DIR}/${OBS_LATEST_PATH} hat nicht die Form obs/latest Schema ${OBS_SCHEMA}`);
+        return l;
+      }, nowMs), signal),
+    ]);
+    const ageMs = nowMs - Date.parse(latest.builtAt);
+    if (!(ageMs <= OBS_MTN_PRODUCT_MAX_AGE_MS)) return { ok: false, why: `${OBS_MTN_DIR}/${OBS_LATEST_PATH} ist ${Number.isFinite(ageMs) ? `${Math.round(ageMs / 60_000)} min` : 'unbekannt'} alt (Grenze ${OBS_MTN_PRODUCT_MAX_AGE_MS / 60_000} min)` };
+    return { ok: true, store: obsStoreOf(catalog, latest, nowMs), ageMin: Math.round(ageMs / 60_000) };
+  } catch (e) {
+    return { ok: false, why: `${OBS_MTN_DIR}: ${String((e as Error)?.message ?? e)}` };
+  }
+}
+
+/** One temperature of the candidate pool: a station of `obs/v1` or of the mountain file, its value at its own stamp. */
+export interface ObsTempCandidate { id: string; stationId: string; source: string; name: string; lat: number; lon: number; elev: number; distanceM: number; ms: number; t: number; mountain: boolean }
+
+/**
+ * The candidate pool of a point (pure): every station of `obs/v1` (the point's product countries, the temperature at its own stamp,
+ * V-AF-9) and of the mountain file (`obsMountainCountriesOf`) whose temperature is at most `OBS_MAX_AGE_MS` old and not in the
+ * future, the `k` nearest together. Which of them join the anchor decides the engine side (`mountainObsOf` in `cubeSource.ts`).
+ */
+export function obsTempPool(v1: ObsStore | null, mtn: ObsStore | null, lat: number, lon: number, country: string, nowMs: number, k = OBS_MTN_POOL): ObsTempCandidate[] {
+  const out: ObsTempCandidate[] = [];
+  const ok = (ms: number) => Number.isFinite(ms) && ms <= nowMs && nowMs - ms <= OBS_MAX_AGE_MS;
+  if (v1) {
+    const cs = obsCountriesOf(country);
+    for (const st of v1.catalog.stations) {
+      if (!cs.includes(st.country)) continue;
+      const t = obsVarsOf(v1.latest.stations[st.id], nowMs)?.vars.t;
+      if (!t || !ok(t.ms)) continue;
+      out.push({ id: st.id, stationId: obsStationIdOf(st.id), source: obsModelOf(st.country), name: st.name, lat: st.lat, lon: st.lon, elev: st.elev, distanceM: obsDistanceM(lat, lon, st.lat, st.lon), ms: t.ms, t: t.v, mountain: false });
+    }
+  }
+  if (mtn) {
+    const cs = obsMountainCountriesOf(country);
+    for (const st of mtn.catalog.stations) {
+      if (!cs.includes(st.country)) continue;
+      const e = mtn.latest.stations[st.id];
+      const ms = e?.t ? Date.parse(e.t) : NaN, t = e?.v?.t;
+      if (!isNum(t) || !ok(ms)) continue;
+      out.push({ id: st.id, stationId: st.id, source: st.networks[0] ?? 'mountain', name: st.name, lat: st.lat, lon: st.lon, elev: st.elev, distanceM: obsDistanceM(lat, lon, st.lat, st.lon), ms, t, mountain: true });
+    }
+  }
+  out.sort((a, b) => a.distanceM - b.distanceM || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return out.slice(0, Math.max(0, k));
 }
 
 // ---------------------------------------------------------------------------
