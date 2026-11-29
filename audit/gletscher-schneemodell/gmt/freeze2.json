@@ -1,0 +1,1301 @@
+{
+ "test": "GM-T2",
+ "what": "Second look at GM-T, test only. Not a calibration: no factor, density or threshold is changed, fitted or proposed. No change to the model or its switches.",
+ "frozenAt": "2026-11-29T17:43:43.781Z",
+ "base": {
+  "freeze": {
+   "file": "freeze.json",
+   "sha256": "1df9b53a4bffcd11ac974d02e9ff4223dac85b5834f19a4950f0b04d5a13a48f"
+  },
+  "report": {
+   "file": "report.json",
+   "sha256": "031760b8144a91c99ad0037d47f3da4e056b4e6232335a145f0a521b2645360d",
+   "note": "GM-T scores; the station-window classification below is taken from it unchanged"
+  },
+  "terrain": {
+   "file": "C:/dev/buscosun-glacier-cache/gm11/station-terrain.json",
+   "sha256": "9f36ccd34b2349ca0b728de559983ec3ff7c465b0df7a12d11170158d8385d30",
+   "kind": "glacier/station-terrain",
+   "builtAt": "2026-11-28",
+   "build": "20261120-1",
+   "dem": "Copernicus DEM GLO-30 (tiles of the cache)"
+  }
+ },
+ "period": {
+  "from": "2026-11-24T17:00:00Z",
+  "newestArchivedRun": "2026112905",
+  "windows": [
+   {
+    "A": "2026112417",
+    "B": "2026112517",
+    "seed": true
+   },
+   {
+    "A": "2026112517",
+    "B": "2026112617",
+    "seed": true
+   },
+   {
+    "A": "2026112617",
+    "B": "2026112717",
+    "seed": false
+   },
+   {
+    "A": "2026112717",
+    "B": "2026112817",
+    "seed": false
+   }
+  ],
+  "windowRule": "24-h windows 17 UTC → 17 UTC, non-overlapping (as gm11-windows.mjs). The hours after the last 17-UTC run up to the newest archived run form no complete 24-h window and are not scored."
+ },
+ "classification": {
+  "rule": "same events and dry days as GM-T (freeze.json eventRule; kinds as scored in report.json). A subset only removes pairs; a station-window keeps its GM-T kind and drops out when no pair of the subset is left",
+  "events": [
+   "2026112517|ch:GUE",
+   "2026112517|imis:BEL2",
+   "2026112517|imis:BER2",
+   "2026112517|imis:BIN4",
+   "2026112517|imis:BOR2",
+   "2026112517|imis:DIA2",
+   "2026112517|imis:FNH2",
+   "2026112517|imis:SPN2",
+   "2026112517|imis:SPN3",
+   "2026112617|at:11316",
+   "2026112617|at:11343",
+   "2026112617|bz:15000SF",
+   "2026112617|bz:54100SF",
+   "2026112617|ch:GRH",
+   "2026112617|imis:ADE2",
+   "2026112617|imis:ALB2",
+   "2026112617|imis:BER2",
+   "2026112617|imis:BER3",
+   "2026112617|imis:BEV2",
+   "2026112617|imis:BIN4",
+   "2026112617|imis:BOV2",
+   "2026112617|imis:DAV2",
+   "2026112617|imis:ELA2",
+   "2026112617|imis:FIR2",
+   "2026112617|imis:FIS2",
+   "2026112617|imis:FLU2",
+   "2026112617|imis:GAD2",
+   "2026112617|imis:GAN2",
+   "2026112617|imis:GLA2",
+   "2026112617|imis:GOM2",
+   "2026112617|imis:GUT2",
+   "2026112617|imis:LAG2",
+   "2026112617|imis:LHO2",
+   "2026112617|imis:LUM2",
+   "2026112617|imis:LUM3",
+   "2026112617|imis:MEI2",
+   "2026112617|imis:MUT2",
+   "2026112617|imis:ORT2",
+   "2026112617|imis:SAA5",
+   "2026112617|imis:SCA2",
+   "2026112617|imis:SMN2",
+   "2026112617|imis:TAM2",
+   "2026112617|imis:TIT2",
+   "2026112617|imis:TUJ2",
+   "2026112617|imis:URS2",
+   "2026112617|imis:VSC2",
+   "2026112617|imis:ZNZ2",
+   "2026112617|tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+   "2026112617|tirol:46f149e9-fd17-3354-836f-b18724221911",
+   "2026112617|tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e",
+   "2026112617|tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+   "2026112617|tirol:5769e2d4-77f2-4a97-c521-f7929db270ae",
+   "2026112617|tirol:66d322a5-d80e-2b4e-e214-7adefeb2873c",
+   "2026112617|tirol:707b4417-4828-e0a3-c590-4dadf5573291",
+   "2026112617|tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a",
+   "2026112617|tirol:7a0fbd74-0656-8f50-97d6-06907b5ba7fc",
+   "2026112617|tirol:81500c11-6a2e-d8f2-7e38-ef2550d8ec41",
+   "2026112617|tirol:95ae660f-fa3a-43df-a50a-bc8710fb380f",
+   "2026112617|tirol:986e2d4a-7058-c335-9102-b1289ce99288",
+   "2026112617|tirol:9f2faaa5-9c72-71df-8820-4cda2eab7932",
+   "2026112617|tirol:a10ecab9-f1ec-05d2-928e-d1931fb051a2",
+   "2026112617|tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+   "2026112617|tirol:ceaee63b-8f00-9082-05c2-8e658bc1669a",
+   "2026112617|tirol:d23dbf74-1f6b-5c37-337e-0875ba456823",
+   "2026112617|tirol:dd449fb2-84b5-7e0a-c3be-1e7e07fd04f6",
+   "2026112617|tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+   "2026112617|tirol:e1506f47-cf55-bc14-286d-ac987a24d58a",
+   "2026112617|tirol:eadf72b0-3690-83a1-4261-eb7cf53401c3",
+   "2026112617|tirol:edee7151-0f19-94ed-9e04-d455177dd851",
+   "2026112717|tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e"
+  ],
+  "dry": [
+   "2026112517|at:11268",
+   "2026112517|at:11316",
+   "2026112517|at:11343",
+   "2026112517|bz:15000SF",
+   "2026112517|imis:CMA2",
+   "2026112517|imis:GLA2",
+   "2026112517|imis:LUM2",
+   "2026112517|imis:MEI2",
+   "2026112517|imis:MUT2",
+   "2026112517|imis:ORT2",
+   "2026112517|imis:SCA2",
+   "2026112517|imis:SMN2",
+   "2026112517|imis:TAM2",
+   "2026112517|imis:TIT2",
+   "2026112517|tirol:089a933f-6efd-4c92-822b-fa65fef32380",
+   "2026112517|tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+   "2026112517|tirol:46f149e9-fd17-3354-836f-b18724221911",
+   "2026112517|tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e",
+   "2026112517|tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+   "2026112517|tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a",
+   "2026112517|tirol:7a0fbd74-0656-8f50-97d6-06907b5ba7fc",
+   "2026112517|tirol:81500c11-6a2e-d8f2-7e38-ef2550d8ec41",
+   "2026112517|tirol:986e2d4a-7058-c335-9102-b1289ce99288",
+   "2026112517|tirol:9f2faaa5-9c72-71df-8820-4cda2eab7932",
+   "2026112517|tirol:a10ecab9-f1ec-05d2-928e-d1931fb051a2",
+   "2026112517|tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+   "2026112517|tirol:ceaee63b-8f00-9082-05c2-8e658bc1669a",
+   "2026112517|tirol:d23dbf74-1f6b-5c37-337e-0875ba456823",
+   "2026112517|tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+   "2026112517|tirol:eadf72b0-3690-83a1-4261-eb7cf53401c3",
+   "2026112517|tirol:edee7151-0f19-94ed-9e04-d455177dd851",
+   "2026112717|at:11343",
+   "2026112717|bz:54100SF",
+   "2026112717|imis:ADE2",
+   "2026112717|imis:ALB2",
+   "2026112717|imis:ANV3",
+   "2026112717|imis:ARO2",
+   "2026112717|imis:ARO3",
+   "2026112717|imis:ATT2",
+   "2026112717|imis:BED4",
+   "2026112717|imis:BEL2",
+   "2026112717|imis:BER2",
+   "2026112717|imis:BER3",
+   "2026112717|imis:BIN4",
+   "2026112717|imis:BOR2",
+   "2026112717|imis:BOV2",
+   "2026112717|imis:CMA2",
+   "2026112717|imis:DAV2",
+   "2026112717|imis:DIA2",
+   "2026112717|imis:EGH2",
+   "2026112717|imis:ELA2",
+   "2026112717|imis:FIR2",
+   "2026112717|imis:FIS2",
+   "2026112717|imis:FLU2",
+   "2026112717|imis:FNH2",
+   "2026112717|imis:FOU2",
+   "2026112717|imis:FUL2",
+   "2026112717|imis:GAD2",
+   "2026112717|imis:GAN2",
+   "2026112717|imis:GLA2",
+   "2026112717|imis:GOM2",
+   "2026112717|imis:GOM3",
+   "2026112717|imis:GOR2",
+   "2026112717|imis:GOS2",
+   "2026112717|imis:GUT2",
+   "2026112717|imis:KES2",
+   "2026112717|imis:LAG2",
+   "2026112717|imis:LHO2",
+   "2026112717|imis:LUK2",
+   "2026112717|imis:LUM2",
+   "2026112717|imis:LUM3",
+   "2026112717|imis:MEI2",
+   "2026112717|imis:MUT2",
+   "2026112717|imis:OBW2",
+   "2026112717|imis:ORT2",
+   "2026112717|imis:SAA4",
+   "2026112717|imis:SAA5",
+   "2026112717|imis:SCA2",
+   "2026112717|imis:SPN2",
+   "2026112717|imis:SPN3",
+   "2026112717|imis:TAM2",
+   "2026112717|imis:TIT2",
+   "2026112717|imis:TRU2",
+   "2026112717|imis:TUJ2",
+   "2026112717|imis:TUM2",
+   "2026112717|imis:URS2",
+   "2026112717|imis:VDS2",
+   "2026112717|imis:ZER2",
+   "2026112717|imis:ZER4",
+   "2026112717|imis:ZNZ2",
+   "2026112717|tirol:089a933f-6efd-4c92-822b-fa65fef32380",
+   "2026112717|tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+   "2026112717|tirol:46f149e9-fd17-3354-836f-b18724221911",
+   "2026112717|tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+   "2026112717|tirol:95ae660f-fa3a-43df-a50a-bc8710fb380f",
+   "2026112717|tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+   "2026112717|tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+   "2026112717|tirol:edee7151-0f19-94ed-9e04-d455177dd851",
+   "2026112817|at:11268",
+   "2026112817|at:11316",
+   "2026112817|at:11343",
+   "2026112817|bz:15000SF",
+   "2026112817|bz:54100SF",
+   "2026112817|imis:ADE2",
+   "2026112817|imis:ALB2",
+   "2026112817|imis:ANV3",
+   "2026112817|imis:ARO2",
+   "2026112817|imis:ARO3",
+   "2026112817|imis:ATT2",
+   "2026112817|imis:BED4",
+   "2026112817|imis:BEL2",
+   "2026112817|imis:BER2",
+   "2026112817|imis:BER3",
+   "2026112817|imis:BEV2",
+   "2026112817|imis:BIN4",
+   "2026112817|imis:BOR2",
+   "2026112817|imis:BOV2",
+   "2026112817|imis:CMA2",
+   "2026112817|imis:DAV2",
+   "2026112817|imis:DIA2",
+   "2026112817|imis:EGH2",
+   "2026112817|imis:ELA2",
+   "2026112817|imis:FIR2",
+   "2026112817|imis:FIS2",
+   "2026112817|imis:FLU2",
+   "2026112817|imis:FNH2",
+   "2026112817|imis:FOU2",
+   "2026112817|imis:FUL2",
+   "2026112817|imis:GAN2",
+   "2026112817|imis:GLA2",
+   "2026112817|imis:GOM2",
+   "2026112817|imis:GOM3",
+   "2026112817|imis:GOR2",
+   "2026112817|imis:GOS2",
+   "2026112817|imis:GUT2",
+   "2026112817|imis:KES2",
+   "2026112817|imis:LHO2",
+   "2026112817|imis:LUK2",
+   "2026112817|imis:LUM2",
+   "2026112817|imis:LUM3",
+   "2026112817|imis:MEI2",
+   "2026112817|imis:MUT2",
+   "2026112817|imis:OBW2",
+   "2026112817|imis:ORT2",
+   "2026112817|imis:SAA2",
+   "2026112817|imis:SAA4",
+   "2026112817|imis:SAA5",
+   "2026112817|imis:SCA2",
+   "2026112817|imis:SMN2",
+   "2026112817|imis:SPN2",
+   "2026112817|imis:SPN3",
+   "2026112817|imis:STN2",
+   "2026112817|imis:TAM2",
+   "2026112817|imis:TIT2",
+   "2026112817|imis:TRU2",
+   "2026112817|imis:TUJ2",
+   "2026112817|imis:TUM2",
+   "2026112817|imis:URS2",
+   "2026112817|imis:VDS2",
+   "2026112817|imis:VSC2",
+   "2026112817|imis:ZER2",
+   "2026112817|imis:ZER4",
+   "2026112817|imis:ZNZ2",
+   "2026112817|tirol:089a933f-6efd-4c92-822b-fa65fef32380",
+   "2026112817|tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+   "2026112817|tirol:46f149e9-fd17-3354-836f-b18724221911",
+   "2026112817|tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e",
+   "2026112817|tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+   "2026112817|tirol:5769e2d4-77f2-4a97-c521-f7929db270ae",
+   "2026112817|tirol:66d322a5-d80e-2b4e-e214-7adefeb2873c",
+   "2026112817|tirol:707b4417-4828-e0a3-c590-4dadf5573291",
+   "2026112817|tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a",
+   "2026112817|tirol:7a0fbd74-0656-8f50-97d6-06907b5ba7fc",
+   "2026112817|tirol:81500c11-6a2e-d8f2-7e38-ef2550d8ec41",
+   "2026112817|tirol:95ae660f-fa3a-43df-a50a-bc8710fb380f",
+   "2026112817|tirol:986e2d4a-7058-c335-9102-b1289ce99288",
+   "2026112817|tirol:9f2faaa5-9c72-71df-8820-4cda2eab7932",
+   "2026112817|tirol:a10ecab9-f1ec-05d2-928e-d1931fb051a2",
+   "2026112817|tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+   "2026112817|tirol:ceaee63b-8f00-9082-05c2-8e658bc1669a",
+   "2026112817|tirol:d23dbf74-1f6b-5c37-337e-0875ba456823",
+   "2026112817|tirol:dd449fb2-84b5-7e0a-c3be-1e7e07fd04f6",
+   "2026112817|tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+   "2026112817|tirol:e1506f47-cf55-bc14-286d-ac987a24d58a",
+   "2026112817|tirol:eadf72b0-3690-83a1-4261-eb7cf53401c3",
+   "2026112817|tirol:edee7151-0f19-94ed-9e04-d455177dd851"
+  ]
+ },
+ "subsets": {
+  "all": "every pair, as GM-T",
+  "S1": "only pairs with at = \"inside\" (station between tongue and top of the glacier, as the pair of run B says)",
+  "S2": "only stations not classed ridge/summit: pos500 (TPI500, station-terrain.json) < +30 m, the rule of F1 (audit/fusion-15.md A.2: ridge/summit = TPI500 ≥ +30 m); a station without terrain is not in S2",
+  "S1∩S2": "both"
+ },
+ "measures": {
+  "snowpack": "as GM-T: fresh = F × Σ sn × 100 / rhoNew at station elevation (frozen in freeze.json); Δm for dry days",
+  "C": "the new snow the page shows today: Σ sn over the 24 h (melt/wx, solid precipitation of buscosun Fusion at the three elevations, mm water equivalent, NO country factor), hours chained as the snowpack replays them, levels and owner as the snowpack maps them, brought to station elevation with atElevation (linear between levels, clamped), × 100 / rhoNew (96 kg/m³, the density of the snowpack). The page shows no new snow for a glacier without own forcing (glacierSnowView.ts: f ≠ own ⇒ \"neighbour\"), so C cells use only pairs whose glacier has f = own in run B, and the snowpack is scored beside it on the same pairs",
+  "unit": "station-window; values are the median over the station's pairs in the subset"
+ },
+ "criteria": {
+  "a": {
+   "text": "event sums: model new snow (fresh) at station elevation within a factor 1.5 of the measured rise in at least 2 of 3 events",
+   "within": [
+    0.6666666666666666,
+    1.5
+   ],
+   "minShare": 0.6666666666666666,
+   "minEvents": 10,
+   "belowMin": "too thin (< 10 events) — no verdict"
+  },
+  "b": {
+   "text": "dry days: model change and measured change have the same sign on ≥ 70 % of station-days",
+   "minShare": 0.7,
+   "signTolerance": 0.5,
+   "sign": "sign(x) = 0 if |x| < 0.5 cm, else ±1",
+   "minStationDays": 20,
+   "belowMin": "too thin — no verdict",
+   "appliesTo": "snowpack only (C carries no settling, its change is never negative)"
+  },
+  "c": {
+   "text": "no systematic bias by country larger than ±30 % on event sums",
+   "bias": "Σ fresh / Σ Δv − 1 over the events of a country (country = majority of the station's glaciers)",
+   "maxAbs": 0.3,
+   "minEventsPerCountry": 10,
+   "verdict": "fail if any country with ≥ 10 events exceeds ±30 %; pass if at least one country has ≥ 10 events and all such are within; too thin if none has 10; countries below 10 named as too thin"
+  },
+  "thin": "every cell and every country cell with fewer than 10 events is reported as too thin (GM-T2 step 2)"
+ },
+ "cells": [
+  {
+   "cell": "snowpack · all",
+   "subset": "all",
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "b",
+    "c"
+   ],
+   "note": "reproduces GM-T (with the GM-T2 minimum of 10)"
+  },
+  {
+   "cell": "snowpack · S1",
+   "subset": "S1",
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "cell": "snowpack · S2",
+   "subset": "S2",
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "cell": "snowpack · S1∩S2",
+   "subset": "S1∩S2",
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "cell": "snowpack · all · own",
+   "subset": "all",
+   "own": true,
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "c"
+   ],
+   "note": "beside C"
+  },
+  {
+   "cell": "C · all",
+   "subset": "all",
+   "own": true,
+   "measure": "C",
+   "criteria": [
+    "a",
+    "c"
+   ]
+  },
+  {
+   "cell": "snowpack · S1 · own",
+   "subset": "S1",
+   "own": true,
+   "measure": "snowpack",
+   "criteria": [
+    "a",
+    "c"
+   ],
+   "note": "beside C"
+  },
+  {
+   "cell": "C · S1",
+   "subset": "S1",
+   "own": true,
+   "measure": "C",
+   "criteria": [
+    "a",
+    "c"
+   ]
+  }
+ ],
+ "questions": [
+  "does the snowpack's overshoot shrink inside the elevation range (S1 against all)?",
+  "is C closer to the stations than the snowpack, by how much, by country (|Σ-bias| and share within ×1.5, same pairs)?"
+ ],
+ "stations": {
+  "ridge": 30,
+  "count": 94,
+  "inS2": 71,
+  "byTerrain": {
+   "not-ridge": 71,
+   "no-terrain": 4,
+   "ridge-summit": 19
+  },
+  "list": [
+   {
+    "id": "at:11268",
+    "net": "at",
+    "z": 2520,
+    "country": "AT",
+    "pos500": -23.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "at:11316",
+    "net": "at",
+    "z": 2864,
+    "country": "AT",
+    "pos500": null,
+    "terrain": "no-terrain",
+    "inS2": false
+   },
+   {
+    "id": "at:11343",
+    "net": "at",
+    "z": 3109,
+    "country": "AT",
+    "pos500": 222.8,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "bz:15000SF",
+    "net": "bz",
+    "z": 3035,
+    "country": "AT",
+    "pos500": -23.8,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "bz:54100SF",
+    "net": "bz",
+    "z": 2450,
+    "country": "AT",
+    "pos500": -5.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "ch:GRH",
+    "net": "ch",
+    "z": 1980,
+    "country": "CH",
+    "pos500": null,
+    "terrain": "no-terrain",
+    "inS2": false
+   },
+   {
+    "id": "ch:GUE",
+    "net": "ch",
+    "z": 2286,
+    "country": "CH",
+    "pos500": null,
+    "terrain": "no-terrain",
+    "inS2": false
+   },
+   {
+    "id": "imis:ADE2",
+    "net": "imis",
+    "z": 2304,
+    "country": "CH",
+    "pos500": -21.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ALB2",
+    "net": "imis",
+    "z": 2322,
+    "country": "CH",
+    "pos500": -21.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ANV3",
+    "net": "imis",
+    "z": 2589,
+    "country": "CH",
+    "pos500": -17.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ARO2",
+    "net": "imis",
+    "z": 2847,
+    "country": "CH",
+    "pos500": 6.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ARO3",
+    "net": "imis",
+    "z": 2602,
+    "country": "CH",
+    "pos500": -6.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ATT2",
+    "net": "imis",
+    "z": 2550,
+    "country": "CH",
+    "pos500": -30.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BED4",
+    "net": "imis",
+    "z": 2305,
+    "country": "CH",
+    "pos500": -36.8,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BEL2",
+    "net": "imis",
+    "z": 2554,
+    "country": "CH",
+    "pos500": -35.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BER2",
+    "net": "imis",
+    "z": 2447,
+    "country": "CH",
+    "pos500": -11.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BER3",
+    "net": "imis",
+    "z": 2625,
+    "country": "CH",
+    "pos500": -30.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BEV2",
+    "net": "imis",
+    "z": 2512,
+    "country": "CH",
+    "pos500": -36.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BIN4",
+    "net": "imis",
+    "z": 2354,
+    "country": "CH",
+    "pos500": -25.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BOR2",
+    "net": "imis",
+    "z": 2517,
+    "country": "CH",
+    "pos500": 6.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:BOV2",
+    "net": "imis",
+    "z": 2687,
+    "country": "CH",
+    "pos500": 19.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:CMA2",
+    "net": "imis",
+    "z": 2325,
+    "country": "CH",
+    "pos500": -1.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:DAV2",
+    "net": "imis",
+    "z": 2558,
+    "country": "CH",
+    "pos500": -32.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:DIA2",
+    "net": "imis",
+    "z": 2569,
+    "country": "CH",
+    "pos500": -12.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:EGH2",
+    "net": "imis",
+    "z": 2500,
+    "country": "CH",
+    "pos500": 11.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ELA2",
+    "net": "imis",
+    "z": 2726,
+    "country": "CH",
+    "pos500": -14.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:FIR2",
+    "net": "imis",
+    "z": 2111,
+    "country": "CH",
+    "pos500": -32.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:FIS2",
+    "net": "imis",
+    "z": 2155,
+    "country": "CH",
+    "pos500": 118,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:FLU2",
+    "net": "imis",
+    "z": 2394,
+    "country": "CH",
+    "pos500": 0.9,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:FNH2",
+    "net": "imis",
+    "z": 2252,
+    "country": "CH",
+    "pos500": -38.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:FOU2",
+    "net": "imis",
+    "z": 2800,
+    "country": "CH",
+    "pos500": 16.8,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:FUL2",
+    "net": "imis",
+    "z": 2602,
+    "country": "CH",
+    "pos500": -8.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:GAD2",
+    "net": "imis",
+    "z": 2063,
+    "country": "CH",
+    "pos500": 125.3,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:GAN2",
+    "net": "imis",
+    "z": 2710,
+    "country": "CH",
+    "pos500": -1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:GLA2",
+    "net": "imis",
+    "z": 1632,
+    "country": "CH",
+    "pos500": null,
+    "terrain": "no-terrain",
+    "inS2": false
+   },
+   {
+    "id": "imis:GOM2",
+    "net": "imis",
+    "z": 2439,
+    "country": "CH",
+    "pos500": -43.8,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:GOM3",
+    "net": "imis",
+    "z": 2427,
+    "country": "CH",
+    "pos500": 42,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:GOR2",
+    "net": "imis",
+    "z": 2953,
+    "country": "CH",
+    "pos500": -1.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:GOS2",
+    "net": "imis",
+    "z": 2325,
+    "country": "CH",
+    "pos500": -23.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:GUT2",
+    "net": "imis",
+    "z": 2115,
+    "country": "CH",
+    "pos500": 53.8,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:KES2",
+    "net": "imis",
+    "z": 2727,
+    "country": "CH",
+    "pos500": -69.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:LAG2",
+    "net": "imis",
+    "z": 2730,
+    "country": "CH",
+    "pos500": -15.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:LHO2",
+    "net": "imis",
+    "z": 2150,
+    "country": "CH",
+    "pos500": 38.9,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:LUK2",
+    "net": "imis",
+    "z": 2555,
+    "country": "CH",
+    "pos500": -74.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:LUM2",
+    "net": "imis",
+    "z": 2365,
+    "country": "CH",
+    "pos500": 122.6,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:LUM3",
+    "net": "imis",
+    "z": 2355,
+    "country": "CH",
+    "pos500": 118.1,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:MEI2",
+    "net": "imis",
+    "z": 2220,
+    "country": "CH",
+    "pos500": -6.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:MUT2",
+    "net": "imis",
+    "z": 2481,
+    "country": "CH",
+    "pos500": 0.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:OBW2",
+    "net": "imis",
+    "z": 2432,
+    "country": "CH",
+    "pos500": -0.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ORT2",
+    "net": "imis",
+    "z": 1824,
+    "country": "CH",
+    "pos500": 69.1,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:PUZ2",
+    "net": "imis",
+    "z": 2196,
+    "country": "CH",
+    "pos500": -5.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SAA2",
+    "net": "imis",
+    "z": 2480,
+    "country": "CH",
+    "pos500": -8.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SAA4",
+    "net": "imis",
+    "z": 2680,
+    "country": "CH",
+    "pos500": -5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SAA5",
+    "net": "imis",
+    "z": 2952,
+    "country": "CH",
+    "pos500": -3.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SCA2",
+    "net": "imis",
+    "z": 2032,
+    "country": "CH",
+    "pos500": -48,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SMN2",
+    "net": "imis",
+    "z": 2512,
+    "country": "AT",
+    "pos500": -34.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SPN2",
+    "net": "imis",
+    "z": 2620,
+    "country": "CH",
+    "pos500": -10.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:SPN3",
+    "net": "imis",
+    "z": 2424,
+    "country": "CH",
+    "pos500": -42.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:STN2",
+    "net": "imis",
+    "z": 2914,
+    "country": "CH",
+    "pos500": -33.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:TAM2",
+    "net": "imis",
+    "z": 2468,
+    "country": "CH",
+    "pos500": -42.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:TIT2",
+    "net": "imis",
+    "z": 2149,
+    "country": "CH",
+    "pos500": 40.2,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "imis:TRU2",
+    "net": "imis",
+    "z": 2459,
+    "country": "CH",
+    "pos500": -6.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:TUJ2",
+    "net": "imis",
+    "z": 2262,
+    "country": "CH",
+    "pos500": 1.9,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:TUM2",
+    "net": "imis",
+    "z": 2191,
+    "country": "CH",
+    "pos500": -4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:URS2",
+    "net": "imis",
+    "z": 2169,
+    "country": "CH",
+    "pos500": 7.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:VDS2",
+    "net": "imis",
+    "z": 2385,
+    "country": "CH",
+    "pos500": 10.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:VSC2",
+    "net": "imis",
+    "z": 2914,
+    "country": "CH",
+    "pos500": -11.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ZER2",
+    "net": "imis",
+    "z": 2752,
+    "country": "CH",
+    "pos500": -71.3,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ZER4",
+    "net": "imis",
+    "z": 2408,
+    "country": "CH",
+    "pos500": -25.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "imis:ZNZ2",
+    "net": "imis",
+    "z": 2677,
+    "country": "CH",
+    "pos500": -15.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:089a933f-6efd-4c92-822b-fa65fef32380",
+    "net": "tirol",
+    "z": 2431,
+    "country": "AT",
+    "pos500": 31.7,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+    "net": "tirol",
+    "z": 2354,
+    "country": "AT",
+    "pos500": 36.7,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:46f149e9-fd17-3354-836f-b18724221911",
+    "net": "tirol",
+    "z": 2205,
+    "country": "AT",
+    "pos500": 21.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e",
+    "net": "tirol",
+    "z": 2385,
+    "country": "AT",
+    "pos500": -18.5,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+    "net": "tirol",
+    "z": 2303,
+    "country": "AT",
+    "pos500": 32.7,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:5769e2d4-77f2-4a97-c521-f7929db270ae",
+    "net": "tirol",
+    "z": 2532,
+    "country": "AT",
+    "pos500": 0.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:6115f4f9-f5ec-e777-e063-40900a0a5f90",
+    "net": "tirol",
+    "z": 3120,
+    "country": "AT",
+    "pos500": 40.5,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:66d322a5-d80e-2b4e-e214-7adefeb2873c",
+    "net": "tirol",
+    "z": 2380,
+    "country": "AT",
+    "pos500": 29.1,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:707b4417-4828-e0a3-c590-4dadf5573291",
+    "net": "tirol",
+    "z": 2480,
+    "country": "AT",
+    "pos500": -23,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a",
+    "net": "tirol",
+    "z": 2503,
+    "country": "AT",
+    "pos500": -40,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:7a0fbd74-0656-8f50-97d6-06907b5ba7fc",
+    "net": "tirol",
+    "z": 2620,
+    "country": "AT",
+    "pos500": -31,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:81500c11-6a2e-d8f2-7e38-ef2550d8ec41",
+    "net": "tirol",
+    "z": 2290,
+    "country": "AT",
+    "pos500": -45.4,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:95ae660f-fa3a-43df-a50a-bc8710fb380f",
+    "net": "tirol",
+    "z": 2850,
+    "country": "AT",
+    "pos500": 8.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:986e2d4a-7058-c335-9102-b1289ce99288",
+    "net": "tirol",
+    "z": 2292,
+    "country": "AT",
+    "pos500": 6.2,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:9f2faaa5-9c72-71df-8820-4cda2eab7932",
+    "net": "tirol",
+    "z": 2529,
+    "country": "AT",
+    "pos500": 33.5,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:a10ecab9-f1ec-05d2-928e-d1931fb051a2",
+    "net": "tirol",
+    "z": 2898,
+    "country": "AT",
+    "pos500": 22.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+    "net": "tirol",
+    "z": 2380,
+    "country": "AT",
+    "pos500": 84.8,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:ceaee63b-8f00-9082-05c2-8e658bc1669a",
+    "net": "tirol",
+    "z": 2520,
+    "country": "AT",
+    "pos500": 40.8,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:d23dbf74-1f6b-5c37-337e-0875ba456823",
+    "net": "tirol",
+    "z": 2970,
+    "country": "AT",
+    "pos500": -16,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:dd449fb2-84b5-7e0a-c3be-1e7e07fd04f6",
+    "net": "tirol",
+    "z": 2490,
+    "country": "AT",
+    "pos500": 99.4,
+    "terrain": "ridge-summit",
+    "inS2": false
+   },
+   {
+    "id": "tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+    "net": "tirol",
+    "z": 2205,
+    "country": "AT",
+    "pos500": -33.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:e1506f47-cf55-bc14-286d-ac987a24d58a",
+    "net": "tirol",
+    "z": 2680,
+    "country": "AT",
+    "pos500": -0.6,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:eadf72b0-3690-83a1-4261-eb7cf53401c3",
+    "net": "tirol",
+    "z": 2491,
+    "country": "AT",
+    "pos500": -21.7,
+    "terrain": "not-ridge",
+    "inS2": true
+   },
+   {
+    "id": "tirol:edee7151-0f19-94ed-9e04-d455177dd851",
+    "net": "tirol",
+    "z": 2450,
+    "country": "AT",
+    "pos500": 47.9,
+    "terrain": "ridge-summit",
+    "inS2": false
+   }
+  ]
+ }
+}

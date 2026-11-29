@@ -2720,6 +2720,56 @@ Auftrag Jan 29.11.: die Schatten-Schneedecke gegen die letzten Tage testen, schn
 | V-GM-187 | 60 der 70 Ereignisse stammen aus einem Schneefall (25.→26.11.); die Mindestzahl „fünf Ereignisse“ zählt Station-Fenster, nicht Schneefälle | ein Urteil (a)/(c), das nicht an einem Tag hängt · denselben eingefrorenen Test (neuer Hash, gleiche Regel) wiederholen, wenn die Ablage mindestens fünf getrennte Schneefalltage mit Ereignissen trägt, und die Ereignisse dann je Schneefalltag mit zählen |
 | V-GM-188 | Die Paare und die Fenster stehen an den Läufen 17 UTC; die letzten zwölf Stunden bis zum neuesten Lauf (28.11. 17 → 29.11. 05 UTC) und jeder Schneefall, der über die 17-UTC-Grenze fällt, werden geteilt | kein Ereignis fällt durch die Fenstergrenze · die Stationsslots `stn-<stunde>` der Ablage für die Messseite stündlich lesen (gleitendes 24-h-Maximum), das Modell bleibt an den Läufen; erst in einem neuen, vorher eingefrorenen Test |
 
+### 3s.1 GM-T2 — zweiter Blick: Teilmengen und die Neuschnee-Anzeige von heute (29.11., nur gelesen)
+
+Auftrag Jan 29.11.: derselbe Test für zwei Teilmengen und dazu ein neuer Vergleich. **Ein Test, keine Eichung:** kein Faktor, keine Dichte und keine Schwelle wird geändert, gefittet oder vorgeschlagen; Modell und Schalter bleiben unverändert.
+
+**Dateien in `audit/gletscher-schneemodell/gmt/`.** Von GM-T unverändert kopiert und committet (`ef502fd2`): `fetch.mjs`, `freeze.mjs`, `score.mjs`, `report.json`. Neu:
+- `freeze2.mjs` → `freeze2.json`, sha256 (LF) **`48115f53f6c4a214da7dee4f960913b686ccd2f768c75141e8800b66acbfcebf`**, eingefroren 29.11. 17:43 UTC vor jedem Wert der Teilmengen.
+- `extract2.mjs` → `pairs2.json`: 1 844 Paar-Fenster mit allen Eingängen der Rechnung; aus den Dateien, die `fetch.mjs` an festen Commits geholt hat.
+- `score2.mjs` → `report2.json`.
+
+Die Urteile lassen sich aus dem Repo allein neu rechnen: `node audit/gletscher-schneemodell/gmt/score2.mjs audit/gletscher-schneemodell/gmt`. Die Skripte `freeze.mjs` und `freeze2.mjs` nicht erneut laufen lassen, sonst ändern sich Zeitstempel und Hash.
+
+**Was eingefroren ist (Kurzfassung von `freeze2.json`):**
+- Zeitraum, Ereignisse und trockene Tage wie in GM-T. Die Einstufung der Station-Fenster ist als Liste aus `report.json` übernommen (70 Ereignisse, 186 trockene Tage). Eine Teilmenge nimmt nur Paare weg; ein Station-Fenster ohne Paar in der Teilmenge fällt heraus.
+- **S1:** nur Paare mit `at = inside`, also Station zwischen Zunge und Oberkante.
+- **S2:** nur Stationen mit `pos500` < +30 m, die Regel von F1 (`audit/fusion-15.md` A.2). Quelle ist `station-terrain.json` (GLO-30, Build `20261120-1`, 28.11.; Hash in `freeze2.json`). Ergebnis: 71 von 94 Stationen. Draußen bleiben 19 als Grat/Gipfel und 4 ohne Gelände.
+- **C:** der Neuschnee, den die Seite heute zeigt. Das ist Σ `sn` aus `melt/wx` in mm Wasserwert, ohne Länderfaktor, mit derselben Kette der Läufe, denselben Höhen und denselben Antriebs-Besitzern wie die Schneedecke. Er wird linear zwischen den Höhen auf Stationshöhe gebracht (geklemmt) und mit 96 kg/m³ in cm umgerechnet. Die Seite zeigt für Gletscher ohne eigenen Antrieb keinen Neuschnee (`glacierSnowView.ts`: `f ≠ own` ⇒ „neighbour“). Deshalb rechnen die C-Zellen nur mit Paaren mit `f = own`, und die Schneedecke steht dort auf denselben Paaren daneben. Kriterium (b) gilt für C nicht, denn C setzt sich nicht.
+- Kriterien (a)–(c) wie in GM-T. Die Mindestzahl ist hier **10 Ereignisse je Zelle und je Land**; darunter heißt die Zelle „zu dünn“ und bekommt kein Urteil.
+
+**Gegenprobe:** die Zelle „Schneedecke · alle“ ergibt genau die Zahlen von GM-T: 24/70 · 174/186 · AT +114 % · CH +31 %.
+
+**Zellen (Urteile vom Skript):**
+
+| Zelle | Paare | Station-Fenster | Ereignisse (Stationen; davon 25.→26.11.) | (a) innerhalb × 1,5 · Median Modell / Messung · über / unter | (b) gleiches Vorzeichen | (c) AT Σ-Bias | (c) CH Σ-Bias | (a) · (b) · (c) |
+|---|---|---|---|---|---|---|---|---|
+| Schneedecke · alle | 1 844 | 364 | 70 (67; 60) | 24/70 = 34 % · 1,69 · 43 / 3 | 174/186 = 94 % | +114 % (28) | +31 % (42) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · S1 | 476 | 164 | 26 (26; 23) | 11/26 = 42 % · 1,56 · 14 / 1 | 78/84 = 93 % | +133 % (8, **zu dünn**) | +25 % (18) | nicht bestanden · bestanden · bestanden, nur CH |
+| Schneedecke · S2 | 1 512 | 280 | 50 (47; 41) | 17/50 = 34 % · 1,73 · 30 / 3 | 130/138 = 94 % | +114 % (19) | +35 % (31) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · S1∩S2 | 436 | 136 | 20 (20; 17) | 7/20 = 35 % · 1,64 · 12 / 1 | 65/68 = 96 % | +125 % (6, **zu dünn**) | +31 % (14) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · alle · eigener Antrieb | 1 088 | 296 | 54 (52; 45) | 19/54 = 35 % · 1,66 · 32 / 3 | – | +115 % (23) | +20 % (31) | nicht bestanden · – · nicht bestanden |
+| **C · alle** | 1 088 | 296 | 54 (52; 45) | 33/54 = 61 % · 0,81 · 3 / 18 | – | **−7 %** (23) | **−33 %** (31) | nicht bestanden · – · nicht bestanden |
+| Schneedecke · S1 · eigener Antrieb | 368 | 140 | 21 (21; 19) | 9/21 = 43 % · 1,54 · 11 / 1 | – | +132 % (8, **zu dünn**) | +16 % (13) | nicht bestanden · – · bestanden, nur CH |
+| **C · S1** | 368 | 140 | 21 (21; 19) | 13/21 = 62 % · 0,80 · 1 / 7 | – | 0 % (8, **zu dünn**) | −35 % (13) | nicht bestanden · – · nicht bestanden |
+
+**Zu dünn:** Keine Zelle hat insgesamt weniger als 10 Ereignisse; die kleinste ist S1∩S2 mit 20. Zu dünn ist Österreich in S1 (8), in S1∩S2 (6) und in beiden S1-Zellen mit eigenem Antrieb (je 8). Das „bestanden“ für (c) in S1 trägt deshalb allein die Schweiz. Jede Zelle erbt die Schwäche von GM-T: 77–89 % ihrer Ereignisse stammen aus dem einen Schneefall vom 25.→26.11. (V-GM-187).
+
+**Treffer je Land, auf denselben Paaren (eigener Antrieb, alle):**
+- Österreich: Schneedecke 0 von 23 innerhalb × 1,5, C 18 von 23.
+- Schweiz: Schneedecke 19 von 31, C 15 von 31.
+
+**Antworten.**
+- **Überschuss in der Höhenspanne (S1):** Er wird kleiner, aber nur wenig. Der Median sinkt von 1,69 auf 1,56, der Anteil innerhalb × 1,5 steigt von 34 auf 42 %, der Schweizer Σ-Bias sinkt von +31 auf +25 %. Österreich bleibt bei +133 % und ist zu dünn. Ohne Gratstationen (S2) ändert sich nichts (1,73), S1∩S2 liegt bei 1,64. (a) besteht in keiner Teilmenge.
+- **C gegen die Schneedecke:** Im Ganzen liegt C näher. Der Median ist 0,81 statt 1,66, also 19 statt 66 % neben 1; innerhalb × 1,5 liegen 61 statt 35 %. Nach Ländern ist das Bild geteilt:
+  - Österreich: C liegt viel näher, −7 % statt +115 %; der Betrag des Bias sinkt um 108 Prozentpunkte.
+  - Schweiz: C liegt weiter weg, −33 % statt +20 %, also 13 Punkte mehr Betrag. C bleibt dort unter der Messung.
+  - In S1 dasselbe: Schweiz −35 % gegen +16 %; Österreich zu dünn (0 % gegen +132 %).
+
+**Was das nicht sagt:** Woher der Unterschied kommt, sagt dieser Test nicht. Die Messung ist netto; Setzung, Verfrachtung und Dichte an der Station sind darin nicht getrennt. Daraus wird nichts geändert und nichts vorgeschlagen.
+
+**Abweichung von der Seite:** Die Seite zeigt Tagessummen aus einem einzigen Lauf. C kettet die Stunden so, wie die Schneedecke sie nachspielt. Der Unterschied ist nicht gemessen.
+
 ## 4. Quellenliste (zur Prüfung durch Jan)
 
 Spalte „Stand“: **da** = schon im Betrieb, **neu** = käme mit dieser Phase dazu. Spalte „Lizenz“: **belegt** = am 22.11. an der Quelle gelesen; **wie bisher** = unverändert aus der bestehenden Linie; **offen** = von mir nicht geprüft.
