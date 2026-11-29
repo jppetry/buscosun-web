@@ -5271,3 +5271,15 @@ Fusion 15 ist mit dem Push von `main` live. Die Bergmessungen wirken erst, wenn 
 2. **Rückweg**, falls etwas nicht stimmt: in `src/pointForecast/fusion/fusionRelease.ts` `FUSION15_VALLEY_CASE_A = false` setzen. Dann ist der Stand per Wert aus, `FUSION_CURRENT` = 14, und auch der Leser-Teil `obsMountain` fällt weg (er hängt am Stand). Danach `npm run verify:fusion-release`, `npm run build`, Push von `main`. Der Workflow `glacier-stations` darf weiterlaufen; `obs/v1m` liest dann niemand.
    - Nur die Bergmessungen aus: `FUSION15_OBS_MOUNTAIN = 0` (der Stand bleibt 15 mit Talregel).
 3. **Offen, dein Wort:** Spur-P-Abnahme von Fusion 15; ob Fusion 16 (Straßenwetter, `?swis=1`) nach dem Test aus §4 eingeschaltet wird; V-F15-1…4.
+
+## 138. Gletscher: Wetter mit echtem Gelände und Messungen, Schatten GW (`audit/gletscher-wetter-gelaende.md`), 2026-11-29
+
+Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Beide Schalter sind ab Werk aus; der veröffentlichte Lauf ist Byte für Byte der von vorher.
+
+1. **Commit/Push von `main`** auf dein Wort.
+2. **Schatten auf dem Runner,** wenn du ihn willst:
+   - Die Punktdatei `C:\dev\buscosun-glacier-cache\gw\terrain-points.json` (3,5 MB, sha256 `b5d7038e…`) nach `glacier/v1/static/20261120-1/terrain-points.json` auf den Zweig `glacier` des Daten-Repos.
+   - In `workflow-glacier-melt.yml` (Vorlage und Daten-Repo): Cube-Checkout `point ruc obs/v1 obs/v1m`, dazu `GLACIER_TERRAIN: shadow` und `GLACIER_OBS: shadow`.
+   - Danach im ersten Lauf `lines.weather.variant` und `lines.melt.mem` in `status.json` lesen: Sekunden, Speicher, `applied`, Alter der Messdateien.
+3. **V-GW-2, dein Wort:** Soll der veröffentlichte Aufruf die Höhe mitgeben, damit das Stationsmember wie im Browser nach der Höhe geprüft wird? An den 71 Stationen −1,64 K MAE. Das ändert die veröffentlichten Werte, deshalb eigener Test vor dem Einschalten.
+4. **Messungen (`GLACIER_OBS`)** in den veröffentlichten Lauf erst nach mehr Starts mit +24 h und +48 h (bisher nur einer).
