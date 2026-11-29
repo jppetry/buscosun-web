@@ -185,9 +185,83 @@ Das ist eine **Schätzung**. Gemessen wird erst ein Lauf auf dem Runner (`lines.
 - **V-GW-6 Veröffentlichen der `var-*`:** Nach dem Code gehen sie mit, weil sie unter dem Präfix `melt` liegen. Ein Probelauf von `glacier-publish.mjs` auf einem Baum mit `var-*`, ohne `--push`, fehlt noch, bevor der Schatten auf den Runner geht.
 - **V-GW-7 voller Lauf nicht lokal messbar:** Bei 5 GB frei und 3 GB Boden passt der Job nicht mehr. Kosten nur am Runner messen (Jans Dispatch).
 
+## §9 GW2 — Höhenprüfung des Stationsmembers und Messungen im veröffentlichten Lauf (29.11.)
+
+Jans Entscheidung zu V-GW-2: umsetzen. Nur der Aufruf von buscosun Fusion im Gletscherjob ist geändert, `src/` bleibt unberührt.
+
+**Warum die Prüfung heute zu spät kommt:** Der Job gibt das flache Gelände als `terrainOverride`. Das setzt `forecastFromBundle` erst ein, nachdem der Bündel-Leser das MOSMIX-Stationsmember gewählt hat. `judgeStation` (`src/point/client/resolve.ts:189`) sieht deshalb keine Höhe und nimmt das Member „⚠ Höhenkriterium NICHT geprüft“.
+
+**Schalter** (`lib/gwvariant.mjs`, `melt.mjs`):
+- **`GLACIER_MEMBER_ELEV` = `legacy` | `check`** (`--member-elev`), Voreinstellung `legacy`. Mit `check` geben die veröffentlichten Antworten dasselbe flache Gelände über den Geländeleser des Bündels (`terrainReaderOf`). Das Member wird damit wie im Browser mit der Höhe geprüft (±`SELECTION.stationMaxDElevM`).
+- **`GLACIER_OBS` = `off` | `shadow` | `on`.** Mit `on` gehen die Messungen von `obs/v1` und `obs/v1m` des Checkouts in die veröffentlichten Antworten. Bergmessungen wirken nur zusammen mit `check` (V-GW-1).
+- **Unbekanntes Wort:** Beide Schalter ändern veröffentlichte Werte, ein unbekanntes Wort hält den Lauf an. Probe: `--member-elev=chek` endet mit Exit 1 und Grund, kein Baum wird geschrieben.
+- **Sichtbarkeit:** Weicht einer der Schalter von seiner Voreinstellung ab, tragen Schmelz- und Wetterdokument einen Block `call` (`member: elevation-checked`, `obs: measurements`, Alter der Messdateien). Die Statuszeile `lines.melt.call` zählt die Antworten: verankert, mit Bergmessungen, mit Stationsmember, ungeprüft.
+
+**Beweis `legacy` + `off`** (300 Gletscher, Start A, `gw-identity.mjs`):
+
+| Vergleich | Ergebnis |
+|---|---|
+| HEAD `47e555b3` gegen neuer Code | 22/23 Dateien gleich; anders nur `status-patch.json` in `seconds`/`mem` (so auch zwischen zwei HEAD-Läufen, §3) |
+| Negativkontrolle: `--member-elev=check` | 22/23 Dateien anders: Schmelzdokument, Zustand, Wetterdokument, alle 17 Stunden-Chunks, `phase.json`, Status. Gleich bleibt nur `index-patch.json`, der Zeiger ohne Werte. `lines.melt.call`: 493 Antworten, 0 mit Stationsmember, 0 ungeprüft |
+
+Mit `check` behält an diesen 300 Gletschern keine einzige Antwort ein Stationsmember: Alle MOSMIX-Stationen liegen außerhalb der Höhenschwelle.
+
+**`check` + `on` gleich der Spalte „Messungen“ von GW** (`gw2-equal.mjs`, dieselben vier Starts und Paare): An 71/71 Gletschern je Start sind die veröffentlichten Stundentemperaturen (3 × 48) und Höhen gleich der GW-Variante „Messungen“, mit größter Abweichung 0 K. Die 395 entscheidenden Zeilen sind 395/395 gleich.
+
+| Vorlauf | n | veröffentlicht (check + on) | GW „Messungen“ |
+|---|---|---|---|
+| +0 h | 44 | 1,53/−0,41 | 1,53/−0,41 |
+| +6 h | 211 | 1,70/−0,40 | 1,70/−0,40 |
+| +24 h | 70 | 1,98/−1,18 | 1,98/−1,18 |
+| +48 h (= Stunde 47) | 70 | 4,39/−4,39 | 4,39/−4,39 |
+
+In den vier Läufen sind je Start 213 von 213 Antworten verankert, 210 mit Bergmessungen.
+
+**20 Gletscher, heute → check + on** (Start D, 29.11. 18 UTC, `gw2-list.mjs`):
+- **Land:** Der Katalog hat keine italienischen Gletscher (AT 799, CH 1 291, DE 4). Die Bozner Stationen wirken an österreichischen Gletschern der Grenze über `obsMountainCountriesOf`.
+- **Spalten:**
+  - t jetzt: Median, Lauf-Stunde
+  - tn/tx: Median, Stunden 24–47
+  - Schnee Zunge: Σ Neuschnee / Σ Niederschlag über 14 Tage
+  - Schmelzindex: `ix7` p50
+  - 0-°C-Grenze: `zf` Tag 1
+  - Nächte > 0 °C: `nf`, an der Zunge in 14 Tagen
+- **¹** = Antrieb des Nachbarn.
+
+| Gletscher | Land | km² | t jetzt | tn/tx +1 d | Schnee Zunge | Schmelzindex | 0-°C-Grenze +1 d | Nächte > 0 °C |
+|---|---|---|---|---|---|---|---|---|
+| Grosser Aletschgletscher | CH | 75,8 | −5,5 → −5,8 | −6,5/−3,4 → −8,0/−4,2 | 51 % → 91 % | 5 → 5 | 2618 → 2499 | 10 → 10 |
+| Vadret da Tschierva E | CH | 2,2 | −3,8 → −4,9 | −7,0/−4,5 → −10,5/−5,4 | 94 % → 100 % | 1 → 2 | 2435 → 2294 | 2 → 2 |
+| Balmhorngletscher | CH | 1,1 | −7,6 → −4,8 | −12,2/−7,9 → −5,9/−2,5 | 100 % → 96 % | 0 → 4 | 1814 → 2641 | 0 → 9 |
+| Verstanclagletscher | CH | 0,6 | −4,3 → −3,8 | −9,5/−3,1 → −9,5/−3,0 | 100 % → 100 % | 1 → 1 | 2231 → 2239 | 0 → 0 |
+| Breitlouwenengletscher S | CH | 0,4 | −4,9 → −4,8 | −5,5/−2,3 → −7,2/−3,8 | 95 % → 100 % | 1 → 1 | 2601 → 2378 | 2 → 1 |
+| Jegigletscher W | CH | 0,3 | −4,0 → −4,3 | −5,0/−2,0 → −6,6/−2,6 | 100 % → 100 % | 3 → 3 | 2629 → 2525 | 0 → 1 |
+| Nördliches Wysshorn | CH | 0,2 | −6,3 → −6,4 | −7,4/−4,3 → −7,9/−4,3 | 100 % → 100 % | 0 → 1 | 2648 → 2645 | 0 → 0 |
+| Chlitaler Firn E | CH | 0,2 | −9,7 → −2,2 | −12,5/−8,6 → −5,7/−1,3 | 100 % → 97 % | 0 → 5 | 1197 → 2331 | 0 → 1 |
+| Diechtergletscher N | CH | 0,1 | −5,4 → −3,4 | −7,6/−4,4 → −5,2/−2,0 | 100 % → 100 % | 0 → 4 | 2227 → 2606 | 0 → 0 |
+| Pasterzen Kees | AT | 14,7 | −2,9 → −5,1 | −5,6/−2,6 → −10,0/−5,3 | 74 % → 98 % | 6 → 3 | 2613 → 2207 | 9 → 6 |
+| Ochsentaler Gletscher | AT | 1,9 | −4,1 → −4,5 | −7,8/−4,0 → −10,0/−3,8 | 98 % → 100 % | 1 → 1 | 2304 → 2332 | 0 → 0 |
+| Fleischbach Kees N | AT | 0,9 | −14,9 → −4,4 | −15,3/−7,5 → −8,7/−4,0 | 100 % → 100 % | 0 → 1 | 1733 → 2270 | 0 → 0 |
+| Östlicher Grübl Ferner | AT | 0,5 | −4,2 → −3,4 | −9,6/−3,1 → −9,6/−3,1 | 100 % → 100 % | 1 → 1 | 2219 → 2227 | 0 → 0 |
+| Lisenser Ferner Berglas | AT | 0,4 | −4,7 → −5,6 | −11,2/−5,1 → −11,2/−5,2 | 100 % → 100 % | 1 → 1 | 2313 → 2288 | 0 → 0 |
+| Kaindl Kees | AT | 0,3 | −6,9 → −4,9 | −10,0/−5,5 → −10,2/−4,7 | 100 % → 100 % | 0 → 1 | 2380 → 2502 | 0 → 0 |
+| Garaneber Kees N | AT | 0,2 | −15,0 → −6,9 | −16,5/−12,7 → −9,2/−4,0 | 100 % → 100 % | 0 → 1 | 1178 → 2507 | 0 → 0 |
+| Griesskogel Kees | AT | 0,2 | −4,6 → −3,8 | −7,6/−3,0 → −9,0/−3,1 | 100 % → 100 % | 1 → 2 | 2339 → 2331 | 0 → 0 |
+| Untersulzbach Kees W | AT | 0,1 | −5,3 → −5,1 | −9,0/−4,0 → −9,0/−4,0 | 100 % → 100 % | 1 → 1 | 2173 → 2179 | 0 → 0 |
+| Höllentalferner | DE | 0,1 | −1,4 → −1,6 | −3,4/−0,4 → −7,0/−0,9 | 96 % → 95 % | 14 → 6 | 2333 → 2253 | 2 → 0 |
+| Nördlicher Schneeferner ¹ | DE | 0,1 | −2,6 → −2,8 | −4,6/−1,6 → −8,2/−2,1 | – → – | 4 → 2 | 2333 → 2253 | 0 → 0 |
+
+**Was sich im Dossier ändert:** „Wetter am Gletscher“ hängt nicht mehr an der Höhe einer fremden Station.
+- **Kleine Gletscher** mit ungeprüftem Member werden um bis zu 10 K wärmer; die 0-°C-Grenze steigt dort um bis zu 1 300 m.
+- **Große Zungen** wie Pasterze und Aletsch werden 1–4 K kälter und schneereicher; Schmelzindex und warme Nächte sinken dort.
+
+**Prüfläufe:** `verify:glacier-melt` 85/85, `verify:glacier-weather` 41/41, `verify:glacier-snowpack` 76/76. `typecheck` entfällt, keine TypeScript-Datei ist berührt.
+
+**Speicher lokal:** Die Läufe dieser Etappe liefen mit `--max-old-space-size=800`, weil der Rechner nur noch 4,4 GB frei hatte; Spitze 754–809 MB. Ohne die Grenze hielt der Wächter einen Lauf zweimal bei 2,9–3,0 GB frei an. Die Grenze ändert keine Zahl, nur die Arbeit der Speicherbereinigung.
+
 ## §8 Offen (Jan)
 
 - Einspielen der Punktdatei und Schalten des Schattens auf dem Runner (§6), MANUELLE-SCHRITTE §138.
-- V-GW-2: Höhenregel im veröffentlichten Aufruf, ja oder nein.
+- V-GW-2: umgesetzt hinter `GLACIER_MEMBER_ELEV=check` (§9, Jans Wort). Offen ist nur das Umlegen auf dem Runner, MANUELLE-SCHRITTE §138.
 - Ob die Messungen (`GLACIER_OBS`) nach mehr Starts mit +24/+48 h in den veröffentlichten Lauf kommen.
 - Commit/Push.

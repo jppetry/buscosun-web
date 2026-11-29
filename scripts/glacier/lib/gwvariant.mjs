@@ -25,8 +25,17 @@ import { OBS_CDN_BASE, OBS_RAW_BASE, OBS_MTN_BASE, OBS_MTN_DIR, OBS_DIR, OBS_LAT
 
 export const GW_TERRAIN_MODES = Object.freeze(['flat', 'shadow']);
 export const GW_TERRAIN_DEFAULT = 'flat';
-export const GW_OBS_MODES = Object.freeze(['off', 'shadow']);
+/** `on` (GW2) = the measurements also go into the PUBLISHED answers (and into a variant, when the terrain shadow is on). */
+export const GW_OBS_MODES = Object.freeze(['off', 'shadow', 'on']);
 export const GW_OBS_DEFAULT = 'off';
+/**
+ * GW2 (V-GW-2) — how the published answers hand their flat terrain to buscosun Fusion. `legacy` (default until Jan flips it) = `terrainOverride`,
+ * as before: the override lands in `forecastFromBundle`, AFTER the bundle reader picked the MOSMIX station member, so `judgeStation` saw no
+ * elevation and took the member unchecked. `check` = the same flat terrain through the terrain reader of the bundle (`terrainReaderOf`), so the
+ * member is judged with the elevation like in the browser (±`SELECTION.stationMaxDElevM`).
+ */
+export const GW_MEMBER_MODES = Object.freeze(['legacy', 'check']);
+export const GW_MEMBER_DEFAULT = 'legacy';
 export const GW_POINTS_KIND = 'glacier/terrain-points';
 export const GW_POINTS_FILE = 'terrain-points.json';
 /** A level of the point file belongs to the weather row only when its elevation is the row's (both are band centres or the catalogue median). set. */
@@ -42,6 +51,7 @@ const wordOf = (value, modes, def, what) => {
 };
 export const gwTerrainModeOf = (v) => wordOf(v, GW_TERRAIN_MODES, GW_TERRAIN_DEFAULT, 'GLACIER_TERRAIN');
 export const gwObsModeOf = (v) => wordOf(v, GW_OBS_MODES, GW_OBS_DEFAULT, 'GLACIER_OBS');
+export const gwMemberModeOf = (v) => wordOf(v, GW_MEMBER_MODES, GW_MEMBER_DEFAULT, 'GLACIER_MEMBER_ELEV');
 
 /** The point file: `{ doc, sha, file }` or `{ why }`; never throws. */
 export function loadTerrainPoints(file, build) {

@@ -5272,14 +5272,30 @@ Fusion 15 ist mit dem Push von `main` live. Die Bergmessungen wirken erst, wenn 
    - Nur die Bergmessungen aus: `FUSION15_OBS_MOUNTAIN = 0` (der Stand bleibt 15 mit Talregel).
 3. **Offen, dein Wort:** Spur-P-Abnahme von Fusion 15; ob Fusion 16 (Straßenwetter, `?swis=1`) nach dem Test aus §4 eingeschaltet wird; V-F15-1…4.
 
-## 138. Gletscher: Wetter mit echtem Gelände und Messungen, Schatten GW (`audit/gletscher-wetter-gelaende.md`), 2026-11-29
+## 138. Gletscher: Höhenprüfung des Stationsmembers und Messungen im veröffentlichten Lauf, GW/GW2 (`audit/gletscher-wetter-gelaende.md` §9), 2026-11-29
 
-Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Beide Schalter sind ab Werk aus; der veröffentlichte Lauf ist Byte für Byte der von vorher.
+Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Ab Werk gilt `GLACIER_MEMBER_ELEV=legacy` und `GLACIER_OBS=off`: Der veröffentlichte Lauf ist Byte für Byte der von vorher.
 
-1. **Commit/Push von `main`** auf dein Wort.
-2. **Schatten auf dem Runner,** wenn du ihn willst:
-   - Die Punktdatei `C:\dev\buscosun-glacier-cache\gw\terrain-points.json` (3,5 MB, sha256 `b5d7038e…`) nach `glacier/v1/static/20261120-1/terrain-points.json` auf den Zweig `glacier` des Daten-Repos.
-   - In `workflow-glacier-melt.yml` (Vorlage und Daten-Repo): Cube-Checkout `point ruc obs/v1 obs/v1m`, dazu `GLACIER_TERRAIN: shadow` und `GLACIER_OBS: shadow`.
-   - Danach im ersten Lauf `lines.weather.variant` und `lines.melt.mem` in `status.json` lesen: Sekunden, Speicher, `applied`, Alter der Messdateien.
-3. **V-GW-2, dein Wort:** Soll der veröffentlichte Aufruf die Höhe mitgeben, damit das Stationsmember wie im Browser nach der Höhe geprüft wird? An den 71 Stationen −1,64 K MAE. Das ändert die veröffentlichten Werte, deshalb eigener Test vor dem Einschalten.
-4. **Messungen (`GLACIER_OBS`)** in den veröffentlichten Lauf erst nach mehr Starts mit +24 h und +48 h (bisher nur einer).
+1. **Push von `main`** auf dein Wort. Der Runner holt den Producer von `main` (`GLACIER_PRODUCER_REF`); vorher wirkt keiner der Schritte unten.
+2. **Checkout im Workflow:** In `workflow-glacier-melt.yml` (Vorlage `scripts/glacier/` bzw. `gen-workflows.py` und `.github/workflows/` im Daten-Repo) braucht der Schritt „Checkout cube“ die Messdateien:
+   - statt `git sparse-checkout set point ruc` die Zeile `git sparse-checkout set point ruc obs/v1 obs/v1m`
+   - Ohne die beiden Pfade rechnet der Lauf mit `GLACIER_OBS` ohne Messungen und schreibt das in die Statuszeile; es gibt keinen Fehler.
+3. **Erster Runner-Lauf: Höhenprüfung an, Messungen im Schatten.** Im `env:` des Jobs:
+   ```yaml
+   GLACIER_MEMBER_ELEV: check
+   GLACIER_OBS: shadow
+   ```
+   - Dann `workflow_dispatch`.
+   - In `glacier/v1/status.json` lesen:
+     - `lines.melt.seconds` und `lines.melt.mem` (rssMb, heapMb, heapLimitMb). Vorher: 165 s, 3 384 / 2 888 / 4 144 MB.
+     - `lines.melt.call` (`member` sollte nahe 0 sein, `unchecked` 0).
+     - `lines.weather.variant` (`applied.obs`, Alter von `obs/v1` und `obs/v1m`, `anchored`, `mountain`, `seconds`).
+   - Ab diesem Lauf ist die Höhenprüfung veröffentlicht; die Messungen stehen nur in `melt/wx/<lauf>/var-*.json`.
+4. **Zweiter Schritt: Messungen veröffentlichen.** `GLACIER_OBS: on` statt `shadow`. In `lines.melt.call` sollten `anchored` und `mountain` nahe `answers` liegen; Schmelz- und Wetterdokument tragen `call.obs: measurements`.
+5. **Sichtprüfung im Dossier:** Pasterze, Aletsch, Höllentalferner und ein kleiner Gletscher wie Garaneber Kees N, je „Wetter am Gletscher“ und Schmelzkarte. Erwartet ist, was §9 der Audit-Datei für die 20 Gletscher zeigt.
+6. **Rückweg:**
+   - `GLACIER_OBS: off` nimmt nur die Messungen zurück.
+   - `GLACIER_MEMBER_ELEV: legacy` nimmt die Höhenprüfung zurück. Ebenso wirkt es, die Zeile zu löschen; die Voreinstellung ist `legacy` bzw. `off`.
+   - Der nächste Lauf schreibt dann wieder Byte für Byte wie vor GW2 (beweisen 22/23 Dateien, anders nur Zeit und Speicher in der Statuszeile).
+   - Ein Tippfehler im Wert hält den Lauf mit Grund an (rot), er rechnet nie still etwas anderes.
+7. **Offen, dein Wort:** die Punktdatei und `GLACIER_TERRAIN: shadow` (Gelände allein trägt nicht, V-GW-3); mehr Starts mit +24/+48 h, bevor über `GLACIER_OBS: on` endgültig entschieden ist.
