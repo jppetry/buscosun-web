@@ -46,7 +46,20 @@ export function decodeGridStep(
   accumulate: boolean,
   kind: GridToU8Kind,
 ): DecodedGridStep {
-  const field: GribField = decodeGrib2(bytes);
+  return decodeGridField(decodeGrib2(bytes), refRawValues, accumulate, kind);
+}
+
+/**
+ * Wie `decodeGridStep`, aber auf einem schon dekodierten (regulären) Feld — E-EX-5: die Repack-Linie liest ICON-D2 ab
+ * 30.11.2026 aus dem Dreiecksgitter und übergibt das auf das alte reguläre Gitter umgesetzte Feld
+ * (`scripts/lib/dwdV1Regular.mjs`). Für Bytes aus dem alten Baum ist `decodeGridStep` unverändert.
+ */
+export function decodeGridField(
+  field: GribField,
+  refRawValues: Float32Array | null,
+  accumulate: boolean,
+  kind: GridToU8Kind,
+): DecodedGridStep {
   const corners = gribCorners(field);
   const toU8 = pickToU8(kind);
   const { ni, nj, values: cur } = field;

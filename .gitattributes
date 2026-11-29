@@ -9,3 +9,5 @@ scripts/lib/fixtures/sea/ripples/** -text
 scripts/lib/fixtures/sea/lakes/** -text
 scripts/lib/fixtures/glacier/stations/** -text
 scripts/lib/fixtures/glacier/snow/** -text
+# Fusion 15 D2: the frozen rule hashes the files byte for byte (d2.mjs is itself frozen) - keep them LF on every checkout
+audit/fusion-15/d2/** -text

@@ -272,8 +272,18 @@ const msOf = (s) => roadStampToMs(s);
   // AW-6.2.1 (E-VS-7): the job also writes `swsmos/` — both paths in `git add` AND in the sparse-checkout (a path outside the
   // sparse patterns is dropped by `git add` silently, CLAUDE.md), nothing else.
   add('C3 Commit nur unter road/ und swsmos/, beide im Sparse-Muster, Archiv-Ziel = ROAD_REPO_DIR, Bestand = road/v1 des Daten-Repos (sparse)',
-    /git add -A -- road\s*$/m.test(code) && /if \[ -d swsmos \]; then git add -A -- swsmos; fi/.test(code) && !/git add -A -- road swsmos/.test(code) && code.includes(`--archive=../${ROAD_REPO_DIR}`) && code.includes(`--store=../data/${ROAD_REPO_DIR}`) && /sparse-checkout set --no-cone road\/v1\b/.test(code)
+    /for p in road swsmos; do\s*\n\s*if \[ -d "\$p" \]; then git add -A -- "\$p"; else [^\n]*fi\s*\n\s*done/.test(code) && (code.match(/git add/g) ?? []).length === 1 && code.includes(`--archive=../${ROAD_REPO_DIR}`) && code.includes(`--store=../data/${ROAD_REPO_DIR}`) && /sparse-checkout set --no-cone road\/v1\b/.test(code)
     && /sparse-checkout:\s*\|\s*\n\s*road\s*\n\s*swsmos\s*$/m.test(code) && /filter:\s*blob:none/.test(code) && /swsmos-archive\.mjs[\s\S]*--archive=\.\.\/swsmos\/v1/.test(code));
+  // V-AW-72: from 28.10. on the commit step died at `git add -A -- road swsmos` (swsmos/ never existed) — every step between the
+  // checkouts and the commit must be continue-on-error, so no failure of a side product skips the commit of road/.
+  {
+    const steps = code.split(/\n\s*- name: /).slice(1).map((s) => ({ name: s.split('\n')[0].trim(), body: s }));
+    const iData = steps.findIndex((s) => s.name.startsWith('Checkout road store')), iCommit = steps.findIndex((s) => s.name.startsWith('Commit and push'));
+    const between = steps.slice(iData + 1, iCommit);
+    const hard = between.filter((s) => !/continue-on-error:\s*true/.test(s.body)).map((s) => s.name);
+    add('C8 kein Schritt zwischen Checkout und Commit kann den Commit überspringen (alle continue-on-error); git add nur für vorhandene Pfade',
+      iData >= 0 && iCommit > iData && between.length >= 4 && !hard.length && !/if:/.test(steps[iCommit].body.split('\n').slice(0, 2).join('\n')), hard.length ? `ohne continue-on-error: ${hard.join(', ')}` : between.map((s) => s.name).join(' · '));
+  }
   add('C4 rot erst nach dem Commit: Archivschritt continue-on-error, letzter Schritt prüft dessen outcome',
     /id:\s*archive\s*\n\s*continue-on-error:\s*true/.test(code) && /if:\s*steps\.archive\.outcome == 'failure'/.test(code)
     && code.indexOf('Commit and push') < code.indexOf("steps.archive.outcome"));

@@ -61,6 +61,7 @@ export const METHODIK_PAGES = [
     sections: [
       { h2: 'Die Quellen je Land', html: table(['Quelle', 'Land', 'Horizont', 'Rolle'], [
         ['Live-Stationen DWD (via BrightSky) · GeoSphere TAWES · MeteoSchweiz SMN', 'DE · AT · CH', 'jetzt', 'Anker der ersten Stunden, Lapse-Rate, Qualitätsprüfung'],
+        ['Bergstationen SLF IMIS (CC BY 4.0, <a href="https://www.slf.ch">www.slf.ch</a>) · Land Tirol (CC BY 4.0) · Provinz Bozen (CC0)', 'Alpenraum AT · CH · Südtirol', 'jetzt', 'nur Temperatur, nach der Bergprüfung, zusätzlich zum Anker'],
         ['MOSMIX (DWD, Stationsvorhersage)', 'DACH', '~10 Tage', 'Grundlinie'],
         ['C-LAEF (GeoSphere Austria)', 'AT · CH', 'bis 60 h', 'Feinauflösung im Alpenraum, Schneefallgrenze'],
         ['INCA (GeoSphere Austria)', 'AT', 'bis 4 h', 'Nowcast'],

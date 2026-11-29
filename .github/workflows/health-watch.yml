@@ -9,7 +9,9 @@
 #
 # Dieser Workflow prüft NICHT die Crons, sondern das ausgelieferte Ergebnis — wie
 # ein Besucher, von außen: `scripts/health-manifests.mjs --url https://buscosun.com`
-# (H: Warm-Manifeste, I: Index des Daten-Repos, R1–R7: Straßenwetter und Gefahren).
+# (H: Warm-Manifeste, I: Index des Daten-Repos, R1–R7: Straßenwetter und Gefahren,
+# A1–A3: jüngster Tag je Linie von buscosun-archiv — road/v1, Punktarchiv, glacier/v1 —, rot, wenn das Ende
+# des jüngsten Tags mehr als 30 h zurückliegt; V-AW-72: road-archiv committete ab 28.10. nicht, niemand sah es).
 # Rot ⇒ EIN Issue mit Label `health` (bestehendes bekommt einen Kommentar, keine
 # Mailflut); grün ⇒ das offene Issue wird mit dem grünen Lauf geschlossen.
 #
@@ -66,7 +68,7 @@ jobs:
         run: |
           {
             echo 'HEALTH<<EOF'
-            grep -E '^\s*(✓|✗|\[health\])' health.txt | head -60 || true
+            grep -E '^\s*(✓|✗|✅|❌|\[health\])' health.txt | head -60 || true
             echo 'EOF'
           } >> "$GITHUB_ENV"
       - name: Issue öffnen, kommentieren oder schließen
@@ -86,7 +88,7 @@ jobs:
               const body = [
                 `Rot um ${stamp} — Lauf: ${run}`, '',
                 'Der Wächter prüft das ausgelieferte Ergebnis von außen (`scripts/health-manifests.mjs`): Warm-Manifeste (H), Index des',
-                'Daten-Repos (I), Straßenwetter und Gefahren-Produkt (R1–R7). Rot heißt: ein Cron im Daten-Repo steht oder ein Produkt ist veraltet.',
+                'Daten-Repos (I), Straßenwetter und Gefahren-Produkt (R1–R7), jüngster Tag je Archiv-Linie (A1–A3). Rot heißt: ein Cron im Daten- oder Archiv-Repo steht oder ein Produkt ist veraltet.',
                 '', 'Zuerst ansehen: `point` und `road-fc` im Daten-Repo (`SCHEDULED_CHANGES` in `src/point/sourceMatrix.ts`, V-EX-1), dann `radar.yml`.', '',
                 '```', report || '(keine Ausgabe)', '```',
               ].join('\n');

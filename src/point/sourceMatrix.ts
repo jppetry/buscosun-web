@@ -636,6 +636,8 @@ export interface ScheduledChange {
   readonly resolved?: { readonly on: string; readonly evidence: string };
   /** Ankündigung ohne Wegfall — wird genannt, hält aber kein Gate an. */
   readonly informational?: boolean;
+  /** E-EX-5: Altverzeichnisse (relativ zu opendata.dwd.de/weather/nwp) mit Dateinamen-Präfix; liefern alle noch, warnt der Termin nur. */
+  readonly liveProbe?: readonly { readonly dir: string; readonly name: string }[];
 }
 
 export const SCHEDULED_CHANGES: readonly ScheduledChange[] = Object.freeze([
@@ -679,6 +681,17 @@ export const SCHEDULED_CHANGES: readonly ScheduledChange[] = Object.freeze([
     on: '2026-11-30', what: 'DWD: altes URL-Schema für ICON(-EPS), ICON-EU(-EPS), ICON-D2(-EPS) endet; danach nur noch Dreiecksgitter unter /weather/nwp/v1/m/, Member als Einzeldateien, CCSDS statt bz2',
     action: 'Producer-Adapter dwdRegular/dwdIcosahedral/dwdEps und die Kartenlinie (Repack, Client-Leser) auf /v1/m/ und das Dreiecksgitter umstellen; ICON-D2 und ICON-EU verlieren das reguläre Gitter',
     affects: ['icon_d2', 'icon_eu', 'icon_global', 'icon_d2_eps', 'icon_eu_eps', 'icon_eps_global'], improvement: 'V-EX-4',
+    // E-EX-5: ab dem Stichtag entscheidet eine Laufzeitprobe statt des Datums. Solange JEDES dieser Altverzeichnisse
+    // (00-UTC-Lauf, t_2m) Dateien von heute oder gestern im alten Namensschema listet, ist der Termin eine Warnung;
+    // antwortet eines mit 404 oder listet keine aktuelle Datei mehr, ist er wieder ein Fehlschlag.
+    liveProbe: Object.freeze([
+      Object.freeze({ dir: 'icon-d2/grib/00/t_2m/', name: 'icon-d2_germany_regular-lat-lon_single-level_' }),
+      Object.freeze({ dir: 'icon-eu/grib/00/t_2m/', name: 'icon-eu_europe_regular-lat-lon_single-level_' }),
+      Object.freeze({ dir: 'icon/grib/00/t_2m/', name: 'icon_global_icosahedral_single-level_' }),
+      Object.freeze({ dir: 'icon-d2-eps/grib/00/t_2m/', name: 'icon-d2-eps_germany_icosahedral_single-level_' }),
+      Object.freeze({ dir: 'icon-eu-eps/grib/00/t_2m/', name: 'icon-eu-eps_europe_icosahedral_single-level_' }),
+      Object.freeze({ dir: 'icon-eps/grib/00/t_2m/', name: 'icon-eps_global_icosahedral_single-level_' }),
+    ]),
   }),
   Object.freeze({
     on: '2026-12-31', what: 'MeteoSchweiz kündigt eine Einzelabfrage-API an',
@@ -791,7 +804,11 @@ export function buildSourcesJson(): unknown {
 
 export interface MatrixCheck { name: string; ok: boolean; detail?: string }
 
-export function sourceMatrixSelfTest(nowMs = Date.now()): {
+/**
+ * `stillLive`: `improvement`-Kennungen terminierter Änderungen, deren Altpfade eine Laufzeitprobe (`liveProbe`, im Gate
+ * `scripts/verify-point-data.mjs`) heute noch liefern sah — ein verstrichener Termin ist dann eine Warnung, kein Fehlschlag.
+ */
+export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: ReadonlySet<string> } = {}): {
   checks: MatrixCheck[]; passed: number; total: number;
 } {
   const checks: MatrixCheck[] = [];
@@ -909,8 +926,9 @@ export function sourceMatrixSelfTest(nowMs = Date.now()): {
   for (const c of SCHEDULED_CHANGES) {
     const d = daysUntil(c, nowMs);
     if (d == null) continue;
-    add(`Termin nicht überfällig: ${c.what.slice(0, 42)}…`, d > 0 || !!c.resolved || c.informational === true,
-      c.resolved ? `erledigt ${c.resolved.on}` : c.informational ? `${d} Tage (Ankündigung)` : `${d} Tage`);
+    const live = d <= 0 && !c.resolved && !!c.improvement && !!opts.stillLive?.has(c.improvement);
+    add(`Termin nicht überfällig: ${c.what.slice(0, 42)}…`, d > 0 || !!c.resolved || c.informational === true || live,
+      c.resolved ? `erledigt ${c.resolved.on}` : c.informational ? `${d} Tage (Ankündigung)` : live ? `⚠ ${d} Tage — Altpfade liefern noch (Laufzeitprobe), Warnung` : `${d} Tage`);
   }
 
   // §1 als Tabelle: jede genannte Quelle muss existieren, und jedes Band muss

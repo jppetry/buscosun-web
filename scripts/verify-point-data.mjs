@@ -86,7 +86,39 @@ const merge = (label, r) => { for (const c of r.checks) add(`${label}: ${c.name}
 
 // --- (1) Selbsttests der vier Formate ---------------------------------------
 merge('Cube', await cubeSelfTest());
-merge('Quellenmatrix', sourceMatrixSelfTest());
+// E-EX-5: Laufzeitprobe für verstrichene Termine mit `liveProbe` (DWD-Altschema). Je Altverzeichnis eine Verzeichnisliste
+// (GET, ≈ 20 KB); „liefert" = HTTP 200 und mindestens eine Datei des alten Namensschemas von heute oder gestern. 404 oder
+// keine aktuelle Datei ⇒ liefert nicht ⇒ der Termin bleibt ein Fehlschlag. Ein Netzfehler (kein 404) beweist keinen
+// Wegfall ⇒ Warnung. POINT_DEADLINE_PROBE=0 schaltet die Probe ab (rein datumsbasiert wie zuvor).
+const DWD_NWP = process.env.DWD_OPENDATA || 'https://opendata.dwd.de/weather/nwp';
+async function probeStillLive(nowMs = Date.now()) {
+  const live = new Set(), notes = [];
+  if (process.env.POINT_DEADLINE_PROBE === '0') return { live, notes: ['Probe abgeschaltet (POINT_DEADLINE_PROBE=0)'] };
+  const ymd = (ms) => new Date(ms).toISOString().slice(0, 10).replace(/-/g, '');
+  const days = [ymd(nowMs), ymd(nowMs - 86_400_000)];
+  for (const c of SCHEDULED_CHANGES) {
+    if (!c.liveProbe || c.resolved || !c.improvement) continue;
+    const d = daysUntil(c, nowMs);
+    if (d == null || d > 0) continue;
+    const res = await Promise.all(c.liveProbe.map(async (p) => {
+      try {
+        const r = await fetch(`${DWD_NWP}/${p.dir}`, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': 'buscosun-point-gate (deadline probe)' } });
+        if (r.status === 404) return { p, live: false, why: '404' };
+        if (!r.ok) return { p, live: null, why: `HTTP ${r.status}` };
+        const html = await r.text();
+        const hit = days.some((day) => html.includes(`${p.name}${day}`));
+        return { p, live: hit, why: hit ? 'liefert' : 'keine aktuelle Datei im alten Schema' };
+      } catch (e) { return { p, live: null, why: `Netzfehler: ${String(e?.message ?? e).slice(0, 60)}` }; }
+    }));
+    const dead = res.filter((x) => x.live === false);
+    if (!dead.length) live.add(c.improvement);
+    notes.push(`${c.improvement}: ${res.map((x) => `${x.p.dir.split('/')[0]} ${x.why}`).join(' · ')}`);
+  }
+  return { live, notes };
+}
+const deadlineProbe = await probeStillLive();
+for (const n of deadlineProbe.notes) console.log(`  Fristprobe ${n}`);
+merge('Quellenmatrix', sourceMatrixSelfTest(Date.now(), { stillLive: deadlineProbe.live }));
 merge('Gelände am Punkt', terrainPointSelfTest());
 merge('Kalibrierung', calibrationSelfTest());
 {
@@ -668,7 +700,8 @@ for (const c of SCHEDULED_CHANGES) {
     continue;
   }
   if (c.informational) { add(`Ankündigung: ${c.what.slice(0, 50)}`, true, `${d} Tage — ${c.action}`); continue; }
-  add(`Termin offen: ${c.what.slice(0, 50)}`, d > 0, `${d} Tage — ${c.action}`);
+  const live = d <= 0 && !!c.improvement && deadlineProbe.live.has(c.improvement);
+  add(`Termin offen: ${c.what.slice(0, 50)}`, d > 0 || live, `${live ? `⚠ ${d} Tage, Altpfade liefern noch (Laufzeitprobe) — Warnung` : `${d} Tage`} — ${c.action}`);
   if (d > 0 && d < 90) add(`⚠ Termin in unter 90 Tagen: ${c.what.slice(0, 40)}`, true, `${d} Tage`);
 }
 {
@@ -676,6 +709,16 @@ for (const c of SCHEDULED_CHANGES) {
   const past = { on: '2000-01-01', what: 'x', action: 'x', affects: [], improvement: null };
   const dPast = daysUntil(past);
   add('Gegenprobe: ein verstrichener Termin ohne `resolved` fällt durch', !(dPast > 0) && !past.resolved, `${dPast} Tage`);
+}
+{
+  // E-EX-5 Gegenprobe (netzfrei): am Tag nach dem DWD-Stichtag fällt der Termin ohne Probe durch, mit „Altpfade liefern" nicht.
+  const after = Date.parse('2026-12-01T12:00:00Z');
+  const pick = (r) => r.checks.find((x) => x.name.startsWith('Termin nicht überfällig: DWD: altes URL-Schema'));
+  const without = pick(sourceMatrixSelfTest(after)), withLive = pick(sourceMatrixSelfTest(after, { stillLive: new Set(['V-EX-4']) }));
+  add('E-EX-5 Gegenprobe: DWD-Termin ohne Laufzeitprobe nach dem Stichtag = Fehlschlag', without && !without.ok, without?.detail);
+  add('E-EX-5 Gegenprobe: DWD-Termin mit „Altpfade liefern" = Warnung, kein Fehlschlag', withLive?.ok === true && /Warnung/.test(withLive.detail ?? ''), withLive?.detail);
+  const c = SCHEDULED_CHANGES.find((x) => x.improvement === 'V-EX-4');
+  add('E-EX-5: die Probe nennt alle sechs Altfamilien', c?.liveProbe?.length === 6 && c.liveProbe.every((p) => /grib\/00\/t_2m\/$/.test(p.dir)), c?.liveProbe?.map((p) => p.dir.split('/')[0]).join(','));
 }
 add('der gemessene Widerspruch zu ⚠² ist festgehalten',
   CH_EDGE_DISCREPANCY.measuredKm > CH_EDGE_DISCREPANCY.claimedKm[1],
@@ -3009,11 +3052,15 @@ merge('Profil (PD-B5)', profileSelfTest());
   // AP17 (E-F-15): EINE benannte Ausnahme — `roughness` (z0, ein Feld je Lauf und Stufe) dekodiert inline, weil das ln
   // VOR dem Blockmittel stehen muss (geometrisches Mittel); der Pool mittelt arithmetisch. Außerhalb dieser Methode gilt
   // die Regel unverändert.
-  const drNoZ0 = stripC(files.dwdRegular).replace(/async roughness\(run, tier\) \{[\s\S]*?\r?\n    \},\r?\n/, '');
+  // E-EX-5: zwei Adapter in der Datei — der alte Baum (fünf Aufrufstellen wie oben) und der neue (`makeV1Adapter`), der
+  // alle Felder über EINEN Abtasthelfer `sampled()` führt. Die Ausnahme `roughness` gilt in beiden (je eine Methode).
+  const drNoZ0 = stripC(files.dwdRegular).replace(/async roughness\(run, tier\) \{[\s\S]*?\r?\n    \},\r?\n/g, '');
+  const v1Body = /function makeV1Adapter\([\s\S]*$/.exec(stripC(files.dwdRegular))?.[0] ?? '';
   add('(3w) dwdRegular: field, orography, Halbflaechen, Level und Druckflaechen laufen ueber fetchSampledField, nichts mehr inline (Ausnahme: roughness, AP17)',
-    (files.dwdRegular.match(/fetchSampledField\(/g) || []).length === 5 && !/fetchGribField\(|sampleRegularToTier/.test(drNoZ0)
-    && /async roughness\(run, tier\)/.test(files.dwdRegular) && drNoZ0 !== stripC(files.dwdRegular),
-    `${(files.dwdRegular.match(/fetchSampledField\(/g) || []).length} Aufrufe`);
+    (files.dwdRegular.match(/fetchSampledField\(/g) || []).length === 6 && !/fetchGribField\(|sampleRegularToTier/.test(drNoZ0)
+    && (files.dwdRegular.match(/async roughness\(run, tier\)/g) || []).length === 2 && drNoZ0 !== stripC(files.dwdRegular)
+    && (v1Body.match(/fetchSampledField\(/g) || []).length === 1 && (v1Body.match(/\bsampled\(\{/g) || []).length === 5,
+    `${(files.dwdRegular.match(/fetchSampledField\(/g) || []).length} Aufrufe (5 alter Baum + 1 Abtasthelfer neuer Baum), ${(v1Body.match(/\bsampled\(\{/g) || []).length} Aufrufe des Helfers (Feld, Orographie, Druckfläche, Halbflächen, Level)`);
   {
     // Gegenprobe zur Ausnahme: ein Inline-Dekodieren in `orography` fällt weiter durch.
     const bad = stripC(files.dwdRegular).replace('async orography(run, tier) {', 'async orography(run, tier) { await fetchGribField(invUrl(run, m.orographyParam));')

@@ -1,0 +1,108 @@
+{
+ "kind": "d2/freeze",
+ "frozenAt": "2026-11-28T13:37:17.134Z",
+ "note": "D2: regel, eingaben, code und konstanten vor dem ersten gewerteten lauf",
+ "files": {
+  "d2-regel.md": "13badaa8160a61adc782648108f90c195031fce6ea0602461bdeb996accaafa6",
+  "counts.json": "349cfb113585f96f9ef4bc6ff51084c8aa14c71b2ee90cac2ffb9802a6cc8349",
+  "groups.json": "1d55449a0fe1351e27791e2547e9b40feb9b3d3ad6bbcf09d75843d8b5a3b32a",
+  "d2.mjs": "3b6a5c37332e1fc7eb0f6c67d10cb5bbcd5da00a438d4a511877d1909e485ea8",
+  "hooks.mjs": "4408c50ca1af9ae1e410ddb7f122f6e62f145dd50f1b5b132be3f28329d4b769",
+  "register.mjs": "ece39704bfc0c4599e15cca9cf401c97ae7fff1e89f6d8e7d5166a8d7cd5a176"
+ },
+ "constants": {
+  "version": "fusion-12x",
+  "vault": [
+   "2024-04-01",
+   "2025-08-31"
+  ],
+  "seasons": {
+   "W23/24": {
+    "track": "hindcast",
+    "from": "2023-12-01",
+    "to": "2024-02-29",
+    "inSample": false
+   },
+   "S2023": {
+    "track": "hindcast",
+    "from": "2023-06-01",
+    "to": "2023-08-31",
+    "inSample": false
+   },
+   "W25/26": {
+    "track": "hindcast",
+    "from": "2025-12-01",
+    "to": "2026-02-28",
+    "inSample": true
+   },
+   "S2026": {
+    "track": "hindcast",
+    "from": "2026-06-01",
+    "to": "2026-08-31",
+    "inSample": true
+   },
+   "H2026": {
+    "track": "archive",
+    "from": "2026-09-14",
+    "to": "2026-10-27",
+    "inSample": false
+   }
+  },
+  "runRouteHoursUtc": [
+   0,
+   12
+  ],
+  "leads": [
+   1,
+   48
+  ],
+  "valleyBelowM": 200,
+  "controlWithinM": 100,
+  "valleyBins": [
+   [
+    200,
+    400
+   ],
+   [
+    400,
+    600
+   ],
+   [
+    600,
+    "Infinity"
+   ]
+  ],
+  "dhEdges": [
+   -600,
+   -400,
+   -200,
+   -100,
+   100,
+   200,
+   400,
+   600
+  ],
+  "stab": {
+   "stableBelowK": -3,
+   "unstableAboveK": 1
+  },
+  "limitRows": 1000,
+  "hourBlockH": 3,
+  "bootstrap": {
+   "resamples": 2000,
+   "seed": 20261128,
+   "level": 0.9
+  },
+  "verdict": {
+   "valleyGainK": 0,
+   "controlWorseMaxK": 0.02,
+   "decidingTrack": "archive",
+   "rules": {
+    "a": "a",
+    "b": "b",
+    "ab": "ab",
+    "c": "std"
+   }
+  }
+ }
+}

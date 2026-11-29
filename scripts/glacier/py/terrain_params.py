@@ -11,6 +11,15 @@ Gradient in metres, the rule of snowcal_predictors.py (np.gradient on the elevat
 dx = |a| * 111320 * cos(lat of the outline box centre)); aspect = direction the slope faces (down-slope), northness = cos, eastness = sin.
 Curvature = cell elevation - mean elevation of the ring of cells RING_M away (cells whose centre distance differs from RING_M by at most half a cell);
 positive = bump, negative = hollow.
+
+Station mode (GM-11, terrain position of the temperature-paired stations; local, nothing on the runner, melt run untouched):
+    node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/glacier/station-columns.mjs --out <cols.json>
+    <venv>/python -I scripts/glacier/py/terrain_params.py --static <view>/static/<build> --dem <dir> --station-cols <cols.json> --stations <json> [--count]
+Per station at its catalogue coordinates: the DEM cell (elevation, minus the catalogue elevation), slope/northness/eastness/curvature with the RING_M
+ring (A1 rules, gradient on a window station +- POS_R_M[-1] + RING_M), position = DEM cell elevation minus the mean DEM elevation of the cells whose
+centre lies within each radius of POS_R_M (negative = hollow/valley floor, positive = knoll/ridge), sky view from the HOR_AZ horizon out to HOR_KM
+(A2 rule, the station cell as the one sample); from the column file: height above the lowest and the `free` level of the column of the pair with the
+smallest |station - glacier median|, distance station -> column cell, station -> L1 outline of that glacier (0 inside), station - glacier median.
 """
 import argparse, base64, glob, json, math, os, re, time, datetime as dt
 import ctypes
@@ -48,7 +57,9 @@ MARGIN_M = 3000   # window = outline box + 3 km, as snowcal_predictors.py (same 
 
 ap = argparse.ArgumentParser()
 for k in ('static', 'dem'): ap.add_argument('--' + k)
-ap.add_argument('--out', required=True)
+ap.add_argument('--out', default=None)
+ap.add_argument('--stations', default=None, help='station mode: write the terrain of every temperature-paired station to this json (no glacier table)')
+ap.add_argument('--station-cols', default=None, help='station mode: the json of scripts/glacier/station-columns.mjs (stations, their pair and column)')
 ap.add_argument('--sun-out', default=None, help='write only the compact sun file from the existing --out (no computation)')
 ap.add_argument('--only', default=None)
 ap.add_argument('--count', action='store_true')
@@ -67,6 +78,7 @@ if a.sun_out:
     print(f"{len(comp['glaciers'])} von {len(src['glaciers'])} Gletschern -> {a.sun_out}")
     raise SystemExit(0)
 if not a.static or not a.dem: ap.error('--static and --dem are required unless --sun-out')
+if a.stations and not a.station_cols: ap.error('--stations needs --station-cols (output of scripts/glacier/station-columns.mjs)')
 t0 = time.time()
 catDoc = json.load(open(os.path.join(a.static, 'catalog.json'), encoding='utf8'))
 only = set(a.only.split(',')) if a.only else None
@@ -203,6 +215,72 @@ def terrain_of(g):
             e['ns'] = len(s_); e['edge'] = bool(ed.any())
             e['sun'], e['sunDay'] = sun_table(np.array(s_, dtype=float), h_)
     return {**whole, 'levels': levels}
+
+POS_R_M = (500, 2000)   # set: radii of the terrain position (station minus mean elevation within)
+
+def station_terrain(s, geom):
+    lon, lat = s['lon'], s['lat']
+    k = (math.floor(lat), math.floor(lon))
+    if k not in tilePaths: return {'why': f'no DEM tile N{k[0]:02d}E{k[1]:03d}'}
+    R = POS_R_M[-1] + RING_M + 100
+    mlat = R / 110540; mlon = R / (111320 * math.cos(math.radians(lat)))
+    b = (lon - mlon, lat - mlat, lon + mlon, lat + mlat)
+    need = [(la, lo) for la in range(math.floor(b[1]), math.floor(b[3]) + 1) for lo in range(math.floor(b[0]), math.floor(b[2]) + 1) if (la, lo) in tilePaths]
+    Z, T = merge([tile(q) for q in need], bounds=b, nodata=-32768)
+    Z = Z[0].astype(float); Z[Z < -1000] = np.nan
+    i0 = int(math.floor((lat - T.f) / T.e)); j0 = int(math.floor((lon - T.c) / T.a))
+    if not (0 <= i0 < Z.shape[0] and 0 <= j0 < Z.shape[1]) or not math.isfinite(Z[i0, j0]): return {'why': 'no DEM value at the station'}
+    dxm = abs(T.a) * 111320 * math.cos(math.radians(lat)); dym = abs(T.e) * 110540
+    gy_, gx_ = np.gradient(np.nan_to_num(Z, nan=np.nanmean(Z)), dym, dxm)
+    de, dn = -gx_[i0, j0], gy_[i0, j0]; h = math.hypot(de, dn)
+    z0 = float(Z[i0, j0])
+    II, JJ = np.mgrid[0:Z.shape[0], 0:Z.shape[1]]
+    dist = np.hypot((II - i0) * dym, (JJ - j0) * dxm)
+    half = 0.5 * max(dxm, dym)
+    ring = Z[(np.abs(dist - RING_M) <= half) & np.isfinite(Z)]
+    pos = {}
+    for r in POS_R_M:
+        v = Z[(dist <= r) & np.isfinite(Z)]
+        pos[f'pos{r}'] = r1(z0 - v.mean()) if v.size else None
+    hor, edge = horizon_of(None, lon, lat, lon, lat, [(lon, lat, z0)])
+    e = {'demZ': r1(z0), 'demMinusCat': r1(z0 - s['elev']) if s.get('elev') is not None else None,
+         'slope': r1(math.degrees(math.atan(h))), 'north': r3(dn / h) if h > 1e-6 else 0.0, 'east': r3(de / h) if h > 1e-6 else 0.0,
+         'curv': r1(z0 - ring.mean()) if ring.size else None, **pos,
+         'svf': r3(np.mean(np.cos(np.radians(np.maximum(hor[0], 0))) ** 2)), 'hor': [round(float(v), 1) for v in hor[0]], 'edge': bool(edge[0])}
+    if geom is not None:
+        import shapely; from shapely.geometry import shape, Point
+        kx, ky = 111320 * math.cos(math.radians(lat)), 110540
+        poly = shapely.transform(shape(geom), lambda p: (p - [lon, lat]) * [kx, ky])
+        e['outlineKm'] = round(poly.distance(Point(0, 0)) / 1000, 2)
+    else: e['outlineKm'] = None; e['outlineWhy'] = 'no outline'
+    return e
+
+if a.stations:
+    cols = json.load(open(a.station_cols, encoding='utf8'))
+    res = {}
+    for sid, c in cols['stations'].items():
+        keep = {k: c.get(k) for k in ('net', 'name', 'lat', 'lon', 'elev', 'glacier', 'pairZ', 'dzMedian', 'aboveLowestM', 'aboveFreeM', 'colLowestM', 'colFreeM', 'stationColKm') if k in c}
+        if c.get('why'): res[sid] = {**keep, 'why': c['why']}; continue
+        try: t = station_terrain(c, outl.get(c['glacier']))
+        except Exception as ex: t = {'why': f'error: {ex}'}
+        res[sid] = {**keep, **t}
+    sout = {'kind': 'glacier/station-terrain', 'builtAt': dt.date.today().isoformat(), 'build': catDoc.get('build'), 'columns': {k: cols[k] for k in ('pairsRun', 'cubeRun', 'build', 'stationsBuiltAt', 'source')},
+            'dem': {'source': 'Copernicus DEM GLO-30 (tiles of the cache)', 'attribution': '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved'},
+            'constants': {'ringM': {'v': RING_M, 'origin': 'set'}, 'posRadiiM': {'v': list(POS_R_M), 'origin': 'set'}, 'horKm': {'v': HOR_KM, 'origin': 'set'}},
+            'rules': {'pos': 'DEM cell elevation minus the mean DEM elevation of the cells within the radius (negative = hollow/valley floor)', 'svf': 'mean cos^2 of max(horizon, 0) over HOR_AZ, out to horKm',
+                      'aboveLowestM': 'pair elevation minus the lowest level of the column of the pair with the smallest |dz|', 'outlineKm': 'distance to the L1 outline, 0 inside'},
+            'stations': res}
+    json.dump(sout, open(a.stations, 'w', encoding='utf8'), ensure_ascii=False)
+    print(f'{len(res)} Stationen -> {a.stations}')
+    if a.count:
+        full = [v for v in res.values() if not v.get('why') and all(v.get(k) is not None for k in ('demZ', 'slope', 'curv', 'pos500', 'pos2000', 'svf', 'aboveLowestM', 'aboveFreeM', 'outlineKm'))]
+        q = lambda k: [round(float(np.percentile([v[k] for v in full], p)), 2) for p in (10, 50, 90)]
+        print(json.dumps({'stations': len(res), 'allValues': len(full), 'why': {k: v['why'] for k, v in res.items() if v.get('why')},
+                          'p10_median_p90': {k: q(k) for k in ('aboveLowestM', 'pos500', 'pos2000', 'svf')},
+                          'demMinusCatLargest': [f"{k} {v.get('name')} {v['demMinusCat']}" for k, v in sorted(((k, v) for k, v in res.items() if v.get('demMinusCat') is not None), key=lambda x: -abs(x[1]['demMinusCat']))[:10]]},
+                         indent=1, ensure_ascii=False))
+    raise SystemExit(0)
+if not a.out: ap.error('--out is required for the glacier table')
 
 out = {'kind': 'glacier/terrain-params', 'build': catDoc.get('build'), 'builtAt': dt.date.today().isoformat(),
        'dem': {'source': 'Copernicus DEM GLO-30 (tiles of the cache)', 'attribution': '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved'},

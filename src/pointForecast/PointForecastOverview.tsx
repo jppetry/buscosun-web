@@ -263,6 +263,10 @@ function formatSourceList(sources: string[]): string {
       case 'inca':    return 'GeoSphere INCA';
       case 'tawes':   return 'TAWES alpin';
       case 'smn':     return 'MeteoSwiss SMN';
+      // buscosun Fusion 15: the mountain stations of obs/v1m (temperature only)
+      case 'imis':    return 'SLF IMIS (CC BY 4.0, www.slf.ch)';
+      case 'tirol':   return 'Land Tirol (CC BY 4.0)';
+      case 'bz':      return 'Provinz Bozen (CC0)';
       default:        return s;
     }
   });

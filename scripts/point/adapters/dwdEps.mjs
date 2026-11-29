@@ -53,6 +53,17 @@ import {
   sampleBytesMany, poolSetIndex, KELVIN_TO_C, PA_TO_HPA, fetchGribField,
 } from './shared.mjs';
 import { memberSpread, memberQuantiles } from './ensembleStats.mjs';
+import { fetchSampledField } from './shared.mjs';
+import { v1Url, v1Cells } from './dwdV1.mjs';
+
+/**
+ * E-EX-5: ab 30.11.2026 nur noch `/v1/m/<modell>/p/<PARAM>/r/<lauf>/e/<NN>/s/…` — EIN Member je Datei, rohes GRIB2 (CCSDS).
+ * Standard ist der neue Baum; `POINT_DWD_V1=0` fährt den alten gebündelten Weg. Wie dort gilt: alle Member oder keiner —
+ * eine Streuung aus einem Teil der Member sähe nach einer Messung aus und wäre keine. Die Viertelstunden-Akkumulationen
+ * von ICON-D2-EPS sind im neuen Baum eigene Dateien (PT006H15M …); gelesen wird die volle Stunde (PT006H00M) — dieselbe
+ * Fassung, die der `keep`-Filter im alten Bündel behielt.
+ */
+const EPS_V1 = process.env.POINT_DWD_V1 !== '0';
 
 const DWD = process.env.DWD_OPENDATA || 'https://opendata.dwd.de/weather/nwp';
 
@@ -66,6 +77,7 @@ const SD_FACTOR = {
 
 const MODELS = {
   icon_d2_eps: {
+    v1model: 'icon-d2-eps',
     base: `${DWD}/icon-d2-eps/grib`,
     // ⚠ Nur ICON-D2-EPS trägt das `_2d_`-Infix — am Verzeichnis für sieben
     // Parameter einzeln geprüft, nicht von ICON-D2 übernommen.
@@ -84,6 +96,7 @@ const MODELS = {
     },
   },
   icon_eu_eps: {
+    v1model: 'icon-eu-eps',
     base: `${DWD}/icon-eu-eps/grib`,
     file: (run, step, p) =>
       `icon-eu-eps_europe_icosahedral_single-level_${run}_${pad3(step)}_${p}.grib2.bz2`,
@@ -98,6 +111,7 @@ const MODELS = {
     },
   },
   icon_eps_global: {
+    v1model: 'icon-eps',
     base: `${DWD}/icon-eps/grib`,
     file: (run, step, p) =>
       `icon-eps_global_icosahedral_single-level_${run}_${pad3(step)}_${p}.grib2.bz2`,
@@ -123,7 +137,9 @@ export function makeDwdEpsAdapter(id) {
   const m = MODELS[id];
   if (!m) throw new Error(`dwdEps: unbekanntes Modell ${id}`);
 
-  const url = (run, step, p) => `${m.base}/${run.slice(8, 10)}/${p}/${m.file(run, step, p)}`;
+  const v1 = EPS_V1 && !!m.v1model;
+  const url = (run, step, p) => (v1 ? v1Url(m.v1model, p.toUpperCase(), run, step, { member: 1 })
+    : `${m.base}/${run.slice(8, 10)}/${p}/${m.file(run, step, p)}`);
   const coordUrl = (run, p) => `${m.base}/${run.slice(8, 10)}/${p}/${m.coordFile(run, p)}`;
 
   /** clat/clon dieses Ensembles. Jedes Modell hat ein eigenes Gitter — den Index
@@ -132,6 +148,10 @@ export function makeDwdEpsAdapter(id) {
     const key = `${id}|${tier.id}`;
     if (indexCache.has(key)) return indexCache.get(key);
     const p = (async () => {
+      if (v1) {
+        const cells = await v1Cells(m.v1model, run, m.runSlotH, 8, { member: 1 });
+        return cells ? buildUnstructuredIndex(cells.lat, cells.lon, tier) : null;
+      }
       const [la, lo] = await Promise.all([
         fetchGribField(coordUrl(run, 'clat')), fetchGribField(coordUrl(run, 'clon')),
       ]);
@@ -139,6 +159,7 @@ export function makeDwdEpsAdapter(id) {
       return buildUnstructuredIndex(la.values, lo.values, tier);
     })();
     indexCache.set(key, p);
+    p.then((v) => { if (v == null) indexCache.delete(key); }, () => indexCache.delete(key));
     return p;
   }
   /** PD-F2d: den Nachbarindex einmal je Stufe an den Pool geben. */
@@ -173,6 +194,7 @@ export function makeDwdEpsAdapter(id) {
    * 119 auf 5 KiB schrumpfen lassen.
    */
   async function membersAt(run, step, p, idx, tier) {
+    if (v1) return membersAtV1(run, step, p, idx, tier);
     const raw = await fetchBytes(url(run, step, p), { decompress: true });
     if (!raw) return null;
     // PD-F2d/F2e: Dekodieren UND Abtasten im Pool; der Filter auf das Intervall-Ende läuft als
@@ -196,9 +218,28 @@ export function makeDwdEpsAdapter(id) {
     return { members, total, byOrder };
   }
 
+  /** E-EX-5: je Member eine Datei; die Member-Nummer im GRIB-Kopf muss zum Pfad passen (sonst laut abbrechen). */
+  async function membersAtV1(run, step, p, idx, tier) {
+    const idxKey = await idxKeyFor(tier, idx);
+    const nums = Array.from({ length: m.members }, (_, i) => i + 1);
+    const rs = await Promise.all(nums.map((e) => fetchSampledField(
+      v1Url(m.v1model, p.toUpperCase(), run, step, { member: e }), tier, { bz2: false, grid: 'unstructured', idxKey })));
+    if (rs.some((r) => !r)) return null;                 // alle Member oder keiner (s. Kopf)
+    const members = new Map();
+    rs.forEach((r, i) => {
+      const pert = r.header.perturbationNumber;
+      if (pert != null && pert !== nums[i]) throw new Error(`${id}: ${p} @ ${step} h e/${nums[i]} trägt Member ${pert}`);
+      const end = r.header.intervalEndMinute;
+      if (end != null && end !== 0) throw new Error(`${id}: ${p} @ ${step} h endet bei Minute ${end}, erwartet die volle Stunde`);
+      members.set(nums[i], r.grid);
+    });
+    return { members, total: rs.length, byOrder: 0 };
+  }
+
   return {
     id,
     family: 'dwd-eps',
+    tree: v1 ? 'v1' : 'grib',
     accumulated: EPS_ACCUMULATED,
     /** ⚠ LEER mit Absicht — diese Quelle geht nicht ins Mittel (s. Kopf). */
     vars: [],
@@ -283,8 +324,8 @@ export function makeDwdEpsAdapter(id) {
       + 'PAP 4 eine Hoehenkorrektur rechnen wuerde.',
 
     ensembleOnly: true,
-    ensembleNote: `${m.members} Member, gebündelt in EINER Datei je (Größe, Schritt) — eine `
-      + 'Teilmenge ist nicht abrufbar (bz2). Traegt NICHTS zum Mittel bei: das Ensemble-Mittel '
+    ensembleNote: `${m.members} Member${EPS_V1 && m.v1model ? ' (DWD /v1/m/: je Member eine Datei, alle oder keiner)' : ', gebündelt in EINER Datei je (Größe, Schritt) — eine Teilmenge ist nicht abrufbar (bz2)'}. `
+      + 'Traegt NICHTS zum Mittel bei: das Ensemble-Mittel '
       + 'ist derselbe Modelllauf wie der schon ingestierte deterministische, und als zweiter '
       + '„unabhaengiger" Wert liesse es sigma_div schrumpfen (V-PD-9, wie bei den '
       + 'ECMWF-Kontrolllaeufen und C-LAEF-EPS). Streuungen werden NUR mit dem Faktor skaliert, '

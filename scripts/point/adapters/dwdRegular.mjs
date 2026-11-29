@@ -14,11 +14,20 @@
  */
 
 import {
-  fetchSampledField, fetchGribField, headOk, probeHorizon, pad3, runIdBack,
+  fetchSampledField, fetchGribField, headOk, probeHorizon, pad3, runIdBack, poolSetIndex, buildUnstructuredBlockIndex,
   KELVIN_TO_C, PA_TO_HPA,
 } from './shared.mjs';
 import { profileGrid, fullLevelHeights, PROFILE_PARAMS } from '../profile.mjs';
-import { lnBlockMeanRegular } from '../staticZ0mod.mjs';
+import { lnBlockMeanRegular, lnBlockMeanUnstructured } from '../staticZ0mod.mjs';
+import { v1Url, v1Cells } from './dwdV1.mjs';
+
+/**
+ * E-EX-5: ab 30.11.2026 gibt es ICON-D2 und ICON-EU nur noch unter `/v1/m/` auf dem Dreiecksgitter. Standard ist der neue
+ * Baum; `POINT_DWD_V1=0` fährt den alten regulären Weg (Rückfall, solange die Altpfade liefern). Abgetastet wird als
+ * Blockmittel über die Dreieckszellen je Cube-Zelle (`buildUnstructuredBlockIndex`) — dieselbe Regel wie beim regulären
+ * Gitter, nicht der Nachbarindex.
+ */
+export const DWD_REGULAR_V1 = process.env.POINT_DWD_V1 !== '0';
 
 const DWD = process.env.DWD_OPENDATA || 'https://opendata.dwd.de/weather/nwp';
 
@@ -28,6 +37,7 @@ const DWD = process.env.DWD_OPENDATA || 'https://opendata.dwd.de/weather/nwp';
  */
 const MODELS = {
   icon_d2: {
+    v1model: 'icon-d2',
     base: `${DWD}/icon-d2/grib`,
     file: (run, step, p) =>
       `icon-d2_germany_regular-lat-lon_single-level_${run}_${pad3(step)}_2d_${p}.grib2.bz2`,
@@ -79,6 +89,7 @@ const MODELS = {
     },
   },
   icon_eu: {
+    v1model: 'icon-eu',
     base: `${DWD}/icon-eu/grib`,
     file: (run, step, p) =>
       `icon-eu_europe_regular-lat-lon_single-level_${run}_${pad3(step)}_${p}.grib2.bz2`,
@@ -126,6 +137,7 @@ const halfCache = new Map();
 export function makeDwdRegularAdapter(id) {
   const m = MODELS[id];
   if (!m) throw new Error(`dwdRegular: unbekanntes Modell ${id}`);
+  if (DWD_REGULAR_V1) return makeV1Adapter(id, m);
 
   const url = (run, step, p) => `${m.base}/${run.slice(8, 10)}/${m.dir(p)}/${m.file(run, step, p)}`;
   const invUrl = (run, p) => `${m.base}/${run.slice(8, 10)}/${m.dir(p)}/${m.invariant(run, p)}`;
@@ -261,6 +273,131 @@ export function makeDwdRegularAdapter(id) {
       for (let lev = cfg.bottomLevel; lev >= top; lev--) levs.push(lev);
       const rs = await Promise.all(levs.map((lev) => fetchSampledField(
         `${m.base}/${run.slice(8, 10)}/${cfg.levelVar}/${cfg.file(run, leadH, lev)}`, tier, { unit: KELVIN_TO_C })));
+      if (rs.some((r) => !r)) return null;
+      return profileGrid(rs.map((r) => r.grid), heights, cells, PROFILE_PARAMS);
+    },
+  };
+}
+
+/**
+ * E-EX-5: derselbe Adapter auf dem neuen Baum. Gleiche Größen, Druckflächen und Profilfelder wie oben; die Feldnamen stehen
+ * im neuen Baum groß (`T_2M`, `HHL`), die Fläche im Pfad (`lvt1/100/lv1/<Pa>`, `lvt1/150/lv1/<n>`).
+ */
+function makeV1Adapter(id, m) {
+  const P = (p) => p.toUpperCase();
+  const slotH = m.runSlotH;
+  const url = (run, step, p) => v1Url(m.v1model, P(p), run, step);
+
+  /** Blockindex je Stufe — einmal gebaut, dann für alle Felder, Flächen und Schritte (Promise gecacht, PD-F2a). */
+  const idxCache = new Map();
+  function indexFor(run, tier) {
+    if (idxCache.has(tier.id)) return idxCache.get(tier.id);
+    const p = (async () => {
+      const cells = await v1Cells(m.v1model, run, slotH);
+      return cells ? buildUnstructuredBlockIndex(cells.lat, cells.lon, tier) : null;
+    })();
+    idxCache.set(tier.id, p);
+    p.catch(() => idxCache.delete(tier.id));
+    return p;
+  }
+  const idxSent = new Map();
+  function idxKeyFor(tier, idx) {
+    const key = `${id}|v1|${tier.id}`;
+    if (!idxSent.has(key)) {
+      const p = poolSetIndex(key, idx).then(() => key);
+      idxSent.set(key, p);
+      p.catch(() => idxSent.delete(key));
+    }
+    return idxSent.get(key);
+  }
+  async function sampled(u, tier, unit = null) {
+    const idx = await indexFor(u.run, tier);
+    if (!idx) return null;
+    const idxKey = await idxKeyFor(tier, idx);
+    return fetchSampledField(u.url, tier, { bz2: false, grid: 'unstructured', idxKey, unit });
+  }
+
+  return {
+    id,
+    family: 'dwd-regular',
+    tree: 'v1',
+    accumulated: DWD_ACCUMULATED,
+    vars: Object.keys(m.params),
+
+    async discoverRun(leadMax, nowMs = Date.now(), maxBack = 16) {
+      for (let back = 0; back < maxBack; back++) {
+        const run = runIdBack(nowMs, slotH, back);
+        if (await headOk(url(run, leadMax, m.params.t2m))) return run;
+      }
+      return null;
+    },
+
+    async leadsFor(run, tier) {
+      return probeHorizon(tier.leadHours, (h) => headOk(url(run, h, m.params.t2m)));
+    },
+
+    async field(run, leadH, varId, tier) {
+      const p = m.params[varId];
+      if (!p) return null;
+      const r = await sampled({ run, url: url(run, leadH, p) }, tier, UNITS[varId] ?? null);
+      return r ? r.grid : null;
+    },
+
+    async orography(run, tier) {
+      const r = await sampled({ run, url: v1Url(m.v1model, P(m.orographyParam), run, 0) }, tier);
+      return r ? r.grid : null;
+    },
+
+    /** AP17: ln-Blockmittel von z0 über alle Dreieckszellen je Cube-Zelle (wie ICON global / ICON-CH). */
+    async roughness(run, tier) {
+      if (!m.roughnessParam) return null;
+      const cells = await v1Cells(m.v1model, run, slotH);
+      if (!cells) return null;
+      const f = await fetchGribField(url(run, 0, m.roughnessParam), { bz2: false });
+      return f && f.values.length === cells.lat.length ? lnBlockMeanUnstructured(f.values, cells.lat, cells.lon, tier) : null;
+    },
+
+    pressureLevels: m.pressure ? m.pressure.levels : [],
+    pressureHasRh: !!m.pressure?.rhVar,
+
+    async pressureField(run, leadH, tier, hPa, kind) {
+      const cfg = m.pressure;
+      if (!cfg || !cfg.levels.includes(hPa)) return null;
+      const p = kind === 't' ? cfg.tVar : cfg.rhVar;
+      if (!p) return null;
+      const u = v1Url(m.v1model, P(p), run, leadH, { pa: hPa * 100 });
+      const r = await sampled({ run, url: u }, tier, kind === 't' ? KELVIN_TO_C : null);
+      if (!r) return null;
+      const lev = r.header?.level;
+      if (lev != null && lev !== hPa * 100) throw new Error(`${id}: ${u} trägt Fläche ${lev} Pa, erwartet ${hPa * 100} Pa`);
+      return r.grid;
+    },
+
+    hasProfile: !!m.profile,
+    profileLevels: m.profile ? Math.max(3, m.profile.levelCount) : null,
+
+    async profile(run, leadH, tier) {
+      const cfg = m.profile;
+      if (!cfg) return null;
+      const cells = tier.ny * tier.nx;
+      const nl = Math.max(3, cfg.levelCount);
+      const top = cfg.bottomLevel - nl + 1;
+      const hKey = `v1|${run}|${tier.id}|${nl}`;
+      if (!halfCache.has(hKey)) {
+        const p = (async () => {
+          const levs = [];
+          for (let lev = cfg.bottomLevel + 1; lev >= top; lev--) levs.push(lev);
+          const rs = await Promise.all(levs.map((lev) => sampled({ run, url: v1Url(m.v1model, P(cfg.halfVar), run, 0, { ml: lev }) }, tier)));
+          return rs.length === nl + 1 && rs.every(Boolean) ? fullLevelHeights(rs.map((r) => r.grid), cells) : null;
+        })();
+        halfCache.set(hKey, p);
+        p.catch(() => halfCache.delete(hKey));
+      }
+      const heights = await halfCache.get(hKey);
+      if (!heights) return null;
+      const levs = [];
+      for (let lev = cfg.bottomLevel; lev >= top; lev--) levs.push(lev);
+      const rs = await Promise.all(levs.map((lev) => sampled({ run, url: v1Url(m.v1model, P(cfg.levelVar), run, leadH, { ml: lev }) }, tier, KELVIN_TO_C)));
       if (rs.some((r) => !r)) return null;
       return profileGrid(rs.map((r) => r.grid), heights, cells, PROFILE_PARAMS);
     },

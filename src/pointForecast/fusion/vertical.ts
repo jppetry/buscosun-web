@@ -84,6 +84,13 @@ export interface VerticalInput {
    * AP15-Gate rot (`audit/fusion-vollform.md` §9.3): im Produkt setzt niemand `false`; der AP9-Nachlauf rechnet damit.
    */
   extendBelowBase?: boolean;
+  /**
+   * Candidate for buscosun Fusion 15 (`FuseCubeOptions.valleyCaseA`, task E1 = rule (a) of the measurement D2, `audit/fusion-15.md` §1):
+   * below the base of a SEATED inversion (z_base ≤ h_mod_eff + DZ_SURFACE_M, h_true < z_base) case C is not computed — the point
+   * gets case A, T = T̄ − Γ_eff · (h_true − h_mod_eff) over the whole difference (Γ_eff from the profile, without a usable Γ the
+   * standard lapse). A lifted inversion and every other case are unchanged. Default off ⇒ byte-identical.
+   */
+  seatedCaseA?: boolean;
 }
 
 export interface VerticalResult {
@@ -153,6 +160,8 @@ export function verticalCorrection(inp: VerticalInput): VerticalResult {
   const thickness = zInv - zBase;
   const gInv = dTInv / thickness;                            // Γ_inv, K/m, > 0: wärmer nach oben
   const surfaceBased = zBase <= hModEff + DZ_SURFACE_M;
+  // Fusion 15 candidate (rule (a) of D2): below the base of a seated inversion case A with Γ_eff over the whole difference.
+  if (inp.seatedCaseA === true && surfaceBased && hTrue < zBase) return finish(tMean - gamma * dhM, 'A', gamma, null, null, null);
   const extend = inp.extendBelowBase !== false;
   const P = (z: number): number => {
     if (z >= zInv) return dTInv - gamma * (z - zInv);        // über der Obergrenze: normale Schichtung
