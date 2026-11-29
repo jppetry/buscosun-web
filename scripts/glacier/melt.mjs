@@ -7,6 +7,7 @@
  *        --data=<v1 dir of the glacier data repo> --cube=<checkout of buscosun-data with point/> --out=<dir> [--patch=<dir>] [--archive-out=<dir>]
  *        [--calibration=<json>] [--now=<iso>] [--only=<ids>] [--limit=N] [--classes=A,B,C] [--always] [--weather=0] [--phase=temperature|psnow] [--heights=median|three]
  *        [--precip=gate-c|country] [--snowcal=<json>] [--snowpack=off|shadow] [--snowpack-start=state|cold] [--density=helfricht|board]
+ *        [--terrain=flat|shadow] [--terrain-points=<json>] [--obs=off|shadow]
  *
  * Rules (each one tested in verify:glacier-melt):
  *  - needs `public/climaGrid.json` (the climatology of buscosun Fusion): without it the engine runs WITHOUT distributions and would write nothing true — the job is RED (V-SW-18);
@@ -97,6 +98,12 @@
  * Phase GM (V-GM-81; audit §3l), no switch: the status line of the melt run carries the memory of the run, `lines.melt.mem` = { rssMb: the highest
  * resident set size of the process, heapMb: the highest JavaScript heap in use seen once per glacier (an upper bound of what is held), heapLimitMb: the
  * heap size at which Node stops } (`lib/runmem.mjs`). Three numbers in the status line; no document, no state and no pointer change by it.
+ *
+ * Phase GW (audit/gletscher-wetter-gelaende.md): two SHADOW switches of the weather part, both off by default — `--terrain=flat|shadow`
+ * (`GLACIER_TERRAIN`, point file `--terrain-points=<json>` / `GLACIER_TERRAIN_POINTS`) and `--obs=off|shadow` (`GLACIER_OBS`). With one of them on,
+ * every glacier on its own answers gets three more answers of buscosun Fusion (real terrain at the location of each level and/or the measurements of
+ * `obs/v1` and `obs/v1m` of the checkout, as the browser passes them), written ONLY to `melt/wx/<run>/var-<region>.json` (`lib/gwvariant.mjs`); the
+ * published answers, rows and files are not touched. Both off: nothing of it is read, every file as before. A missing input is a note, never an error.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, copyFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
@@ -104,6 +111,7 @@ import { createHash } from 'node:crypto';
 import { makeIo, dirStore, geoBackend } from '../road/road-forecast.mjs';
 import { getPointForecastFromCube, clearCubeForecastCache } from '../../src/pointForecast/cubeSource.ts';
 import { terrainScales } from '../../src/pointForecast/fusion/terrainScale.ts';
+import { TERRAIN_SCALES } from '../../src/point/client/terrain.ts';
 import { installNodeShims } from '../punktarchiv/lib/nodeShims.mjs';
 import { freezeFromCells } from '../../src/nowcast/heightTime/heightTimeModel.ts';
 import { fusionName, fusionVersionOfNotes, FUSION_CURRENT } from '../../src/pointForecast/fusion/fusionRelease.ts';
@@ -130,6 +138,7 @@ import { glacierStnHourPath, glacierStnMapPath } from '../../src/glacier/glacier
 import { memWatch } from './lib/runmem.mjs';
 import { sunModeOf, loadSunTable, sunEntryOf, terrainG, winterBandsG, SUN_RULES, SUN_WINTER_MONTHS } from './lib/sunTable.mjs';
 import { tempPairsOf, glacierWeatherColumnPath, openAtmo, httpAtmo, dirAtmo, columnModeOf, columnShadowOf, LAPSE_STD_K_PER_M, FREE_REF_ABOVE_LOWEST_M } from './lib/column.mjs';
+import { gwTerrainModeOf, gwObsModeOf, loadTerrainPoints, terrainPointOf, gwObsOf, obsOfNotes, variantRowOf, variantDocOf, glacierWeatherVariantPath, GW_POINTS_FILE } from './lib/gwvariant.mjs';
 import {
   GLACIER_SNOWPACK_DAYS, GLACIER_SNOWPACK_WINDOWS, GLACIER_SNOWPACK_HEIGHTS, GLACIER_SNOWPACK_PEND_H, GLACIER_SNOWPACK_NOTE, GLACIER_SNOWPACK_STATE_PATH, glacierSnowpackRunPath,
   snowpackProblems, snowpackStateProblems, GLACIER_SNOWPACK_SPREAD_RULE, GLACIER_SNOWPACK_NOW_FACTOR,
@@ -388,6 +397,51 @@ export async function assertClima(io) {
   if (!(await io.clima())) throw new Error('Klimatologie von buscosun Fusion fehlt (public/climaGrid.json nicht im Checkout des Producers) — kein Schmelzlauf (V-SW-18)');
 }
 
+/**
+ * Phase GW — the three variant answers of one glacier at the elevations `z` of its weather row (tongue, median, top): at each level the location and
+ * terrain of the point file (`points` = a loaded point file, or null = flat at the catalogue point as the published answers), with the measurement
+ * hook `obsHook` (null = none, as the published answers). Returns `{ row, flat }` (`flat` = why levels stayed flat) or throws with the reason.
+ * Exported for the check of audit/gletscher-wetter-gelaende.md §4, which runs it with every combination of the two parts.
+ */
+export async function variantOfGlacier({ g, z, io0, points = null, obsHook = null, forecast = getPointForecastFromCube, t0Ms, run, phase }) {
+  const ans = [];
+  for (let i = 0; i < 3; i++) {
+    let lat = g.lat, lon = g.lon, terrain = null, flatWhy = null;
+    if (points) { const p = terrainPointOf(points, g.id, i, z[i]); if (p.why) flatWhy = p.why; else ({ lat, lon, terrain } = p); }
+    terrain ??= flatTerrain(z[i], g.lat, g.lon);
+    // the terrain reaches the engine the way the browser's does: as the result of the terrain reader inside the bundle (one cache entry, no tile
+    // request — a miss would fail, never fetch). `terrainOverride` would land after the mountain measurements are merged, which need h_true.
+    const io = { ...io0, terrain: terrainReaderOf(lat, lon, terrain, io0.terrain?.decodeRgba), ...(obsHook ? { obs: obsHook } : {}) };
+    clearCubeForecastCache();
+    const fc = await forecast({ lat, lng: lon, country: g.country, hours: GLACIER_MELT_HOURS, pointSource: 'cube', includeRadarNowcast: false }, io);
+    if (!fc.cube?.v2?.axis?.steps?.length) throw new Error('kein Cube-Ergebnis');
+    if (fc.cube.v2.point?.hTrue == null) throw new Error('keine Höhe am Punkt (Gelände nicht angekommen)');
+    const zA = fc.cube.v2.point.hTrue;
+    const fo = forcingFromForecast(fc, { lat, lon, zRef: zA, t0Ms });
+    for (let h = 0; h < GLACIER_WEATHER_DAYS * 24; h++) if (!Number.isFinite(fo.t[h])) throw new Error('Temperaturlücke');
+    ans.push({ z: zA, f: fo, wx: weatherSeriesOf(fc, { t0Ms, hours: GLACIER_MELT_HOURS }), obs: obsOfNotes(fc.cube.notes), flatWhy });
+  }
+  const zz = ans.map((a) => a.z), mid = ans[1];
+  const w = weatherOfGlacier({ id: g.id, z: zz, tz: ans.map((a) => a.f.t), from: 'own', p: mid.f.p, n: mid.f.n, wx: mid.wx, sg: mid.f.sg, phase, seed: seedOf(run, g.id), levels: { sg: ans.map((a) => a.f.sg), rh: ans.map((a) => a.wx.rh), ps: ans.map((a) => a.wx.ps) } });
+  if (w.skip) throw new Error(`skip:${w.skip}`);
+  return { row: variantRowOf({ z: zz, w, obs: ans.map((a) => a.obs) }), flat: ans.map((a) => a.flatWhy).filter(Boolean) };
+}
+
+/**
+ * Phase GW — `TerrainOptions` whose cache holds exactly ONE result: `terrain` (CubeTerrain fields) at (lat, lon) under the key of
+ * `loadTerrainAtPoint` (src/point/client/terrain.ts `resultKey`, default scales). Any other request (a tile) gets HTTP 599: never the network.
+ */
+export function terrainReaderOf(lat, lon, terrain, decodeRgba) {
+  const n = TERRAIN_SCALES.near, f = TERRAIN_SCALES.far;
+  const key = `terrain/v2/z${n.z}r${n.radiusM}+z${f.z}r${f.radiusM}/${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const bytes = new TextEncoder().encode(JSON.stringify({ lat, lon, ...terrain, source: 'glacier terrain point (GW)', tiles: { near: 0, far: 0, failed: 0, bytes: 0, fromCache: 0 } }));
+  return {
+    decodeRgba: decodeRgba ?? (() => { throw new Error('kein Kachel-Dekoder'); }),
+    cache: { kind: 'gw-terrain', async get(k) { return k === key ? { bytes, storedAt: 0 } : null; }, async put() {}, async sweep() { return 0; } },
+    fetchImpl: async () => new Response(null, { status: 599 }),
+  };
+}
+
 /** Flat terrain at elevation `h` built with the engine's own function (as the map fields do): the vertical correction lands on the glacier's median elevation. */
 export function flatTerrain(h, lat, lon) {
   return { elevationM: h, tpi500M: 0, tpi2000M: 0, svf: 1, slopeDeg: 0, aspectDeg: null, horizonDeg: new Array(8).fill(0), scales: terrainScales(() => h, lon, lat), sinkDepthM: 0 };
@@ -540,6 +594,30 @@ export async function main(opts) {
   const store = dirStore(cubeDir);
   const io0 = (opts.ioFactory ?? makeIo)({ store, cache: geoBackend(null), nowMs });
   await assertClima(io0);
+  // Phase GW (shadow): real terrain and/or measurements for an own variant file. Both switches off ⇒ `gw` stays null and nothing below reads anything.
+  // An unknown word, a missing point file or missing measurements never stop the run: the part is computed without it and the status line says why.
+  let gw = null;
+  if (wxOn && wxPhase) {
+    const why = [];
+    let tMode = 'flat', oMode = 'off';
+    try { tMode = gwTerrainModeOf(opts.terrain ?? process.env.GLACIER_TERRAIN); } catch (e) { why.push(String(e?.message ?? e)); }
+    try { oMode = gwObsModeOf(opts.obs ?? process.env.GLACIER_OBS); } catch (e) { why.push(String(e?.message ?? e)); }
+    if (tMode !== 'flat' || oMode !== 'off' || why.length) {
+      gw = { switches: { terrain: tMode, obs: oMode }, why, points: null, pointsInfo: null, obs: null, glaciers: 0, flatLevels: {}, skip: {}, anchored: 0, mountain: 0, ms: 0, rows: new Map() };
+      if (tMode === 'shadow') {
+        const file = resolve(opts['terrain-points'] ?? process.env.GLACIER_TERRAIN_POINTS ?? join(dataDir, 'static', build, GW_POINTS_FILE));
+        const lp = loadTerrainPoints(file, build);
+        if (lp.why) why.push(`Gelände: ${lp.why} — flach gerechnet`);
+        else { gw.points = lp.doc; gw.pointsInfo = { build: lp.doc.build, builtAt: lp.doc.builtAt ?? null, sha256: lp.sha, bytes: lp.bytes }; }
+      }
+      if (oMode === 'shadow') {
+        gw.obs = await gwObsOf(cubeDir, nowMs);
+        if (!gw.obs.hook) why.push(`Messungen: ${gw.obs.v1} — ohne Messungen gerechnet`);
+      }
+      gw.on = !!(gw.points || gw.obs?.hook);
+      if (!gw.on && !why.length) why.push('kein Teil der Variante rechenbar');
+    }
+  }
 
   // hypsometry per region, satellite season rows (newest per glacier), carried state
   const hypCache = new Map();
@@ -778,6 +856,20 @@ export async function main(opts) {
           }
         } catch (e) { wxSkipped.push({ id: g.id, reason: `error: ${String(e?.message ?? e).split('\n')[0]}` }); }
       }
+      // Phase GW (shadow): the variant answers of a glacier on its own forcing, after its published row (which they never touch); its own try
+      if (gw?.on && wOut && !wOut.w.skip && (f.from ?? 'own') === 'own') {
+        const tG = Date.now();
+        try {
+          const v = await variantOfGlacier({ g, z: wOut.z, io0, points: gw.points, obsHook: gw.obs?.hook ?? null, forecast: opts.forecast ?? getPointForecastFromCube, t0Ms, run, phase: wxPhase });
+          if (!gw.rows.has(g.region)) gw.rows.set(g.region, {});
+          gw.rows.get(g.region)[g.id] = v.row;
+          gw.glaciers++;
+          for (const k of v.flat) gw.flatLevels[k] = (gw.flatLevels[k] ?? 0) + 1;
+          if (v.row.a.some((x) => x)) gw.anchored++;
+          if (v.row.m.some((x) => x > 0)) gw.mountain++;
+        } catch (e) { const k = String(e?.message ?? e).split('\n')[0].slice(0, 80); gw.skip[k] = (gw.skip[k] ?? 0) + 1; }
+        gw.ms += Date.now() - tG;
+      }
       if (sp && !sp.error) {
         // GM-3c: the snowpack at the three elevations of the weather row; its own try — the rows above stay whatever happens here
         const tS = Date.now();
@@ -834,6 +926,7 @@ export async function main(opts) {
       }
     } catch (e) { skipped.push({ id: g.id, reason: `error: ${String(e?.message ?? e).split('\n')[0]}` }); }
   }
+  gw?.obs?.shim.restore();
   if (!rows.length) throw new Error(`kein Gletscher mit Ergebnis (${skipped.length} übersprungen, z. B. ${skipped[0]?.reason ?? '—'})`);
 
   const doc = {
@@ -905,6 +998,29 @@ export async function main(opts) {
     } catch (e) { weather = { error: String(e?.message ?? e).split('\n')[0] }; }
     if (weather.error) log(`Wetter am Gletscher nicht geschrieben: ${weather.error}`);
   }
+  // Phase GW (shadow): the variant file per region next to the published chunk — only next to a written weather run; never counted in its files or bytes
+  let gwLine = null;
+  if (gw) {
+    gwLine = { switches: gw.switches, applied: { terrain: !!gw.points, obs: !!gw.obs?.hook }, ...(gw.why.length ? { why: gw.why } : {}) };
+    if (gw.obs) gwLine.obs = { v1: gw.obs.v1, v1m: gw.obs.v1m, anchored: gw.anchored, mountain: gw.mountain, served: gw.obs.shim.counts.served, missing: gw.obs.shim.counts.missing };
+    if (gw.pointsInfo) gwLine.points = gw.pointsInfo;
+    if (gw.on) {
+      if (!weather || weather.error) gwLine.error = 'kein Wetterlauf geschrieben — keine Variante';
+      else {
+        try {
+          const head = weatherHead({ run, runAt: doc.runAt, engine: { name: fusionName(engine.version), version: engine.version, stageCurrent: engine.version === FUSION_CURRENT } });
+          let bytes = 0, files = 0;
+          for (const region of [...gw.rows.keys()].sort()) {
+            const t = JSON.stringify(variantDocOf({ head, region, hours: GLACIER_WEATHER_HOURS, days: GLACIER_WEATHER_DAYS, switches: gw.switches, applied: gwLine.applied, points: gw.pointsInfo, obs: gwLine.obs ? { v1: gw.obs.v1, v1m: gw.obs.v1m } : null, glaciers: gw.rows.get(region) }));
+            const rel = glacierWeatherVariantPath(run, region);
+            mkdirSync(dirname(join(outDir, rel)), { recursive: true }); writeFileSync(join(outDir, rel), t);
+            bytes += Buffer.byteLength(t); files++;
+          }
+          Object.assign(gwLine, { glaciers: gw.glaciers, files, bytes, seconds: Math.round(gw.ms / 1000), ...(Object.keys(gw.skip).length ? { skipped: gw.skip } : {}), ...(Object.keys(gw.flatLevels).length ? { flatLevels: gw.flatLevels } : {}) });
+        } catch (e) { gwLine.error = String(e?.message ?? e).split('\n')[0]; }
+      }
+    }
+  }
   // GM-3c: the snowpack document and its state (after the melt and the weather documents, which are complete at this point)
   let snowpack = null;
   if (sp) {
@@ -955,7 +1071,7 @@ export async function main(opts) {
   }));
   writeFileSync(join(patchDir, 'status-patch.json'), JSON.stringify({ lines: {
     melt: { at: doc.runAt, glaciers: rows.length, skipped: skipped.length, unit, seconds: Math.round((Date.now() - tStart) / 1000), ...(precip ? { precip: precipRule } : {}), ...(stMode === 'run-hour' ? { state: stMode } : {}), ...(satMode === 'once' ? { sat: satMode } : {}), ...(glTab ? { glacier: { factor: glApplied.factor.length, shape: glApplied.shape.length, ...(predTab ? { predicted: glApplied.predicted.length, predictedShrunk: glApplied['predicted-shrunk'].length } : {}), ...(respun.length ? { respun: respun.length } : {}) } } : respun.length ? { glacier: { respun: respun.length } } : {}), mem: mem.line(), ...(sunLine ? { sun: sunLine } : {}) },
-    ...(weather ? { weather: weather.error ? { at: doc.runAt, error: weather.error, ...(colLine ? { column: colLine } : {}) } : { at: doc.runAt, glaciers: weather.glaciers, skipped: weather.skipped, files: weather.files, bytes: weather.bytes, phase: weather.phase, ...(weather.levels ? { levels: weather.levels } : {}), ...(colLine ? { column: colLine } : {}) } } : {}),
+    ...(weather ? { weather: weather.error ? { at: doc.runAt, error: weather.error, ...(colLine ? { column: colLine } : {}), ...(gwLine ? { variant: gwLine } : {}) } : { at: doc.runAt, glaciers: weather.glaciers, skipped: weather.skipped, files: weather.files, bytes: weather.bytes, phase: weather.phase, ...(weather.levels ? { levels: weather.levels } : {}), ...(colLine ? { column: colLine } : {}), ...(gwLine ? { variant: gwLine } : {}) } } : {}),
     ...(spStatus ? { snowpack: spStatus } : {}),
   } }));
   if (opts['archive-out'] || opts.archiveOut) {
@@ -1103,6 +1219,6 @@ export function writeWeather({ outDir, dataDir, run, runAt, nowMs, version, cube
 
 if (process.argv[1] && /(^|[\\/])melt\.mjs$/.test(process.argv[1])) {
   if (!args.data || !args.cube || !args.out) { console.error('--data=<v1> --cube=<buscosun-data> --out=<Ordner> fehlen'); process.exit(2); }
-  main({ data: args.data, cube: args.cube, out: args.out, patch: args.patch, 'archive-out': args['archive-out'], calibration: args.calibration, now: args.now, only: args.only, limit: args.limit, classes: args.classes, always: !!args.always, weather: args.weather, phase: args.phase, heights: args.heights, precip: args.precip, snowcal: args.snowcal, snowpack: args.snowpack, 'snowpack-start': args['snowpack-start'], density: args.density, 'melt-state': args['melt-state'], 'snowpack-pairs': args['snowpack-pairs'], 'snowpack-spread': args['snowpack-spread'], 'sat-nudge': args['sat-nudge'], 'glacier-factor': args['glacier-factor'], 'glacier-factor-table': args['glacier-factor-table'], 'glacier-shape': args['glacier-shape'], column: args.column, 'column-dir': args['column-dir'], sun: args.sun, 'sun-table': args['sun-table'], 'snowcal-glaciers': args['snowcal-glaciers'], log: (m) => console.error(m) })
+  main({ data: args.data, cube: args.cube, out: args.out, patch: args.patch, 'archive-out': args['archive-out'], calibration: args.calibration, now: args.now, only: args.only, limit: args.limit, classes: args.classes, always: !!args.always, weather: args.weather, phase: args.phase, heights: args.heights, precip: args.precip, snowcal: args.snowcal, snowpack: args.snowpack, 'snowpack-start': args['snowpack-start'], density: args.density, 'melt-state': args['melt-state'], 'snowpack-pairs': args['snowpack-pairs'], 'snowpack-spread': args['snowpack-spread'], 'sat-nudge': args['sat-nudge'], 'glacier-factor': args['glacier-factor'], 'glacier-factor-table': args['glacier-factor-table'], 'glacier-shape': args['glacier-shape'], column: args.column, 'column-dir': args['column-dir'], sun: args.sun, 'sun-table': args['sun-table'], 'snowcal-glaciers': args['snowcal-glaciers'], terrain: args.terrain, 'terrain-points': args['terrain-points'], obs: args.obs, log: (m) => console.error(m) })
     .then((r) => console.log(JSON.stringify(r))).catch((e) => { console.error(e.message ?? e); process.exit(1); });
 }
