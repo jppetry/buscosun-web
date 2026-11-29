@@ -118,6 +118,12 @@ export const IMG_MIN_KEEP = 2;
 const TMP_MAX_AGE_MS = 10 * 60_000;
 
 const INCA_CHECK_SEC = Number(process.env.INCA_CHECK_SEC ?? 45); // Rate-Limit 240/h ⇒ ≥ 15 s
+// INCA_CHECK_REFTIME=1 (default off = unchanged): `/metadata` flips to a new run a few seconds before the grid endpoint
+// serves it, and the grid request names no run (the server answers from its newest one). radar-derive.mjs then refuses a
+// file whose own run (time axis − leadtime) is not the stamp; the mirror asks the GRID again at the next check (≤ 6×)
+// instead of the metadata, which a caller may hold back once it has seen the new run.
+const INCA_CHECK_REFTIME = process.env.INCA_CHECK_REFTIME === '1';
+const INCA_GRID_RETRIES = 6;
 const RZC_CHECK_SEC = Number(process.env.RZC_CHECK_SEC ?? 30);
 const INCA_META_URL = 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/nowcast-v1-15min-1km/metadata';
 const INCA_GRID_URL = 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/nowcast-v1-15min-1km?parameters=rr&output_format=netcdf&bbox=45.51,8.11,49.47,17.73';
@@ -429,16 +435,18 @@ function noteRow(row) {
 }
 
 // ── RD3: INCA (GeoSphere) — leichter Metadaten-Poll, dann NetCDF holen und ableiten ──
-const inca = { nextCheckAt: 0, lastReftime: '' };
+const inca = { nextCheckAt: 0, lastReftime: '', pending: null, pendingTries: 0 };
 async function pollInca() {
   if (!DERIVE || Date.now() < inca.nextCheckAt) return;
   inca.nextCheckAt = Date.now() + INCA_CHECK_SEC * 1000;
-  let reftime;
-  try {
-    const r = await fetch(INCA_META_URL, { headers: { 'user-agent': UA } });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    reftime = (await r.json()).last_forecast_reftime;
-  } catch (e) { log(`inca metadata: ${e.message}`); return; }
+  let reftime = INCA_CHECK_REFTIME ? inca.pending : null;
+  if (!reftime) {
+    try {
+      const r = await fetch(INCA_META_URL, { headers: { 'user-agent': UA } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      reftime = (await r.json()).last_forecast_reftime;
+    } catch (e) { log(`inca metadata: ${e.message}`); return; }
+  }
   if (!reftime || reftime === inca.lastReftime) return;
   const ms = Date.parse(reftime);
   if (!Number.isFinite(ms)) { log(`inca: unlesbare reftime ${reftime}`); return; }
@@ -449,7 +457,15 @@ async function pollInca() {
   const tmpIn = join(MIRROR, 'inca-latest.nc');
   writeFileSync(tmpIn, dl.buf);
   const d = derive('inca', tmpIn, stamp);
-  if (!d) return;
+  if (!d) {
+    if (INCA_CHECK_REFTIME) {
+      inca.pendingTries = inca.pending === reftime ? inca.pendingTries + 1 : 1;
+      inca.pending = inca.pendingTries < INCA_GRID_RETRIES ? reftime : null;
+      if (!inca.pending) { log(`inca ${stamp}: ${INCA_GRID_RETRIES} Versuche ohne passende Datei — zurück zur Metadaten-Abfrage`); inca.pendingTries = 0; }
+    }
+    return;
+  }
+  inca.pending = null; inca.pendingTries = 0;
   inca.lastReftime = reftime;
   const nc = deriveNc('inca-5m', stamp);
   const pub = publish(`radar: inca ${stamp}`);

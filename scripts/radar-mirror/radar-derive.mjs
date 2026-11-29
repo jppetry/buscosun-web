@@ -24,6 +24,7 @@ import { encodePng } from '../lib/png.mjs';
 import { rvTarIsHdf5 } from '../../src/sources/radolanDecode.ts';
 import { decodeRvHdf5Tar } from '../../src/sources/rvHdf5.ts';
 import { parseIncaNetcdf } from '../../src/sources/incaParse.ts';
+import { File as H5File } from 'jsfive';
 import { parseRzcHdf5 } from '../../src/sources/rzcParse.ts';
 import { parseKonrad3d } from '../../src/radar/konrad3d.ts';
 import {
@@ -246,6 +247,17 @@ function dualFrames(frames, rvNative = false, clutter = undefined) {
   return makeRadarImgDual(out, rvNative ? { ...dualExtra, ...(clutter ? { clutter } : {}) } : undefined);
 }
 
+/** Run (ms) of an INCA NetCDF: `time` (units `minutes since …`) at index 0 minus `leadtime` at index 0; null if unreadable. */
+function incaFileRunMs(buf, leadHours0) {
+  try {
+    const t = new H5File(buf, 'inca.nc').get('time');
+    const m = /^minutes since (\d{4}-\d\d-\d\d)[ T](\d\d:\d\d(?::\d\d)?)/.exec(String(t.attrs?.units ?? ''));
+    const t0 = Number(t.value?.[0]);
+    if (!m || !Number.isFinite(t0) || !Number.isFinite(leadHours0)) return null;
+    return Date.parse(`${m[1]}T${m[2].length === 5 ? `${m[2]}:00` : m[2]}Z`) + t0 * 60_000 - Math.round(leadHours0 * 60) * 60_000;
+  } catch { return null; }
+}
+
 // Phase NC: the two derived products read a DIRECTORY of the mirror's PNGs (no raw file).
 const raw = source === 'rzc-nc' || source === 'inca-5m' ? Buffer.alloc(0) : readFileSync(inPath);
 const rawBuf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
@@ -288,6 +300,11 @@ if (source === 'rv') {
   put('meta.json', JSON.stringify(meta) + '\n');
 } else if (source === 'inca') {
   const parsed = parseIncaNetcdf(rawBuf, secondary);
+  if (process.env.INCA_CHECK_REFTIME === '1') {
+    // The grid request names no run; the server answers from its newest. Its own run = first valid time − first leadtime.
+    const run = incaFileRunMs(rawBuf, parsed.frames[0]?.leadHours);
+    if (run != null && run !== radarImgStampToMs(stamp)) throw new Error(`inca: Datei ist Lauf ${new Date(run).toISOString()}, Stempel ${stamp} (der Server liefert noch den vorigen Lauf)`);
+  }
   const metaFrames = pngFrames(parsed.frames.map((f) => ({ ...f, lead: Math.round(f.leadHours * 60) })));
   const dual = dualFrames(parsed.frames.map((f) => ({ ...f, lead: Math.round(f.leadHours * 60) })));
   const meta = makeIncaImgMeta(stamp, Date.now(), parsed.corners, metaFrames, dual);
