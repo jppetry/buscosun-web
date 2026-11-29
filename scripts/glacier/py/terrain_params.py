@@ -20,6 +20,17 @@ ring (A1 rules, gradient on a window station +- POS_R_M[-1] + RING_M), position 
 centre lies within each radius of POS_R_M (negative = hollow/valley floor, positive = knoll/ridge), sky view from the HOR_AZ horizon out to HOR_KM
 (A2 rule, the station cell as the one sample); from the column file: height above the lowest and the `free` level of the column of the pair with the
 smallest |station - glacier median|, distance station -> column cell, station -> L1 outline of that glacier (0 inside), station - glacier median.
+
+Point mode (phase GW, audit/gletscher-wetter-gelaende.md; local, nothing on the runner):
+    <venv>/python -I scripts/glacier/py/terrain_params.py --static <view>/static/<build> --dem <dir>[,<dir>...] --points-out <json> [--only id,...]
+                    [--points-dump <dir>]
+Per glacier and level (tongue, median, top = the three elevations of the weather row of melt.mjs: lowest and highest band centre of the hypsometry,
+z0 + 50 (i + 0.5) over the bands with area, and the catalogue median): the level's cells = the band rule of the glacier table (BAND_M, else `nearest`);
+the location = the cell of the level whose centre lies nearest to the centroid of the level's cells; there the terrain the browser hands buscosun
+Fusion for a point (`CubeTerrain` of src/pointForecast/cubeSource.ts): src/point/client/terrain.ts `loadTerrainAtPoint` with the rules of
+src/point/terrainPoint.ts and src/pointForecast/fusion/terrainScale.ts ported line by line (constants, loop order, JavaScript rounding), on GLO-30
+(bilinear between cell centres, a NaN cell = no value) instead of the Terrarium tiles. `--points-dump` writes the DEM window and the result of every
+glacier of `--only` for the parity check `scripts/glacier/verify-glacier-terrain-points.mjs`.
 """
 import argparse, base64, glob, json, math, os, re, time, datetime as dt
 import ctypes
@@ -64,6 +75,8 @@ ap.add_argument('--sun-out', default=None, help='write only the compact sun file
 ap.add_argument('--only', default=None)
 ap.add_argument('--count', action='store_true')
 ap.add_argument('--north-ref', default=None)
+ap.add_argument('--points-out', default=None, help='point mode (GW): the Fusion terrain at tongue, median and top of every glacier (no glacier table)')
+ap.add_argument('--points-dump', default=None, help='point mode: write DEM window + result per glacier of --only for the parity check')
 a = ap.parse_args()
 if a.sun_out:
     src = json.load(open(a.out, encoding='utf8'))
@@ -89,7 +102,7 @@ for fn in sorted(os.listdir(os.path.join(a.static, 'outline'))):
     for ft in json.load(open(os.path.join(a.static, 'outline', fn), encoding='utf8'))['features']: outl[ft['properties']['id']] = ft['geometry']
 
 tilePaths = {}
-for p in sorted(glob.glob(os.path.join(a.dem, '*.tif'))):
+for p in sorted(p for d in a.dem.split(',') for p in glob.glob(os.path.join(d, '*.tif'))):
     m = re.search(r'_([NS])(\d{2})_00_([EW])(\d{3})_00_', os.path.basename(p))
     if m: tilePaths[((1 if m[1] == 'N' else -1) * int(m[2]), (1 if m[3] == 'E' else -1) * int(m[4]))] = p
 tileOpen = {}
@@ -254,6 +267,242 @@ def station_terrain(s, geom):
         e['outlineKm'] = round(poly.distance(Point(0, 0)) / 1000, 2)
     else: e['outlineKm'] = None; e['outlineWhy'] = 'no outline'
     return e
+
+# --- Point mode (GW): the terrain of a buscosun Fusion point at each level, the browser's rules on GLO-30 -------------------------------------------
+TP_M_PER_DEG_LAT = 110574            # src/point/terrainPoint.ts M_PER_DEG_LAT
+TS_M_PER_DEG_LAT = 110540            # src/pointForecast/fusion/terrainScale.ts METERS_PER_DEG_LAT
+TP_TPI_M = (500, 2000)               # TPI_RADII_M small, large
+TP_SX_RADIUS_M = 20000               # SX_RADIUS_M (horizon search)
+TP_FAR_M = TP_SX_RADIUS_M + 500      # TERRAIN_SCALES.far.radiusM: the window around each point
+TS_RADII_M = (500, 1000, 2000, 4000, 8000, 12000)
+TS_AZIMUTHS = 8
+GW_POINTS_KIND = 'glacier/terrain-points'
+GW_POINTS_SCHEMA = 1
+
+def js_round(x):
+    """Math.round of JavaScript: the nearest integer, ties toward +infinity (exact: x - floor(x) has no rounding error for |x| < 2^52)."""
+    f = math.floor(x)
+    return f + 1 if x - f >= 0.5 else f
+
+def m_per_deg_lon(lat): return 111320 * math.cos((lat * math.pi) / 180)
+
+def bilinear(W, T):
+    """ElevationAt on a GLO-30 window: bilinear between cell centres (as sampleTileSet between Terrarium pixels); None outside or at a NaN cell."""
+    nr, nc = W.shape; ca, cc, ce, cf = T.a, T.c, T.e, T.f
+    item = W.item
+    def elev(la, lo):
+        px = (lo - cc) / ca - 0.5; py = (la - cf) / ce - 0.5
+        j0 = math.floor(px); i0 = math.floor(py)
+        if i0 < 0 or j0 < 0 or i0 + 1 >= nr or j0 + 1 >= nc: return None
+        fxr = px - j0; fyr = py - i0
+        e00 = item(i0, j0); e10 = item(i0, j0 + 1); e01 = item(i0 + 1, j0); e11 = item(i0 + 1, j0 + 1)
+        e0 = e00 * (1 - fxr) + e10 * fxr
+        e1 = e01 * (1 - fxr) + e11 * fxr
+        v = e0 * (1 - fyr) + e1 * fyr
+        return v if math.isfinite(v) else None
+    return elev
+
+def tp_tpi_at(lat, lon, radius_m, elev, samples=12, rings=3):
+    z0 = elev(lat, lon)
+    if z0 is None or not math.isfinite(z0): return None
+    dLat = TP_M_PER_DEG_LAT; dLon = m_per_deg_lon(lat)
+    s = 0; n = 0
+    for r in range(1, rings + 1):
+        dist = (radius_m * r) / rings
+        for k in range(samples):
+            aa = (2 * math.pi * k) / samples
+            z = elev(lat + (dist * math.cos(aa)) / dLat, lon + (dist * math.sin(aa)) / dLon)
+            if z is not None and math.isfinite(z): s += z; n += 1
+    return None if n == 0 else z0 - s / n
+
+def tp_horizon(lat, lon, elev, radius_m=TP_SX_RADIUS_M, first=100, growth=1.12):
+    z0 = elev(lat, lon)
+    if z0 is None or not math.isfinite(z0): return None, 0
+    dLat = TP_M_PER_DEG_LAT; dLon = m_per_deg_lon(lat)
+    out = []; cut = 0
+    for k in range(8):
+        aa = (k * math.pi) / 4
+        ey = math.cos(aa); ex = math.sin(aa)
+        max_tan = 0; d = first
+        while d <= radius_m:
+            z = elev(lat + (ey * d) / dLat, lon + (ex * d) / dLon)
+            if z is None or not math.isfinite(z): cut += 1; break   # the ray leaves the data
+            t = (z - z0) / d
+            if t > max_tan: max_tan = t
+            d *= growth
+        out.append((math.atan(max_tan) * 180) / math.pi)
+    return out, cut
+
+def tp_svf(hor):
+    if len(hor) == 0: return 1
+    acc = 0
+    for h in hor:
+        c = math.cos((h * math.pi) / 180); acc += c * c
+    return acc / len(hor)
+
+def tp_slope_aspect(lat, lon, elev, step_m=90):
+    dLat = TP_M_PER_DEG_LAT; dLon = m_per_deg_lon(lat)
+    dy = step_m / dLat; dx = step_m / dLon
+    zN = elev(lat + dy, lon); zS = elev(lat - dy, lon); zE = elev(lat, lon + dx); zW = elev(lat, lon - dx)
+    if any(z is None or not math.isfinite(z) for z in (zN, zS, zE, zW)): return None
+    dzdx = (zE - zW) / (2 * step_m); dzdy = (zN - zS) / (2 * step_m)
+    return {'slopeDeg': (math.atan(math.hypot(dzdx, dzdy)) * 180) / math.pi, 'aspectDeg': ((math.atan2(dzdx, dzdy) * 180) / math.pi + 360) % 360}
+
+def ts_scales(sample, lng, lat):
+    """terrainScales of terrainScale.ts; `sample(lng, lat)` returns NaN for no value."""
+    cos_lat = max(0.2, math.cos((lat * math.pi) / 180))
+    centre = sample(lng, lat)
+    elevation = max(0, centre) if math.isfinite(centre) else 0
+    ring_mean = []; spread = []; tpi = []; hor = [0.0] * TS_AZIMUTHS
+    n = 1; s = elevation; sq = elevation * elevation
+    for r_m in TS_RADII_M:
+        dLat = r_m / TS_M_PER_DEG_LAT; dLng = r_m / (TS_M_PER_DEG_LAT * cos_lat)
+        ring_sum = 0; ring_n = 0
+        for k in range(TS_AZIMUTHS):
+            ang = (k / TS_AZIMUTHS) * 2 * math.pi
+            e = sample(lng + dLng * math.sin(ang), lat + dLat * math.cos(ang))
+            if not math.isfinite(e): continue
+            z = max(0, e)
+            ring_sum += z; ring_n += 1
+            n += 1; s += z; sq += z * z
+            ang2 = math.atan2(max(0, z - elevation), r_m)
+            if ang2 > hor[k]: hor[k] = ang2
+        r_mean = ring_sum / ring_n if ring_n > 0 else elevation
+        ring_mean.append(r_mean); tpi.append(elevation - r_mean)
+        mean = s / n
+        spread.append(math.sqrt(max(0, sq / n - mean * mean)))
+    return {'elevationM': elevation, 'ringMeanM': ring_mean, 'spreadM': spread, 'tpiM': tpi, 'horizonRad': hor, 'sampledCount': n - 1}
+
+def r1js(v): return None if v is None else js_round(v * 10) / 10
+
+def fusion_terrain_at(lat, lon, elev):
+    """The fields of loadTerrainAtPoint (terrain.ts) at (lat, lon): CubeTerrain plus `cut` (horizon rays that left the data). Unrounded `scales`."""
+    h = elev(lat, lon)
+    hor, cut = tp_horizon(lat, lon, elev, TP_SX_RADIUS_M)
+    sa = tp_slope_aspect(lat, lon, elev, 90)
+    def samp(lo, la):
+        v = elev(la, lo)
+        return float('nan') if v is None else v
+    scales = None if h is None else ts_scales(samp, lon, lat)
+    ring2km = scales['ringMeanM'][2] if scales else None
+    r = {'elevationM': None if h is None else js_round(h * 10) / 10,
+         'tpi500M': r1js(tp_tpi_at(lat, lon, TP_TPI_M[0], elev)),
+         'tpi2000M': r1js(tp_tpi_at(lat, lon, TP_TPI_M[1], elev)),
+         'slopeDeg': r1js(sa['slopeDeg'] if sa else None),
+         'aspectDeg': r1js(sa['aspectDeg'] if sa else None),
+         'horizonDeg': [js_round(x * 100) / 100 for x in hor] if hor else None,
+         'svf': js_round(tp_svf(hor) * 1000) / 1000 if hor else None,
+         'scales': scales if scales and scales['sampledCount'] > 0 else None,
+         'sinkDepthM': None if h is None or ring2km is None else max(0, min(400, js_round((ring2km - h) * 10) / 10))}
+    if r['elevationM'] is not None and r['elevationM'] < 0: r['elevationReadM'] = r['elevationM']; r['elevationM'] = 0   # seaLevelFloor
+    return r, cut
+
+def compact_scales(sc):
+    """The ring values as written to the point file: metres to 0.01 m, radians to 1e-5 (the engine reads spreads and angles, not the 17th digit)."""
+    if sc is None: return None
+    m2 = lambda v: js_round(v * 100) / 100
+    return {'elevationM': m2(sc['elevationM']), 'ringMeanM': [m2(v) for v in sc['ringMeanM']], 'spreadM': [m2(v) for v in sc['spreadM']],
+            'tpiM': [m2(v) for v in sc['tpiM']], 'horizonRad': [js_round(v * 1e5) / 1e5 for v in sc['horizonRad']], 'sampledCount': sc['sampledCount']}
+
+def snap(v, down):
+    """A bound on the 1-arcsecond grid of the GLO-30 tiles (cells keep their own centres, no resampling in merge)."""
+    return (math.floor(v * 3600) if down else math.ceil(v * 3600)) / 3600
+
+hypCache = {}
+def hyp_of(region):
+    if region not in hypCache:
+        p = os.path.join(a.static, 'hypso', f'{region}.json')
+        hypCache[region] = json.load(open(p, encoding='utf8'))['glaciers'] if os.path.exists(p) else None
+    return hypCache[region]
+
+def levels_of(g):
+    """The three elevations of the weather row of melt.mjs: lowest and highest band centre with area, the catalogue median (null = why)."""
+    hy = (hyp_of(g['region']) or {}).get(g['id'])
+    if not hy or not any(v > 0 for v in hy.get('a', [])): return None, 'no hypsometry'
+    zb = [hy['z0'] + 50 * (i + 0.5) for i, v in enumerate(hy['a']) if v > 0]
+    zm = g['z'][1] if g.get('z') and len(g['z']) == 3 else None
+    if zm is None or not math.isfinite(zm): return None, 'no median elevation'
+    return [zb[0], zm, zb[-1]], None
+
+def points_of(g, dump=None):
+    geom = outl.get(g['id'])
+    if geom is None: return {'why': 'no outline'}
+    zs, why = levels_of(g)
+    if why: return {'why': why}
+    x0, y0, x1, y1 = bbox(geom)
+    lat = (y0 + y1) / 2
+    core = [(la, lo) for la in range(math.floor(y0), math.floor(y1) + 1) for lo in range(math.floor(x0), math.floor(x1) + 1)]
+    miss = [k for k in core if k not in tilePaths]
+    if miss: return {'why': 'no DEM tile ' + ','.join(f'N{la:02d}E{lo:03d}' for la, lo in miss)}
+    mlat = (TP_FAR_M + 300) / 110540; mlon = (TP_FAR_M + 300) / (111320 * math.cos(math.radians(max(abs(y0), abs(y1)))))
+    b = (snap(x0 - mlon, True), snap(y0 - mlat, True), snap(x1 + mlon, False), snap(y1 + mlat, False))
+    need = [(la, lo) for la in range(math.floor(b[1]), math.floor(b[3]) + 1) for lo in range(math.floor(b[0]), math.floor(b[2]) + 1) if (la, lo) in tilePaths]
+    gone = [(la, lo) for la in range(math.floor(b[1]), math.floor(b[3]) + 1) for lo in range(math.floor(b[0]), math.floor(b[2]) + 1) if (la, lo) not in tilePaths]
+    Z, T = merge([tile(k) for k in need], bounds=b, nodata=-32768)
+    Z = Z[0].astype(np.float64); Z[Z < -1000] = np.nan
+    mask = rasterize([(geom, 1)], out_shape=Z.shape, transform=T, fill=0, dtype='uint8').astype(bool)
+    valid = mask & np.isfinite(Z)
+    if not valid.any(): return {'why': 'no cells'}
+    elev = bilinear(Z, T)
+    kx = 111320 * math.cos(math.radians(lat)); ky = 110540
+    levels = []
+    for i, zz in enumerate(zs):
+        d = np.abs(Z - zz); sel = valid & (d <= BAND_M); how = 'band'; dz = None
+        if not sel.any():
+            dmin = float(np.nanmin(np.where(valid, d, np.nan))); sel = valid & (d <= dmin + BAND_M); how = 'nearest'; dz = js_round(dmin)
+        I, J = np.nonzero(sel)
+        lons = T.c + (J + 0.5) * T.a; lats = T.f + (I + 0.5) * T.e
+        clon, clat = float(lons.mean()), float(lats.mean())
+        q = int(np.argmin(((lons - clon) * kx) ** 2 + ((lats - clat) * ky) ** 2))
+        plon, plat = float(lons[q]), float(lats[q])
+        ter, cut = fusion_terrain_at(plat, plon, elev)
+        e = {'z': zz, 'how': how, 'n': int(len(I)), 'lat': round(plat, 6), 'lon': round(plon, 6),
+             'dC': js_round(math.hypot((plon - clon) * kx, (plat - clat) * ky)), 'cut': cut, 'terrain': {**ter, 'scales': compact_scales(ter['scales'])}}
+        if dz is not None: e['dz'] = dz
+        if ter['elevationM'] is None: e['why'] = 'no DEM value at the point'
+        levels.append(e)
+        if dump is not None: dump.append({'lat': plat, 'lon': plon, 'full': ter})
+    out = {'levels': levels}
+    if gone: out['tilesMissing'] = len(gone)
+    if dump is not None:
+        tag = re.sub(r'[^A-Za-z0-9_-]', '_', g['id'])
+        Z.astype('<f4').tofile(os.path.join(a.points_dump, f'{tag}.f32'))
+        json.dump({'id': g['id'], 'shape': list(Z.shape), 'transform': [T.a, T.b, T.c, T.d, T.e, T.f], 'points': dump},
+                  open(os.path.join(a.points_dump, f'{tag}.json'), 'w', encoding='utf8'))
+    return out
+
+if a.points_out:
+    if a.points_dump: os.makedirs(a.points_dump, exist_ok=True)
+    pts = {'schema': GW_POINTS_SCHEMA, 'kind': GW_POINTS_KIND, 'build': catDoc.get('build'), 'builtAt': dt.date.today().isoformat(),
+           'dem': {'source': 'Copernicus DEM GLO-30 (tiles of the cache)', 'attribution': '© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved'},
+           'rules': {'levels': 'tongue = lowest, top = highest band centre with area of the hypsometry (z0 + 50 (i + 0.5)), median = catalogue z[1]: the elevations of the weather row of melt.mjs',
+                     'cells': 'GLO-30 cells inside the L1 outline within +-bandM of the level, else within bandM of the nearest elevation of the outline (how: nearest, dz)',
+                     'location': 'the cell of the level whose centre lies nearest to the centroid of the level cells (dC = metres from the centroid)',
+                     'terrain': 'CubeTerrain of src/pointForecast/cubeSource.ts as src/point/client/terrain.ts loadTerrainAtPoint computes it (terrainPoint.ts, terrainScale.ts ported, JavaScript rounding), on GLO-30 bilinear between cell centres instead of Terrarium z11/z8',
+                     'scales': 'ring values written to 0.01 m and 1e-5 rad', 'cut': 'horizon rays (of 8) that left the DEM before 20 km (window ran out of tiles)'},
+           'constants': {'bandM': {'v': BAND_M, 'origin': 'set'}, 'windowM': {'v': TP_FAR_M, 'origin': 'set', 'note': 'terrain.ts far radius'}},
+           'glaciers': {}}
+    fg = free_gb(); print(f'frei {fg:.1f} GB (Start)', flush=True)
+    if fg < MIN_FREE_GB: raise SystemExit(f'weniger als {MIN_FREE_GB} GB frei - Abbruch')
+    for n, g in enumerate(glaciers):
+        if n % 50 == 0 and free_gb() < MIN_FREE_GB: raise SystemExit(f'weniger als {MIN_FREE_GB} GB frei bei {n}/{len(glaciers)} - Abbruch, nichts geschrieben')
+        try: r = points_of(g, [] if a.points_dump else None)
+        except Exception as ex: r = {'why': f'error: {ex}'}
+        pts['glaciers'][g['id']] = r
+        if n % 200 == 0: print(f'{n}/{len(glaciers)} {time.time() - t0:.0f} s', flush=True)
+    s = json.dumps(pts, ensure_ascii=False, separators=(',', ':'))
+    open(a.points_out, 'w', encoding='utf8', newline='\n').write(s)
+    G = pts['glaciers']
+    full = sum(1 for r in G.values() if len(r.get('levels', [])) == 3 and all(lv['terrain']['elevationM'] is not None and lv['terrain']['scales'] for lv in r['levels']))
+    whys = {}
+    for r in G.values():
+        if r.get('why'): k = re.sub(r' N\d.*', '', r['why']); whys[k] = whys.get(k, 0) + 1
+    L = [lv for r in G.values() for lv in r.get('levels', [])]
+    print(json.dumps({'glaciers': len(G), 'allThree': full, 'missing': whys, 'levels': len(L), 'nearest': sum(1 for lv in L if lv['how'] == 'nearest'),
+                      'withCut': sum(1 for lv in L if lv['cut']), 'dCp50p90': [round(float(np.percentile([lv['dC'] for lv in L], p))) for p in (50, 90)] if L else None,
+                      'demMinusLevelP10P50P90': [round(float(np.percentile([lv['terrain']['elevationM'] - lv['z'] for lv in L if lv['terrain']['elevationM'] is not None], p)), 1) for p in (10, 50, 90)] if L else None,
+                      'bytes': len(s.encode('utf8')), 'seconds': round(time.time() - t0)}, ensure_ascii=False), flush=True)
+    raise SystemExit(0)
 
 if a.stations:
     cols = json.load(open(a.station_cols, encoding='utf8'))
