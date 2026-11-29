@@ -26,11 +26,16 @@ import {
   KELVIN_TO_C, PA_TO_HPA,
 } from './shared.mjs';
 import { lnBlockMeanUnstructured } from '../staticZ0mod.mjs';
+import { v1Url, v1Cells } from './dwdV1.mjs';
+
+/** E-EX-5: ICON global aus `/v1/m/icon` (Standard); `POINT_DWD_V1=0` = alter Baum. AICON lag schon immer im neuen Baum. */
+const ICO_V1 = process.env.POINT_DWD_V1 !== '0';
 
 const DWD = process.env.DWD_OPENDATA || 'https://opendata.dwd.de/weather/nwp';
 
 const MODELS = {
   icon_global: {
+    v1model: 'icon',
     base: `${DWD}/icon/grib`,
     file: (run, step, p) => `icon_global_icosahedral_single-level_${run}_${pad3(step)}_${p}.grib2.bz2`,
     invariant: (run, p) => `icon_global_icosahedral_time-invariant_${run}_${p}.grib2.bz2`,
@@ -66,6 +71,7 @@ export const ICO_ACCUMULATED = new Set(['precip']);
 /** ICON-global-Zellkoordinaten, einmal je Prozess. */
 let cellCoords = null;   // PD-F2a: Promise, nicht Wert — zwei 11,8-MB-Felder sollen genau einmal geholt werden
 function iconGlobalCells(run) {
+  if (ICO_V1) return v1Cells('icon', run, 6);
   if (cellCoords) return cellCoords;
   const base = MODELS.icon_global.base;
   const u = (p) => `${base}/${run.slice(8, 10)}/${p.toLowerCase()}/${MODELS.icon_global.invariant(run, p)}`;
@@ -92,9 +98,12 @@ export function makeDwdIcosahedralAdapter(id) {
   // `PT003H00M.grib2`, nicht `PT3H.grib2`. Am Verzeichnis abgelesen (2026-09-09,
   // 62 Dateien = 3-stuendlich bis 183 h) — geraten haette es 404 gegeben, und der
   // Adapter haette die Quelle als „nicht vorhanden" gemeldet statt als falsch adressiert.
+  const v1 = ICO_V1 && !!m.v1model;
   const url = (run, step, p) => (m.isoRun
     ? `${m.base}/${p}/r/${aiconRunPath(run)}/s/PT${pad3(step)}H00M.grib2`
-    : `${m.base}/${run.slice(8, 10)}/${p.toLowerCase()}/${m.file(run, step, p)}`);
+    : v1 ? v1Url(m.v1model, p, run, step)
+      : `${m.base}/${run.slice(8, 10)}/${p.toLowerCase()}/${m.file(run, step, p)}`);
+  const raw = m.raw || v1;   // der neue Baum ist rohes GRIB2 (CCSDS), kein bz2
 
   /**
    * Nachbarindex je Stufe — einmal gebaut, dann wiederverwendet. PD-F2a: gecacht wird das
@@ -107,7 +116,7 @@ export function makeDwdIcosahedralAdapter(id) {
   function indexFor(run, tier) {
     if (idxCache.has(tier.id)) return idxCache.get(tier.id);
     const p = (async () => {
-      const cells = await iconGlobalCells(m.ownGrid ? run : await siblingRun(run));
+      const cells = await iconGlobalCells(m.ownGrid || ICO_V1 ? run : await siblingRun(run));
       return cells ? buildUnstructuredIndex(cells.lat, cells.lon, tier) : null;
     })();
     idxCache.set(tier.id, p);
@@ -138,6 +147,7 @@ export function makeDwdIcosahedralAdapter(id) {
   return {
     id,
     family: 'dwd-icosahedral',
+    tree: v1 || m.isoRun ? 'v1' : 'grib',
     accumulated: ICO_ACCUMULATED,
     vars: Object.keys(m.params),
 
@@ -160,7 +170,7 @@ export function makeDwdIcosahedralAdapter(id) {
       if (!idx) return null;
       // PD-F2d: Dekodieren + Abtasten im Pool; der Index liegt dort schon (idxKeyFor).
       const idxKey = await idxKeyFor(tier, idx);
-      const r = await fetchSampledField(url(run, leadH, p), tier, { bz2: !m.raw, grid: 'unstructured', idxKey, unit: UNITS[varId] ?? null });
+      const r = await fetchSampledField(url(run, leadH, p), tier, { bz2: !raw, grid: 'unstructured', idxKey, unit: UNITS[varId] ?? null });
       return r ? r.grid : null;
     },
 
@@ -175,9 +185,10 @@ export function makeDwdIcosahedralAdapter(id) {
       if (!m.orographyParam) return null;
       const idx = await indexFor(run, tier);
       if (!idx) return null;
-      const u = `${m.base}/${run.slice(8, 10)}/${m.orographyParam.toLowerCase()}/${m.invariant(run, m.orographyParam)}`;
+      const u = v1 ? v1Url(m.v1model, m.orographyParam, run, 0)
+        : `${m.base}/${run.slice(8, 10)}/${m.orographyParam.toLowerCase()}/${m.invariant(run, m.orographyParam)}`;
       const idxKey = await idxKeyFor(tier, idx);
-      const r = await fetchSampledField(u, tier, { grid: 'unstructured', idxKey });
+      const r = await fetchSampledField(u, tier, { bz2: !v1, grid: 'unstructured', idxKey });
       return r ? r.grid : null;
     },
 
@@ -189,7 +200,7 @@ export function makeDwdIcosahedralAdapter(id) {
       if (!m.roughnessParam) return null;
       const cells = await iconGlobalCells(run);
       if (!cells) return null;
-      const f = await fetchGribField(url(run, 0, m.roughnessParam), { bz2: !m.raw });
+      const f = await fetchGribField(url(run, 0, m.roughnessParam), { bz2: !raw });
       return f ? lnBlockMeanUnstructured(f.values, cells.lat, cells.lon, tier) : null;
     },
   };

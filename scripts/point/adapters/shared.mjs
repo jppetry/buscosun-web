@@ -606,6 +606,7 @@ export const runIso = (run) =>
 export {
   sampleRegularToTier, fillNearest, buildUnstructuredIndexBrute, buildUnstructuredIndex,
   sampleUnstructuredToTier, convert, KELVIN_TO_C, PA_TO_HPA, FRACTION_TO_PCT, M_TO_MM,
+  buildUnstructuredBlockIndex, sampleUnstructuredBlockToTier, sampleUnstructuredAny, isBlockIndex, BLOCK_INDEX_MAGIC,
 } from './sample.mjs';
 
 
