@@ -2667,6 +2667,59 @@ Neuer Modus `GLACIER_SUN=winter`, **ab Werk an** (`SUN_MODE_DEFAULT`): der verö
 
 Belege: `verify:glacier-melt` 85/85 (der Prüfer kennt den neuen Weg noch nicht: seine Gletscher stehen nicht in der Tabelle); Selbsttest 4/4 — Bandweg mit flacher Strahlung gleicht dem alten Weg auf 10⁻¹², November Gelände, Juli `null` (exakt wie bisher), Lauf über den 1. Juni: Mai Gelände, Juni flach. Kein voller Lauf gegen echte Daten.
 
+## 3s. GM-T — Test der Schatten-Schneedecke an den letzten Tagen (29.11., nur gelesen)
+
+Auftrag Jan 29.11.: die Schatten-Schneedecke gegen die letzten Tage testen, schnell, nur lesend. **Ein Test, keine Eichung:** aus diesen Zahlen wird kein Faktor, keine Dichte und keine Schwelle geändert, gefittet oder vorgeschlagen; am Modell und an seinen Schaltern ändert sich nichts. buscosun Fusion nur gelesen; nichts in `buscosun-data` oder `buscosun-archiv`.
+
+**Eingefroren vor dem ersten Wert:** `audit/gletscher-schneemodell/gmt/freeze.json`, sha256 (LF) **`1df9b53a4bffcd11ac974d02e9ff4223dac85b5834f19a4950f0b04d5a13a48f`** (`freeze.sha256`), 29.11. 17:30 UTC; Urteile gerechnet 17:31 UTC. Darin: Zeitraum, die 94 Stationen mit Netz, Höhe, Land und Gletschern, die Messgrößen, die Ereignisregel und die Kriterien (a)–(c) mit ihren Mindestzahlen. Das Skript, das die Urteile rechnet, prüft den Hash vor dem ersten Wert. Nicht blind: das Fenster 24.→25.11. war schon in §3p und §3q zu sehen.
+
+**Daten.** Paare `glacier/v1/<Tag>/pairs-<lauf>.json.gz` aus `buscosun-archiv` an `b7054bea`; Antrieb (`p`, `sn`) `glacier/v1/melt/wx/<lauf>/` und Zeilen `snowpack/<lauf>.json` aus `buscosun-data` an `355f3ee7`; jede Datei gegen den Blob-Hash geprüft. Zeilen der Läufe 2417/2517 aus dem Zwischenspeicher von GM-11. Alle Läufe rechnen mit buscosun Fusion 14, Dichte 96 kg/m³, Faktor CH 1,793 / AT 2,326. Skripte (nicht im Repo): `fetch.mjs`, `freeze.mjs`, `score.mjs` im Scratchpad der Sitzung, Bericht `report.json` ebenda.
+
+**Regel in Kürze.** Vier 24-h-Fenster von 17 UTC bis 17 UTC (24.→25., 25.→26., 26.→27., 27.→28.11.). Die zwölf Stunden 28.11. 17 UTC → 29.11. 05 UTC (neuester Lauf im Archiv) bilden kein ganzes Fenster und zählen nicht. Einheit: Station × Fenster. Die Modellwerte sind der Median über die Gletscher der Station. Gemessen: Δv = v(B) − v(A) der Paare, sonst `hsd.h24` (einmal gebraucht). Modell-Neuschnee: F × Σ `sn` × 100 / 96 in Stationshöhe, frisch gebucht, ungesetzt; daneben `hn24` der Paare (gesetzt). P = Σ `p` von buscosun Fusion ohne Faktor, am Gletscherpunkt des Antriebs. Ereignis: Δv ≥ +5 cm. Trockener Tag: Δv < +0,5 cm und P < 1 mm. Vorzeichen mit Totband ±0,5 cm.
+
+**Zählung.** 364 Station-Fenster an 94 Stationen (92 / 92 / 90 / 90 je Fenster):
+
+| | Fenster 24.→25. | 25.→26. | 26.→27. | 27.→28. | zusammen |
+|---|---|---|---|---|---|
+| Schneefall-Ereignisse | 9 | **60** | 1 | 0 | **70** (67 Stationen) |
+| trockene Station-Tage | 31 | 0 | 67 | 88 | **186** |
+| weder noch | | | | | 108 (44 mit +0,5 … +5 cm, 64 ohne Anstieg mit P ≥ 1 mm) |
+
+**Die 70 Ereignisse sind nicht unabhängig.** 60 von ihnen stammen aus einem einzigen Schneefall (25.→26.11.). Die Mindestzahl von fünf ist formal erreicht, getestet ist aber im Kern ein Schneefall mit zwei Nebentagen. Gegenprobe der Messung: an 91 Tiroler Station-Fenstern liegt Δv aus den Paaren im Median 0,1 cm neben dem gelieferten `hsd.h24`. Gegenprobe des Modells: Fenster 1, 17 Stationen mit Δv ≥ 3 cm: 8,5 cm frisch gebucht; §3p hatte 8,8 cm, paargewichtet.
+
+**Urteile (vom Skript gerechnet):**
+
+| Kriterium | Ergebnis | Urteil |
+|---|---|---|
+| (a) Modell-Neuschnee in Stationshöhe innerhalb Faktor 1,5 der Messung, in ≥ 2 von 3 Ereignissen | 24 von 70 (34 %); Median Modell / Messung 1,69 (Quartile 1,17 / 2,14); 43 über 1,5, 3 unter 1/1,5. Je Fenster: 0,80 (9 Ereignisse), 1,79 (60), 0,56 (1) | **nicht bestanden** |
+| (b) trockene Tage: Modelländerung und gemessene Änderung mit gleichem Vorzeichen auf ≥ 70 % | 174 von 186 (94 %); Median Modell −3,2 cm, Station −3,4 cm; daneben 11-mal Modell − / Station 0 und 1-mal Modell 0 / Station − | **bestanden** |
+| (c) kein Länder-Bias über ±30 % auf den Ereignissummen | AT **+114 %** (28 Ereignisse, Median 2,08), CH **+31 %** (42 Ereignisse, Median 1,40) | **nicht bestanden** |
+
+**Ereignisse aufgeteilt** (Mediane je Station-Fenster; „Summen-Bias“ = Σ Modell / Σ Messung − 1):
+
+| Gruppe | Ereignisse | gemessen Δv cm | Modell frisch cm | `hn24` cm | P Fusion mm (ohne F) | Modell / Messung | Summen-Bias | Modell Δm cm |
+|---|---|---|---|---|---|---|---|---|
+| AT | 28 | 15,2 | 32,4 | 29,8 | 13,4 | 2,08 | +114 % | +17,8 |
+| CH | 42 | 10,1 | 13,5 | 13,1 | 7,2 | 1,40 | +31 % | +3,8 |
+| 1 500–2 000 m | 3 | 10,1 | 15,8 | 15,1 | 8,5 | 1,57 | +52 % | +3,8 |
+| 2 000–2 500 m | 40 | 10,2 | 15,2 | 14,8 | 8,2 | 1,62 | +67 % | +5,0 |
+| 2 500–3 000 m | 25 | 15,2 | 26,0 | 24,0 | 13,1 | 1,78 | +73 % | +17,7 |
+| 3 000–3 500 m | 2 | 13,7 | 33,1 | 30,1 | 13,9 | 3,68 | +142 % | +18,2 |
+| Netz IMIS | 41 | 10,1 | 13,8 | 13,4 | 7,4 | 1,42 | +35 % | +3,8 |
+| Netz Tirol | 23 | 14,1 | 32,0 | 29,5 | 13,3 | 2,02 | +109 % | +17,3 |
+| Netze TAWES / Südtirol / SwissMetNet | 2 / 2 / 2 | 13,0 / 14,4 / 10,5 | 34,4 / 33,2 / 11,0 | | | 3,8 / 3,1 / 1,0 | | |
+
+**Trockene Tage aufgeteilt:** AT 61 Station-Tage, gleiches Vorzeichen 87 % (Station −2,3, Modell −3,1 cm); CH 125, 97 % (−3,9 / −3,4). Nach Höhe: 1 500 m 6 (100 %), 2 000 m 103 (96 %), 2 500 m 72 (93 %), 3 000 m 5 (40 %).
+
+**Lesart, ohne Eichung.** An den trockenen Tagen setzt sich die Decke im Modell in der richtigen Richtung und in der gemessenen Größe. Beim Schneefall bucht das Modell in Stationshöhe mehr Neuschnee, als die Station netto steigt: in Österreich rund doppelt so viel, in der Schweiz ein Drittel mehr. Mit dem gesetzten `hn24` statt des frisch gebuchten Schnees fallen 30 statt 24 der 70 Ereignisse in den Faktor 1,5, das Bild bleibt also gleich. Die gemessene Zunahme ist netto, die Setzung der älteren Decke an der Station steckt darin; die Station trennt Neuschnee und Setzung nicht (wie in §3p). Woher der Überschuss kommt (Niederschlag, Faktor, Dichte, Verfrachtung an der Station), beantwortet dieser Test nicht und soll er nicht beantworten.
+
+**Für die Anzeige der Schneehöhe auf dem Gletscher:** Auf dem Eis lässt sich die Schneehöhe nicht messen. Keine Station steht auf dem Gletscher, die Stationen stehen auf Fels oder Grat daneben, zwei Drittel der Paare unter der Zunge, fast keine über 3 000 m. Dieser Test prüft das Modell nur in Stationshöhe neben dem Eis, und dort ist der Neuschnee im Zeitraum zu hoch (AT × 2, CH × 1,3); nur die Setzung trifft die Richtung. Eine Schneehöhe auf dem Gletscher bleibt deshalb ein berechneter, nicht nachgemessener Wert. Aus diesem Test lässt sich keine Anzeige als verlässliche Zahl ableiten.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-187 | 60 der 70 Ereignisse stammen aus einem Schneefall (25.→26.11.); die Mindestzahl „fünf Ereignisse“ zählt Station-Fenster, nicht Schneefälle | ein Urteil (a)/(c), das nicht an einem Tag hängt · denselben eingefrorenen Test (neuer Hash, gleiche Regel) wiederholen, wenn die Ablage mindestens fünf getrennte Schneefalltage mit Ereignissen trägt, und die Ereignisse dann je Schneefalltag mit zählen |
+| V-GM-188 | Die Paare und die Fenster stehen an den Läufen 17 UTC; die letzten zwölf Stunden bis zum neuesten Lauf (28.11. 17 → 29.11. 05 UTC) und jeder Schneefall, der über die 17-UTC-Grenze fällt, werden geteilt | kein Ereignis fällt durch die Fenstergrenze · die Stationsslots `stn-<stunde>` der Ablage für die Messseite stündlich lesen (gleitendes 24-h-Maximum), das Modell bleibt an den Läufen; erst in einem neuen, vorher eingefrorenen Test |
+
 ## 4. Quellenliste (zur Prüfung durch Jan)
 
 Spalte „Stand“: **da** = schon im Betrieb, **neu** = käme mit dieser Phase dazu. Spalte „Lizenz“: **belegt** = am 22.11. an der Quelle gelesen; **wie bisher** = unverändert aus der bestehenden Linie; **offen** = von mir nicht geprüft.
