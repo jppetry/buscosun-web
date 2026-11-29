@@ -1,0 +1,30 @@
+{
+  "kind": "fusion15/g-freeze",
+  "frozenAt": "2026-11-28T23:53:10.537Z",
+  "note": "Task G: rule, scorer and check chain, frozen before any scoring; hashes over LF-normalised text",
+  "window": {
+    "days": [
+      "2026-10-13",
+      "2026-10-14",
+      "2026-10-15",
+      "2026-10-16",
+      "2026-10-17",
+      "2026-10-18",
+      "2026-10-19",
+      "2026-10-20",
+      "2026-10-21",
+      "2026-10-22",
+      "2026-10-23",
+      "2026-10-24",
+      "2026-10-25",
+      "2026-10-26"
+    ],
+    "archive": "buscosun-archiv/road/v1",
+    "truth": "W1"
+  },
+  "files": {
+    "audit/fusion-15/g/g-regel.md": "65c3e57e646bf354c4c27b0777bedd69139acc31d34c9ce1415ae0c15401d1f0",
+    "audit/fusion-15/g/g1.mjs": "97eb1d4ec7f36864adc96a93034618058860b4e2f0c7feb223f5b7689fcee981",
+    "scripts/obs/roadObsQc.mjs": "763e5b11d86c0aaf02cd9374ecc12100f34139c0502a3e738c3c2ab3d209e30f"
+  }
+}

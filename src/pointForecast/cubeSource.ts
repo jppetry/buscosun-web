@@ -102,7 +102,7 @@ import { loadZ0AtPoint, Z0_POINT_RADIUS_M, type Z0AtPoint, type Z0Options } from
 import { loadLandCoverAtPoint, isLandCover, kappaAt, landCoverCell, LANDCOVER_SET, type LandCover } from '../point/client/landCover';
 import { decodeGrayPngBrowser, decodeRgbaPngBrowser } from '../point/client/browserPng';
 import { pfStationSourceFrom, pfClimaGridFrom, pfIncaAnchorFrom, pfHourMeanFrom, pfAnchorAtObsFrom, pfObsStoreFrom, pfObsDenseFrom, pfObsVarFrom, pfAnchorBeforeAxisFrom, pfSigmaScaleHourFrom, pfRucMemberFrom } from './pfFlags';
-import { OBS_DENSE_MAX, OBS_VAR_MAX_AGE_MS, OBS_PRODUCT_MAX_AGE_MS } from '../sources/obsStore';
+import { OBS_DENSE_MAX, OBS_VAR_MAX_AGE_MS, OBS_PRODUCT_MAX_AGE_MS, OBS_MTN_ADD, OBS_MTN_DIR, OBS_ROAD_DIR, obsMountainCovers, obsRoadCovers, loadObsMountain, loadObsRoad, loadObsStore, obsTempPool, type ObsTempCandidate } from '../sources/obsStore';
 import { INCA_BOUNDS } from '../sources/geosphereInca';
 import { fusionStage, fusionStageIo, fusionStageNote } from './fusion/fusionRelease';
 
@@ -566,6 +566,12 @@ export interface FuseCubeOptions {
   nowcastToleranceMs?: number;
   /** AP4: PAP 4 auf das Cube-Member anwenden (Voreinstellung ja). `false` = AP2-Verhalten (lineare Lapse des Motors) — Negativkontrolle. */
   vertical?: boolean;
+  /**
+   * Candidate for buscosun Fusion 15 (register entry n 15, task E1 = rule (a) of D2, `audit/fusion-15.md` §1): PAP 4 does not
+   * continue a SEATED inversion below the model ground — below its base the point gets case A with Γ_eff over the whole
+   * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Default off ⇒ byte-identical.
+   */
+  valleyCaseA?: boolean;
   /** AP3: PAP 3 (Nachbargewichtung) anwenden, wenn die Reihe Nachbarn trägt (Voreinstellung ja). `false` = die nächste Zelle (N = 1). */
   grid?: boolean;
   /** AP6: PAP 6 — σ des Cube-Members aus dem Cube, Konsistenz-Ops, Konfidenz (Voreinstellung ja). `false` = Streuungs-Prior des Motors (AP3-Verhalten). */
@@ -1013,9 +1019,9 @@ export function z0ModelMix(
  * Motor überlassen (DEWPOINT_LAPSE_PER_M über `sourceElevation`), der Druck wird hier
  * hydrostatisch übertragen (der Motor kennt ihn nicht).
  */
-export function applyVertical(sample: PointSourceSample, hTrue: number, lapseEngine: number): VerticalResult | null {
+export function applyVertical(sample: PointSourceSample, hTrue: number, lapseEngine: number, seatedCaseA = false): VerticalResult | null {
   if (sample.temperature == null || sample.hModEff == null || !Number.isFinite(sample.hModEff)) return null;
-  const v = verticalCorrection({ tMean: sample.temperature, hModEff: sample.hModEff, hTrue, profile: sample.profile ?? null, ps: sample.pressure ?? null });
+  const v = verticalCorrection({ tMean: sample.temperature, hModEff: sample.hModEff, hTrue, profile: sample.profile ?? null, ps: sample.pressure ?? null, ...(seatedCaseA ? { seatedCaseA: true } : {}) });
   sample.temperature = v.t - lapseEngine * (sample.hModEff - hTrue);
   if (v.ps != null) sample.pressure = v.ps;
   return v;
@@ -1603,7 +1609,7 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
       : a.step;
     const cubeSample = cubeSampleOf(a.tier, stepForSample, a.series);
     // AP4: PAP 4 auf das Cube-Member, bevor es in den Motor geht (braucht h_true).
-    const vertical = useVertical && hTrue != null ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M) : null;
+    const vertical = useVertical && hTrue != null ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M, opts.valleyCaseA === true) : null;
     if (vertical) for (const f of vertical.flags) if (f !== 'gammaImplausible' && !flags.includes(f)) flags.push(f);
     if (useUnc) cubeSample.cloudTotal = consistentCloudTotal({ clct: cubeSample.cloudTotal, clcl: cubeSample.cloudLow, clcm: cubeSample.cloudMid, clch: cubeSample.cloudHigh });
     const v = a.step.values;
@@ -2659,6 +2665,25 @@ export interface CubeIo {
    * `decodeCubeChunk` returns.
    */
   decodeChunk?: ChunkDecoder;
+  /**
+   * Fusion 15 candidate (register entry n 15, value 0 = not a stand; `?mtn=1` for testing): inside `OBS_MTN_BOX` the reader also
+   * loads the mountain file `obs/v1m` and hands the engine up to `OBS_MTN_ADD` temperature-only measurements (`mountainObsOf`).
+   * Today's set of measurements stays as it is for every variable. Outside the box, without the file or with a stale or broken
+   * one: not a single extra request beyond the box rule, the point computes as without the field, and the notes say so.
+   */
+  obsMountain?: boolean;
+  /**
+   * Fusion 15 candidate, part 3 (register entry n 15, value 0; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
+   * as DE inside `OBS_ROAD_BOX` the reader also loads the road file `obs/v1r` (SWIS air temperature, checked and offset-corrected) into
+   * the same pool as the mountain measurements (`mountainObsOf`: up to `OBS_MTN_ADD` temperature-only measurements from the 40 nearest).
+   */
+  obsRoad?: boolean;
+  /**
+   * Fusion 15 candidate, the valley rule (register entry n 15, `FuseCubeOptions.valleyCaseA`; value 0 = not a stand): `true` turns
+   * the engine option on for testing (`?valley=1`); `false` is its named fallback once the stand is on (`?valley=0`) — it takes
+   * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
+   */
+  valleyCaseA?: boolean;
 }
 
 /** AP13: der Anteil der Io-Optionen am Cache-Schlüssel — leer ohne Optionen (byte-gleicher Schlüssel wie bisher). */
@@ -2687,10 +2712,16 @@ export function cubeIoVariantKey(io: CubeIo): string {
   const ov = io.obsPerVar === false ? 'obsvar0' : null;
   // V-AF-10: the anchor without the steps before the axis is another product — into the key, no suffix without the switch.
   const ap = io.anchorBeforeAxis === false ? 'ancpre0' : null;
-  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap) return '';
+  // Fusion 15 candidate: the mountain measurements are another product — into the key, no suffix without the field.
+  const mtn = io.obsMountain ? 'mtn' : null;
+  // Fusion 15 candidate, the valley rule: on for testing or switched back — another product either way; no suffix without the field.
+  const vca = io.valleyCaseA === true ? 'vca' : io.valleyCaseA === false ? 'vca0' : null;
+  // Fusion 15 candidate, part 3: the road measurements, on or switched back — another product either way; no suffix without the field.
+  const road = io.obsRoad === true ? 'road' : io.obsRoad === false ? 'road0' : null;
+  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road) return '';
   const stable = (o: Record<string, unknown>): string => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   // Ohne `crossChunk` exakt der Schlüssel von AP13 (keine Verschiebung bestehender Einträge).
-  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}`;
+  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}`;
 }
 
 /** V-FI-17: so lange (ab Start) wartet der nicht-progressive Modus höchstens auf z0 — nie länger als `OBS_GRACE_MS` nach dem Bündel (set). */
@@ -3016,6 +3047,13 @@ export function defaultCubeIo(): CubeIo {
     ...(sigmaScaleHourFlag ? {} : { sigmaScaleHour: false }),
     // buscosun Fusion 14 (E-RUC-16): `?rucm=0` takes the RUC member back (no fetch, the stage sets `rucMember` through fusionStageIo).
     ...(rucMemberFlag ? {} : { rucMember: false }),
+    // Fusion 15 candidate: `?mtn=1` turns the mountain measurements on for testing, `?mtn=0` is their fallback once the stand is on
+    // (no entry otherwise, key unchanged).
+    ...(mountainFlag != null ? { obsMountain: mountainFlag } : {}),
+    // Fusion 15 candidate: `?valley=1` turns the valley rule on for testing, `?valley=0` is its fallback (no entry otherwise, key unchanged).
+    ...(valleyFlag != null ? { valleyCaseA: valleyFlag } : {}),
+    // Fusion 15 candidate, part 3: `?swis=1` / `?swis=0` (no entry otherwise, key unchanged).
+    ...(roadFlag != null ? { obsRoad: roadFlag } : {}),
     // AX-8: `?st=s` / `?st=fresh` schalten das Stationsprodukt um; ohne Schalter MOSMIX-L (kein Eintrag, Schlüssel unverändert).
     ...(stationSourceFlag !== 'mosmix_l' ? { stationSource: stationSourceFlag } : {}),
   };
@@ -3031,6 +3069,15 @@ const sigmaScaleHourFlag = pfSigmaScaleHourFrom(typeof window !== 'undefined' ? 
 const rucMemberFlag = pfRucMemberFrom(typeof window !== 'undefined' ? window.location.search : '');
 const obsVarFlag = pfObsVarFrom(typeof window !== 'undefined' ? window.location.search : '');
 const anchorBeforeAxisFlag = pfAnchorBeforeAxisFrom(typeof window !== 'undefined' ? window.location.search : '');
+/** Fusion 15 candidate: `=1` → true, `=0` → false, anything else → no entry (the stage decides). */
+const onOffFlag = (name: string): boolean | null => {
+  if (typeof window === 'undefined') return null;
+  const v = new URLSearchParams(window.location.search).get(name);
+  return v === '1' ? true : v === '0' ? false : null;
+};
+const mountainFlag = onOffFlag('mtn');
+const valleyFlag = onOffFlag('valley');
+const roadFlag = onOffFlag('swis');
 
 interface CubeCacheEntry { hours: number; forecast: PointForecast; ts: number; update?: Promise<PointForecast | null> }
 const CUBE_CACHE = new Map<string, CubeCacheEntry>();
@@ -3047,10 +3094,59 @@ export const OBS_PROGRESSIVE_DEADLINE_MS = 4_000;
 /** AP12: so lange nach der ersten Ausgabe sammelt der progressive Modus, was noch kommt — dann EINE zweite Ausgabe (set). */
 export const UPDATE_WAIT_MS = 6_000;
 
+/** Fusion 15 candidate: what the reader has for the point — the pool (`obsTempPool`) or why there is none. */
+export type MountainPoolState = { pool: ObsTempCandidate[]; note: string } | { pool: null; note: string };
+
+/** Fusion 15 candidate: the pool of a point inside the box; never throws, `obs/v1` is read through its memo (no extra request). */
+export async function loadMountainPool(lat: number, lon: number, country: string, nowMs: number, signal?: AbortSignal, road = false, mtnOn = true): Promise<MountainPoolState> {
+  const o = { nowMs, ...(signal ? { signal } : {}) };
+  // Fusion 15 candidate, part 3: the road file joins the same pool (`road`); without it exactly the mountain path.
+  const [m, r] = await Promise.all([mtnOn ? loadObsMountain(o) : null, road ? loadObsRoad(o) : null]);
+  const rs = r?.ok ? r.store : null, rn = r ? (r.ok ? `; ${OBS_ROAD_DIR} ${r.ageMin} min alt` : `; obsRoad: ${r.why}`) : '';
+  if (m && !m.ok && !rs) return { pool: null, note: `obsMountain: ${m.why} — ohne Bergmessungen gerechnet${rn}` };
+  if (!m && !rs) return { pool: null, note: `obsRoad: ${r && !r.ok ? r.why : 'aus'} — ohne Straßenmessungen gerechnet` };
+  const v1 = await loadObsStore(o).catch(() => null);
+  const head = m ? (m.ok ? `obsMountain: ${OBS_MTN_DIR} ${m.ageMin} min alt` : `obsMountain: ${m.why}`) + rn : `obsRoad${rn}`;
+  return { pool: obsTempPool(v1, m?.ok ? m.store : null, lat, lon, country, nowMs, undefined, rs), note: `${head}${v1 ? '' : m && !r ? ', obs/v1 nicht lesbar (Pool nur aus den Bergstationen)' : ', obs/v1 nicht lesbar'}` };
+}
+
+/**
+ * Fusion 15 candidate (pure; outside `fuseCubePoint`): today's measurements stay exactly as they are, and up to `OBS_MTN_ADD`
+ * stations of the pool that are not in today's set join as TEMPERATURE-ONLY measurements (wind, gust, humidity, dew point and
+ * gauges null), ranked by `spatialWeight(distance, |elev − h_true|)`. The engine's dense anchor (`anchorDenseAllow`) then takes the
+ * six best for T out of the union; wind and gust never see them. A pool station that would count as the station AT the point for
+ * the station value (same range as `stationAtPoint` of the stack table, when the point has its station value) is left out — it would
+ * replace the measurement of the point's own station, whose wind the station value reads.
+ */
+export function mountainObsOf(obs: readonly CubeObs[], pool: readonly ObsTempCandidate[], input: Pick<CubeFusionInput, 'elevationM' | 'terrain' | 'stack' | 'station'>): { obs: CubeObs[]; added: Array<{ id: string; name: string; source: string; distanceKm: number; dElevM: number; w: number; t: number; atMs: number }>; atPointSkipped: number } {
+  const hTrue = input.elevationM ?? input.terrain?.elevationM ?? null;
+  if (hTrue == null || !pool.length) return { obs: [...obs], added: [], atPointSkipped: 0 };
+  const today = new Set(obs.map((o) => o.stationId).filter((x): x is string => !!x));
+  const st = input.station?.station;
+  const stackOnLike = !!(input.stack && st && stationAtPoint(input.stack, st.distanceKm, st.elev - hTrue));
+  let atPointSkipped = 0;
+  const cands = pool.filter((c) => !today.has(c.stationId)).filter((c) => {
+    const skip = stackOnLike && stationAtPoint(input.stack!, c.distanceM / 1000, c.elev - hTrue);
+    if (skip) atPointSkipped += 1;
+    return !skip;
+  }).map((c) => ({ c, w: spatialWeight(Math.max(0, c.distanceM), Math.abs(c.elev - hTrue)) }));
+  cands.sort((a, b) => b.w - a.w || a.c.distanceM - b.c.distanceM);
+  const pick = cands.filter((x) => x.w > 0).slice(0, OBS_MTN_ADD);
+  const extra: CubeObs[] = pick.map(({ c }) => ({
+    source: c.source, name: c.name, lat: c.lat, lon: c.lon, elevM: c.elev, distanceM: c.distanceM, validAtMs: c.ms,
+    temperature: c.t, relativeHumidity: null, u: null, v: null, gust: null, stationId: c.stationId, via: 'obs',
+  }));
+  return {
+    obs: [...obs, ...extra],
+    added: pick.map(({ c, w }) => ({ id: c.id, name: c.name, source: c.source, distanceKm: c.distanceM / 1000, dElevM: c.elev - hTrue, w, t: c.t, atMs: c.ms })),
+    atPointSkipped,
+  };
+}
+
 /** Bündel + Klimatologie + Messungen → `PointForecast` mit `cube`-Block (AP2–AP8); `obsNotes` sagen, warum ohne Anker. */
 function forecastFromBundle(
   bundle: PointBundle, clima: ClimaField | null, obs: CubeObs[] | null, obsNotes: string[], opts: PointForecastOptions, io: CubeIo,
-  t: { T0: number; nowMs: number; obsMs: number | null; emission?: 'first' | 'core' | 'update'; pending?: string[]; calib?: LoadedCalib | null; learned?: LoadedLearned | null; climaProduct?: LoadedClimaProduct | null; stack?: LoadedStack | null; precipCal?: LoadedPrecipCal | null; ruc?: RucPointSeries | null },
+  t: { T0: number; nowMs: number; obsMs: number | null; emission?: 'first' | 'core' | 'update'; pending?: string[]; calib?: LoadedCalib | null; learned?: LoadedLearned | null; climaProduct?: LoadedClimaProduct | null; stack?: LoadedStack | null; precipCal?: LoadedPrecipCal | null; ruc?: RucPointSeries | null; mountain?: MountainPoolState | null },
   z0: Z0AtPoint | null = null,
 ): PointForecast {
   const input = cubeInputFromBundle(bundle, clima, obs);
@@ -3066,6 +3162,18 @@ function forecastFromBundle(
   // Phase FS: die Tabelle des Stationswerts; die Stufe `fs` schaltet, was die vorhandenen Tabellen tragen.
   if (t.stack) { input.notes.push(...t.stack.notes); input.stack = t.stack.table; }
   if (t.precipCal) { input.notes.push(...t.precipCal.notes); input.precipCal = t.precipCal.table; }
+  // Fusion 15 candidate (`CubeIo.obsMountain`): the temperature-only measurements join today's set — only when today's set came.
+  if (io.obsMountain || io.obsRoad === true) {
+    if (t.mountain === undefined) { if (input.obs) input.notes.push(io.obsMountain ? `obsMountain: Punkt außerhalb der Box von ${OBS_MTN_DIR} — kein Abruf, ohne Bergmessungen gerechnet` : `obsRoad: Punkt nicht DE oder außerhalb der Box von ${OBS_ROAD_DIR} — kein Abruf`); }
+    else if (t.mountain === null) input.notes.push('obsMountain: Bergmessungen noch nicht da — ohne Bergmessungen gerechnet');
+    else if (!t.mountain.pool) input.notes.push(t.mountain.note);
+    else if (!input.obs) input.notes.push(`${t.mountain.note}; keine Messung von obs/v1 in dieser Ausgabe — ohne Bergmessungen gerechnet`);
+    else {
+      const m = mountainObsOf(input.obs, t.mountain.pool, input);
+      input.obs = m.obs;
+      input.notes.push(`${t.mountain.note}; Pool ${t.mountain.pool.length}, dazu ${m.added.length} Messung(en) nur für T${m.added.length ? `: ${m.added.map((a) => `${a.id} ${a.distanceKm.toFixed(1)} km Δh ${Math.round(a.dElevM)} m w ${a.w.toFixed(3)}`).join(' · ')}` : ''}${m.atPointSkipped ? `; ${m.atPointSkipped} am Punkt ausgelassen (Stationswert)` : ''}`);
+    }
+  }
   const stageFuse: Partial<FuseCubeOptions> = {};
   if (io.stage === 'fs') {
     if (t.learned?.tables) {
@@ -3082,6 +3190,11 @@ function forecastFromBundle(
     // Phase AX, AX-3 (E-AX-3): T zwischen den nativen Schritten als Anomalie gegen μ_c — braucht nur das Klimatologieprodukt
     // (Orakel: 6-h-Schritte −15,5 %, 3-h −4,1 % MAE; `audit/fusion-ausbau.md` §3). Ohne Produkt linear wie bisher, benannt.
     if (t.climaProduct?.product) { stageFuse.anomalyInterp = true; input.notes.push('stage:fs — Interpolation der Temperatur als Anomalie gegen den Tagesgang μ_c (AX-3)'); }
+  }
+  // Fusion 15 candidate, the valley rule: `?valley=1` for testing while the stand is not on (its fallback `false` acts through the register).
+  if (io.valleyCaseA === true && stageFuse.valleyCaseA !== true) {
+    stageFuse.valleyCaseA = true;
+    input.notes.push('valleyCaseA: Talregel zum Testen an — unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (Kandidat Fusion 15, kein Stand)');
   }
   // E-AX-16: der Leser hat die Stundenmittel des Spiegels geholt (wo der Slot sie führt) — der Motor muss sie als Stundenmittel lesen.
   if (io.nowcastHourMean) {
@@ -3230,6 +3343,14 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
   const obsP: Promise<CubeObs[] | null> = io.obs && !progressive
     ? io.obs(lat, lon, country, AbortSignal.timeout(OBS_DEADLINE_MS), undefined, { inca: !!io.incaAnchor, nowMs, ...(io.obsStore === false ? { store: false } : {}), ...(io.obsDense && io.obsStore !== false ? { dense: true } : {}), ...(io.obsPerVar === false ? { perVar: false } : {}) }).catch(() => null)
     : Promise.resolve(null);
+  // Fusion 15 candidate: the mountain pool next to the measurement, only inside the box (outside: no request at all).
+  const mtnPart = !!io.obsMountain && obsMountainCovers(lat, lon);
+  const roadPart = io.obsRoad === true && country === 'DE' && obsRoadCovers(lat, lon);
+  const mtnOn = !!io.obs && (mtnPart || roadPart);
+  const mtnStart = (): Promise<MountainPoolState | null> => (mtnOn
+    ? loadMountainPool(lat, lon, country, nowMs, AbortSignal.timeout(OBS_PROGRESSIVE_DEADLINE_MS), roadPart, mtnPart).catch((e) => ({ pool: null, note: `obsMountain: ${String(e?.message ?? e)} — ohne Bergmessungen gerechnet` }))
+    : Promise.resolve(null));
+  const mtnP: Promise<MountainPoolState | null> = !progressive ? mtnStart() : Promise.resolve(null);
   const climaP = io.clima().catch(() => null);
   // AP13: `calib.json` parallel zum Index — nie blockierend. Entschieden wird EINMAL, bei der ersten Ausgabe;
   // alle weiteren Ausgaben dieser Abfrage rechnen mit derselben Entscheidung (kein σ-Sprung in der Nachlieferung).
@@ -3374,7 +3495,9 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
     if (pcP && pcVal === undefined) await Promise.race([pcP, new Promise((r) => setTimeout(r, OBS_GRACE_MS))]);
     // buscosun Fusion 14: the RUC series with the same rule as the measurement — at most the grace period after the bundle, never beyond the deadline.
     if (rucVal === undefined) await Promise.race([rucP, new Promise((r) => setTimeout(r, Math.max(0, Math.min(OBS_GRACE_MS, OBS_DEADLINE_MS - (now() - rucT0)))))]);
-    const forecast = forecastFromBundle(bundle, clima, obs, notes, opts, io, { T0, nowMs, obsMs, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow() }, z0);
+    // Fusion 15 candidate: the pool with the measurement's rule — at most the grace period after the bundle, never beyond the deadline.
+    const mtnR = mtnOn ? await Promise.race([mtnP, new Promise<typeof LATE>((r) => setTimeout(() => r(LATE), Math.max(0, Math.min(OBS_GRACE_MS, OBS_DEADLINE_MS - (now() - obsT0)))))]) : undefined;
+    const forecast = forecastFromBundle(bundle, clima, obs, notes, opts, io, { T0, nowMs, obsMs, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow(), ...(mtnOn ? { mountain: mtnR === LATE ? null : (mtnR ?? null) } : {}) }, z0);
     cacheForecast(key, hours, forecast, opts);
     return forecast;
   }
@@ -3387,6 +3510,11 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
     const obs2P: Promise<CubeObs[] | null> = io.obs
       ? io.obs(lat, lon, country, AbortSignal.timeout(OBS_PROGRESSIVE_DEADLINE_MS), obsHintOf(bundle), { inca: !!io.incaAnchor, nowMs, ...(io.obsStore === false ? { store: false } : {}), ...(io.obsDense && io.obsStore !== false ? { dense: true } : {}), ...(io.obsPerVar === false ? { perVar: false } : {}) }).catch(() => null)
       : Promise.resolve(null);
+    // Fusion 15 candidate: the mountain pool starts with the measurement of the core and rides with the update.
+    const mtn2P = mtnStart();
+    let mtnVal: MountainPoolState | null | undefined;
+    void mtn2P.then((m) => { mtnVal = m; });
+    const mtnCtx = (): { mountain?: MountainPoolState | null } => (mtnOn ? { mountain: mtnVal ?? null } : {});
     // V-FI-17: kein Cache-Treffer ⇒ der Netzabruf startet jetzt, mit dem Kern (die Leitung ist frei), und wirkt in der Nachlieferung.
     const z0NetP: Promise<Z0AtPoint | null> | null = io.z0 && z0Missing(z0c)
       ? loadZ0(lat, lon, { ...io.z0, ...(opts.signal ? { signal: opts.signal } : {}) }).catch(() => null)
@@ -3415,7 +3543,7 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
         const L = last;
         const notesX = [...L.notes, `crossChunk: ${said} — 2×2-Block über die Chunk-Grenze, eigene Ausgabe (AP14)`];
         const fc4 = forecastFromBundle(cur(L.b), clima, L.obs, notesX, opts, io,
-          { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: stillOf(L.still), calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow() }, L.z0);
+          { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: stillOf(L.still), calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow(), ...mtnCtx() }, L.z0);
         last = { ...L, notes: notesX, still: stillOf(L.still) };
         cacheForecast(key, hours, fc4, opts);
         opts.onUpdate!(fc4);
@@ -3434,7 +3562,7 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
         const notes3 = notesX.filter((n) => !n.startsWith('z0: '));
         const still3 = stillOf(stillX.filter((x) => x !== 'z0'));
         const fc3 = forecastFromBundle(cur(b), clima, obsX, notes3, opts, io,
-          { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: still3, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow() }, z);
+          { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: still3, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow(), ...mtnCtx() }, z);
         last = { b, obs: obsX, notes: notes3, still: still3, z0: z };
         cacheForecast(key, hours, fc3, opts);
         opts.onUpdate!(fc3);
@@ -3448,6 +3576,7 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
         late.static ? Promise.race([late.static.result, until]) : Promise.resolve(undefined),
         // buscosun Fusion 14: the RUC series waits with the update, never beyond it (`rucVal` is set by its own `then`).
         Promise.race([rucP, until]),
+        Promise.race([mtn2P, until]),
       ]);
       await Promise.resolve();   // ein schon fertiges z0 hat seinen `then` oben gerade gesetzt
       if (opts.signal?.aborted) return null;
@@ -3486,7 +3615,7 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
       const notes = [...obsNotes];
       const z0u = gotZ0 ? (z0Val as Z0AtPoint) : z0c;
       if (z0NetP && !gotZ0) notes.push(...z0PendingNote(io, z0c, z0Done ? 'missing' : 'follows'));
-      const second = forecastFromBundle(cur(b2), clima, obs, notes, opts, io, { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: still, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow() }, z0u);
+      const second = forecastFromBundle(cur(b2), clima, obs, notes, opts, io, { T0, nowMs, obsMs: Math.round(now() - T0), emission: 'update', pending: still, calib: calibNow(), learned: learnedNow(), climaProduct: climaProductNow(), stack: stackNow(), precipCal: precipCalNow(), ruc: rucNow(), ...mtnCtx() }, z0u);
       last = { b: b2, obs, notes, still, z0: z0u };
       cacheForecast(key, hours, second, opts);
       opts.onUpdate!(second);

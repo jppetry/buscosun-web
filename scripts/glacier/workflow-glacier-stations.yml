@@ -112,3 +112,18 @@ jobs:
           node app/scripts/glacier/glacier-publish.mjs --repo=data --line=stations --src=out \
             --index-patch=patch/index-patch.json --status-patch=patch/status-patch.json \
             --message="glacier(stations): $(date -u +%Y-%m-%dT%H:%MZ)"
+
+      # Fusion 15, B4: the temperature of imis/tirol/bz after `scripts/obs/mountainQc.mjs` as `obs/v1m/` (contract of the obs mirror, temperature
+      # only; held-back fifth in `held.json`). Reads the slot just written (`out/`) and the 26 h before it (`data/glacier/v1/stn/h`), pushes
+      # ONLY `obs/v1m/` (fresh base each attempt, no forced push; the sparse pattern is added by the script) and purges its four files at
+      # jsDelivr like the obs mirror. No reader loads `obs/v1m/` yet. A failure here does not undo the glacier publish above.
+      - name: Mountain measurements (obs/v1m)
+        if: steps.run.outcome == 'success'
+        run: |
+          set -o pipefail
+          test -f app/scripts/obs/mountain-obs.mjs || { echo "mountain-obs.mjs fehlt auf dem Producer-Zweig — Schritt übersprungen."; exit 0; }
+          git -C data config user.name  'buscosun-glacier[bot]'
+          git -C data config user.email 'glacier@users.noreply.github.com'
+          cd app
+          node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/obs/mountain-obs.mjs \
+            --fresh=../out --store=../data/glacier/v1 --out=../v1m --repo=../data --push | tee ../mountain.log

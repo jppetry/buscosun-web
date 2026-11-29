@@ -313,6 +313,53 @@ if (LIVE) {
   if (LIVE) { try { await V.liveVaf9({ add, O }); } catch (e) { add('(19) --live', false, String(e?.message ?? e)); } }
 }
 
+// (20) Fusion 15 candidate: every station of the glacier catalogue (imis, tirol, bz — the stations of obs/v1m) lies inside OBS_MTN_BOX
+{
+  const { existsSync } = await import('node:fs');
+  const local = join(ROOT, '..', 'buscosun-data', 'glacier', 'v1', 'stn', 'stations.json');
+  let cat = null, from = local;
+  try {
+    if (existsSync(local)) cat = JSON.parse(readFileSync(local, 'utf8'));
+    else { from = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1/stn/stations.json'; cat = await (await realFetch(from, { cache: 'no-cache' })).json(); }
+  } catch { cat = null; }
+  const st = [...(cat?.stations ?? []), ...(cat?.ext?.stations ?? [])].filter((s) => /^(imis|tirol|bz):/.test(s.id));
+  const out = st.filter((s) => !O.obsMountainCovers(s.lat, s.lon));
+  const b = O.OBS_MTN_BOX;
+  add('(20) Fusion-15-Kandidat: jede Station des Gletscher-Katalogs (imis, tirol, bz) liegt in OBS_MTN_BOX; Gegenprobe: ein Punkt knapp außerhalb jeder Kante liegt draußen',
+    st.length > 400 && out.length === 0 && !O.obsMountainCovers(b.s - 0.01, 10) && !O.obsMountainCovers(b.n + 0.01, 10) && !O.obsMountainCovers(47, b.w - 0.01) && !O.obsMountainCovers(47, b.e + 0.01) && O.obsMountainCovers(47, 10),
+    `${st.length} Stationen aus ${from} (${cat?.builtAt ?? '?'})${out.length ? `, draußen: ${out.slice(0, 3).map((s) => s.id).join(', ')}` : ''}`);
+}
+
+// (21) Fusion 15 candidate, part 3 (task G): the road file obs/v1r — box, the catalogue built from latest.json, the pool rule
+{
+  const { existsSync } = await import('node:fs');
+  const local = join(ROOT, '..', 'buscosun-data', 'road', 'v1', 'static', 'stations.json');
+  let cat = null;
+  try { if (existsSync(local)) cat = JSON.parse(readFileSync(local, 'utf8')); } catch { cat = null; }
+  const st = Object.values(cat?.stations ?? {}).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const out = st.filter((s) => !O.obsRoadCovers(s.lat, s.lon));
+  const b = O.OBS_ROAD_BOX;
+  add('(21) Fusion-15-Kandidat Straße: jede SWIS-Station des Katalogs liegt in OBS_ROAD_BOX; Gegenprobe an jeder Kante',
+    (cat == null || (st.length > 1000 && out.length === 0)) && !O.obsRoadCovers(b.s - 0.01, 10) && !O.obsRoadCovers(b.n + 0.01, 10) && !O.obsRoadCovers(51, b.w - 0.01) && !O.obsRoadCovers(51, b.e + 0.01) && O.obsRoadCovers(51, 10),
+    cat ? `${st.length} Stationen aus ${local}` : 'Katalog lokal nicht da — nur die Kanten geprüft');
+  // fixture: two road stations (one 10 min, one 50 min old) next to a DE point and an AT point; loaded through the reader with a fake fetch
+  const now = Date.parse('2026-11-29T00:00:00Z');
+  const doc = { schema: O.OBS_SCHEMA, kind: 'obs/latest', builtAt: new Date(now - 5 * 60_000).toISOString(), count: 2, stations: {
+    'swis:A1': { t: new Date(now - 10 * 60_000).toISOString(), v: { t: 1.5, td: 0.2 }, lat: 50.01, lon: 8.01, elev: 120 },
+    'swis:A2': { t: new Date(now - 50 * 60_000).toISOString(), v: { t: 2.5 }, lat: 50.02, lon: 8.02, elev: 130 } } };
+  O.resetObsMemo();
+  const r = await O.loadObsRoad({ nowMs: now, fetchImpl: async (u) => (String(u).includes(O.OBS_ROAD_DIR) ? resp(doc) : resp('nf', 404)) });
+  const poolDe = r.ok ? O.obsTempPool(null, null, 50, 8, 'DE', now, 40, r.store) : [];
+  const poolAt = r.ok ? O.obsTempPool(null, null, 50, 8, 'AT', now, 40, r.store) : [];
+  const stale = { ...doc, builtAt: new Date(now - 46 * 60_000).toISOString() };
+  O.resetObsMemo();
+  const r2 = await O.loadObsRoad({ nowMs: now, fetchImpl: async () => resp(stale) });
+  add('(21) obs/v1r: Katalog aus latest.json (lat/lon/elev), Pool nur für DE, jede Messung ≤ 45 min; Datei älter als 45 min ⇒ ohne Straße',
+    r.ok && r.store.catalog.stations.length === 2 && r.store.byId.get('swis:A1')?.elev === 120 && poolDe.length === 1 && poolDe[0].id === 'swis:A1' && poolDe[0].t === 1.5 && poolAt.length === 0 && !r2.ok,
+    `Pool DE ${poolDe.map((p) => p.id).join(',') || '—'} · AT ${poolAt.length} · alt: ${r2.ok ? 'angenommen' : r2.why}`);
+  O.resetObsMemo();
+}
+
 const passed = checks.filter((c) => c.ok).length;
 console.log(`\nverify:obs-reader ${passed}/${checks.length}`);
 process.exit(passed === checks.length ? 0 : 1);
