@@ -1,0 +1,79 @@
+{
+ "phase": "GW",
+ "step": 4,
+ "frozenAt": "2026-11-29T19:35:23.616Z",
+ "code": {
+  "commit": "9dc7a758ffbaa6a4cf43e6f8e37dec67d1ca4e13",
+  "job": "scripts/glacier/melt.mjs"
+ },
+ "pointsFile": {
+  "sha256": "b5d7038eb2beac15149c196e2e5b7ae1ea8ea9241fa80c8aa3c14676f712376c",
+  "bytes": 3472897
+ },
+ "catalog": "20261120-1",
+ "files": {
+  "gw-regel.md": "35f020162d80c53da3b7d3d8b877ea7b26aa381b33036ae698929b723197ce08",
+  "gw-pairs.mjs": "c898ad6600a9eda8435b5e2b6e540d00a34486b0ab7d46d6a2c17ea92fc99a1a",
+  "gw-score.mjs": "9f52abbf8d104f9a01027aee431ca8f819879974e067915f24a4d6ae01b7d797"
+ },
+ "constants": {
+  "leads": [
+   0,
+   6,
+   24,
+   47
+  ],
+  "truthWindowMin": 30,
+  "truthRange": [
+   -50,
+   40
+  ],
+  "decisiveLeadMinNonHeld": 6,
+  "seed": 20261129,
+  "draws": 2000,
+  "minRowsPerLead": 20,
+  "maxLeadWorseK": 0.1
+ },
+ "starts": [
+  {
+   "id": "A",
+   "now": "2026-11-26T21:10:00Z",
+   "inputs": {
+    "point/index.json": "b5507b0d534b9626",
+    "obs/v1/latest.json": "619dd2407dc27efa",
+    "obs/v1m/latest.json": "8908a7b1a8501dd9",
+    "obs/v1m/stations.json": "73d4c16dd7574254"
+   }
+  },
+  {
+   "id": "B",
+   "now": "2026-11-28T23:49:00Z",
+   "inputs": {
+    "point/index.json": "5363bbc47e1dfc8b",
+    "obs/v1/latest.json": "b7b0d2613f087cf0",
+    "obs/v1m/latest.json": "4b21a0419cfab5a0",
+    "obs/v1m/stations.json": "853587c4daa98e8c"
+   }
+  },
+  {
+   "id": "C",
+   "now": "2026-11-29T12:13:00Z",
+   "inputs": {
+    "point/index.json": "bbcfc55c88bca712",
+    "obs/v1/latest.json": "8d362c296ef854c9",
+    "obs/v1m/latest.json": "fbb5a31f62202b93",
+    "obs/v1m/stations.json": "d0702c73246c2a84"
+   }
+  },
+  {
+   "id": "D",
+   "now": "2026-11-29T18:13:00Z",
+   "inputs": {
+    "point/index.json": "b1c6483fe0faa3f2",
+    "obs/v1/latest.json": "ecb46e560874787a",
+    "obs/v1m/latest.json": "99f5d88da535d2ce",
+    "obs/v1m/stations.json": "ed60e62f3bf420e4"
+   }
+  }
+ ]
+}
