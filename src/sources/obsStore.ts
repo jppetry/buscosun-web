@@ -194,9 +194,9 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
 }
 
 interface Memo<T> { at: number; p: Promise<T> }
-const memo: { catalog: Memo<ObsCatalog> | null; latest: Memo<ObsLatest> | null; mtnCatalog: Memo<ObsCatalog> | null; mtnLatest: Memo<ObsLatest> | null } = { catalog: null, latest: null, mtnCatalog: null, mtnLatest: null };
+const memo: { catalog: Memo<ObsCatalog> | null; latest: Memo<ObsLatest> | null; mtnCatalog: Memo<ObsCatalog> | null; mtnLatest: Memo<ObsLatest> | null; roadLatest: Memo<ObsLatest> | null } = { catalog: null, latest: null, mtnCatalog: null, mtnLatest: null, roadLatest: null };
 /** Verifier: forget the memoised files (both products). */
-export function resetObsMemo(): void { memo.catalog = null; memo.latest = null; memo.mtnCatalog = null; memo.mtnLatest = null; }
+export function resetObsMemo(): void { memo.catalog = null; memo.latest = null; memo.mtnCatalog = null; memo.mtnLatest = null; memo.roadLatest = null; }
 
 /** Waits for a shared promise, but gives up on the caller's signal (the shared fetch goes on for the next caller). */
 function withSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
@@ -209,7 +209,7 @@ function withSignal<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
   });
 }
 
-function memoised<T>(key: 'catalog' | 'latest' | 'mtnCatalog' | 'mtnLatest', ttlMs: number, make: () => Promise<T>, nowMs: number): Promise<T> {
+function memoised<T>(key: 'catalog' | 'latest' | 'mtnCatalog' | 'mtnLatest' | 'roadLatest', ttlMs: number, make: () => Promise<T>, nowMs: number): Promise<T> {
   const slot = memo as unknown as Record<string, Memo<T> | null>;
   const m = slot[key];
   if (m && nowMs - m.at < ttlMs) return m.p;
@@ -303,6 +303,43 @@ export async function loadObsMountain(opts: ObsLoadOptions = {}): Promise<ObsMou
   }
 }
 
+// Fusion 15 candidate, part 3 (`CubeIo.obsRoad`, off by default): the road file `obs/v1r` - the air temperature of the road weather
+// stations (SWIS) after the frozen check chain and offset of `scripts/obs/road-obs.mjs` (`audit/fusion-15/g/g-regel.md`); stations
+// inside `latest.json` (lat, lon, elev), no catalogue file. Only for points treated as DE.
+export const OBS_ROAD_DIR = 'obs/v1r';
+export const OBS_ROAD_BASE = Object.freeze({
+  raw: `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${OBS_ROAD_DIR}`,
+  cdn: `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${OBS_ROAD_DIR}`,
+});
+/** The file and each reading at most this old (the road slot is 15 min, published ≤ slot + 12 min). set (Fusion 15, G). */
+export const OBS_ROAD_MAX_AGE_MS = 45 * 60_000;
+/** The box of the SWIS catalogue (26.11.2026: 47,398-54,889 N, 6,017-14,717 E) plus 50 km, rounded outwards. set (G). */
+export const OBS_ROAD_BOX = Object.freeze({ s: 46.94, n: 55.34, w: 5.23, e: 15.5 });
+export const obsRoadCovers = (lat: number, lon: number): boolean =>
+  isNum(lat) && isNum(lon) && lat >= OBS_ROAD_BOX.s && lat <= OBS_ROAD_BOX.n && lon >= OBS_ROAD_BOX.w && lon <= OBS_ROAD_BOX.e;
+
+/** The road file (raw first, like latest of obs/v1); the catalogue is built from the entries. Never throws. */
+export async function loadObsRoad(opts: ObsLoadOptions = {}): Promise<ObsMountainState> {
+  const nowMs = opts.nowMs ?? Date.now();
+  const { signal, ...rest } = opts;
+  try {
+    const latest = await withSignal(memoised('roadLatest', OBS_LATEST_MEMO_MS, async () => {
+      const l = parseObsLatest(await fetchObsJson(OBS_LATEST_PATH, 'raw', { ...rest, base: OBS_ROAD_BASE }));
+      if (!l) throw new Error(`${OBS_ROAD_DIR}/${OBS_LATEST_PATH} hat nicht die Form obs/latest Schema ${OBS_SCHEMA}`);
+      return l;
+    }, nowMs), signal);
+    const ageMs = nowMs - Date.parse(latest.builtAt);
+    if (!(ageMs <= OBS_ROAD_MAX_AGE_MS)) return { ok: false, why: `${OBS_ROAD_DIR}/${OBS_LATEST_PATH} ist ${Number.isFinite(ageMs) ? `${Math.round(ageMs / 60_000)} min` : 'unbekannt'} alt (Grenze ${OBS_ROAD_MAX_AGE_MS / 60_000} min)` };
+    const stations: ObsStation[] = [];
+    for (const [id, e] of Object.entries(latest.stations) as Array<[string, ObsLatestEntry & { lat?: number; lon?: number; elev?: number }]>) {
+      if (isNum(e.lat) && isNum(e.lon) && isNum(e.elev)) stations.push({ id, name: id, lat: e.lat, lon: e.lon, elev: e.elev, country: 'DE', networks: ['swis'], vars: ['t'] });
+    }
+    return { ok: true, store: obsStoreOf({ schema: 1, kind: 'obs/stations', builtAt: latest.builtAt, count: stations.length, stations }, latest, nowMs), ageMin: Math.round(ageMs / 60_000) };
+  } catch (e) {
+    return { ok: false, why: `${OBS_ROAD_DIR}: ${String((e as Error)?.message ?? e)}` };
+  }
+}
+
 /** One temperature of the candidate pool: a station of `obs/v1` or of the mountain file, its value at its own stamp. */
 export interface ObsTempCandidate { id: string; stationId: string; source: string; name: string; lat: number; lon: number; elev: number; distanceM: number; ms: number; t: number; mountain: boolean }
 
@@ -311,9 +348,17 @@ export interface ObsTempCandidate { id: string; stationId: string; source: strin
  * V-AF-9) and of the mountain file (`obsMountainCountriesOf`) whose temperature is at most `OBS_MAX_AGE_MS` old and not in the
  * future, the `k` nearest together. Which of them join the anchor decides the engine side (`mountainObsOf` in `cubeSource.ts`).
  */
-export function obsTempPool(v1: ObsStore | null, mtn: ObsStore | null, lat: number, lon: number, country: string, nowMs: number, k = OBS_MTN_POOL): ObsTempCandidate[] {
+export function obsTempPool(v1: ObsStore | null, mtn: ObsStore | null, lat: number, lon: number, country: string, nowMs: number, k = OBS_MTN_POOL, road: ObsStore | null = null): ObsTempCandidate[] {
   const out: ObsTempCandidate[] = [];
-  const ok = (ms: number) => Number.isFinite(ms) && ms <= nowMs && nowMs - ms <= OBS_MAX_AGE_MS;
+  const ok = (ms: number, max = OBS_MAX_AGE_MS) => Number.isFinite(ms) && ms <= nowMs && nowMs - ms <= max;
+  // Fusion 15 candidate, part 3: the road stations only for points treated as DE, each reading at most OBS_ROAD_MAX_AGE_MS old.
+  if (road && country === 'DE') {
+    for (const st of road.catalog.stations) {
+      const e = road.latest.stations[st.id];
+      const ms = e?.t ? Date.parse(e.t) : NaN, t = e?.v?.t;
+      if (isNum(t) && ok(ms, OBS_ROAD_MAX_AGE_MS)) out.push({ id: st.id, stationId: st.id, source: 'swis', name: st.name, lat: st.lat, lon: st.lon, elev: st.elev, distanceM: obsDistanceM(lat, lon, st.lat, st.lon), ms, t, mountain: true });
+    }
+  }
   if (v1) {
     const cs = obsCountriesOf(country);
     for (const st of v1.catalog.stations) {

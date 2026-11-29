@@ -169,9 +169,18 @@ export const FUSION15_VALLEY_CASE_A = false;
  * Not measured on the bench.
  */
 export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 0;
+/**
+ * Candidate for buscosun Fusion 15, part 3 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; value 0): for points
+ * treated as DE inside `OBS_ROAD_BOX` (the SWIS catalogue plus 50 km) the READER also loads `obs/v1r` (SWIS air temperature after the
+ * frozen check chain and the offset per 3-h window of `audit/fusion-15/g/`, `scripts/obs/road-obs.mjs`; readings ≤ 45 min) into the
+ * same pool as the mountain measurements — up to `OBS_MTN_ADD` temperature-only measurements out of the 40 nearest. The dew point stays
+ * out (the station value takes td only from its own station of obs/v1). Third part (`reader`) of the entry n 15; `?swis=0` takes only
+ * this part back, `?swis=1` turns it on for testing. Not measured on the bench.
+ */
+export const FUSION15_OBS_ROAD: 0 | 1 = 0;
 
 /** The `CubeIo` fields a stand (or the reader part of a stand) can be taken back with (`false` = the named fallback). */
-export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA';
+export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad';
 
 export interface FusionRelease {
   /** The number of the stand: „buscosun Fusion <n>". Ascending, without gaps. */
@@ -198,12 +207,12 @@ export interface FusionRelease {
    */
   io?: { key: FusionIoSwitch; set?: true; flag: string };
   /**
-   * A second part of the stand that acts in the READER, not in the engine (Fusion 15: the mountain measurements) — named in the entry
+   * Parts of the stand that act in the READER, not in the engine (Fusion 15: the mountain and the road measurements) — named in the entry
    * like the companions of `also` (Fusion 12), but with a `CubeIo` field of its own: with the stand and `value` on, `fusionStageIo()`
    * sets `io[key] = true` so the reader fetches what the part needs; `io[key] === false` (`flag`) takes back only this part, the
    * engine option of the stand stays. A `0` value is not written.
    */
-  reader?: { key: FusionIoSwitch; value: 0 | 1; flag: string };
+  reader?: ReadonlyArray<{ key: FusionIoSwitch; value: 0 | 1; flag: string }>;
   /** Words behind the number of the stand before when this one is switched off (kept from the wording of 02.10.). */
   offLabel?: string;
   /** The input without which this stand computes exactly the stand before — named by parts that lack it. */
@@ -257,10 +266,11 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
     offLabel: 'RUC-Member per Schalter aus', needs: 'ruc',
   },
   {
-    n: 15, publicLabel: 'Kaltluft in Tälern, Bergstationen', date: '2026-11-28', ref: 'Fusion 15: Talregel E1 (D2 Regel (a), audit/fusion-15.md §1) + Bergmessungen B4/C; Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
+    n: 15, publicLabel: 'Kaltluft in Tälern, Berg- und Straßenstationen', date: '2026-11-28', ref: 'Fusion 15: Talregel E1 (D2 Regel (a), audit/fusion-15.md §1) + Bergmessungen B4/C + Straßenwetter G (audit/fusion-15.md §4); Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
     option: 'valleyCaseA', value: FUSION15_VALLEY_CASE_A,
-    note: 'Talregel: unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (PAP 4); Temperatur zusätzlich aus den Bergstationen (obs/v1m: IMIS, Land Tirol, Südtirol nach der Bergprüfung; bis 6 Messungen nur für T aus den 40 nächsten Stationen, nur in der Box der Stationen)',
-    io: { key: 'valleyCaseA', flag: '?valley=0' }, reader: { key: 'obsMountain', value: FUSION15_OBS_MOUNTAIN, flag: '?mtn=0' },
+    note: 'Talregel: unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (PAP 4); Temperatur zusätzlich aus den Bergstationen (obs/v1m: IMIS, Land Tirol, Südtirol nach der Bergprüfung) und in DE aus den Straßenwetterstationen (obs/v1r: SWIS nach Prüfkette und Versatz); bis 6 Messungen nur für T aus den 40 nächsten Stationen, nur in der Box der Stationen',
+    io: { key: 'valleyCaseA', flag: '?valley=0' },
+    reader: [{ key: 'obsMountain', value: FUSION15_OBS_MOUNTAIN, flag: '?mtn=0' }, { key: 'obsRoad', value: FUSION15_OBS_ROAD, flag: '?swis=0' }],
     offLabel: 'Talregel per Schalter aus',
   },
 ] as const);
@@ -321,7 +331,7 @@ export function fusionStageIo(): { learnedSource: 'json'; climaSource: 'json'; s
   const io: { learnedSource: 'json'; climaSource: 'json'; stackSource: 'json'; stage: 'fs' } & Partial<Record<FusionIoSwitch, true>> = { learnedSource: 'json', climaSource: 'json', stackSource: 'json', stage: 'fs' };
   for (const r of FUSION_RELEASES) {
     if (isOn(r) && r.io?.set) io[r.io.key] = true;
-    if (isOn(r) && r.reader?.value) io[r.reader.key] = true;
+    if (isOn(r)) for (const p of r.reader ?? []) if (p.value) io[p.key] = true;
   }
   return io;
 }

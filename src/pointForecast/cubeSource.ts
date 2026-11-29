@@ -102,7 +102,7 @@ import { loadZ0AtPoint, Z0_POINT_RADIUS_M, type Z0AtPoint, type Z0Options } from
 import { loadLandCoverAtPoint, isLandCover, kappaAt, landCoverCell, LANDCOVER_SET, type LandCover } from '../point/client/landCover';
 import { decodeGrayPngBrowser, decodeRgbaPngBrowser } from '../point/client/browserPng';
 import { pfStationSourceFrom, pfClimaGridFrom, pfIncaAnchorFrom, pfHourMeanFrom, pfAnchorAtObsFrom, pfObsStoreFrom, pfObsDenseFrom, pfObsVarFrom, pfAnchorBeforeAxisFrom, pfSigmaScaleHourFrom, pfRucMemberFrom } from './pfFlags';
-import { OBS_DENSE_MAX, OBS_VAR_MAX_AGE_MS, OBS_PRODUCT_MAX_AGE_MS, OBS_MTN_ADD, OBS_MTN_DIR, obsMountainCovers, loadObsMountain, loadObsStore, obsTempPool, type ObsTempCandidate } from '../sources/obsStore';
+import { OBS_DENSE_MAX, OBS_VAR_MAX_AGE_MS, OBS_PRODUCT_MAX_AGE_MS, OBS_MTN_ADD, OBS_MTN_DIR, OBS_ROAD_DIR, obsMountainCovers, obsRoadCovers, loadObsMountain, loadObsRoad, loadObsStore, obsTempPool, type ObsTempCandidate } from '../sources/obsStore';
 import { INCA_BOUNDS } from '../sources/geosphereInca';
 import { fusionStage, fusionStageIo, fusionStageNote } from './fusion/fusionRelease';
 
@@ -2673,6 +2673,12 @@ export interface CubeIo {
    */
   obsMountain?: boolean;
   /**
+   * Fusion 15 candidate, part 3 (register entry n 15, value 0; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
+   * as DE inside `OBS_ROAD_BOX` the reader also loads the road file `obs/v1r` (SWIS air temperature, checked and offset-corrected) into
+   * the same pool as the mountain measurements (`mountainObsOf`: up to `OBS_MTN_ADD` temperature-only measurements from the 40 nearest).
+   */
+  obsRoad?: boolean;
+  /**
    * Fusion 15 candidate, the valley rule (register entry n 15, `FuseCubeOptions.valleyCaseA`; value 0 = not a stand): `true` turns
    * the engine option on for testing (`?valley=1`); `false` is its named fallback once the stand is on (`?valley=0`) — it takes
    * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
@@ -2710,10 +2716,12 @@ export function cubeIoVariantKey(io: CubeIo): string {
   const mtn = io.obsMountain ? 'mtn' : null;
   // Fusion 15 candidate, the valley rule: on for testing or switched back — another product either way; no suffix without the field.
   const vca = io.valleyCaseA === true ? 'vca' : io.valleyCaseA === false ? 'vca0' : null;
-  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca) return '';
+  // Fusion 15 candidate, part 3: the road measurements, on or switched back — another product either way; no suffix without the field.
+  const road = io.obsRoad === true ? 'road' : io.obsRoad === false ? 'road0' : null;
+  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road) return '';
   const stable = (o: Record<string, unknown>): string => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   // Ohne `crossChunk` exakt der Schlüssel von AP13 (keine Verschiebung bestehender Einträge).
-  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}`;
+  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}`;
 }
 
 /** V-FI-17: so lange (ab Start) wartet der nicht-progressive Modus höchstens auf z0 — nie länger als `OBS_GRACE_MS` nach dem Bündel (set). */
@@ -3044,6 +3052,8 @@ export function defaultCubeIo(): CubeIo {
     ...(mountainFlag != null ? { obsMountain: mountainFlag } : {}),
     // Fusion 15 candidate: `?valley=1` turns the valley rule on for testing, `?valley=0` is its fallback (no entry otherwise, key unchanged).
     ...(valleyFlag != null ? { valleyCaseA: valleyFlag } : {}),
+    // Fusion 15 candidate, part 3: `?swis=1` / `?swis=0` (no entry otherwise, key unchanged).
+    ...(roadFlag != null ? { obsRoad: roadFlag } : {}),
     // AX-8: `?st=s` / `?st=fresh` schalten das Stationsprodukt um; ohne Schalter MOSMIX-L (kein Eintrag, Schlüssel unverändert).
     ...(stationSourceFlag !== 'mosmix_l' ? { stationSource: stationSourceFlag } : {}),
   };
@@ -3067,6 +3077,7 @@ const onOffFlag = (name: string): boolean | null => {
 };
 const mountainFlag = onOffFlag('mtn');
 const valleyFlag = onOffFlag('valley');
+const roadFlag = onOffFlag('swis');
 
 interface CubeCacheEntry { hours: number; forecast: PointForecast; ts: number; update?: Promise<PointForecast | null> }
 const CUBE_CACHE = new Map<string, CubeCacheEntry>();
@@ -3087,11 +3098,16 @@ export const UPDATE_WAIT_MS = 6_000;
 export type MountainPoolState = { pool: ObsTempCandidate[]; note: string } | { pool: null; note: string };
 
 /** Fusion 15 candidate: the pool of a point inside the box; never throws, `obs/v1` is read through its memo (no extra request). */
-export async function loadMountainPool(lat: number, lon: number, country: string, nowMs: number, signal?: AbortSignal): Promise<MountainPoolState> {
-  const m = await loadObsMountain({ nowMs, ...(signal ? { signal } : {}) });
-  if (!m.ok) return { pool: null, note: `obsMountain: ${m.why} — ohne Bergmessungen gerechnet` };
-  const v1 = await loadObsStore({ nowMs, ...(signal ? { signal } : {}) }).catch(() => null);
-  return { pool: obsTempPool(v1, m.store, lat, lon, country, nowMs), note: `obsMountain: ${OBS_MTN_DIR} ${m.ageMin} min alt${v1 ? '' : ', obs/v1 nicht lesbar (Pool nur aus den Bergstationen)'}` };
+export async function loadMountainPool(lat: number, lon: number, country: string, nowMs: number, signal?: AbortSignal, road = false, mtnOn = true): Promise<MountainPoolState> {
+  const o = { nowMs, ...(signal ? { signal } : {}) };
+  // Fusion 15 candidate, part 3: the road file joins the same pool (`road`); without it exactly the mountain path.
+  const [m, r] = await Promise.all([mtnOn ? loadObsMountain(o) : null, road ? loadObsRoad(o) : null]);
+  const rs = r?.ok ? r.store : null, rn = r ? (r.ok ? `; ${OBS_ROAD_DIR} ${r.ageMin} min alt` : `; obsRoad: ${r.why}`) : '';
+  if (m && !m.ok && !rs) return { pool: null, note: `obsMountain: ${m.why} — ohne Bergmessungen gerechnet${rn}` };
+  if (!m && !rs) return { pool: null, note: `obsRoad: ${r && !r.ok ? r.why : 'aus'} — ohne Straßenmessungen gerechnet` };
+  const v1 = await loadObsStore(o).catch(() => null);
+  const head = m ? (m.ok ? `obsMountain: ${OBS_MTN_DIR} ${m.ageMin} min alt` : `obsMountain: ${m.why}`) + rn : `obsRoad${rn}`;
+  return { pool: obsTempPool(v1, m?.ok ? m.store : null, lat, lon, country, nowMs, undefined, rs), note: `${head}${v1 ? '' : m && !r ? ', obs/v1 nicht lesbar (Pool nur aus den Bergstationen)' : ', obs/v1 nicht lesbar'}` };
 }
 
 /**
@@ -3147,8 +3163,8 @@ function forecastFromBundle(
   if (t.stack) { input.notes.push(...t.stack.notes); input.stack = t.stack.table; }
   if (t.precipCal) { input.notes.push(...t.precipCal.notes); input.precipCal = t.precipCal.table; }
   // Fusion 15 candidate (`CubeIo.obsMountain`): the temperature-only measurements join today's set — only when today's set came.
-  if (io.obsMountain) {
-    if (t.mountain === undefined) { if (input.obs) input.notes.push(`obsMountain: Punkt außerhalb der Box von ${OBS_MTN_DIR} — kein Abruf, ohne Bergmessungen gerechnet`); }
+  if (io.obsMountain || io.obsRoad === true) {
+    if (t.mountain === undefined) { if (input.obs) input.notes.push(io.obsMountain ? `obsMountain: Punkt außerhalb der Box von ${OBS_MTN_DIR} — kein Abruf, ohne Bergmessungen gerechnet` : `obsRoad: Punkt nicht DE oder außerhalb der Box von ${OBS_ROAD_DIR} — kein Abruf`); }
     else if (t.mountain === null) input.notes.push('obsMountain: Bergmessungen noch nicht da — ohne Bergmessungen gerechnet');
     else if (!t.mountain.pool) input.notes.push(t.mountain.note);
     else if (!input.obs) input.notes.push(`${t.mountain.note}; keine Messung von obs/v1 in dieser Ausgabe — ohne Bergmessungen gerechnet`);
@@ -3328,9 +3344,11 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
     ? io.obs(lat, lon, country, AbortSignal.timeout(OBS_DEADLINE_MS), undefined, { inca: !!io.incaAnchor, nowMs, ...(io.obsStore === false ? { store: false } : {}), ...(io.obsDense && io.obsStore !== false ? { dense: true } : {}), ...(io.obsPerVar === false ? { perVar: false } : {}) }).catch(() => null)
     : Promise.resolve(null);
   // Fusion 15 candidate: the mountain pool next to the measurement, only inside the box (outside: no request at all).
-  const mtnOn = !!io.obsMountain && !!io.obs && obsMountainCovers(lat, lon);
+  const mtnPart = !!io.obsMountain && obsMountainCovers(lat, lon);
+  const roadPart = io.obsRoad === true && country === 'DE' && obsRoadCovers(lat, lon);
+  const mtnOn = !!io.obs && (mtnPart || roadPart);
   const mtnStart = (): Promise<MountainPoolState | null> => (mtnOn
-    ? loadMountainPool(lat, lon, country, nowMs, AbortSignal.timeout(OBS_PROGRESSIVE_DEADLINE_MS)).catch((e) => ({ pool: null, note: `obsMountain: ${String(e?.message ?? e)} — ohne Bergmessungen gerechnet` }))
+    ? loadMountainPool(lat, lon, country, nowMs, AbortSignal.timeout(OBS_PROGRESSIVE_DEADLINE_MS), roadPart, mtnPart).catch((e) => ({ pool: null, note: `obsMountain: ${String(e?.message ?? e)} — ohne Bergmessungen gerechnet` }))
     : Promise.resolve(null));
   const mtnP: Promise<MountainPoolState | null> = !progressive ? mtnStart() : Promise.resolve(null);
   const climaP = io.clima().catch(() => null);
