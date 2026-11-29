@@ -357,6 +357,31 @@ export function checkSeaStatus(s, { nowMs }) {
   return out;
 }
 
+// ── Archiv-Wächter (V-AW-72): je Linie von buscosun-archiv der jüngste Tag ────────────────────────────────────────
+// road-archiv committete vom 28.10. 06:38 UTC an nicht mehr (der Commit-Schritt brach an `git add -A -- road swsmos` ab), und kein
+// Wächter sah es — das Archiv ist ein eigenes Repo, seine roten Läufe erreichen niemanden. Geprüft wird das Ergebnis: der jüngste
+// Tag im `index.json` der Linie. Ein Tag gilt mit seinem Ende (00:00 UTC des Folgetags) als fertig; liegt dieses Ende mehr als
+// `maxDayAgeH` zurück, ist kein Tag mehr dazugekommen ⇒ rot. 30 h = ein Tageslauf (Punktarchiv 23:10) plus 7 h Spielraum.
+export const ARCHIVE_HEALTH = Object.freeze({
+  base: 'https://raw.githubusercontent.com/jppetry/buscosun-archiv/main',
+  maxDayAgeH: 30,
+  lines: Object.freeze([
+    { id: 'A1', label: 'road/v1 (Straßenwetter)', index: 'road/v1/index.json' },
+    { id: 'A2', label: 'Punktarchiv', index: 'index.json' },
+    { id: 'A3', label: 'glacier/v1 (Gletscher)', index: 'glacier/v1/index.json' },
+  ]),
+});
+/** Reine Prüflogik für das `index.json` einer Archiv-Linie (`days` als Objekt je Tag oder als Liste mit `day`) — von `verify-health.mjs` netzfrei getestet. */
+export function checkArchiveIndex(line, idx, { nowMs, maxDayAgeH = ARCHIVE_HEALTH.maxDayAgeH }) {
+  const name = `buscosun-archiv ${line.index} · ${line.id} jüngster Tag`;
+  const d = idx?.days;
+  const days = (Array.isArray(d) ? d.map((x) => (typeof x === 'string' ? x : x?.day)) : Object.keys(d ?? {})).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x))).sort();
+  if (!days.length) return { id: line.id, name, pass: false, detail: 'keine Tage im Index' };
+  const newest = days.at(-1);
+  const ageH = (nowMs - (Date.parse(`${newest}T00:00:00Z`) + 86_400_000)) / 3_600_000;
+  return { id: line.id, name, pass: ageH <= maxDayAgeH, detail: `${line.label}: jüngster Tag ${newest}, Tagesende vor ${Math.max(0, ageH).toFixed(1)} h (Grenze ${maxDayAgeH} h)` };
+}
+
 async function loadRemote(url) {
   const res = await fetch(url, { headers: { 'cache-control': 'no-cache' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -423,6 +448,16 @@ async function main() {
     try { s = await loadRemote(process.env.SEA_STATUS_URL ?? SEA_HEALTH.statusUrl); }
     catch (e) { results.push({ id: 'S1', name: 'sea/v1/status.json · S1 erreichbar', pass: false, detail: String(e?.message ?? e) }); }
     if (s) results.push(...checkSeaStatus(s, { nowMs }));
+  }
+
+  // V-AW-72: one check per line of the archive repo — A1 road/v1, A2 point archive, A3 glacier.
+  if (!fileMode && process.env.ARCHIVE_HEALTH !== '0') {
+    for (const line of ARCHIVE_HEALTH.lines) {
+      let idx = null;
+      try { idx = await loadRemote(`${process.env.ARCHIVE_BASE_URL ?? ARCHIVE_HEALTH.base}/${line.index}`); }
+      catch (e) { results.push({ id: line.id, name: `buscosun-archiv ${line.index} · ${line.id} erreichbar`, pass: false, detail: String(e?.message ?? e) }); continue; }
+      results.push(checkArchiveIndex(line, idx, { nowMs }));
+    }
   }
 
   const failed = results.filter((r) => !r.pass);

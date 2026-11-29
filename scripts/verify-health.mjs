@@ -7,7 +7,7 @@
  * Der Wächter ist selbst ein Prüfmittel — er muss also nachweislich rot werden
  * können, sonst wiederholt er den Fehler, den er aufdecken soll (V-91).
  */
-import { checkManifest, checkRoadStatus, checkRoadCdn, roadCdnSlot, ROAD_HEALTH, checkSeaStatus, SEA_HEALTH, checkRepackIndex, INDEX_HEALTH, checkPointIndex, POINT_HEALTH } from './health-manifests.mjs';
+import { checkManifest, checkRoadStatus, checkRoadCdn, roadCdnSlot, ROAD_HEALTH, checkSeaStatus, SEA_HEALTH, checkRepackIndex, INDEX_HEALTH, checkPointIndex, POINT_HEALTH, checkArchiveIndex, ARCHIVE_HEALTH } from './health-manifests.mjs';
 
 const NOW = Date.parse('2026-08-03T12:00:00.000Z');
 const OPTS = { origin: 'https://buscosun.com', nowMs: NOW, maxRunAgeH: 9, maxUpdateAgeH: 6, proxyPath: '/_dwd_grib' };
@@ -219,6 +219,24 @@ add('H1 rot bei nicht lesbarem Manifest', idOf(checkManifest('m', null, OPTS), '
   add('I3 rot bei einem Index, dessen jüngster Lauf 12 h alt ist (Publisher steht, publishedAt frisch)', ir({ ...idx, runs: [run('2026101321', '2026-10-13T21:00:00.000Z')] }, 'I3')?.pass === false);
   add('I3 eine Familie ohne `steps`-Liste zählt nicht (wind ohne Schritte in jedem Lauf ⇒ rot)', ir({ ...idx, runs: idx.runs.map((r) => ({ ...r, wind: { channels: 3 } })) }, 'I3')?.pass === false);
   add('Index-Familien = die vier, die der Client auflöst', INDEX_HEALTH.families.join() === 'wind,temp,gust,precip' && /raw\.githubusercontent\.com\/jppetry\/buscosun-data\/main\/index\.json$/.test(INDEX_HEALTH.url));
+}
+
+// V-AW-72: the archive watch — one check per line of buscosun-archiv, red when the end of the newest day is more than 30 h ago.
+{
+  const [road, point, glacier] = ARCHIVE_HEALTH.lines;
+  const at = (iso) => Date.parse(iso);
+  const roadIdx = { schema: 1, product: 'road-archive-index', updatedAt: '2026-10-28T06:38:57Z', days: { '2026-10-27': {}, '2026-10-28': {} } };
+  const pointIdx = { schema: 1, kind: 'punktarchiv/index', days: [{ day: '2026-11-27' }, { day: '2026-11-28', last: '2026-11-28T23:16:00Z' }] };
+  const r = (line, idx, now) => checkArchiveIndex(line, idx, { nowMs: at(now) });
+  add(`A1–A3: ${ARCHIVE_HEALTH.lines.map((l) => `${l.id} ${l.index}`).join(' · ')}, Grenze ${ARCHIVE_HEALTH.maxDayAgeH} h nach dem Ende des jüngsten Tags`,
+    ARCHIVE_HEALTH.maxDayAgeH === 30 && road.index === 'road/v1/index.json' && point.index === 'index.json' && glacier.index === 'glacier/v1/index.json' && /buscosun-archiv\/main$/.test(ARCHIVE_HEALTH.base));
+  add('A1 rot am 29.11. für road/v1 mit jüngstem Tag 28.10. (der echte Stillstand), grün am 30.10. 05:00 (29 h nach dem Tagesende), rot um 06:30',
+    r(road, roadIdx, '2026-11-29T07:00:00Z').pass === false && /2026-10-28/.test(r(road, roadIdx, '2026-11-29T07:00:00Z').detail) && r(road, roadIdx, '2026-10-30T05:00:00Z').pass === true && r(road, roadIdx, '2026-10-30T06:30:00Z').pass === false);
+  add('A2 Tageslauf 23:10: grün bis zum nächsten Lauf (28.11. → 29.11. 23:00), rot, wenn der Lauf vom 29.11. fehlt (30.11. 07:00)',
+    r(point, pointIdx, '2026-11-29T23:00:00Z').pass === true && r(point, pointIdx, '2026-11-30T07:00:00Z').pass === false);
+  add('A1–A3 rot ohne Tage, mit leerem oder fremdem Index; `days` als Liste von Zeichenketten wird gelesen',
+    r(glacier, null, '2026-11-29T07:00:00Z').pass === false && r(glacier, { days: {} }, '2026-11-29T07:00:00Z').pass === false && r(glacier, { days: { latest: 1 } }, '2026-11-29T07:00:00Z').pass === false
+    && r(glacier, { days: ['2026-11-28', '2026-11-29'] }, '2026-11-29T07:00:00Z').pass === true);
 }
 
 const passed = checks.filter((c) => c.ok).length;

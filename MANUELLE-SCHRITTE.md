@@ -5229,3 +5229,29 @@ Nur Messung. Neu und uncommitted: `gm12-sun-frozen.md` + `.sha256`, `gm12-sun-li
 3. **Grenze von TF** (0,12, alle Falten daran) in eigener Phase neu begründen, bevor die Sonnenfrage im Sommer neu gestellt wird (V-GM-181/182)?
 4. Abweichung bestätigen: Speichersperre ab Sommer-P12 bei 1,5 statt 3 GB (dein Wort 27.11.); traf nie zu.
 5. Historie: deine private Adresse steht in alten Commits weiter öffentlich; nur ein Umschreiben mit Force-Push entfernt sie (unumkehrbar).
+
+## 136. Autobahnwetter: `road-archiv` committet seit 28.10. nichts (`audit/autobahnwetter.md` V-AW-72), 2026-11-29
+
+Seit dem 28.10. 06:38 UTC kommt kein Tag mehr in `buscosun-archiv/road/v1`. `road/v1`, `road/vs/v1` und `road/fc/v1` seit dann sind verloren, nicht nachholbar. Die Vorlage ist auf `main` behoben (lokal committet, nicht gepusht).
+
+1. **Ursache zuerst im Actions-Log bestätigen.**
+   - `buscosun-archiv` → Actions → `road-archiv` → einen beliebigen Lauf ab 28.10. 09:25 UTC öffnen.
+   - Erwartet:
+     - Schritt **„Archive SWSMOS“** mit `ERR_MODULE_NOT_FOUND` für das Paket `bz2`; er ist gelb, weil er `continue-on-error` hat.
+     - Schritt **„Commit and push“** rot mit `fatal: pathspec 'swsmos' did not match any files` (Exit 128).
+   - Steht dort etwas anderes: nicht kopieren, mir den Log-Ausschnitt geben.
+2. **Kopieren:** `buscosun-web/scripts/punktarchiv-repo/workflow-road-archiv.yml` (Stand `main`) unverändert nach `buscosun-archiv/.github/workflows/road-archiv.yml`, committen, pushen. Das ist dein Gate.
+   - Danach Actions → `road-archiv` → **Run workflow**, statt auf :25 der nächsten 3-h-Stunde zu warten.
+3. **Erfolg sehen:**
+   - Im Lauf ist „Commit and push“ grün mit „Push in Versuch 1 gelungen.“, und es gibt einen Commit „road: archiv 2026-…“.
+   - `road/v1/index.json` trägt ein `updatedAt` von heute, und unter `road/v1/` liegt ein Ordner mit dem heutigen Datum (`slots.json`, `hz/`).
+   - Lokal prüfen:
+     ```
+     git -C C:/dev/buscosun-archiv fetch
+     git -C C:/dev/buscosun-archiv ls-tree --name-only origin/main road/v1/
+     ```
+   - `swsmos/v1/` erscheint erst, wenn auch der SWSMOS-Schritt grün ist. Ohne diesen Ordner meldet der Commit-Schritt jetzt `swsmos/ fehlt — nicht hinzugefügt` und legt `road/` trotzdem ab.
+4. **Wächter:** `health-watch` (in `buscosun-web`) prüft ab dem Push von `main` stündlich je Archiv-Linie den jüngsten Tag: A1 `road/v1`, A2 Punktarchiv, A3 `glacier/v1`. Rot wird es, wenn das Ende dieses Tags mehr als 30 h zurückliegt.
+   - A1 bleibt rot und hält das Issue offen, bis Schritt 2 gelaufen ist. Das ist erwartet.
+   - Das Issue zeigt jetzt auch die Befundzeilen. Vorher fand das `grep` die Zeichen ✅/❌ nicht.
+5. **Danach neu zählen:** Gate E (7 Tage `hz/`), E-AW-42, die VS-Fristen (Residuen 7 Tage, Prüfstand 14 Tage, Gate G) und der Dezember-Test der Fahrbahnregel laufen erst ab dem ersten grünen Lauf.
