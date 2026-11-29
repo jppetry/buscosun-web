@@ -567,9 +567,9 @@ export interface FuseCubeOptions {
   /** AP4: PAP 4 auf das Cube-Member anwenden (Voreinstellung ja). `false` = AP2-Verhalten (lineare Lapse des Motors) — Negativkontrolle. */
   vertical?: boolean;
   /**
-   * Candidate for buscosun Fusion 15 (register entry n 15, task E1 = rule (a) of D2, `audit/fusion-15.md` §1): PAP 4 does not
+   * buscosun Fusion 15, part 1 (register entry n 15, task E1 = rule (a) of D2, `audit/fusion-15.md` §1; the stage sets it): PAP 4 does not
    * continue a SEATED inversion below the model ground — below its base the point gets case A with Γ_eff over the whole
-   * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Default off ⇒ byte-identical.
+   * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Without the option ⇒ byte-identical to Fusion 14.
    */
   valleyCaseA?: boolean;
   /** AP3: PAP 3 (Nachbargewichtung) anwenden, wenn die Reihe Nachbarn trägt (Voreinstellung ja). `false` = die nächste Zelle (N = 1). */
@@ -2666,21 +2666,21 @@ export interface CubeIo {
    */
   decodeChunk?: ChunkDecoder;
   /**
-   * Fusion 15 candidate (register entry n 15, value 0 = not a stand; `?mtn=1` for testing): inside `OBS_MTN_BOX` the reader also
+   * buscosun Fusion 15, part 2 (register entry n 15, reader part; `fusionStageIo()` sets it, `?mtn=0` takes it back): inside `OBS_MTN_BOX` the reader also
    * loads the mountain file `obs/v1m` and hands the engine up to `OBS_MTN_ADD` temperature-only measurements (`mountainObsOf`).
    * Today's set of measurements stays as it is for every variable. Outside the box, without the file or with a stale or broken
    * one: not a single extra request beyond the box rule, the point computes as without the field, and the notes say so.
    */
   obsMountain?: boolean;
   /**
-   * Fusion 15 candidate, part 3 (register entry n 15, value 0; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
+   * Candidate for buscosun Fusion 16 (register entry n 16, value 0 = not a stand; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
    * as DE inside `OBS_ROAD_BOX` the reader also loads the road file `obs/v1r` (SWIS air temperature, checked and offset-corrected) into
    * the same pool as the mountain measurements (`mountainObsOf`: up to `OBS_MTN_ADD` temperature-only measurements from the 40 nearest).
    */
   obsRoad?: boolean;
   /**
-   * Fusion 15 candidate, the valley rule (register entry n 15, `FuseCubeOptions.valleyCaseA`; value 0 = not a stand): `true` turns
-   * the engine option on for testing (`?valley=1`); `false` is its named fallback once the stand is on (`?valley=0`) — it takes
+   * buscosun Fusion 15, the valley rule (register entry n 15, `FuseCubeOptions.valleyCaseA`): `true` turns the engine option on
+   * while the stand is off by value (`?valley=1`); `false` is its named fallback (`?valley=0`, the stand computes as Fusion 14) — it takes
    * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
    */
   valleyCaseA?: boolean;

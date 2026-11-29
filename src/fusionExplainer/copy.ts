@@ -124,4 +124,4 @@ export const SOURCE_TICKS: ReadonlyArray<readonly [h: number, label: string, mob
 export const CLOSING = {
   title: 'Probier es an deinem Ort', sub: 'Wert, Spanne und Konfidenz für jede Stunde bis 14 Tage voraus.', link: 'Ort suchen →',
 };
-export const FOOTER = 'Quellen: DWD · GeoSphere Austria · MeteoSchweiz · ECMWF. Alle Grafiken auf dieser Seite sind Schemata ohne Messdaten. buscosun ist kein sicherheitskritisches Briefing.';
+export const FOOTER = 'Quellen: DWD · GeoSphere Austria · MeteoSchweiz · ECMWF · Bergstationen: SLF IMIS (CC BY 4.0, www.slf.ch), Land Tirol (CC BY 4.0), Provinz Bozen (CC0). Alle Grafiken auf dieser Seite sind Schemata ohne Messdaten. buscosun ist kein sicherheitskritisches Briefing.';

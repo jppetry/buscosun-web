@@ -132,7 +132,7 @@ export function buildDashboardVM(inp: DashInputs): DashboardVM {
 interface Ctx { inp: DashInputs; f: FusionIn | null; steps: StepV2[]; s0: StepV2 | undefined; hOrt: number | null }
 
 /** Quellenzeile (Fuß): die Quellen, die das Dashboard wirklich liest (audit/dashboard.md §4.6, E-DB-13). */
-export const FOOTER = '● DWD (ICON-D2, ICON-EU, ICON, AICON, MOSMIX, CAP, UV, Pollen, BrightSky, RADOLAN, KONRAD3D) · GeoSphere (C-LAEF, INCA, TAWES, Warnungen) · MeteoSchweiz (ICON-CH1/CH2, RZC, SMN, POH/MESHS) · ECMWF (IFS, AIFS) · MeteoAlarm · Meteostat (Klimatologie) · keine Tracker';
+export const FOOTER = '● DWD (ICON-D2, ICON-EU, ICON, AICON, MOSMIX, CAP, UV, Pollen, BrightSky, RADOLAN, KONRAD3D) · GeoSphere (C-LAEF, INCA, TAWES, Warnungen) · MeteoSchweiz (ICON-CH1/CH2, RZC, SMN, POH/MESHS) · Bergstationen: SLF IMIS (CC BY 4.0, www.slf.ch), Land Tirol (CC BY 4.0), Provinz Bozen (CC0) · ECMWF (IFS, AIFS) · MeteoAlarm · Meteostat (Klimatologie) · keine Tracker';
 
 // ---------------------------------------------------------------------------
 // Kopf
@@ -201,12 +201,13 @@ function buildNow(c: Ctx): NowVM {
   };
 }
 
-/** Anker-Quellen „brightsky:…", „tawes:…", „smn:…" ⇒ Netzname(n). */
+/** Anker-Quellen „brightsky:…", „tawes:…", „smn:…" und die Bergstationen „imis", „tirol", „bz" (obs/v1m) ⇒ Netzname(n). */
 function sourceNames(sources: string[]): string {
   const nets = new Set<string>();
   for (const s of sources) {
     const k = s.split(/[:/]/)[0].toLowerCase();
-    nets.add(k.includes('bright') || k.includes('dwd') ? 'BrightSky' : k.includes('tawes') ? 'TAWES' : k.includes('smn') ? 'SMN' : s.split(/[:/]/)[0]);
+    nets.add(k.includes('bright') || k.includes('dwd') ? 'BrightSky' : k.includes('tawes') ? 'TAWES' : k.includes('smn') ? 'SMN'
+      : k === 'imis' ? 'SLF IMIS' : k === 'tirol' ? 'Land Tirol' : k === 'bz' ? 'Provinz Bozen' : s.split(/[:/]/)[0]);
   }
   return [...nets].join(' + ');
 }

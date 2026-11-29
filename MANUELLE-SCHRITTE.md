@@ -5255,3 +5255,19 @@ Seit dem 28.10. 06:38 UTC kommt kein Tag mehr in `buscosun-archiv/road/v1`. `roa
    - A1 bleibt rot und hält das Issue offen, bis Schritt 2 gelaufen ist. Das ist erwartet.
    - Das Issue zeigt jetzt auch die Befundzeilen. Vorher fand das `grep` die Zeichen ✅/❌ nicht.
 5. **Danach neu zählen:** Gate E (7 Tage `hz/`), E-AW-42, die VS-Fristen (Residuen 7 Tage, Prüfstand 14 Tage, Gate G) und der Dezember-Test der Fahrbahnregel laufen erst ab dem ersten grünen Lauf.
+
+## 137. buscosun Fusion 15 an: Talregel + Bergmessungen (`audit/fusion-15.md` §5), 2026-11-29
+
+Fusion 15 ist mit dem Push von `main` live. Die Bergmessungen wirken erst, wenn `obs/v1m/latest.json` im Daten-Repo liegt und jünger als 75 min ist (Workflow `glacier-stations`, Schritt „Mountain measurements (obs/v1m)“). Bis dahin rechnet jeder Punkt Fusion 14 + Talregel und sagt es in den Notizen.
+
+1. **Sichtprüfung im Browser**, je mit und ohne `&valley=0&mtn=0`:
+   - **Sölden** (Tal, aufsitzende Inversion möglich): <https://buscosun.com/wetterkarte?ort=S%C3%B6lden&olat=46.9655&olon=11.0076&ansicht=dashboard>
+   - **Ein Gletscher**, Hintereisferner (in der Box der Bergstationen): <https://buscosun.com/wetterkarte?ort=Hintereisferner&olat=46.7983&olon=10.7700&ansicht=dashboard>
+   - **Flachland**, Berlin (außerhalb der Box, keine Bergmessungen): <https://buscosun.com/wetterkarte?ort=Berlin&olat=52.52&olon=13.405&ansicht=dashboard>
+   - Erwartet ohne Schalter: Herkunft nennt **buscosun Fusion 15**. In Sölden und am Gletscher nennt die Anker-Herkunft (P17) Netze wie „SLF IMIS“, „Land Tirol“ oder „Provinz Bozen“, sobald `obs/v1m` frisch ist. In Berlin keine Bergstation.
+   - Erwartet mit `&valley=0&mtn=0`: **buscosun Fusion 14 (Talregel per Schalter aus)**, die Werte wie bis heute.
+   - Der Fuß des Dashboards nennt die Bergstationen mit Lizenz, die Seite `/lizenzen/` die drei Netze.
+   - Konsole sauber? Mit `?pflog=1` stehen die Notizen der Rechnung in der Konsole (Zeile `obsMountain: obs/v1m … min alt; Pool …`).
+2. **Rückweg**, falls etwas nicht stimmt: in `src/pointForecast/fusion/fusionRelease.ts` `FUSION15_VALLEY_CASE_A = false` setzen. Dann ist der Stand per Wert aus, `FUSION_CURRENT` = 14, und auch der Leser-Teil `obsMountain` fällt weg (er hängt am Stand). Danach `npm run verify:fusion-release`, `npm run build`, Push von `main`. Der Workflow `glacier-stations` darf weiterlaufen; `obs/v1m` liest dann niemand.
+   - Nur die Bergmessungen aus: `FUSION15_OBS_MOUNTAIN = 0` (der Stand bleibt 15 mit Talregel).
+3. **Offen, dein Wort:** Spur-P-Abnahme von Fusion 15; ob Fusion 16 (Straßenwetter, `?swis=1`) nach dem Test aus §4 eingeschaltet wird; V-F15-1…4.

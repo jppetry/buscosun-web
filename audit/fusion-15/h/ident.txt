@@ -1,0 +1,21 @@
+﻿Basis C:/dev/buscosun-web-wt/f14-base · Kandidat C:/dev/buscosun-web-wt/f15 · Option an: {"obsDense":1} · Register fusion-11 (ace255d) · Kandidat-Leser vorhanden
+✗ Kandidat trägt den Leser des Messprodukts (obsStore.ts) — die Basis nicht
+✓ Archiv 2026-10-05: Option aus, Archiv-Messung — Kandidat byte-gleich zur Basis — 8fa2ef683ce8, Punkte 365, Fehler 0
+✓ Archiv 2026-10-05: Basis byte-gleich zur Konserve von fusion-11 — Konserve 8fa2ef683ce8
+✓ Archiv 2026-10-05: Negativkontrolle — Option an mit dichtem Messsatz unterscheidet sich (dense an 365 Punkten) — 2315874 Werte: t 604656 (1–235 h, max |Δ| 8.25, A/B, AT/CH/DE); td 527535 (1–235 h, max |Δ| 2.20, A, AT/CH/DE); ws 575413 (1–235 h, max |Δ| 3.24, A/B, AT/CH/DE); gust 601250 (1–235 h, max |Δ| 3.63, A/B, AT/CH/DE); dd 7020 (1–46 h, max |Δ| 358, A/B, AT/CH/DE)
+✓ Archiv 2026-10-05: OF-1 allein — Option aus, Messungen aus dem Produkt (6 nächste volle Stationen) unterscheiden sich von der Archiv-Messung (anderer Stationssatz, 10-min-Stempel) — 2367257 Werte: t 628958 (1–235 h, max |Δ| 8.25, A/B, AT/CH/DE); td 547877 (1–235 h, max |Δ| 5.42, A, AT/CH/DE); ws 573534 (1–235 h, max |Δ| 4.35, A/B, AT/CH/DE); gust 609868 (1–235 h, max |Δ| 4.40, A/B, AT/CH/DE); dd 7020 (1–46 h, max |Δ| 358, A/B, AT/CH/DE)
+✓ Archiv 2026-10-05: Option an mit nur sechs vollen Stationen ohne Messgeräte-Felder = Option aus auf demselben Satz bis auf den Anker-Satz je Größe (Bericht) — 2118174 Werte verschieden
+✓ Archiv 2026-10-06: Option aus, Archiv-Messung — Kandidat byte-gleich zur Basis — e8c94a8e1610, Punkte 365, Fehler 0
+✓ Archiv 2026-10-06: Basis byte-gleich zur Konserve von fusion-11 — Konserve e8c94a8e1610
+✓ Archiv 2026-10-06: Negativkontrolle — Option an mit dichtem Messsatz unterscheidet sich (dense an 365 Punkten) — 2333825 Werte: t 621243 (1–235 h, max |Δ| 8.21, A/B, AT/CH/DE); td 525654 (1–235 h, max |Δ| 4.38, A, AT/CH/DE); ws 577393 (1–235 h, max |Δ| 4.79, A/B, AT/CH/DE); gust 598455 (1–235 h, max |Δ| 2.68, A/B, AT/CH/DE); dd 11080 (1–46 h, max |Δ| 360, A/B, AT/CH/DE)
+✓ Archiv 2026-10-06: OF-1 allein — Option aus, Messungen aus dem Produkt (6 nächste volle Stationen) unterscheiden sich von der Archiv-Messung (anderer Stationssatz, 10-min-Stempel) — 2384705 Werte: t 631085 (1–235 h, max |Δ| 8.21, A/B, AT/CH/DE); td 549931 (1–235 h, max |Δ| 5.29, A, AT/CH/DE); ws 578036 (1–235 h, max |Δ| 5.88, A/B, AT/CH/DE); gust 614573 (1–235 h, max |Δ| 6.05, A/B, AT/CH/DE); dd 11080 (1–46 h, max |Δ| 360, A/B, AT/CH/DE)
+✓ Archiv 2026-10-06: Option an mit nur sechs vollen Stationen ohne Messgeräte-Felder = Option aus auf demselben Satz bis auf den Anker-Satz je Größe (Bericht) — 2134724 Werte verschieden
+✓ Archiv 2026-10-07: Option aus, Archiv-Messung — Kandidat byte-gleich zur Basis — 5ff066b179f2, Punkte 365, Fehler 0
+✓ Archiv 2026-10-07: Basis byte-gleich zur Konserve von fusion-11 — Konserve 5ff066b179f2
+✓ Archiv 2026-10-07: Negativkontrolle — Option an mit dichtem Messsatz unterscheidet sich (dense an 365 Punkten) — 2327727 Werte: t 601559 (1–235 h, max |Δ| 5.13, A/B, AT/CH/DE); td 519669 (1–235 h, max |Δ| 2.18, A, AT/CH/DE); ws 588200 (1–235 h, max |Δ| 5.56, A/B, AT/CH/DE); gust 606935 (1–235 h, max |Δ| 4.49, A/B, AT/CH/DE); dd 11315 (1–46 h, max |Δ| 358, A/B, AT/CH/DE); precip 39 (1–3 h, max |Δ| 0.386, A/B, AT/DE); pWet 10 (1–3 h, max |Δ| 0.115, A/B, AT/DE)
+✓ Archiv 2026-10-07: OF-1 allein — Option aus, Messungen aus dem Produkt (6 nächste volle Stationen) unterscheiden sich von der Archiv-Messung (anderer Stationssatz, 10-min-Stempel) — 2384626 Werte: t 625429 (1–235 h, max |Δ| 6.38, A/B, AT/CH/DE); td 547884 (1–235 h, max |Δ| 4.40, A, AT/CH/DE); ws 590043 (1–235 h, max |Δ| 8.94, A/B, AT/CH/DE); gust 609959 (1–235 h, max |Δ| 6.30, A/B, AT/CH/DE); dd 11311 (1–46 h, max |Δ| 358, A/B, AT/CH/DE)
+✓ Archiv 2026-10-07: Option an mit nur sechs vollen Stationen ohne Messgeräte-Felder = Option aus auf demselben Satz bis auf den Anker-Satz je Größe (Bericht) — 2143667 Werte verschieden
+✓ Hindcast 2026-06-15 (außerhalb des Tresors): Option aus — byte-gleich zur Basis — 4f2b70a51c94, Aufrufe 730
+✓ Hindcast 2026-06-15: ohne Messungen wirkt die Option nicht — Option an byte-gleich zu aus
+
+verify:fusion12-identity — 17/18

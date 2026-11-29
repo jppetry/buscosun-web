@@ -1,5 +1,7 @@
 # buscosun Fusion 15 — Kandidat
 
+**Seit 29.11.2026 ist buscosun Fusion 15 an** (Jans Wort, Aufgabe H; §5): Talregel + Bergmessungen. Das Straßenwetter (§4) ist Kandidat n 16, aus.
+
 Stand 28.11.2026, Zweig `feat/fusion-15-mountain`. Der Kandidat hat zwei Teile:
 
 1. **Talregel** (Engine, PAP 4): dieses Dokument, §1.
@@ -594,3 +596,65 @@ Die Datenquellen:
 - Gletscherkatalog `20261120-1` aus `gm3c-snowpack/view-seed`
 - `buscosun-pruefstand/wahrheit/W1`
 - `buscosun-archiv/road/v1` mit Stand vom 28.10.
+
+## §5 Einschalten (Aufgabe H, 29.11.2026)
+
+**Jans Wort (29.11.):** Fusion 15 = Fusion 14 + Talregel + Bergmessungen (nur Temperatur), beide an, `FUSION_CURRENT` = 15. Das Straßenwetter wird ein eigener Eintrag n 16, aus. Rückweg: `FUSION_CURRENT` = 14 und ein Push.
+
+### 5.1 Register
+
+- `FUSION15_VALLEY_CASE_A = true`, `FUSION15_OBS_MOUNTAIN = 1`; Eintrag 15 trägt nur noch den Leser-Teil `obsMountain` (`?mtn=0`).
+- **Eintrag 15 neu gefasst:** Er war nie an. Bis 29.11. war er ein Kandidat mit drei Teilen. Das steht im Kommentar und im Feld `ref` des Eintrags.
+- **Eintrag 16** (`FUSION16_OBS_ROAD = 0`): Straßenwetter `obs/v1r`. Ein reiner Leser-Teil: `option: 'obsRoad'` ist der Name des Stands, die Engine kennt die Option nicht. Rückfall `io: { key: 'obsRoad', set: true, flag: '?swis=0' }`, zum Testen `?swis=1` wie bisher.
+- Keine neue Rückfall-Logik: `?valley=0` und `?mtn=0` sind die Schalter aus C/E1. `?valley=0` allein nennt „buscosun Fusion 14 (Talregel per Schalter aus)“, rechnet aber die Bergmessungen weiter; erst mit `&mtn=0` ist es Fusion 14.
+- **Rückweg:** `FUSION15_VALLEY_CASE_A = false` reicht. Der Stand ist dann per Wert aus, `fusionStageIo()` setzt auch `obsMountain` nicht mehr (der Leser-Teil hängt an `isOn` des Stands), `FUSION_CURRENT` = 14.
+
+### 5.2 Nennung der Quellen
+
+Wo die Messnetze hinter den Werten von buscosun Fusion heute genannt werden, stehen jetzt auch die Bergnetze mit der Lizenz aus `GLACIER_STN_SOURCES` (`src/glacier/glacierStationContract.ts`):
+- `scripts/seo/licenses.mjs` (Seite „Quellen & Lizenzen“, Gruppe „Messnetze, Radar & Satellit“): drei Einträge IMIS/SLF (CC BY 4.0, www.slf.ch), Land Tirol (CC BY 4.0, Wortlaut „Datenquelle: Land Tirol - data.tirol.gv.at“), Provinz Bozen (CC0).
+- `scripts/seo/methodik.mjs`: Zeile „Bergstationen …“ in der Quellentabelle des Punktforecasts (mit Link auf www.slf.ch).
+- `src/dashboard/model/build.ts`: Quellenzeile `FOOTER` und die Anker-Herkunft P17 (`sourceNames`: `imis` → „SLF IMIS“, `tirol` → „Land Tirol“, `bz` → „Provinz Bozen“; vorher stand dort die rohe Kennung).
+- `src/pointForecast/PointForecastOverview.tsx`: `formatSourceList` mit Lizenz.
+- `src/fusionExplainer/copy.ts`: Quellenzeile `FOOTER` der Seite `/buscosun-fusion`.
+
+Nicht geändert: die 3D-Bühne des Dashboards (`TerrainStage3D.tsx`) zeigt Stationswerte aus `obs/v1` direkt, nicht über buscosun Fusion, und liest `obs/v1m` nicht.
+
+### 5.3 Aufrufer
+
+Browser (alle über das Register, kein Fix nötig):
+- `getFusionForecast` (`fusionForecast.ts`) → `getPointForecast({ pointSource: 'cube' })` → `getPointForecastFromCube(opts, defaultCubeIo())`. Aufrufer: `route/windSampling.ts` und `pointForecast/weatherEnrichment.ts` (beide Teil `route`), `threed/buildCrossSection.ts` und `atmosphere/TalwindPanel.tsx` (Teil `section`). Die Teile `event`, `notify` und `sea` haben im Code keinen eigenen Aufruf von `getFusionForecast` (`sea` fragt `fusionPathFor('sea')` und dann `getPointForecast`).
+- `getPointForecast({ pointSource: 'cube' })` direkt: Punkt-Panel, Regenradar (`nowcastEngine.ts`), Höhen-Zeit-Schnitt, Punktsonde, Zellhinweis, Regenchance, Summen, Schneefallgrenze, Seewetter-Etappe (`seaTripData.ts`).
+- `getPointForecastFromCube(…, defaultCubeIo())`: Dashboard (`forecastStore.ts`). `extras.ts` und `nowcastEngine.ts` nutzen `defaultCubeIo()` nur für Store und PNG-Dekoder.
+- `defaultCubeIo()` spreizt `fusionStageIo()` und danach die URL-Schalter; `forecastFromBundle` ist intern und bekommt diese io.
+- Kein Worker rechnet buscosun Fusion (`decodeWorker.ts` dekodiert nur Kacheln).
+
+Runner-Jobs (so gelassen; alle über `makeIo` aus `scripts/road/road-forecast.mjs`, das `fusionStageIo()` spreizt, also Stand 15):
+- `road-forecast.mjs` (road/fc): hat einen Anker (SWIS) ⇒ liest an Punkten in der Box (Südbayern) `obs/v1m` über das Netz mit.
+- `citytemp/city-temps.mjs`: Anker aus `obs/v1` des Checkouts ⇒ ebenso.
+- `glacier/melt.mjs` (Wetter am Gletscher): `obs: null` ⇒ Talregel ja, Bergmessungen nein (bleibt so, Jans Vorgabe).
+- `sea/sea-derive.mjs` (Seewetter, Seen): `obs: null` ⇒ Talregel ja, keine Messungen.
+- Werkzeuge ohne Betrieb (`road-fc-anchor-backtest.mjs`, `glacier/make-weather-*-fixture.mjs`, `*/spike/*`, `pv-latency/lab.ts`): wie oben.
+- Jedes Produkt nennt den Stand, mit dem es gebaut ist; ein Produkt mit 14 gilt als zurück und wird beim nächsten Lauf neu gebaut (`fusionProductBehind`).
+
+### 5.4 Beweis
+
+**(a) Engine, Archiv und Hindcast** (`verify-fusion12-identity.mjs --base=C:/dev/buscosun-web-wt/f14-base`, Basis = `origin/main` `6bf9c239` = Fusion 14; Bank-Replay mit den Optionen des Registers, also ohne `valleyCaseA`): **17/18**. Die drei Archivtage 05.–07.10. und der Hindcast 15.06. sind byte-gleich zur Basis, mit denselben Hashes wie in C4/E1 (`8fa2ef683ce8`, `e8c94a8e1610`, `5ff066b179f2`, `4f2b70a51c94`). Rot ist wie dort nur die Strukturprüfung „die Basis trägt den Leser nicht“. Beleg `audit/fusion-15/h/ident.txt`.
+
+**(b) Kette wie im Browser** (`audit/fusion-15/h/f15proof.mjs`, Log `f15proof.txt`): dieselben Eingänge wie E2 (Daten-Repo-Checkout 26.11. 22:11, `obs/v1m` vom 26.11. 20:45, Start 26.11. 21:10 UTC), Basis-Engine und Kandidat im selben Prozess. 116 Punkte: die 106 zurückgehaltenen Bergstationen (Stationshöhe als h_true, wie E2) und zehn Orte (Sölden, Innsbruck, Garmisch, Davos, Berlin, Hamburg, Köln, Wien, Zürich, München). Verglichen wird der ganze v2-Block und `hours`, ohne die Wanduhr-Felder (`timing.*`, `provenance.fetched.ms`) und ohne die Notizen; die Notizen werden getrennt geprüft.
+
+| Prüfung | Ergebnis |
+|---|---|
+| P1 `valleyCaseA: false, obsMountain: false` (= `?valley=0&mtn=0`) gleich Fusion 14 | 116/116 gleich |
+| P1n Notizen gleich bis auf „(Talregel per Schalter aus)“ im Stufen-Label | 116/116 |
+| P2a ohne Schalter gleich E2 „beide“ (`obsMountain: true, valleyCaseA: true`) | 116/116 gleich |
+| P2b ohne Schalter: T bei +0/6/12/24/48 h gleich den gespeicherten E2-Zeilen „beide“ | 106/106 |
+| P3m `obs/v1m` fehlt (404) gleich Fusion 14 + Talregel (`obsMountain: false`) | 116/116 gleich, kein Fehler |
+| P3s `obs/v1m/latest.json` 76 min alt gleich Fusion 14 + Talregel | 116/116 gleich, kein Fehler |
+| P3n Notizen gleich bis auf die eine Zeile `obsMountain: …` | 116/116 |
+
+Die Notiz sagt jeweils, warum: „obsMountain: obs/v1m: 404 … — ohne Bergmessungen gerechnet“, „obsMountain: obs/v1m/latest.json ist 76 min alt (Grenze 75 min) — ohne Bergmessungen gerechnet“, außerhalb der Box „Punkt außerhalb der Box von obs/v1m — kein Abruf“. Gegenprobe, dass die Teile wirken: die Bergmessungen ändern die Vorhersage an 111 von 116 Punkten, die Talregel an 24 (gegen Fusion 14).
+
+### 5.5 Prüfläufe
+
+Im Arbeitsbaum des Merge (`C:\devuscosun-web-wt15`): `typecheck` grün · `verify:fusion-release` 33/33 (neuester Stand Fusion 15; `?valley=0` ⇒ „buscosun Fusion 14 (Talregel per Schalter aus)“, n 16 per Wert aus) · `verify:obs-reader` 73/73 · `verify:pv-cube` 453/453 (ein erster Lauf unter der Last des Beweises 452/453, nur die Zeitprüfung (4) mit 127 ms) · `verify:glacier-stations` 77/77 · `build` grün (281/281) · `budget` grün, totalJs 2 121,7 / 2 124 KB.
