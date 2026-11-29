@@ -367,6 +367,77 @@ export function sampleUnstructuredToTier(values, idx, tier) {
   return out;
 }
 
+// ── E-EX-5: Blockmittel auf dem Dreiecksgitter ───────────────────────────────
+//
+// ICON-D2 und ICON-EU gibt es ab 30.11.2026 nur noch auf dem Dreiecksgitter (/v1/m/). Ihr reguläres Gitter wurde bisher
+// als BLOCKMITTEL abgetastet (Kopf von `sampleRegularToTier`: im Gebirge Talboden gegen Hang) — der Nachbarindex nähme je
+// Zielzelle EINE Dreieckszelle. Der Blockindex hält je Zielzelle alle Zellen, deren Mittelpunkt in sie fällt (dieselbe
+// Zuordnung wie `lnBlockMeanUnstructured`), und füllt eine Zielzelle ohne Treffer aus dem Nachbarindex (dieselbe
+// Entfernungsgrenze wie dort). Er ist EIN Int32Array, damit Pool und Worker ihn unverändert weiterreichen:
+//   [MAGIC, n, m, off[0..n], cells[0..m-1], near[0..n-1]]
+export const BLOCK_INDEX_MAGIC = -0x424c4b31;   // „BLK1“, kein Zellindex kann so negativ sein
+
+export function isBlockIndex(idx, tier) {
+  return !!idx && idx.length > 3 && idx[0] === BLOCK_INDEX_MAGIC && idx[1] === tier.ny * tier.nx;
+}
+
+export function buildUnstructuredBlockIndex(cellLat, cellLon, tier) {
+  const near = buildUnstructuredIndex(cellLat, cellLon, tier);
+  if (!near) return null;
+  const n = tier.ny * tier.nx;
+  const target = new Int32Array(cellLat.length).fill(-1);
+  const cnt = new Int32Array(n);
+  for (let c = 0; c < cellLat.length; c++) {
+    const la = cellLat[c];
+    let lo = cellLon[c];
+    if (!Number.isFinite(la) || !Number.isFinite(lo)) continue;
+    if (lo > 180) lo -= 360;
+    const iy = Math.round((la - tier.lat0) / tier.deg);
+    const ix = Math.round((lo - tier.lon0) / tier.deg);
+    if (iy < 0 || iy >= tier.ny || ix < 0 || ix >= tier.nx) continue;
+    const k = iy * tier.nx + ix;
+    target[c] = k;
+    cnt[k]++;
+  }
+  let m = 0;
+  for (let k = 0; k < n; k++) m += cnt[k];
+  const out = new Int32Array(3 + (n + 1) + m + n);
+  out[0] = BLOCK_INDEX_MAGIC; out[1] = n; out[2] = m;
+  const OFF = 3, CELLS = OFF + n + 1, NEAR = CELLS + m;
+  for (let k = 0; k < n; k++) out[OFF + k + 1] = out[OFF + k] + cnt[k];
+  const fill = new Int32Array(n);
+  for (let c = 0; c < target.length; c++) {             // aufsteigende Zellnummer ⇒ feste Summationsfolge
+    const k = target[c];
+    if (k < 0) continue;
+    out[CELLS + out[OFF + k] + fill[k]++] = c;
+  }
+  out.set(near, NEAR);
+  return out;
+}
+
+/** Blockmittel der gültigen Werte je Zielzelle; ohne gültigen Treffer der Nachbarindex (oder NaN). */
+export function sampleUnstructuredBlockToTier(values, bidx, tier) {
+  const n = bidx[1], m = bidx[2];
+  const OFF = 3, CELLS = OFF + n + 1, NEAR = CELLS + m;
+  const out = new Float32Array(tier.ny * tier.nx).fill(NaN);
+  for (let k = 0; k < n; k++) {
+    let s = 0, c = 0;
+    for (let j = bidx[OFF + k]; j < bidx[OFF + k + 1]; j++) {
+      const v = values[bidx[CELLS + j]];
+      if (Number.isFinite(v)) { s += v; c++; }
+    }
+    if (c > 0) { out[k] = s / c; continue; }
+    const nc = bidx[NEAR + k];
+    if (nc >= 0 && Number.isFinite(values[nc])) out[k] = values[nc];
+  }
+  return out;
+}
+
+/** Nachbar- oder Blockindex — der Index entscheidet (Worker, Pool und Hauptthread rufen nur das). */
+export function sampleUnstructuredAny(values, idx, tier) {
+  return isBlockIndex(idx, tier) ? sampleUnstructuredBlockToTier(values, idx, tier) : sampleUnstructuredToTier(values, idx, tier);
+}
+
 // ---------------------------------------------------------------------------
 // Einheiten
 // ---------------------------------------------------------------------------

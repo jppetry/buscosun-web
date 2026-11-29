@@ -1153,11 +1153,12 @@ if (hsurfGreys.length >= 2) {
     {
       const sb = { wind: [0, 1, 2], temp: [0, 1], precip: [0, 1, 2], cape: [] };
       const plan = PROD.planUrls('2026082512', sb, ['wind', 'temp', 'precip', 'cape']);
-      const stepOf = (u) => Number(/_(\d{3})_2d_/.exec(u)?.[1] ?? -1);
-      const steps = plan.filter((u) => /_2d_/.test(u)).map(stepOf);
+      // E-EX-5: neuer Baum `…/p/<PARAM>/r/<lauf>/s/PT<HHH>H00M.grib2`, alter `…_<HHH>_2d_…`; hsurf ist dort `HSURF`.
+      const stepOf = (u) => { const m = /_(\d{3})_2d_|PT(\d{3})H00M\.grib2$/.exec(u); return Number(m?.[1] ?? m?.[2] ?? -1); };
+      const steps = plan.filter((u) => /_2d_/.test(u) || (/\/v1\/m\//.test(u) && !/\/HSURF\//.test(u))).map(stepOf);
       // wind = 2 Felder, temp = 1, precip = 1: Schritt 0 → 4 URLs, Schritt 1 → 4, Schritt 2 → 3 (temp endet bei 1), cape leer.
       add('planUrls: hsurf zuerst, dann Schrittfolge 0,0,0,0,1,1,1,1,2,2,2 über die Familien (nie Familie für Familie)',
-        /hsurf/.test(plan[0]) && JSON.stringify(steps) === JSON.stringify([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2]) && plan.length === 12,
+        /hsurf/i.test(plan[0]) && JSON.stringify(steps) === JSON.stringify([0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2]) && plan.length === 12,
         steps.join(','));
       add('inHorizon: rotation beginnt bei 1, precip endet bei 27',
         !PROD.inHorizon('rotation', 0) && PROD.inHorizon('rotation', 1) && PROD.inHorizon('precip', 27) && !PROD.inHorizon('precip', 28));
@@ -1394,7 +1395,12 @@ if (hsurfGreys.length >= 2) {
   const RM = await import('./lib/repackManifest.mjs');
   const PROD = await import('./repack-icon-d2.mjs');
   const SB = await import('../src/sources/scalarFrameBuild.ts');
-  const { decodeGridStep } = await import('../src/sources/gribGridDecode.ts');
+  const { decodeGridStep, decodeGridField } = await import('../src/sources/gribGridDecode.ts');
+  // E-EX-5: im neuen Baum ist die Referenz das auf das alte reguläre Gitter umgesetzte Feld (`fetchField`), nicht die
+  // GRIB-Bytes (Dreiecksgitter) — dieselbe Rechnung wie `decodeGridStep`, nur ohne Dekodieren.
+  const refStep = async (url, prevRaw, accumulate, kind) => (PROD.REPACK_V1
+    ? decodeGridField(await PROD.fetchField(url), prevRaw, accumulate, kind)
+    : decodeGridStep(await PROD.fetchGrib(url), prevRaw, accumulate, kind));
   const { decodeGrib2, gribCorners, subsampledCorners } = await import('../src/sources/gribDecode.ts');
 
   // ── EINE Familienliste ───────────────────────────────────────────────────
@@ -1507,8 +1513,7 @@ if (hsurfGreys.length >= 2) {
     for (const step of [0, 3]) {
       try {
         const prod = await PROD.repackGridStep('cape', run, step, null);
-        const bytes = await PROD.fetchGrib(urls.step(run, 'cape_ml', step));
-        const ref = decodeGridStep(bytes, null, false, 'cape');
+        const ref = await refStep(urls.step(run, 'cape_ml', step), null, false, 'cape');
         const dec = decodePng(prod.png);
         const browser = toRgba(dec);
         const back = new Uint8Array(dec.width * dec.height);
@@ -1525,8 +1530,7 @@ if (hsurfGreys.length >= 2) {
       const chain = [];
       for (const step of [0, 1, 2]) {
         const prod = await PROD.repackPrecipStep(run, step, prev);
-        const bytes = await PROD.fetchGrib(urls.step(run, 'tot_prec', step));
-        const ref = decodeGridStep(bytes, prevRaw, true, 'precip');
+        const ref = await refStep(urls.step(run, 'tot_prec', step), prevRaw, true, 'precip');
         const dec = decodePng(prod.png);
         const browser = toRgba(dec);
         const back = new Uint8Array(dec.width * dec.height);
@@ -1542,7 +1546,9 @@ if (hsurfGreys.length >= 2) {
           // die Funktion, die der GRIB-Pfad benutzt. `subsampledCorners(f, 1)` wäre
           // rechnerisch dasselbe und um Gleitkomma-Rauschen daneben (gemessen:
           // −3.9499999999999975 vs −3.95) — deshalb nimmt der Producer `gribCorners`.
-          const field = decodeGrib2(bytes);
+          // E-EX-5: im neuen Baum das umgesetzte Feld (alter Gitterkopf), sonst die GRIB-Bytes wie bisher.
+          const field = PROD.REPACK_V1 ? await PROD.fetchField(urls.step(run, 'tot_prec', step))
+            : decodeGrib2(await PROD.fetchGrib(urls.step(run, 'tot_prec', step)));
           const b = gribCorners(field);
           const sub = subsampledCorners(field, 1);
           const pg = PROD.precipGridOf(field);

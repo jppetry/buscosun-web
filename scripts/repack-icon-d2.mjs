@@ -94,7 +94,7 @@ import {
   GUST_VMIN, GUST_VMAX, LPI_VMIN, LPI_VMAX, SNOW_DEPTH_VMAX_CM, SNOW_FRESH_VMAX_CM,
   THUNDER_VMIN, THUNDER_VMAX, ROTATION_VMIN, ROTATION_VMAX,
 } from '../src/sources/scalarFrameBuild.ts';
-import { decodeGridStep } from '../src/sources/gribGridDecode.ts';
+import { decodeGridStep, decodeGridField } from '../src/sources/gribGridDecode.ts';
 import { PRECIP_VMAX, CAPE_MAX } from '../src/scalar/RainLayer.ts';
 import { encodePng, decodePng } from './lib/png.mjs';
 import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS } from './lib/repackManifest.mjs';
@@ -104,6 +104,14 @@ import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS } from './lib/repackManifes
 // weiter beide Wege ueber dieses Modul gegeneinander halten kann.
 import { decompressBz2 } from './lib/bz2.mjs';
 export { decompressBz2 };
+import { DWD_V1_BASE, v1StepUrl, v1StepsDir, isV1Url, runOfV1Url, v1CacheName, regularIndexFor, remapToRegular } from './lib/dwdV1Regular.mjs';
+
+/**
+ * E-EX-5: ab 30.11.2026 liegt ICON-D2 nur noch unter `/v1/m/icon-d2` auf dem Dreiecksgitter (rohes GRIB2, CCSDS). Standard
+ * ist der neue Baum: jedes Feld wird auf das ALTE reguläre Gitter umgesetzt (`dwdV1Regular.mjs`, nächste gültige Zelle —
+ * gemessen 99,1–99,9 % bitgleich zum alten Produkt), danach läuft alles wie bisher. `REPACK_DWD_V1=0` = alter Baum.
+ */
+export const REPACK_V1 = process.env.REPACK_DWD_V1 !== '0';
 
 const DWD_BASE = (process.env.DWD_BASE || 'https://opendata.dwd.de/weather/nwp/icon-d2/grib').replace(/\/+$/, '');
 const OUT_DIR = resolve(process.env.REPACK_OUT || 'data/repack');
@@ -125,10 +133,12 @@ const log = (...a) => console.log('[repack]', ...a);
 // DWD-Zugriff mit Plattencache
 // ---------------------------------------------------------------------------
 function stepUrl(run, param, step) {
+  if (REPACK_V1) return v1StepUrl(run, param, step);
   const hh = run.slice(8, 10);
   return `${DWD_BASE}/${hh}/${param}/icon-d2_germany_regular-lat-lon_single-level_${run}_${pad3(step)}_2d_${param}.grib2.bz2`;
 }
 function invariantUrl(run, param) {
+  if (REPACK_V1) return v1StepUrl(run, param, 0);   // zeitinvariant: im neuen Baum Schritt 0 des Laufs
   const hh = run.slice(8, 10);
   return `${DWD_BASE}/${hh}/${param}/icon-d2_germany_regular-lat-lon_time-invariant_${run}_000_0_${param}.grib2.bz2`;
 }
@@ -149,7 +159,7 @@ function invariantUrl(run, param) {
  * kostet hier nicht den Lauf, sondern legt ihn UNVOLLSTÄNDIG ab (s. `skipDecision`).
  */
 async function fetchRawDirect(url, tries = 4) {
-  const name = url.slice(url.lastIndexOf('/') + 1);
+  const name = isV1Url(url) ? v1CacheName(url) : url.slice(url.lastIndexOf('/') + 1);   // v1: alle heißen PT…H00M.grib2
   const cached = join(CACHE_DIR, name);
   if (existsSync(cached)) return readFileSync(cached);
   let last;
@@ -217,13 +227,21 @@ async function fetchRaw(url) {
   return pool.get(url);
 }
 
-/** bz2 → entpackte GRIB2-Bytes (das, was `decodeGridStep` im Browser bekommt). */
+/** bz2 → entpackte GRIB2-Bytes (das, was `decodeGridStep` im Browser bekommt). Neuer Baum: die rohen Bytes (Dreiecksgitter). */
 export async function fetchGrib(url) {
+  if (isV1Url(url)) return new Uint8Array(await fetchRaw(url));
   return decompressBz2(await fetchRaw(url));
 }
 
-/** bz2 → GRIB2 → decodiertes Feld, über denselben Decoder wie der Browser. */
+/**
+ * bz2 → GRIB2 → decodiertes Feld, über denselben Decoder wie der Browser. Neuer Baum: dekodiert und auf das alte
+ * reguläre Gitter umgesetzt — für alles danach dasselbe Feld wie bisher.
+ */
 export async function fetchField(url) {
+  if (isV1Url(url)) {
+    const idx = await regularIndexFor(runOfV1Url(url), (u) => fetchRaw(u));
+    return remapToRegular(decodeGrib2(await fetchGrib(url)), idx);
+  }
   return decodeGrib2(await fetchGrib(url));
 }
 
@@ -242,14 +260,16 @@ async function listSteps(run, param, tries = 3) {
   const hh = run.slice(8, 10);
   let res = null;
   for (let attempt = 1; attempt <= tries; attempt++) {
-    try { res = await fetch(`${DWD_BASE}/${hh}/${param}/`); break; } catch (e) {
+    try { res = await fetch(REPACK_V1 ? v1StepsDir(run, param) : `${DWD_BASE}/${hh}/${param}/`); break; } catch (e) {
       if (attempt === tries) throw e;
       await new Promise((r) => setTimeout(r, 500 * 3 ** (attempt - 1)));
     }
   }
   if (!res?.ok) return [];
   const html = await res.text();
-  const re = new RegExp(`icon-d2_germany_regular-lat-lon_single-level_${run}_(\\d{3})_2d_${param}\\.grib2\\.bz2`, 'g');
+  // Neuer Baum: `PT<HHH>H00M.grib2` je Lauf und Parameter — nur volle Stunden.
+  const re = REPACK_V1 ? /PT(\d{3})H00M\.grib2/g
+    : new RegExp(`icon-d2_germany_regular-lat-lon_single-level_${run}_(\\d{3})_2d_${param}\\.grib2\\.bz2`, 'g');
   const steps = new Set();
   let m;
   while ((m = re.exec(html)) !== null) steps.add(parseInt(m[1], 10));
@@ -447,9 +467,13 @@ export async function repackPrecipStep(run, step, prev) {
  */
 export async function repackGridStep(family, run, step, prev) {
   const fam = FAMILIES[family];
-  const bytes = await fetchGrib(stepUrl(run, fam.params[0], step));
+  const url = stepUrl(run, fam.params[0], step);
   const seq = !!fam.sequential;
-  const d = decodeGridStep(bytes, seq ? (prev?.rawValues ?? null) : null, seq, fam.kind);
+  // E-EX-5: im neuen Baum das umgesetzte Feld — dieselbe Rechnung wie `decodeGridStep`, nur ohne das Dekodieren.
+  const field = isV1Url(url) ? await fetchField(url) : null;
+  const bytes = field ? null : await fetchGrib(url);
+  const d = field ? decodeGridField(field, seq ? (prev?.rawValues ?? null) : null, seq, fam.kind)
+    : decodeGridStep(bytes, seq ? (prev?.rawValues ?? null) : null, seq, fam.kind);
   return {
     png: encodePng(d.width, d.height, d.values, 1),
     values: d.values,
@@ -457,7 +481,7 @@ export async function repackGridStep(family, run, step, prev) {
     rawValues: d.rawValues,
     corners: d.corners,
     ref: seq ? (prev ? prev.step : null) : undefined,
-    field: () => decodeGrib2(bytes),
+    field: () => field ?? decodeGrib2(bytes),
   };
 }
 
@@ -654,7 +678,7 @@ async function main() {
     run,
     runAt: runAt.toISOString(),
     targetWidth: TARGET_WIDTH,
-    source: DWD_BASE,
+    source: REPACK_V1 ? `${DWD_V1_BASE}/icon-d2` : DWD_BASE,
     license: 'DWD ICON-D2, CC BY 4.0',
     grid: null,
   };

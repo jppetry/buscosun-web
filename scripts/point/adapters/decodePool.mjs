@@ -21,7 +21,7 @@
 import { Worker } from 'node:worker_threads';
 import { availableParallelism } from 'node:os';
 import { decodeGrib2, decodeGrib2All } from '../../../src/sources/gribDecode.ts';
-import { sampleRegularToTier, sampleUnstructuredToTier, convert } from './sample.mjs';
+import { sampleRegularToTier, sampleUnstructuredAny, convert } from './sample.mjs';
 import { resolveKeep } from './keepSpec.mjs';
 
 const WANTED = (() => {
@@ -57,7 +57,7 @@ function sampleField(indices, f, msg) {
   if (grid === 'unstructured') {
     const idx = indices.get(idxKey);
     if (!idx) throw new Error(`decodePool: Nachbarindex ${idxKey} nicht gesetzt`);
-    g = sampleUnstructuredToTier(f.values, idx, tier);
+    g = sampleUnstructuredAny(f.values, idx, tier);
   } else {
     g = sampleRegularToTier(f, tier, { fillGaps });
   }

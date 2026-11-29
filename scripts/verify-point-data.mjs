@@ -3052,11 +3052,15 @@ merge('Profil (PD-B5)', profileSelfTest());
   // AP17 (E-F-15): EINE benannte Ausnahme — `roughness` (z0, ein Feld je Lauf und Stufe) dekodiert inline, weil das ln
   // VOR dem Blockmittel stehen muss (geometrisches Mittel); der Pool mittelt arithmetisch. Außerhalb dieser Methode gilt
   // die Regel unverändert.
-  const drNoZ0 = stripC(files.dwdRegular).replace(/async roughness\(run, tier\) \{[\s\S]*?\r?\n    \},\r?\n/, '');
+  // E-EX-5: zwei Adapter in der Datei — der alte Baum (fünf Aufrufstellen wie oben) und der neue (`makeV1Adapter`), der
+  // alle Felder über EINEN Abtasthelfer `sampled()` führt. Die Ausnahme `roughness` gilt in beiden (je eine Methode).
+  const drNoZ0 = stripC(files.dwdRegular).replace(/async roughness\(run, tier\) \{[\s\S]*?\r?\n    \},\r?\n/g, '');
+  const v1Body = /function makeV1Adapter\([\s\S]*$/.exec(stripC(files.dwdRegular))?.[0] ?? '';
   add('(3w) dwdRegular: field, orography, Halbflaechen, Level und Druckflaechen laufen ueber fetchSampledField, nichts mehr inline (Ausnahme: roughness, AP17)',
-    (files.dwdRegular.match(/fetchSampledField\(/g) || []).length === 5 && !/fetchGribField\(|sampleRegularToTier/.test(drNoZ0)
-    && /async roughness\(run, tier\)/.test(files.dwdRegular) && drNoZ0 !== stripC(files.dwdRegular),
-    `${(files.dwdRegular.match(/fetchSampledField\(/g) || []).length} Aufrufe`);
+    (files.dwdRegular.match(/fetchSampledField\(/g) || []).length === 6 && !/fetchGribField\(|sampleRegularToTier/.test(drNoZ0)
+    && (files.dwdRegular.match(/async roughness\(run, tier\)/g) || []).length === 2 && drNoZ0 !== stripC(files.dwdRegular)
+    && (v1Body.match(/fetchSampledField\(/g) || []).length === 1 && (v1Body.match(/\bsampled\(\{/g) || []).length === 5,
+    `${(files.dwdRegular.match(/fetchSampledField\(/g) || []).length} Aufrufe (5 alter Baum + 1 Abtasthelfer neuer Baum), ${(v1Body.match(/\bsampled\(\{/g) || []).length} Aufrufe des Helfers (Feld, Orographie, Druckfläche, Halbflächen, Level)`);
   {
     // Gegenprobe zur Ausnahme: ein Inline-Dekodieren in `orography` fällt weiter durch.
     const bad = stripC(files.dwdRegular).replace('async orography(run, tier) {', 'async orography(run, tier) { await fetchGribField(invUrl(run, m.orographyParam));')
