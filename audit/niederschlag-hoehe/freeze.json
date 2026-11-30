@@ -1,0 +1,89 @@
+{
+  "kind": "pg/freeze",
+  "id": "PG-1",
+  "frozenAt": "2026-12-01",
+  "note": "Frozen before any ratio was computed. Until this file was hashed only the FORM of the data was inspected (keys, columns, counts of stations and hours, file layout). Verdicts are computed by pg-score.mjs / pg-snow.mjs from this file, not by the author.",
+  "question": "How much more precipitation is measured than the model holds, as a function of (station elevation - model surface) and of station elevation?",
+  "lineH": {
+    "name": "hindcast line (rain gauges, heated or weighing)",
+    "truth": "C:/dev/buscosun-hindcast/truth/<day>.json.gz, byPoint[id][net]; column rr1 for cdc (hour sum), rr1h for tawes and smn (hour sum of six 10-min values; rr1 there is a rate and is NOT used); scale 0.01 mm, sentinel -32768 = missing",
+    "model": "C:/dev/buscosun-hindcast/slots/<day>/0000.json.gz, cube.t1.byPoint[id].planes.precip (mm/h, scale 0.01) = precipitation of the hindcast cube (mean of the sources as the cube holds it), stamps validAtMs[0..23]",
+    "modelSurface": "mean of planes.hModEff over the paired stamps of the day (m)",
+    "stationElevation": "h of the network station in truth/stations.json (cdc.h, tawes.h, smn.h), else the point's elev",
+    "stations": "every point of truth/stations.json with a network record (cdc, tawes, smn)",
+    "day": "UTC day D = the 24 stamps 00:00..23:00 of D (each stamp = sum of the hour before it; truth and day-0 slot share this convention)",
+    "pairing": "hour by hour: only stamps with a measured AND a model value count; a station-day needs >= 22 paired stamps; M = sum measured, F = sum model over the paired stamps",
+    "eventPrimary": "M >= 5.0 mm",
+    "eventSymmetric": "max(M, F) >= 5.0 mm (secondary variant S: removes the selection on the numerator; whole pipeline repeated)",
+    "seasons": { "winter": [10, 11, 12, 1, 2, 3], "summer": [4, 5, 6, 7, 8, 9], "by": "month of D" },
+    "excluded": "IMIS rr (unheated gauges) is not read anywhere"
+  },
+  "lineS": {
+    "name": "snow line (station snow depth against buscosun Fusion), secondary",
+    "window": "A = a 17-UTC run of the glacier weather (buscosun-data branch glacier, glacier/v1/melt/wx/<A>/<region>.json), B = A + 24 h; from the first window for which pairs exist at A and B (shadow pairs start 23.11.; station slots start 21.11.)",
+    "pairs": "buscosun-archiv glacier/v1/<day>/pairs-<run>.json.gz, else the local cache C:/dev/buscosun-glacier-cache/gm11/runs/<run>/pairs.json; networks imis and tirol only",
+    "measured": "tirol: hsd.h24 of the pair at B (cm), else v(B) - v(A); imis: v(B) - v(A) (cm). Water = rise x 0.96 mm per cm (new-snow density 96 kg/m3, E-GM-41, origin set). Settling of the old deck is NOT corrected (biases the level low, see caveats)",
+    "model": "sum of p[0..23] (mm) of run A for the glacier of the pair = precipitation of buscosun Fusion without any glacier factor; per (station, window) the pair with the smallest km",
+    "modelSurface": "ICON-D2 HSURF at the station (buscosun-data hsurf-v1.png: every second cell of the regular 0.02 deg grid, 8 bit over 4500 m = 17.6 m steps, nearest sample). Proxy: the cube mean of several models is not available at these points",
+    "event": "measured water >= 5.0 mm",
+    "groups": ["CH (imis)", "AT (tirol)", "all"],
+    "stationMinEvents": 1
+  },
+  "statistic": {
+    "perStation": "R_s = sum(M) / sum(F) over the station's events of the class; stations with fewer than stationMinEvents events or sum(F) <= 0 are left out of the fit and counted",
+    "stationMinEvents": 10,
+    "formDz": "ln R_s = a + b * dz_s / 100, dz_s = station elevation - mean model surface of its events; weighted least squares, weight = number of events n_s",
+    "formZ": "ln R_s = a' + b' * z_s / 100, z_s = station elevation",
+    "formConst": "ln R = a0 (weighted mean of ln R_s)",
+    "reported": "ratio per 100 m = exp(b); spread = 5th..95th percentile of exp(b) over 2000 bootstrap resamples of the TRAINING STATIONS (stations are the independent unit, not events); PRNG mulberry32 seeded with fnv1a32 of '<variant>|<group>|<class>|<form>'",
+    "fitNeeds": "at least 5 training stations with a ratio AND a spread of the predictor of at least 200 m between its 10th and 90th percentile; else no fit"
+  },
+  "split": {
+    "rule": "within each class of the alpine split (foreland included) the stations are ordered by sha256('PG1:' + id) hex ascending; positions i with i % 5 == 2 are the held-back fifth. The same flag is used in every grouping",
+    "use": "fit on the other four fifths; nothing of the held-back fifth enters a fit or a bootstrap of the slope"
+  },
+  "score": {
+    "unit": "event sums of the held-back stations (all their events of the class), mm",
+    "rules": { "raw": "F", "const": "F * exp(a0)", "dz": "F * exp(a + b*dz/100)", "z": "F * exp(a' + b'*z/100)" },
+    "error": "MAE over events of |M - prediction|",
+    "gainRaw": "1 - MAE_dz / MAE_raw",
+    "gainHeight": "1 - MAE_dz / MAE_const (what the height term adds over one constant per group; this is the number of the table)",
+    "gainZ": "1 - MAE_z / MAE_const",
+    "spread": "5th..95th percentile of gainHeight over 1000 bootstrap resamples of the held-back stations"
+  },
+  "thin": { "minEvents": 30, "minTrainStations": 5, "minTestStations": 2, "rule": "a group with fewer than minEvents events in training or in the held-back fifth, fewer than minTrainStations training stations with a ratio, or fewer than minTestStations held-back stations is named 'too thin' and gets no verdict beyond that" },
+  "verdict": {
+    "usable": "not thin AND the 5..95 % bootstrap range of b excludes 0 AND gainHeight > 0 on the held-back fifth in the primary variant AND in variant S AND, where both seasons are not thin, b has the same sign in winter and summer",
+    "tooUncertain": "not thin and not usable",
+    "alpsWide": "pooled fit over north-alpine + inner-alpine + south-alpine training stations (one a, one b). A single Alps-wide value 'would do' iff the pooled rule has gainHeight > 0 on the pooled held-back fifth (primary and S) AND in each of the three classes that is not thin MAE_pooled <= 1.01 * MAE_dz(own fit, where it exists, else MAE_const of the class)"
+  },
+  "regions": {
+    "glacier": {
+      "catalogue": "buscosun-data branch glacier, glacier/v1/static/20261120-1/catalog.json (sha256 b2f0b46b01c9c7af65556243da99c94835439d233dd19ef962fa1c18e1197ca0)",
+      "rule": "a station belongs to the region of the nearest catalogue glacier (lat/lon of the catalogue) if that glacier is at most 25 km away (origin set); else to no glacier region",
+      "extraRows": ["AT glacier regions pooled", "CH glacier regions pooled"]
+    },
+    "alpine": {
+      "origin": "set (two hand-drawn lines, fixed here before scoring; a coarse geometric rule, not a climatological classification)",
+      "lineNorth": [[6.92, 46.16], [7.19, 46.30], [7.53, 46.40], [8.00, 46.54], [8.42, 46.64], [8.91, 46.81], [9.40, 46.92], [9.70, 47.05], [10.20, 47.15], [10.48, 47.17], [10.95, 47.35], [11.40, 47.40], [12.30, 47.55], [13.00, 47.43], [13.60, 47.47], [15.10, 47.62], [15.80, 47.77]],
+      "lineSouth": [[7.17, 45.87], [7.66, 45.98], [7.87, 45.94], [8.11, 46.25], [8.39, 46.48], [8.57, 46.56], [8.80, 46.56], [9.17, 46.50], [9.33, 46.51], [9.70, 46.40], [10.02, 46.41], [10.45, 46.53], [10.51, 46.83], [11.10, 46.90], [11.51, 47.00], [12.20, 47.08], [12.70, 47.08], [13.25, 47.05], [13.60, 47.06], [14.40, 47.05], [15.00, 47.00], [16.00, 47.20]],
+      "format": "[lon, lat], west to east; the latitude of a line at a longitude is linear between its points and constant beyond its ends",
+      "classes": {
+        "foreland": "lon < 6.8 or lon > 16.3, or more than 0.5 deg of latitude north of lineNorth (reference group: lowlands, Mittelgebirge, Jura, Swiss plateau)",
+        "north-alpine": "north of lineNorth by at most 0.5 deg",
+        "inner-alpine": "south of (or on) lineNorth and north of (or on) lineSouth",
+        "south-alpine": "south of lineSouth"
+      }
+    }
+  },
+  "controls": {
+    "permutation": "dz (and z) are permuted among the training stations of the group (same PRNG rule, tag 'perm'); expected: b near 0 inside its own bootstrap range and gainHeight <= 0.005. A control that 'finds' a slope marks the method as not trustworthy for that group",
+    "injection": "M of every event is multiplied by exp(0.05 * dz / 100) before the fit; expected: the recovered b rises by 0.05 +/- 0.01 against the unmodified fit"
+  },
+  "caveats": [
+    "Selection on M >= 5 mm inflates every ratio (misses count, false alarms do not): the level a is not a bias of the model; only the slope b and the comparison against one constant are read. Variant S shows the size of this effect.",
+    "Before 2026-06-17 the model side is the day-0 series (lead 0..3 h), afterwards the 00-UTC run (lead 0..23 h); summer 2026 is therefore a different forecast age.",
+    "Gauge undercatch in wind and snow is not corrected; it grows with elevation and works against the slope.",
+    "The hindcast holds 389 stations, 35 of them above 1500 m; within one glacier region the unit that counts is the station, not the event."
+  ]
+}
