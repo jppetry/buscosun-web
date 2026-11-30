@@ -15,7 +15,7 @@
  *    SECOND, so the pointer never names a build that is not there; the branch never carries index/status, `main` never carries `static/`;
  *  - never `--force`, never rewrites history: a rejected push waits, fetches again and repeats (≤ 6 attempts);
  *  - the commit is built with a path argument and checked: nothing outside the own prefixes + index/status;
- *  - ≤ 20 MB per file and ≤ 150 MB per package; the archive (a clone of `buscosun-archiv`) only ever ADDS day files (and rewrites its own `index.json`).
+ *  - ≤ 20 MB per file and ≤ 200 MB per package (150 MB until 30.11.2026, `GLACIER_MAX_PACKAGE_BYTES`); the archive (a clone of `buscosun-archiv`) only ever ADDS day files (and rewrites its own `index.json`).
  * `src` mirrors the repo layout below `glacier/v1/` (e.g. `src/static/<build>/catalog.json`). Last stdout line: JSON result.
  */
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,12 @@ import { fileURLToPath } from 'node:url';
 
 const SELF = fileURLToPath(import.meta.url);
 export const GLACIER_MAX_FILE_BYTES = 20 * 1024 * 1024;
-export const GLACIER_MAX_PACKAGE_BYTES = 150 * 1024 * 1024;
+/**
+ * Package cap of one publish. 150 MB until 30.11.2026; raised to 200 MB (Jan, GW3) because the melt line re-publishes 72 h of weather folders and
+ * each carries ≈ 5.6 MB of GLACIER_COLUMN shadow files since 26.11. — the run of 29.11. 22 UTC came to 157.2 MB and was refused.
+ */
+export const GLACIER_MAX_PACKAGE_BYTES = 200 * 1024 * 1024;
+const MAX_PACKAGE_MB = GLACIER_MAX_PACKAGE_BYTES / 1048576;
 /** Repo-relative root of the line — the same on `main`, on the static branch and in the archive repo (`GLACIER_REPO_DIR` of the contract; verify:glacier-contract compares). */
 export const GLACIER_ROOT = 'glacier/v1';
 /** Orphan branch of the heavy static builds (`GLACIER_REF_STATIC` of the contract). */
@@ -73,7 +78,7 @@ export function checkPackage(line, srcDir) {
     if (size > GLACIER_MAX_FILE_BYTES) throw new Error(`Datei über 20 MB: ${f} (${(size / 1048576).toFixed(1)} MB)`);
     total += size;
   }
-  if (total > GLACIER_MAX_PACKAGE_BYTES) throw new Error(`Paket über 150 MB (${(total / 1048576).toFixed(1)} MB)`);
+  if (total > GLACIER_MAX_PACKAGE_BYTES) throw new Error(`Paket über ${MAX_PACKAGE_MB} MB (${(total / 1048576).toFixed(1)} MB)`);
   return { files, bytes: total };
 }
 
@@ -239,7 +244,7 @@ export function publishArchive({ repoDir, srcDir, day, message, remote = 'origin
   if (!files.length) throw new Error(`${srcDir}: leer`);
   let total = 0;
   for (const f of files) { const s = statSync(join(srcDir, f)).size; if (s > GLACIER_MAX_FILE_BYTES) throw new Error(`Datei über 20 MB: ${f}`); total += s; }
-  if (total > GLACIER_MAX_PACKAGE_BYTES) throw new Error('Paket über 150 MB');
+  if (total > GLACIER_MAX_PACKAGE_BYTES) throw new Error(`Paket über ${MAX_PACKAGE_MB} MB`);
   const git = gitIn(repoDir);
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
