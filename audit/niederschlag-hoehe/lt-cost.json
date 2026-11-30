@@ -1,0 +1,67 @@
+{
+ "numpy": "2.5.3",
+ "alps1km": {
+  "dxM": 1000,
+  "tileKm": 256,
+  "padKm": 128,
+  "n": 512,
+  "tiles": 32,
+  "terrainFftS": 0.184,
+  "perTileHourS": 0.115,
+  "perHourAllTilesS": 3.7,
+  "run48hMin": 3.0,
+  "memMB": 25,
+  "sanity": {
+   "maxMmH": 6.06,
+   "maxAtKmFromCrest": -19.0
+  }
+ },
+ "dach1km": {
+  "dxM": 1000,
+  "tileKm": 256,
+  "padKm": 128,
+  "n": 512,
+  "tiles": 72,
+  "terrainFftS": 0.018,
+  "perTileHourS": 0.151,
+  "perHourAllTilesS": 10.8,
+  "run48hMin": 8.9,
+  "memMB": 25,
+  "sanity": {
+   "maxMmH": 6.06,
+   "maxAtKmFromCrest": -19.0
+  }
+ },
+ "alps500m": {
+  "dxM": 500,
+  "tileKm": 256,
+  "padKm": 128,
+  "n": 1024,
+  "tiles": 32,
+  "terrainFftS": 0.128,
+  "perTileHourS": 0.474,
+  "perHourAllTilesS": 15.2,
+  "run48hMin": 12.4,
+  "memMB": 101,
+  "sanity": {
+   "maxMmH": 6.07,
+   "maxAtKmFromCrest": -18.5
+  }
+ },
+ "alps250m": {
+  "dxM": 250,
+  "tileKm": 256,
+  "padKm": 128,
+  "n": 2048,
+  "tiles": 32,
+  "terrainFftS": 0.319,
+  "perTileHourS": 1.396,
+  "perHourAllTilesS": 44.7,
+  "run48hMin": 36.5,
+  "memMB": 403,
+  "sanity": {
+   "maxMmH": 6.07,
+   "maxAtKmFromCrest": -18.8
+  }
+ }
+}

@@ -5299,3 +5299,13 @@ Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Ab Werk gilt
    - Der nächste Lauf schreibt dann wieder Byte für Byte wie vor GW2 (beweisen 22/23 Dateien, anders nur Zeit und Speicher in der Statuszeile).
    - Ein Tippfehler im Wert hält den Lauf mit Grund an (rot), er rechnet nie still etwas anderes.
 7. **Offen, dein Wort:** die Punktdatei und `GLACIER_TERRAIN: shadow` (Gelände allein trägt nicht, V-GW-3); mehr Starts mit +24/+48 h, bevor über `GLACIER_OBS: on` endgültig entschieden ist.
+
+## 139. Niederschlag mit der Höhe, PG — Ergebnis annehmen, Luv/Lee entscheiden (`audit/niederschlag-hoehe.md`), 2026-12-01
+
+Nur gemessen und geplant, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`).
+
+1. **E-PG-1 — Ergebnis A annehmen.** An den Regenmessern des Hindcast (389 Stationen, 68 694 Ereignisse) steigt gemessen / Modell mit der Höhe über der Modellfläche nicht nachweisbar: Alpen +0,6 % je 100 m (−0,0 … +1,3). Keine Höhenregel, weder je Gletscherregion (24 von 26 zu dünn) noch alpenweit. Die Faktoren 1,79 / 2,33 bleiben, was sie sind: am Gletscher gemessen (Linie GM), nicht aus Regenmessern ableitbar.
+2. **E-PG-2 — Luv/Lee (lineares Modell) als Schattenprodukt des Gletscher-Jobs bauen?** Machbar: Alpen auf 1 km kosten 3,7 s je Vorhersagestunde (3 min je 48-h-Lauf). Empfehlung: eigenes Produkt neben dem Gletscher-Job, nicht in buscosun Fusion. Ja / nein / später.
+3. **E-PG-3 — Anströmung archivieren (Voraussetzung für 2).** Je Gletscherregion und Stunde eine Säule aus `atmo/v1` nach `buscosun-archiv`. Ohne das gibt es in einigen Wochen keine Ereignisse mit Wind, an denen sich das Modell fitten ließe. Eingriff in einen Archiv-Workflow = dein Gate.
+4. **Zur Kenntnis (V-PG-2):** `buscosun-archiv` hält am 29. und 30.11. keinen 17-UTC-Lauf der Schattenpaare (nur 05 bzw. 16 UTC) — die 24-h-Fenster der Linie GM reißen dort.
+5. **Push** von `main` nach Belieben; die Commits tragen nur `audit/niederschlag-hoehe*`, `CLAUDE.md` und diese Datei.
