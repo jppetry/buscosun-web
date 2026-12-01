@@ -1,0 +1,48 @@
+{
+  "kind": "ns3/freeze",
+  "id": "NS3",
+  "frozenAt": "2026-12-01",
+  "note": "Frozen after the Part-1 result of NS2 was committed and before any corrected forecast was compared with a test reading. Fixed candidate forms, no other forms, no tuning after scoring. Numbers and verdicts are written by ns3-correct.mjs (its sha256 is named below; the script refuses to run with another code or freeze). TEST ONLY: nothing is built into src/pointForecast or any product.",
+  "attribution": { "source": "WSL-Institut für Schnee- und Lawinenforschung SLF", "link": "https://www.slf.ch", "licence": "CC BY 4.0", "terms": "https://www.slf.ch/en/services-and-products/slf-data-service" },
+  "basedOn": { "freeze": "566f93996ea5740c7ac502fffc5f343586b5985ee43d09b1ac78c4e255da014b", "part1Commit": "d6b176d4", "truth": "the readings, validity rule, events, snow days, dry days and marks of freeze.json (NS), unchanged" },
+  "data": {
+    "forecast": "the new-snow water equivalent of buscosun Fusion 15 with the temperature rule (field swT) of the NS replays: replay/ (19 near sites, day 0 and day 3) and replay2/ (83 far sites of NS2, day 0 only)",
+    "leads": "day0 = f15d0 (eight issues per day, lead 1..3 h); day3 = f15d3 (00-UTC issue of D-3, stages 2 and 3, winters 2024/25 and 2025/26, the 19 near sites only — THIN)",
+    "sites": "manual sites only (no IMIS)"
+  },
+  "winters": { "all": ["2023/24", "2024/25", "2025/26"], "train": ["2023/24", "2024/25"], "testAllSites": "2025/26" },
+  "split": {
+    "heldBack": "sha256('ns-slf:' + id) as an integer, % 5 == 0 (the rule of NS)",
+    "train": "readings of sites NOT held back in the winters 2023/24 and 2024/25",
+    "test": "readings of the held-back sites (all winters) PLUS every reading of winter 2025/26 (all sites); disjoint from train; never read during fitting",
+    "day3": "the same rule on the readings that carry day 3 (train = winter 2024/25 of the 15 not-held-back near sites)"
+  },
+  "quantities": {
+    "wetForecast": "forecast water equivalent >= 0.96 mm (= depth 1 cm at 96 kg/m3, the NS forecast snow day)",
+    "wetObserved": "HN >= 1 cm (the NS snow day)",
+    "observedWater": "w_obs = HNW where HNW > 0, else HN x rho / 100. In FITTING rho = rho_train = sum HNW / sum HN over the train events with HNW > 0 and HN > 0 (one constant per lead). In SCORING rho = the same quotient measured on the scored set (a measurement of the truth, no forecast involved)"
+  },
+  "forms": {
+    "a": { "name": "trace threshold only", "rule": "water < t -> 0. t = empirical quantile (type 7) of the train forecasts at probability 1 - f_obs, f_obs = share of train readings with HN >= 1 cm (frequency matching: after the threshold the forecast is non-zero on as many train days as snow is observed)" },
+    "b": { "name": "empirical quantile mapping of wet-day amounts, one map for all sites", "rule": "on forecast wet days only: the train forecast wet amounts (CDF F) are mapped onto the train observed wet amounts w_obs (CDF O) at the 99 knots p = 0.01 .. 0.99 (type-7 quantiles), piecewise linear between knots (tied forecast knots take the mean of their observed knots); below the first knot x * O(0.01) / F(0.01), above the last x * O(0.99) / F(0.99). Forecasts below the wet threshold stay as they are" },
+    "c": { "name": "as (b) per region", "regions": "north (north-alpine and foreland), inner (inner-alpine), south (south-alpine) by the alpine split of NS (ns-lib.mjs ALPINE)", "minWetDays": 300, "rule": "a region gets its own map only when its train has >= 300 forecast wet days AND >= 300 observed wet days; otherwise it uses the map of (b)" },
+    "d": { "name": "(a) + (b) together", "rule": "threshold t of (a) first; then the quantile map of (b), fitted on train with the forecast wet days = forecasts >= max(t, 0.96 mm) after the threshold, against the same observed wet amounts" },
+    "perLead": "every parameter is fitted separately for day0 and day3"
+  },
+  "marks": {
+    "list": "the marks of NS on the test set: within x1.5, median ratio, event bias and MAE (water on events with HNW, depth at 96 on events with HN), POD and FAR of snow days (forecast depth >= 1 cm), dry days with >= 1 mm",
+    "seasonWater": "sum of the forecast water over all test readings / sum of w_obs over the same readings - 1 (rho measured on the scored set) — the NS 'season sum with the measured density'. The NS form at 96 kg/m3 (season depth) is reported next to it, not judged: a correction of the water cannot also make a 96-kg/m3 depth sum right while the measured density differs from 96 (V-NS-3)",
+    "subsets": "all test readings; sites >= 2000 m; region north / inner / south; and, descriptive, the held-back sites apart and winter 2025/26 of the other sites apart",
+    "bootstrap": "sites resampled with all their test readings, 2000 draws, 5..95 % (a 90 % range) of corrected minus uncorrected for the event water bias, FAR and season water sum; on 'all' and on '>= 2000 m'"
+  },
+  "bootstrap": { "reps": 2000 },
+  "verdict": {
+    "on": "the whole test set of the lead, criterion marks: event bias = water (HNW) event-sum bias; FAR; season = seasonWater",
+    "clearly": { "biasFactor": 0.5, "farPoints": 0.10, "seasonWithin": 0.10, "rule": "|bias corrected| <= 0.5 x |bias uncorrected| AND FAR corrected <= FAR uncorrected - 10 points AND |season corrected| <= 10 %" },
+    "slightly": { "minImproved": 2, "maxWorse": 0.05, "rule": "not clearly, AND at least two of the three criterion marks improve (|bias| smaller, FAR smaller, |season| smaller) AND none gets worse by more than 5 points" },
+    "not": "otherwise 'not better'",
+    "thin": "day 3 is reported with its own verdict line and marked thin (19 sites, one train winter); it decides nothing"
+  },
+  "ifClearly": "describe where it would sit (glacier ladder only, shadow first; or a new release of buscosun Fusion) and its size in table bytes (JSON of the fitted parameters). Do not build.",
+  "code": { "ns3Correct": "a59757f8be159c01b97b371a6b4f8419fe14ebfb3e8686262e6916c2b932745f" }
+}
