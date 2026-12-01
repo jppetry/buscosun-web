@@ -21,6 +21,10 @@
    "usableSites": 102,
    "inMaskSites": 100
   },
+  "3": {
+   "doneAt": "2026-12-01T21:41:55.688Z",
+   "ns4": "report-f17.json ns4.train / ns4.all, tables-f17.md"
+  },
   "4": {
    "doneAt": "2026-12-01T21:29:35.287Z",
    "fit": "audit/fusion-17/fit.json",
@@ -28,6 +32,16 @@
    "trainSites": 77,
    "cutA": 0.3,
    "cScored": true
+  },
+  "5": {
+   "doneAt": "2026-12-01T21:41:55.690Z",
+   "report": "report-f17.json, tables-f17.md",
+   "verdicts": {
+    "A": "not better",
+    "B": "partly better (4_season)",
+    "C": "partly better (3_far)"
+   },
+   "engineCandidate": "B"
   },
   "9": {
    "doneAt": "2026-12-01T20:37:59.534Z",
