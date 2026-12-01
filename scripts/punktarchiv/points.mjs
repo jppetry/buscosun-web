@@ -313,7 +313,8 @@ export async function buildPointList(opts = {}) {
   return doc;
 }
 
-export function loadPointList() {
+export function loadPointList(file = null) {
+  if (file) return JSON.parse(readFileSync(file, 'utf8'));   // another list of the same form (phase NS2)
   const p = new URL(POINTS_FILE);
   if (!existsSync(p)) throw new Error('scripts/punktarchiv/points.json fehlt — erst `points.mjs` laufen lassen');
   return JSON.parse(readFileSync(p, 'utf8'));

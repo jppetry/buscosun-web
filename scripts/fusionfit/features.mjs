@@ -71,7 +71,7 @@ async function withRetry(label, fn, tries = 3) {
 
 async function main() {
   const T0 = Date.now();
-  const points = loadPointList();
+  const points = loadPointList(typeof flags.points === 'string' ? flags.points : null);   // `--points=<file>` (phase NS2)
   const cells = Object.fromEntries(TIERS.map((t) => [t, loadTierCells(t, root)]));
   const cellsCommit = cells.t1?.hmodel?.commit ?? null;
   const summary = existsSync(join(root, 'cells', 'summary.json')) ? JSON.parse(readFileSync(join(root, 'cells', 'summary.json'), 'utf8')) : null;

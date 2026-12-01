@@ -38,11 +38,17 @@ if (LIVE) for (const f of (existsSync(dir) ? readdirSync(dir) : []).filter((x) =
   }
 }
 if (LIVE && liveDays.inSpan < 14) { console.log(JSON.stringify({ live: liveDays, verdict: 'fewer than 14 collected days inside the span — no score yet (freeze.json live.score)' })); process.exit(0); }
-if (!LIVE) for (const f of readdirSync(dir).filter((x) => /^\d{4}-\d{2}\.json$/.test(x)).sort()) {
-  const buf = readFileSync(join(dir, f)), d = JSON.parse(buf.toString('utf8'));
-  if (d.freeze !== freezeHash) throw new Error(`${f}: replay was built with another freeze`);
-  replayHash.push([f, sha256(buf).slice(0, 16)]); replaySites = d.sites; engineInfo = d.engine;
-  for (const [id, days] of Object.entries(d.rows)) { if (!fc.has(id)) fc.set(id, new Map()); for (const [day, row] of Object.entries(days)) fc.get(id).set(day, row); }
+// NS2: `--with=far` adds the replay of the 83 far sites (replay2, second root, ns-replay.mjs --set=far) — same rule, written to report2.json / tables2.md
+const ALL = !LIVE && args.with === 'far';
+if (!LIVE) for (const [k, rd] of [['near', dir], ...(ALL ? [['far', join(CACHE, 'replay2')]] : [])]) {
+  let setSites = [];
+  for (const f of readdirSync(rd).filter((x) => /^\d{4}-\d{2}\.json$/.test(x)).sort()) {
+    const buf = readFileSync(join(rd, f)), d = JSON.parse(buf.toString('utf8'));
+    if (d.freeze !== freezeHash) throw new Error(`${f}: replay was built with another freeze`);
+    replayHash.push([`${k}/${f}`, sha256(buf).slice(0, 16)]); setSites = d.sites.map((s) => ({ ...s, set: k })); engineInfo = d.engine;
+    for (const [id, days] of Object.entries(d.rows)) { if (!fc.has(id)) fc.set(id, new Map()); for (const [day, row] of Object.entries(days)) fc.get(id).set(day, row); }
+  }
+  replaySites = [...replaySites, ...setSites];
 }
 const sites = replaySites.map((s) => { const m = meta.get(s.id); return { ...s, band: m.map.band, alpine: m.map.alpine, region: m.map.glacier.region, glacierKm: m.map.glacier.km, colocated: m.map.hindcastNear?.colocated ?? false, held: heldBack(s.id), glacierSubset: s.elev >= 2000 && m.map.glacier.km <= 15 }; });
 
@@ -124,7 +130,10 @@ function marks(rows, m, { boot = null } = {}) {
 }
 const SUB = {
   all: () => true, heldBack: (o) => o.s.held, colocated: (o) => o.s.colocated, chGlacierRegions: (o) => o.s.region?.startsWith('ch-') ?? false, glacierSubset: (o) => o.s.glacierSubset,
+  // NS2 (descriptive subsets of the same rule): sites at or above 2000 m, the south-alpine sites, and the two site sets apart
+  ...(ALL ? { ge2000: (o) => o.s.elev >= 2000, southAlpine: (o) => o.s.alpine === 'south-alpine', near19: (o) => o.s.set === 'near', far83: (o) => o.s.set === 'far' } : {}),
 };
+const SUBS_MD = ['all', 'chGlacierRegions', 'heldBack', 'colocated', 'glacierSubset', ...(ALL ? ['ge2000', 'southAlpine', 'near19', 'far83'] : [])];
 const report = { kind: 'ns/report', builtAt: new Date().toISOString(), freeze: freezeHash, attribution: SLF_ATTRIBUTION, engine: engineInfo, replay: replayHash, track: LIVE ? 'live: buscosun Fusion as it runs, collected daily (ns-collect.mjs)' : 'hindcast (track R): no station product, no nowcast, no measurements', ...(LIVE ? { liveDays } : {}) };
 report.sites = sites.map(({ id, net, name, elev, point, km, dz, band, alpine, region, glacierKm, colocated, held, glacierSubset }) => ({ id, net, name, elev, point, km, dz, band, alpine, region, glacierKm, colocated, held, glacierSubset }));
 report.counts = {
@@ -199,14 +208,16 @@ function imisMarks(rows, m) {
 const gI = (rows, keyOf, m) => { const g = {}; for (const o of rows) (g[keyOf(o)] ??= []).push(o); return Object.fromEntries(Object.entries(g).sort().map(([k, v]) => [k, imisMarks(v, m)])); };
 report.imis = { note: 'secondary: the daily value is the median of 24 h, so the rise lags the window by about half a day and settling makes it smaller than the new snow; never mixed with the manual sites', readings: imis.length, events: imis.filter((o) => o.event).length, day0: { all: imisMarks(imis, P1), byBand: gI(imis, (o) => o.s.band, P1), byAlpine: gI(imis, (o) => o.s.alpine, P1), bySite: gI(imis, (o) => `${o.s.id} ${o.s.name} ${o.s.elev} m`, P1), glacierSubset: imisMarks(imis.filter((o) => o.s.glacierSubset), P1) }, day3: { all: imisMarks(imis, P3) }, members: LIVE ? null : Object.fromEntries(['d2', 'ch1', 'eu', 'ifs'].map((m) => [m, imisMarks(imis, m)])) };
 
-writeFileSync(join(HERE, LIVE ? 'report-live.json' : 'report.json'), `${JSON.stringify(report, null, 1)}\n`);
+if (ALL) report.fusion15.day0.ns2 = { ge2000: marks(d0.filter(SUB.ge2000), P1, { boot: 'f15|ge2000' }), southAlpine: marks(d0.filter(SUB.southAlpine), P1, { boot: 'f15|south' }), near19: marks(d0.filter(SUB.near19), P1, { boot: 'f15|near19' }), far83: marks(d0.filter(SUB.far83), P1, { boot: 'f15|far83' }), southBySite: group(d0.filter(SUB.southAlpine), (o) => `${o.s.id} ${o.s.name} ${o.s.elev} m`, P1), ge2000BySite: group(d0.filter(SUB.ge2000), (o) => `${o.s.id} ${o.s.name} ${o.s.elev} m`, P1) };
+const OUTN = LIVE ? ['report-live.json', 'tables-live.md'] : ALL ? ['report2.json', 'tables2.md'] : ['report.json', 'tables.md'];
+writeFileSync(join(HERE, OUTN[0]), `${JSON.stringify(report, null, 1)}\n`);
 
 // --- tables.md ---
 const pc = (x) => (x == null ? '–' : `${x >= 0 ? '+' : '−'}${Math.abs(Math.round(x * 100))} %`), sh = (x) => (x == null ? '–' : `${Math.round(x * 100)} %`), num = (x) => (x == null ? '–' : String(x).replace('.', ','));
 const cell = (m, k) => (m[k].n ? `${sh(m[k].within)} · ${num(m[k].medianRatio)} · ${pc(m[k].bias)}${m[k].biasRange ? ` (${pc(m[k].biasRange[0])} … ${pc(m[k].biasRange[1])})` : ''} · n ${m[k].n}${m[k].thin ? ' ⚠' : ''}` : '–');
 const L = [];
 L.push('## Table A — within ×1.5 · median ratio · bias of event sums (5–95 % over sites) · n; POD / FAR of snow days; dry days with ≥ 1 mm\n');
-for (const [name, subs] of Object.entries(tableA)) for (const sub of ['all', 'chGlacierRegions', 'heldBack', 'colocated', 'glacierSubset']) {
+for (const [name, subs] of Object.entries(tableA)) for (const sub of SUBS_MD) {
   L.push(`### ${name} — ${sub}\n`, '| Model | water equivalent (HNW) | depth (HN) | POD | FAR | dry days ≥ 1 mm (strict) | readings |', '|---|---|---|---|---|---|---|');
   for (const [m, x] of Object.entries(subs[sub])) L.push(`| ${MODELS[m].label} | ${cell(x, 'hnw')} | ${cell(x, 'hn')} | ${sh(x.pod)} | ${sh(x.far)} | ${sh(x.dryAlarm)} (${sh(x.dryAlarmStrict)}) | ${x.readings} |`);
   L.push('');
@@ -218,5 +229,5 @@ for (const [reg, x] of Object.entries(report.tableC)) for (const rule of ['tempe
 L.push('', '## By winter, glacier region and site (Fusion 15, day 0)\n', '| group | water equivalent (HNW) | depth (HN) | POD | FAR |', '|---|---|---|---|---|');
 for (const part of ['byWinter', 'byGlacierRegion', 'byBand', 'bySite']) for (const [k, x] of Object.entries(report.fusion15.day0[part])) L.push(`| ${k} | ${cell(x, 'hnw')} | ${cell(x, 'hn')} | ${sh(x.pod)} | ${sh(x.far)} |`);
 L.push('', `Source of the measurements: ${SLF_ATTRIBUTION.source}, ${SLF_ATTRIBUTION.link} (${SLF_ATTRIBUTION.licence}).`, '');
-writeFileSync(join(HERE, LIVE ? 'tables-live.md' : 'tables.md'), L.join('\n'));
+writeFileSync(join(HERE, OUTN[1]), L.join('\n'));
 console.log(JSON.stringify({ track: report.track, counts: report.counts, f15equalsF14: report.f15equalsF14, day0: report.fusion15.day0.all, day3: report.fusion15.day3.all, trend: report.elevationTrend, describe0: report.fusion15.day0.all.describe, describe3: report.fusion15.day3.all.describe, correction: { hnw: report.correction.hnw, hn: report.correction.hn }, imis: report.imis.day0 }, null, 1));

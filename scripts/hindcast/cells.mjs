@@ -76,7 +76,8 @@ async function main() {
   for (const c of st.checks) console.log(`[cells] ${c.ok ? 'ok ' : 'NO '} ${c.name}${c.ok ? '' : ` — ${c.detail}`}`);
   if (st.passed !== st.total) throw new Error('grids self-test failed');
 
-  const pts = JSON.parse(readFileSync('scripts/punktarchiv/points.json', 'utf8'));
+  // `--points=<file>`: another point list of the same form (phase NS2: SLF sites in a second hindcast root); default the archive list
+  const pts = JSON.parse(readFileSync(typeof flags.points === 'string' ? flags.points : 'scripts/punktarchiv/points.json', 'utf8'));
   const index = flags.commit ? { commit: flags.commit } : await fetchOk(`${CDN}@main/point/index.json`, 'json');
   const commit = index.commit;
   console.log(`[cells] ${pts.points.length} Punkte · hmodel @ ${commit.slice(0, 12)}`);

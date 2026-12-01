@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import os from 'node:os';
 import { gunzipSync } from 'node:zlib';
-import { CACHE, HERE, HINDCAST_ROOT, H, DAY, SLF_ATTRIBUTION, args, loadFreeze, sha256 } from './ns-lib.mjs';
+import { CACHE, HERE, HINDCAST_ROOT, H, DAY, SLF_ATTRIBUTION, args, distKm, loadFreeze, sha256 } from './ns-lib.mjs';
 import { loadEngine, features } from '../../scripts/pruefstand/lib/replay.mjs';
 import { seriesFromSlotTier, inputFromSlot } from '../../scripts/fusionfit/lib/slotAdapter.mjs';
 import { losoClimaProduct } from '../../scripts/fusionfit/lib/archiveAdapter.mjs';
@@ -23,7 +23,11 @@ import { solidFraction, fillPhase, LINE_LAPSE_STANDARD } from '../../scripts/gla
 
 const { hash: freezeHash } = loadFreeze();
 const REPO = join(HERE, '..', '..');
-const OUT = join(CACHE, 'replay'); mkdirSync(OUT, { recursive: true });
+// NS2: `--set=far` = the 83 manual sites without a hindcast point within 10 km / ±200 m, each its own pseudo-point `slf-<code>` in the second
+// root (HINDCAST_ROOT=C:/dev/buscosun-glacier-cache/slf/hc2, ns2-setup.mjs); day 0 and the raw members only (the root holds no stage 2/3)
+const FAR = args.set === 'far';
+if (FAR && !HINDCAST_ROOT.replace(/\\/g, '/').endsWith('slf/hc2')) throw new Error(`--set=far needs HINDCAST_ROOT=…/slf/hc2, not ${HINDCAST_ROOT}`);
+const OUT = join(CACHE, FAR ? 'replay2' : 'replay'); mkdirSync(OUT, { recursive: true });
 const MIN_FREE = 3 * 1024 ** 3;
 const isoDay = (ms) => new Date(ms).toISOString().slice(0, 10);
 const fin = Number.isFinite;
@@ -31,8 +35,9 @@ const r2 = (x) => (fin(x) ? Math.round(x * 100) / 100 : null);
 
 // --- sites of option (a) ---
 const inv = JSON.parse(readFileSync(join(HERE, 'inventory.json'), 'utf8'));
-const sites = [
-  ...inv.sites.filter((s) => s.map.hindcastNear && ['2023/24', '2024/25', '2025/26'].some((w) => s.winters[w].hn >= inv.siteWinterMinReadings)).map((s) => ({ ...s, net: 'manual' })),
+const sites = FAR ? inv.sites.filter((s) => !s.map.hindcastNear && ['2023/24', '2024/25', '2025/26'].some((w) => s.winters[w].hn >= inv.siteWinterMinReadings))
+  .map((s) => ({ id: s.id, net: 'manual', name: s.name, lat: s.lat, lon: s.lon, elev: s.elev, point: `slf-${s.id}`, km: 0, dz: 0 })) : [
+  ...inv.sites.filter((s) => s.map.hindcastNear &&['2023/24', '2024/25', '2025/26'].some((w) => s.winters[w].hn >= inv.siteWinterMinReadings)).map((s) => ({ ...s, net: 'manual' })),
   ...inv.imis.filter((s) => s.type === 'SNOW_FLAT' && s.daily && s.map.hindcastNear && ['2023/24', '2024/25', '2025/26'].some((w) => s.daily.winters[w].hs >= inv.siteWinterMinReadings)).map((s) => ({ ...s, net: 'imis' })),
 ].map((s) => ({ id: s.id, net: s.net, name: s.name, lat: s.lat, lon: s.lon, elev: s.elev, point: s.map.hindcastNear.id, km: s.map.hindcastNear.km, dz: s.map.hindcastNear.dz }));
 
@@ -47,11 +52,19 @@ const tables = {};
 for (const [k, t] of Object.entries(reg.tables)) { const buf = readFileSync(t.from); if (sha256(buf) !== t.sha256) throw new Error(`table ${k}: hash differs from the register`); tables[k] = JSON.parse(buf.toString('utf8')); }
 const feat = features().byPoint;
 const flatTerrain = (h, lat, lon) => ({ elevationM: h, tpi500M: 0, tpi2000M: 0, svf: 1, slopeDeg: 0, aspectDeg: null, horizonDeg: new Array(8).fill(0), scales: terrainScales(() => h, lon, lat), sinkDepthM: 0 });
+// climatology: the leave-station-out estimate of the hindcast point (freeze `engine`); a far site has no point of its own, so it takes the estimate
+// of the NEAREST archive point that carries one (the same kind of value the 19 near sites get from their point, at a larger distance — §13)
+const climaIds = new Set(Object.keys(tables.loso?.climaMu?.byPoint ?? {}));
+const archivePts = JSON.parse(readFileSync(join(REPO, 'scripts/punktarchiv/points.json'), 'utf8')).points.filter((p) => climaIds.has(p.id));
+const nearestClima = (lat, lon) => { let best = null; for (const p of archivePts) { const d = distKm(lat, lon, p.lat, p.lon); if (!best || d < best.km) best = { id: p.id, km: d }; } return best; };
 for (const s of sites) {
   const row = feat[s.point];
   if (!row) throw new Error(`no feature row for ${s.point}`);
   s.row = { ...row, id: s.point, lat: s.lat, lon: s.lon, elevM: s.elev, terrain: flatTerrain(s.elev, s.lat, s.lon) };
-  s.extra = { country: row.country ?? null, learned: tables.learned, learnedClima: losoClimaProduct(tables.loso, { ...row, id: s.point }), stack: tables.stack };
+  const cl = FAR ? nearestClima(s.lat, s.lon) : { id: s.point, km: s.km };
+  s.climaFrom = { id: cl.id, km: Math.round(cl.km * 10) / 10 };
+  s.extra = { country: row.country ?? null, learned: tables.learned, learnedClima: losoClimaProduct(tables.loso, { ...row, id: cl.id }), stack: tables.stack };
+  if (FAR && !s.extra.learnedClima) throw new Error(`no climatology for ${s.id} from ${cl.id}`);
 }
 
 // --- raw members: day-0 series of the vault at the store cells of the point's cube cell ---
@@ -211,7 +224,8 @@ for (const month of months) {
     kind: 'ns/replay', month, builtAt: new Date().toISOString(), freeze: freezeHash, attribution: SLF_ATTRIBUTION,
     engine: { root: 'repository HEAD', f15: stage15.label, f14: stage14.label, options: { f15: OPTS.f15, f14: OPTS.f14 }, tables: Object.fromEntries(Object.entries(reg.tables).map(([k, t]) => [k, t.sha256])) },
     columns: { 'f15d0 / f14d0': 'day 0 (eight issues per day, lead 1..3 h): p = precipitation mm, swT / swP = snow water mm (temperature rule / pSnow), t = mean temperature degC, fb = hours without pSnow', 'f15d3 / f14d3': 'day 3 (00-UTC issue of D-3, stages 2 and 3: eight 3-h steps with lead 57..78 h, amount = rate x 3 h, fb = steps without pSnow)', 'd2 / ch1 / eu / ifs': 'raw members of the day-0 series: p, sw (temperature rule at the site elevation), t' },
-    sites: sites.map((s) => ({ id: s.id, net: s.net, name: s.name, elev: s.elev, point: s.point, km: s.km, dz: s.dz, members: Object.fromEntries(Object.entries(s.members).map(([k, v]) => [k, v && { cells: v.ks.length, hsurf: Math.round(v.hsurf), via: v.via }])) })),
+    set: FAR ? 'far (NS2, second root)' : 'near (NS)', root: HINDCAST_ROOT,
+    sites: sites.map((s) => ({ id: s.id, net: s.net, name: s.name, elev: s.elev, point: s.point, km: s.km, dz: s.dz, climaFrom: s.climaFrom, members: Object.fromEntries(Object.entries(s.members).map(([k, v]) => [k, v && { cells: v.ks.length, hsurf: Math.round(v.hsurf), via: v.via }])) })),
     slots: slotsRead.length, missingSlots: missing, stat: { ...stat, msPerCall: stat.calls ? Math.round((stat.ms / stat.calls) * 10) / 10 : null, seconds: Math.round((Date.now() - t0) / 1000) }, rows,
   };
   writeFileSync(outP, JSON.stringify(doc));

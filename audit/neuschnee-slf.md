@@ -8,7 +8,7 @@
 
 - **Gemessen (rückblickend):** buscosun Fusion 15 und 14 und vier Rohquellen an 19 SLF-Messfeldern, drei Winter (Nov–Apr 2023/24 – 2025/26), 10 334 gültige Ablesungen, 1 366 Ereignisse — mit dem **kürzesten Vorlauf, den der Hindcast hält (0–3 h, „Tag 0“)**, und mit „Tag 3“ aus der Stufe 2.
 - **Nicht messbar im Hindcast:** Tag 1 und Tag 2 mit echten Läufen von ICON-D2 und ICON-CH1. Der Hindcast hält solche Läufe erst ab 17.06.2026, also für keinen Winter. Das misst ab jetzt der tägliche Sammler (Abschnitt 6); gewertet wird nach 14 Tagen.
-- **Nicht gemessen:** die 83 Messfelder ohne Hindcast-Punkt in der Nähe (darunter 11 der 12 Messfelder ab 2 000 m). Was das Nachziehen kostet, steht in 5.6.
+- **Nicht gemessen:** die 83 Messfelder ohne Hindcast-Punkt in der Nähe (darunter 11 der 12 Messfelder ab 2 000 m). Was das Nachziehen kostet, steht in 5.6. **Seit NS2 (§13) für Tag 0 gemessen — alle 102 Felder.**
 
 ## 2. Schritt 0 — Bestand
 
@@ -263,3 +263,100 @@ Ein einziger Faktor ×1,38 auf den Wasserwert nimmt an Ereignistagen 22 % vom Fe
 Rohdaten (nie in einem Repository): `slf\raw\study-plot-all-stations.csv` (sha256 `0e2dbf16…`), `imis-daily_snow.csv` (`8fc79a98…`), die beiden Stammdaten-Dateien; geholt 01.12.2026 00:17 UTC.
 
 Kein Eingriff in `src/`; typecheck, Build und Budget sind nicht berührt und nicht gelaufen. Die Selbstprüfung 1–5 hat hier keinen Gegenstand.
+
+## 13. NS2 — alle 102 Messfelder, Tag 0 (01.12.2026, E-NS-2 Tag 0)
+
+> Nur Messung, dieselbe eingefrorene Regel `566f9399…` unverändert. Tag 3 bleibt draußen (≈ 100 GB, Jans Go). Messdaten: WSL-Institut für Schnee- und Lawinenforschung SLF, <https://www.slf.ch>, CC BY 4.0.
+
+### 13.1 Was gebaut ist
+
+Ein **zweiter Hindcast-Ordner** `C:\dev\buscosun-glacier-cache\slf\hc2\` (kein Repository; der Ordner `buscosun-hindcast` ist nur gelesen). Jedes der 83 Messfelder ohne Hindcast-Punkt ist ein eigener Punkt `slf-<Kennung>` mit seinen eigenen Koordinaten und seiner Höhe; die Werkzeuge des Hindcast laufen unverändert über `HINDCAST_ROOT`, dazu je ein Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` (ohne Schalter Byte für Byte wie bisher).
+
+| Schritt | Skript | Ergebnis |
+|---|---|---|
+| Punkte, Kopien der Orographie und des gepinnten hmodel (`beedc23b…`) | `ns2-setup.mjs` | 83 Punkte, alle CH |
+| Zellen je Stufe | `cells.mjs --points` | t1: 285 Cube-Zellen; ICON-D2 1 785, ICON-EU 508, IFS/AIFS 68, ICON-CH1 285 Quellzellen (210 über die Orographie abgeglichen, 75 nächster Punkt — derselbe Anteil wie im ersten Ordner, 683/920) |
+| Merkmale (Gelände, Landbedeckung, urban) | `features.mjs --points` | 83 Zeilen, keine ohne Gelände, Landbedeckung oder urban |
+| Tag-0-Reihen, fünf Quellen, drei Winter (29.10.–01.05.) | `ns2-extract.mjs` | 4 876 Dateien, **≈ 1,16 GB** Transfer, 0 Fehler, ≈ 25 min (die Schätzung 3,6 GB / 4 h in 5.6 war zu hoch: gelesen werden nur die Zellen der 83 Punkte) |
+| Slots (nur t1, 00 UTC, Tag 0) | `build-slots.mjs --tiers=t1 --hours=0 --route=day0` | 550 Tage, 0 unvollständig, 140 MB |
+| Rückblick | `ns-replay.mjs --set=far` → `slf\replay2\` | 18 Monate, 744 000 Motor-Aufrufe, **0 Fehler**, ≈ 40 min |
+| Wertung | `ns-score.mjs --with=far` → `report2.json`, `tables2.md` | alle 102 Felder |
+
+**Belege der Treue.** (1) Zwei Punkte des Archivs (Adelboden 06735, Weissfluhjoch 06780) im eigenen Prüf-Ordner `hc2check` mit derselben Kette nachgebaut: alle 93 bzw. 91 gefüllten Ebenen des Slots 02.02.2024 **gleich dem ursprünglichen Slot, Quant für Quant** (0 Abweichungen); Gegenprobe (Punkt gegen den anderen Punkt): 90 von 91 Ebenen verschieden. Einziger Unterschied: der heutige Slot-Code führt vier Ebenen der ENS-Mittel (`t2m_ens`, `u10_ens`, `v10_ens`, `precip_ens`) als leer, die der ältere Ordner gar nicht nennt — leer ist in beiden Fällen leer. (2) `ns-replay.mjs` ohne Schalter nach dem Umbau: 96 Feld-Tage des Dezembers 2023 gleich der Datei von NS (Gegenprobe: 32 von 32 Feldern verschieden). (3) `ns-score.mjs` ohne Schalter: `tables.md` unverändert. (4) In `report2.json` gibt die Teilmenge der 19 Felder die Zahlen von NS wieder (−31 %, FAR 40 %, Saison +36 %).
+
+**Abweichungen von der eingefrorenen Form, für die 83 Felder (festgelegt mit dem Code, bevor ein Vorhersagewert dieser Felder neben einer Messung stand):**
+1. Die Cube-Reihe ist die der **eigenen Zelle des Messfelds**, nicht die eines Punkts in ≤ 10 km / ±200 m — die Regel (a) des Freeze kannte nur bestehende Punkte. Landbedeckung und urban sind die des Messfelds selbst.
+2. Klimatologie: die Schätzung ohne die eigene Station (`loso`) des **nächsten Archivpunkts** (Median 10 km, 1–24 km), weil das Feld keinen eigenen Punkt im Fit hat — dieselbe Art Wert wie bei den 19 Feldern, aus größerer Entfernung.
+3. Der zweite Ordner trägt keine Stufe 2/3: Tag 3 gibt es weiter nur an den 19 Feldern.
+
+### 13.2 Tabelle A — 102 Felder, Tag 0, drei Winter
+
+Je Zelle: innerhalb ×1,5 · Median Vorhersage / Messung · Abweichung der Ereignissummen (5–95 % über die Felder) · n. Saison = Summe der Tiefe über alle Ablesungen (Regel 96 kg/m³).
+
+| Menge · Modell | Wasserwert (HNW) | Tiefe (HN) | POD | FAR | trockene Tage ≥ 1 mm | Saison Tiefe | gemessene Dichte |
+|---|---|---|---|---|---|---|---|
+| **102 Felder · Fusion 15** (= 14) | 54 % · 0,81 · **−23 %** (−28 … −19) · n 2 981 | 55 % · 0,94 · −2 % (−5 … 0) · n 7 586 | 96 % | 36 % | 17 % | **+35 %** | 111 kg/m³ |
+| · Fusion 15 mit `psnow` | 53 % · 0,78 · −26 % | 55 % · 0,91 · −5 % | 97 % | 40 % | 21 % | +37 % | |
+| · ICON-D2 | 46 % · 0,72 · −32 % (−36 … −28) | 48 % · 0,78 · −17 % | 82 % | 19 % | 6 % | −3 % | |
+| · ICON-EU | 48 % · 0,80 · −24 % (−29 … −19) | 50 % · 0,90 · −6 % | 83 % | 22 % | 7 % | +10 % | |
+| · IFS (ab 25.01.2024, eigene Menge n 2 120; Fusion dort −24 %) | 46 % · 0,75 · −27 % | 47 % · 0,85 · −9 % | 89 % | 30 % | 11 % | +19 % | |
+| **ab 2 000 m** (12 Felder) · Fusion 15 | 47 % · 0,73 · **−28 %** (−41 … −17) · n 409 | 52 % · 0,89 · −3 % (−8 … +2) · n 1 169 | 95 % | 32 % | 20 % | +25 % | 122 |
+| · ICON-D2 | 42 % · 0,68 · −38 % (−55 … −25) | 45 % · 0,76 · −16 % | 80 % | 20 % | 9 % | −2 % | |
+| · ICON-EU | 50 % · 0,77 · −23 % (−35 … −13) | 50 % · 0,97 · +7 % | 85 % | 21 % | 10 % | +24 % | |
+| **Südalpen** (11 Felder) · Fusion 15 | 40 % · 0,61 · **−44 %** (−58 … −27) · n 234 | 51 % · 0,84 · −9 % (−16 … 0) · n 768 | 98 % | 41 % | 17 % | +27 % | **142** |
+| · ICON-D2 | 36 % · 0,54 · −46 % | 47 % · 0,74 · −17 % | 84 % | 22 % | 6 % | −5 % | |
+| · ICON-EU | 41 % · 0,63 · −41 % | 52 % · 0,95 · +1 % | 87 % | 25 % | 7 % | +16 % | |
+| 19 Felder von NS · Fusion 15 | 49 % · 0,76 · −31 % (−45 … −16) · n 498 | 52 % · 0,88 · −6 % | 96 % | 40 % | 18 % | +36 % | 116 |
+| 83 neue Felder · Fusion 15 | 55 % · 0,82 · −22 % (−26 … −17) · n 2 483 | 56 % · 0,94 · −2 % | 96 % | 35 % | 17 % | +35 % | 110 |
+| zurückgehaltenes Fünftel (23 Felder) · Fusion 15 | 57 % · 0,78 · −24 % (−31 … −17) · n 654 | 55 % · 0,92 · −4 % | 96 % | 36 % | 17 % | +34 % | 108 |
+
+**Winter 2025/26, alle sechs (n 903 / 2 124):** Fusion 15 −25 % · −11 %, POD 96 %, FAR 35 %, MAE 9,0 mm · 5,5 cm; ICON-D2 −24 % · −14 % (FAR 16 %, MAE 8,9 · 5,6); **ICON-CH1 −33 % · −25 %** (POD 76 %, FAR 15 %, MAE 10,2 · 6,7); ICON-EU −15 % · −4 %; IFS −28 % · −16 %. Ab 2 000 m in diesem Winter (n 101): alle fünf zwischen −35 und −46 %.
+
+**Die Dämpfung von NS hält auf 102 Feldern:** an Ereignistagen fehlt Wasser (−23 %, mit Streuung nie über −19 %), über den Winter liegt die Tiefe +35 % zu hoch (mit der gemessenen Dichte 111 statt 96 rund +17 %); nach der *Vorhersage* ausgewählte Ereignisse +23 %; FAR 36 %, an 17 % der trockenen Tage mindestens 1 mm (die Rohquellen 6–11 %). Die Tiefe an genau den Ereignissen mit Wasserwert: −11 %. Fusion 15 = Fusion 14 an allen 54 693 Tag-0-Fenstern (V-NS-1 gilt auch hier). Die Wasser-Lücke ist auf 102 Feldern kleiner als auf den 19 (−23 statt −31 %); unter den 19 waren mit Robiei und San Bernardino zwei der stärksten Südfelder.
+
+### 13.3 Tabelle B — Lage × Höhenband (Fusion 15, Tag 0; ⚠ unter 30 Ereignisse)
+
+| Lage · Band | Wasserwert (HNW) | Tiefe (HN) | POD | FAR | Saison |
+|---|---|---|---|---|---|
+| Nordalpen · 1 000–1 499 m | 63 % · 0,93 · −13 % · n 616 | 58 % · 1,03 · +5 % · n 1 294 | 97 % | 35 % | +44 % |
+| Nordalpen · 1 500–1 999 m | 51 % · 0,85 · −23 % · n 504 | 56 % · 1,01 · +2 % · n 1 190 | 94 % | 26 % | +21 % |
+| Nordalpen · 500–999 m | — | 39 % · 1,53 · +65 % · n 78 | 98 % | 67 % | +236 % |
+| inneralpin · 500–999 m | n 21 ⚠ | 51 % · 0,94 · −14 % · n 71 | 100 % | 57 % | +97 % |
+| inneralpin · 1 000–1 499 m | 63 % · 0,88 · −15 % · n 432 | 57 % · 0,95 · −2 % · n 1 222 | 97 % | 43 % | +53 % |
+| inneralpin · 1 500–1 999 m | 52 % · 0,77 · −24 % · n 765 | 55 % · 0,87 · −10 % · n 1 969 | 96 % | 34 % | +26 % |
+| inneralpin · 2 000–2 499 m | 53 % · 0,79 · −20 % · n 189 | 55 % · 0,92 · +1 % · n 627 | 95 % | 32 % | +33 % |
+| inneralpin · 2 500–2 999 m | 42 % · 0,68 · −36 % · n 220 | 50 % · 0,83 · −7 % · n 367 | 93 % | 24 % | +11 % |
+| Südalpen · 1 500–1 999 m | 40 % · 0,61 · −45 % · n 230 | 53 % · 0,82 · −10 % · n 576 | 98 % | 33 % | +15 % |
+| Südalpen · 2 000–2 499 m | — | 49 % · 0,88 · −6 % · n 175 | 99 % | 44 % | +26 % |
+| Südalpen unter 1 500 m (3 Felder) | n 4 ⚠ | n 17 ⚠ | — | 71–95 % | — |
+
+**Mit der Höhe — jetzt messbar:** Steigung über die Felder Wasserwert **−1,8 % je 100 m (−4,1 … −0,5; 75 Felder, 942–2 690 m)**, Tiefe −1,1 % je 100 m (−1,9 … −0,4; 99 Felder). Bänder: 1 000–1 499 m −13 %, 1 500–1 999 m −28 %, 2 000–2 499 m −20 %, 2 500–2 999 m −36 %. Auf den 19 Feldern stand die Null in der Streuung (5.3); mit 75 Feldern nicht mehr. Unter 1 000 m und in den Tälern wird zu viel und zu oft Schnee vorhergesagt (FAR 57–67 %, Saison +97 bis +236 %) — dort fällt meist Regen.
+
+Je Feld ab 2 000 m (Wasserwert · Tiefe): Weissfluhjoch −22 % · −9 % (n 150), Corvatsch −21 % · −2 %, Kühboden −26 % · +7 %, Ruinettes −16 % · −3 %, Simplon Hospiz −14 % · +7 %, Juf +3 % · +7 %, Motta Naluns −43 % · −31 %, Egginer n 19 ⚠ · −10 %, Arolla / Alp Grüm / Berninapass / Diavolezza nur Tiefe: +20 / +4 / −15 / 0 %.
+
+### 13.4 Die Südseite
+
+11 Felder, Wasserwert −44 % (−58 … −27), Tiefe nur −9 %. Der Unterschied ist zu einem guten Teil die **Dichte**: gemessen 142 kg/m³ im Süden (Robiei 202, Pesciüm 145, San Bernardino 142) gegen 107–110 im Norden und inneralpin — nasser, schwerer Schnee im Südstau, den die Tiefe mit 96 nicht sieht. Je Feld (Wasserwert · Tiefe): Robiei −72 % · −27 %, Pesciüm −48 % · −12 %, San Bernardino −33 % · +13 %, Ritom Piora −27 % · −6 %, Bosco Gurin −25 % · +1 %; Alp Grüm, Berninapass, Cavaglia nur Tiefe (+4 / −15 / −15 %). Die Lücke im Südstau ist also bestätigt (V-NS-4), aber nicht an jedem Südfeld gleich: am stärksten an Robiei und Pesciüm (beide Maggia-/Bavonatal), schwach am Ritom und in Bosco Gurin. Gletscherregion `ch-sued` −40 % · −9 % (n 179 / 708).
+
+### 13.5 Tabelle C — Phasenregime (102 Felder)
+
+| Regime | Regel | Wasserwert (HNW) | Tiefe (HN) | POD | FAR | trockene Tage ≥ 1 mm |
+|---|---|---|---|---|---|---|
+| kalt, unter −2 °C | `temperature` | 55 % · 0,82 · −21 % · n 1 931 | 57 % · 0,90 · −7 % · n 4 747 | 97 % | 29 % | 29 % |
+| | `psnow` | 54 % · 0,81 · −23 % | 57 % · 0,88 · −9 % | 97 % | 29 % | 29 % |
+| mittel, −2 … +1 °C | `temperature` | 55 % · 0,82 · −24 % · n 909 | 53 % · 1,03 · +9 % · n 2 332 | 97 % | 40 % | 27 % |
+| | `psnow` | 50 % · 0,75 · −29 % | 53 % · 0,96 · +2 % | 97 % | 41 % | 28 % |
+| warm, über +1 °C | `temperature` | 42 % · 0,66 · −43 % · n 141 | 49 % · 0,89 · −6 % · n 507 | 88 % | 58 % | 7 % |
+| | `psnow` | 50 % · 0,70 · −39 % | 50 % · 0,95 · +5 % | 95 % | 70 % | 13 % |
+
+Dasselbe Bild wie auf 19 Feldern: `psnow` trennt im mittleren Regime nicht besser (Wasser −29 gegen −24 %), im warmen Regime holt es etwas Wasser zurück und bezahlt mit FAR 70 %. E-NS-3 bleibt.
+
+### 13.6 Gelesen
+
+Auf 102 Feldern bestätigt sich die Dämpfung: an Schneefalltagen gibt buscosun Fusion ein Viertel zu wenig Wasser (−23 %), über den Winter eher zu viel (+35 % in der Tiefe, rund +17 % mit der gemessenen Dichte), und es schneit in der Vorhersage an zu vielen Tagen (FAR 36 %). Neu gegenüber NS: die Lücke wächst mit der Höhe (−1,8 % je 100 m, mit Streuung von null weg) und ist im Süden am größten (−44 %, getragen von schwerem Schnee). ICON-EU trifft die Ereignissummen gleich gut (−24 %) bei FAR 22 statt 36 %; ICON-CH1 ist im Winter 2025/26 die schwächste Quelle beim Schnee (−33 %, POD 76 %).
+
+**Neue Befunde:**
+- **V-NS-10** — Die Wasser-Lücke wächst mit der Höhe (−1,8 % je 100 m, 75 Felder). *Mehrwert:* oben am Gletscher fehlt mehr als am Brett im Tal. *Skizze:* in NS3 mitlesen, ob eine Korrektur je Höhe gebraucht würde (dort nicht als Form zugelassen — eine eigene, neu einzufrierende Frage).
+- **V-NS-11** — Im Süden misst das Brett 142 kg/m³; mit 96 liest die Tiefe dort ein Drittel zu hoch. *Skizze:* V-NS-3 mit einer Dichte je Lage prüfen (Linie GM).
+- **V-NS-12** — Unter 1 000 m Schnee an 57–67 % der vorhergesagten Schneetage falsch. *Mehrwert:* für die Leiter ohne Belang (sie liegt höher), für eine Schneeanzeige im Tal schon. *Skizze:* die Anzeige-Kante von V-NS-2 im Tal schärfer.
+- **V-NS-13** — Der zweite Hindcast-Ordner ist ein Werkzeug für beliebige Punktlisten (83 Punkte, 1,2 GB, 25 min Transfer, 40 min Rückblick). *Skizze:* Tag 3 an denselben Punkten würde die Stufe 2/3 brauchen (dynamical, ≈ 100 GB — Jans Go).
