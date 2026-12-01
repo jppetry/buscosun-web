@@ -100,3 +100,33 @@ Kein Wechsel an Datenvertrag, Pfad oder Format: gelesen werden nur schon veröff
 - **V-GV-4** Die Schneefallgrenze ist nach +46 h lückenhaft und endet bei +115 h (V-GS-3); die Sprosse steht nur, wenn es „jetzt“ einen Wert gibt, sonst steht die Linie unter der Leiter mit „—“.
 - **V-GV-5** Liegt die Schneefallgrenze genau auf einer Gletscherhöhe, steht die Eissprosse zuerst (feste Reihenfolge). Die Leiter ist nicht maßstäblich (so beschriftet).
 - **V-GV-6** Nicht im Browser gesehen, kein Real-Device (Jans Vorgabe); die Ecken der Eissäule hängen an `:has()` (in aktuellen Browsern vorhanden; ohne `:has` bleibt die Säule unten gerade).
+
+## 7 NS5 — Spuren statt nackter Zahl, Vermerk aus der Messung (02.12.2026)
+
+> Aufgabe NS5 (Jan): F17 zurückgenommen (`048e8bfa`: `alpineSnow` und Eintrag `fusion-17k` raus, `src/pointForecast` wieder gleich dem Stand vor F17); dann die Leiter nach dem gerichtet, was die Messung zeigte. Kein Eingriff in buscosun Fusion. Messdaten: WSL-Institut für Schnee- und Lawinenforschung SLF, <https://www.slf.ch>, CC BY 4.0.
+
+**Messung (Regel eingefroren vor der Tabelle: `audit/neuschnee-slf/freeze5.json`, sha256 `49458638…`, Commit `c9f9b014`; Tabelle `tables5.md`, `cb170ef3`).** Fusion 15, kürzester Vorlauf, 102 SLF-Messfelder, drei Winter, 54 693 Tage, bedingt auf die Vorhersage:
+
+| Vorhersage | Tage | gemessen Schnee | gemessen Median (p10–p90) | ≥ 2 000 m Schnee | Süd: gemessen / Vorhersage |
+|---|---|---|---|---|---|
+| 0–0,5 mm | 30 642 | 1 % | 0 (0–0) | 1 % | 0,13 |
+| 0,5–1 mm | 3 438 | 10 % | 0 (0–1,1) | 15 % | 0,59 |
+| 1–2 mm | 4 659 | 26 % | 0 (0–2,2) | 35 % | 0,58 |
+| 2–5 mm | 6 800 | 57 % | 1,1 (0–6,7) | 64 % | 1,04 |
+| 5–10 mm | 4 619 | 84 % | 5,6 (0–14) | 88 % | **1,41** |
+| > 10 mm | 4 535 | 94 % | 15 (2,2–36,6) | 97 % | **1,26** |
+
+Ab 5 mm fällt im Mittel 93 % der Vorhersage (ab 2 000 m 104–116 %). **Die Südlücke übersteht diese Sicht:** dort fallen 26–41 % mehr als vorhergesagt, sonst 9–11 % weniger (Regel: Süd ≥ 0,15 über dem Rest in beiden oberen Klassen). Schwelle nach der Regel: **2 mm**. Ein Fehler im ersten Lauf der Tabelle: die Richtung des Südvergleichs war im Skript gegen den Wortlaut des Freeze gedreht und meldete „übersteht nicht“; das Skript ist auf den Wortlaut gerichtet, der Freeze blieb unverändert.
+
+**Anzeige (nur `glacierSnowView.ts`, `GlacierSnowLadder.tsx`, `glacierSnow.css`).**
+- Ein Tag mit erwartetem Wert ab 0,05 mm (zeigt mehr als 0,0) und unter 2 mm, oder mit p90 unter 0,05 mm, ist ein Spurentag (`snowTraceOf`, Schwelle `SNOW_TRACE_BELOW_MM` = 2, Anteile `SNOW_TRACE_BINS`, `measured`). In der Zahl steht dann „Spuren möglich“, darunter die gemessene Häufigkeit in Worten („an etwa jedem vierten solchen Tag schneit es (gemessen an 102 Messfeldern)“). Darunter bleiben erwarteter Wert und Spanne in mm, in der Achse der Tagesbalken „Spur“; Balken, Whisker, Beschriftung je Tag und die Summe der Tage bleiben (Funktionserhalt, K3).
+- Eine Spanne, deren p90 0,0 zeigt, heißt jetzt „in 8 von 10 Szenarien ohne Neuschnee“. Der Satz „in 8 von 10 Szenarien 0,0–0,0 mm“ neben einer Zahl über 0,0 kommt nicht mehr vor; im echten Ausschnitt stand er an 3 von 84 Tageswerten.
+- Der Vermerk „im Hochgebirge noch nicht nachgemessen“ ist ersetzt durch `SNOW_VIEW_TEXT.measured`, mit Quelle SLF und CC BY 4.0 verlinkt.
+- `verify:glacier-snow-view` **23/23** (neu K1–K4; I1 nimmt nur den Namen der Quelle aus, Gegenprobe „Lawinenwarnung“ schlägt weiter an). typecheck grün, `verify:glacier-weather` 41/41, Build grün. Budget totalJs 2 123,6 / 2 124 KB (nach der Rücknahme von F17 2 122,9 KB). Nicht im Browser gesehen.
+
+**Befunde:**
+- **V-GV-7** Die Häufigkeitsworte gelten für alle 102 Felder; ab 2 000 m schneit es bei kleinen Mengen öfter (0,5–1 mm: 15 % statt 10 %, 1–2 mm: 35 % statt 26 %). Die Leiter steht fast immer über 2 000 m. *Mehrwert:* „an etwa jedem dritten“ statt „vierten“ wäre oben näher an der Messung. *Skizze:* Anteile je Höhe der Sprosse (unter / ab 2 000 m), neue Regel einfrieren; 12 Felder ab 2 000 m tragen je Klasse 500–650 Tage.
+- **V-GV-8** Auf der Alpensüdseite fallen an großen Tagen 26–41 % mehr als vorhergesagt; die Leiter nennt das nur im Vermerk. *Mehrwert:* an Südgletschern (`ch-sued`, Bernina, Tessin) eine Zeile „hier fiel bisher mehr“. *Skizze:* Satz an der Sprosse für Gletscher südlich der Linie, Wortlaut aus `tables5.md`; die Korrektur selbst gehört nicht in die Anzeige (F17: keine Form einschaltbar).
+- **V-GV-9** Gemessen ist nur der kürzeste Vorlauf; die Worte stehen auch an den Tagen 2–5 der Leiter. Die Häufigkeit dort ist unbekannt (eher niedriger, die Spanne ist breiter). *Skizze:* nach 14 Tagen Sammler (E-NS-1) die Tabelle je Vorlauftag; bis dahin sagt der Vermerk „Vorlauf 1 bis 3 Tage noch nicht nachgemessen“.
+- **V-GV-10** Die Wetterkarte und der Vertrag des Wetterlaufs sagen weiter „Modell, im Hochgebirge noch nicht nachgemessen“ (`GLACIER_WEATHER_NOTE`, `verified.highElevation: false`). Für den Neuschnee stimmt das bis 2 690 m nicht mehr ganz; für Temperatur, Wind und Gletscher über 2 700 m schon. *Skizze:* den Vermerk im Vertrag je Größe trennen (eigene Phase, Vertragsänderung = Jan).
+- **V-GV-11** `src/pointForecast/fusion/alpineSnow.ts` und `alpineSnowTable.ts` liegen nach der Rücknahme ungenutzt in `src/` (die Skripte von F17 brauchen sie; kein Import aus der App, nicht im Bundle). *Skizze:* bei Bedarf nach `audit/fusion-17/` verschieben und die Importe der Skripte anpassen.

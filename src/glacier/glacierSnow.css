@@ -33,6 +33,8 @@
 .gl-sv-figtx { display: flex; flex-direction: column; gap: 3px; }
 .gl-sv-figtx > b { font-size: 24px; line-height: 1; color: var(--gl-prov-model-text); font-variant-numeric: tabular-nums; }
 .gl-sv-figtx > b small { font-size: 13px; font-weight: 500; margin-left: 3px; }
+/* NS5: a trace day carries words instead of a number — smaller than the figure, same colour */
+.gl-sv-figtx > b.is-trace { font-size: 17px; line-height: 1.15; }
 .gl-sv-figtx > span { font-size: 12px; color: var(--gl-muted); line-height: 1.35; }
 .gl-sv-bars { width: 100%; max-width: 300px; height: auto; display: block; }
 .gl-sv-bar { fill: var(--gl-prov-model-dot); fill-opacity: 0.55; }

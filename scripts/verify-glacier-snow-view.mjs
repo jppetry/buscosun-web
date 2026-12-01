@@ -210,9 +210,60 @@ add('H1 die Leiter steht in der Reihenfolge der Höhe (gerendert, von oben nach 
 
 // ── I ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const BAD = /gefahr|gefährlich|warnung|achtung|lawine|spalte|schneebrücke|schneearm|schneereich|durchschnittlich|normal\b|zu wenig|zu viel|gut\b|schlecht|ideal|riskant/i;
-const texts = [...Object.values(V.SNOW_VIEW_TEXT), ...pw, ...Object.values(cases).map((c) => c.why ?? c.text ?? ''), vHef.cellsText, vDie.cellsText, vDie.sharedText, textOf(hHef), textOf(hAle), textOf(hDie), textOf(hGap), textOf(hMiss)];
-add('I1 Wortlaut: kein gesperrtes Wort (`glacierForbiddenWords`), keine Warn-, Urteils- oder Zustandssprache, nichts über Spalten, Schneebrücken oder Lawinen, kein amtlicher Wortlaut; Gegenproben: „begehbar“ und „Lawinengefahr“ schlagen an',
-  texts.length > 30 && texts.every((t) => glacierForbiddenWords(t).length === 0 && !BAD.test(t)) && glacierForbiddenWords('Der Gletscher ist begehbar.').join() === 'begehbar' && BAD.test('Lawinengefahr'),
+// ── K (NS5) ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+// the rule against the measured table (audit/neuschnee-slf/report5.json, freeze5.json), then the rendered card
+const NS5 = join(ROOT, 'audit/neuschnee-slf');
+const rep5 = JSON.parse(readFileSync(join(NS5, 'report5.json'), 'utf8'));
+const f5hash = createHash('sha256').update(readFileSync(join(NS5, 'freeze5.json'), 'utf8').replace(/\r\n/g, '\n')).digest('hex');
+const ORD = { 2: 'zweiten', 3: 'dritten', 4: 'vierten', 5: 'fünften', 6: 'sechsten', 7: 'siebten', 8: 'achten', 9: 'neunten', 10: 'zehnten' };
+const wordsOf = (s) => { const n = Math.round(1 / s); return n > 10 ? 'an weniger als jedem zehnten solchen Tag schneit es' : n <= 1 ? 'an den meisten solchen Tagen schneit es' : `an etwa jedem ${ORD[n]} solchen Tag schneit es`; };
+const binsOk = rep5.table.all.bins.length === V.SNOW_TRACE_BINS.length && rep5.table.all.bins.every((b, i) => Math.abs(b.snowShare - V.SNOW_TRACE_BINS[i].share) <= 0.005 && V.SNOW_TRACE_BINS[i].words === wordsOf(b.snowShare));
+const tr = (sn, q) => V.snowTraceOf(sn, q)?.words ?? null;
+add('K1 Regel aus der Messung (NS5, Freeze sha256 49458638… gleich der Datei): Schwelle der Seite = Schwelle der eingefrorenen Regel (2 mm), Anteil und Worte je Klasse aus der Tabelle der 102 Messfelder (1 / 10 / 26 / 57 / 84 / 94 %); unter 0,05 mm (zeigt 0,0) kein Spurentag; 0,05 bis unter 2 mm Spurentag mit den Worten seiner Klasse; ab 2 mm Zahl, außer p90 zeigt 0,0',
+  rep5.freeze5 === f5hash && f5hash.startsWith('49458638') && rep5.threshold === V.SNOW_TRACE_BELOW_MM && binsOk
+  && tr(0.04, [0, 0]) === null && tr(0.05, [0, 0.4]) === 'an weniger als jedem zehnten solchen Tag schneit es' && tr(0.7, [0, 1.6]) === 'an etwa jedem zehnten solchen Tag schneit es'
+  && tr(1.2, [0, 3.3]) === 'an etwa jedem vierten solchen Tag schneit es' && tr(1.99, [0, 5]) === 'an etwa jedem vierten solchen Tag schneit es' && tr(2, [0, 5.7]) === null && tr(7, [0.2, 11.9]) === null
+  && tr(2.6, [0, 0]) === 'an etwa jedem zweiten solchen Tag schneit es' && tr(7, [0, 0.04]) === 'an den meisten solchen Tagen schneit es',
+  `T ${rep5.threshold}, Anteile ${rep5.table.all.bins.map((b) => b.snowShare).join('/')}`);
+// the forbidden sentence: a value above 0,0 next to „in 8 von 10 Szenarien 0,0–0,0 mm“
+const BAD_SPREAD = /(?:^|[^,\d])(\d+,\d) ?(?:mm)?[^;]{0,80}?in 8 von 10 Szenarien 0,0–0,0 mm/g;
+const badSpread = (t) => [...t.matchAll(BAD_SPREAD)].filter((m) => m[1] !== '0,0').length;
+const fxDays = FX.weather.glaciers.filter((r) => r.sn && r.snq).flatMap((r) => [0, 1, 2].flatMap((lv) => r.sn[lv].map((v, d) => [v, r.snq[lv][d]])));
+const oldSpread = (q) => `in 8 von 10 Szenarien ${q[0].toFixed(1).replace('.', ',')}–${q[1].toFixed(1).replace('.', ',')} mm`;
+const wHef = clone(FX.weather), rw = wHef.glaciers.find((r) => r.id === HEF);
+rw.sn[0][0] = 0.3; rw.snq[0][0] = [0, 0]; rw.sn[1][0] = 1.4; rw.snq[1][0] = [0, 3.1]; rw.sn[2][0] = 7; rw.snq[2][0] = [0.2, 11.9];   // day 0 (the figure); the contract keeps a new-snow spread under the precipitation spread of the day
+const mTr = V.snowModelView(wHef, FX.hourly['at-oetztaler-alpen'], HEF, NOW), hTr = render(HEF, { model: mTr }), tTr = textOf(hTr);
+const rungOf = (h, name) => new RegExp(`<li class="gl-sv-rung[^"]*"[^>]*>(?:(?!</li>)[\\s\\S])*?<b>${name}</b>[\\s\\S]*?</li>`).exec(h)?.[0] ?? '';
+const zunge = textOf(rungOf(hTr, 'Zunge')), mitte = textOf(rungOf(hTr, 'Mittlere Höhe')), oben = textOf(rungOf(hTr, 'Oberkante'));
+add('K2 der Satz „in 8 von 10 Szenarien 0,0–0,0 mm“ steht nie mehr neben einem Wert über 0,0: im echten Ausschnitt hätte die alte Form ihn an 3 Tageswerten geschrieben (Gegenprobe mit der alten Form schlägt an), die neue an keinem; gerendert (Hintereisferner, Werte des ersten Tags gesetzt: Zunge 0,3 mm mit p90 0, Mitte 1,4 mm, Oberkante 7 mm): Zunge „Spuren möglich … an weniger als jedem zehnten …“ und „in 8 von 10 Szenarien ohne Neuschnee“, Mitte „… an etwa jedem vierten …“, Oberkante die Zahl 7,0 mm mit Spanne; in keiner gerenderten Karte der verbotene Satz',
+  fxDays.filter(([v, q]) => v >= 0.05 && q[1] < 0.05).length === 3 && fxDays.filter(([v, q]) => v >= 0.05 && /0,0–0,0 mm/.test(oldSpread(q))).length === 3
+  && fxDays.every(([v, q]) => !(v >= 0.05 && /0,0–0,0 mm/.test(V.spreadText(q, 'mm'))))
+  && badSpread(`erwartet 0,3 mm, ${oldSpread([0, 0])}`) === 1
+  && mTr.kind === 'ok' && /Spuren möglich/.test(zunge) && zunge.includes('an weniger als jedem zehnten solchen Tag schneit es') && zunge.includes('erwartet 0,3 mm') && zunge.includes('in 8 von 10 Szenarien ohne Neuschnee')
+  && /Spuren möglich/.test(mitte) && mitte.includes('an etwa jedem vierten solchen Tag schneit es') && mitte.includes('erwartet 1,4 mm') && mitte.includes('in 8 von 10 Szenarien 0,0–3,1 mm')
+  && !/Spuren möglich/.test(oben) && /class="gl-num" data-origin="model">7,0<small>mm<\/small><\/b>/.test(rungOf(hTr, 'Oberkante')) && oben.includes('in 8 von 10 Szenarien 0,2–11,9 mm')
+  && [hTr, hHef, hAle, hDie].every((h) => badSpread(textOf(h)) === 0 && badSpread([...h.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]).join('; ')) === 0),
+  `${zunge.slice(0, 160)} | ${mitte.slice(0, 120)}`);
+// Funktionserhalt: every value of every day and height stays reachable (bar, tick or screen-reader label), nothing removed
+const ariaTr = [...hTr.matchAll(/<svg class="gl-sv-bars"[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]);
+const valuesKept = mTr.kind === 'ok' && [2, 1, 0].every((lv, i) => mTr.days.every((d) => ariaTr[i]?.includes(`erwartet ${V.mm(d.sn[lv])}, ${V.spreadText(d.snq[lv], 'mm')}`)));
+const ticks = [...hTr.matchAll(/class="gl-sv-tick">([^<]*)<\/text>/g)].map((m) => m[1]);
+add('K3 Funktionserhalt: an jeder Höhe und jedem der fünf Tage stehen erwarteter Wert und Spanne weiter in der Beschriftung des Bilds (Zahl für Zahl), Balken und Whisker bleiben (15 Balken); ein Spurentag zeigt in der Achse „Spur“ statt der Zahl, ein anderer Tag die Zahl; die Summe der Tage bleibt',
+  valuesKept && (hTr.match(/class="gl-sv-bar(?: is-now)?"/g) ?? []).length === 15 && ticks.some((t) => /Spur$/.test(t)) && ticks.some((t) => /\d,\d$/.test(t))
+  && (tTr.match(/5 Tage zusammen erwartet/g) ?? []).length === 3, ariaTr.map((a) => a.slice(0, 90)).join(' | '));
+const measuredOk = tHef.includes(V.SNOW_VIEW_TEXT.measured) && !/noch nicht nachgemessen\.(?! )|im Hochgebirge noch nicht nachgemessen/.test(tHef)
+  && !/[–—]| - /.test(V.SNOW_VIEW_TEXT.measured + V.SNOW_TRACE_BINS.map((b) => b.words).join(' ') + V.SNOW_VIEW_TEXT.trace)
+  && /Mengen ab 5 mm trafen im Mittel/.test(V.SNOW_VIEW_TEXT.measured) && /102 Messfeldern in der Schweiz über drei Winter/.test(V.SNOW_VIEW_TEXT.measured) && /Vorlauf 1 bis 3 Tage\) sind noch nicht nachgemessen/.test(V.SNOW_VIEW_TEXT.measured)
+  && hHef.includes(`<a href="https://www.slf.ch" target="_blank" rel="noopener noreferrer">${V.SNOW_MEASURED_SOURCE.label}</a>`) && hHef.includes('>CC BY 4.0</a>');
+add('K4 Vermerk: „im Hochgebirge noch nicht nachgemessen“ ist ersetzt durch das Gemessene (102 Schweizer Messfelder, drei Winter, kürzester Vorlauf: ab 5 mm im Mittel getroffen, Südseite rund ein Drittel mehr; kleine Mengen oft ohne Neuschnee; Vorlauf 1 bis 3 Tage nicht nachgemessen), deutsch, ohne Gedankenstrich in den Sätzen; Quelle SLF mit CC BY 4.0 verlinkt',
+  measuredOk, V.SNOW_VIEW_TEXT.measured);
+
+const texts = [...Object.values(V.SNOW_VIEW_TEXT), ...pw, ...Object.values(cases).map((c) => c.why ?? c.text ?? ''), vHef.cellsText, vDie.cellsText, vDie.sharedText, textOf(hHef), textOf(hAle), textOf(hDie), textOf(hGap), textOf(hMiss), tTr, ...V.SNOW_TRACE_BINS.map((b) => b.words)]
+  // the name of the source institution is no warning language (NS5); every other occurrence of the words still counts
+  .map((t) => (t ?? '').split(V.SNOW_MEASURED_SOURCE.label).join(''));
+add('I1 Wortlaut: kein gesperrtes Wort (`glacierForbiddenWords`), keine Warn-, Urteils- oder Zustandssprache, nichts über Spalten, Schneebrücken oder Lawinen, kein amtlicher Wortlaut (ausgenommen nur der Name der Quelle „WSL-Institut für Schnee- und Lawinenforschung SLF“); Gegenproben: „begehbar“, „Lawinengefahr“ und der Name mit einem Zusatz „Lawinenwarnung“ schlagen an',
+  texts.length > 30 && texts.every((t) => glacierForbiddenWords(t).length === 0 && !BAD.test(t)) && glacierForbiddenWords('Der Gletscher ist begehbar.').join() === 'begehbar' && BAD.test('Lawinengefahr')
+  && BAD.test(`${V.SNOW_MEASURED_SOURCE.label}, Lawinenwarnung`.split(V.SNOW_MEASURED_SOURCE.label).join('')),
   texts.filter((t) => glacierForbiddenWords(t).length || BAD.test(t)).map((t) => t.slice(0, 120)).join(' | '));
 rmSync(tmp, { recursive: true, force: true });
 
