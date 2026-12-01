@@ -43,6 +43,11 @@
    },
    "engineCandidate": "B"
   },
+  "7": {
+   "doneAt": "2026-12-01T22:21:47.338Z",
+   "identity": "audit/fusion-17/identity.json",
+   "commit": "b2139eb6"
+  },
   "9": {
    "doneAt": "2026-12-01T20:37:59.534Z",
    "report": "audit/fusion-17.md",

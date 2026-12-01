@@ -1,0 +1,45 @@
+{
+ "kind": "f17/identity",
+ "builtAt": "2026-12-01T22:21:47.332Z",
+ "freeze": "eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e",
+ "baseCommit": "43821732",
+ "archiveDays": 5,
+ "stations": 1658,
+ "baseEqOff": 1658,
+ "baseNeOff": 0,
+ "onNeOff": {
+  "inside": 24,
+  "outside": 0
+ },
+ "onEqOff": {
+  "inside": 225,
+  "outside": 1409
+ },
+ "windows": 1564,
+ "snowWindows": 41,
+ "corrected": 39,
+ "dropped": 2,
+ "mismatch": 0,
+ "hindcast": {
+  "part": "hindcast",
+  "issues": [
+   "2024-04-08",
+   "2024-11-25",
+   "2025-01-13",
+   "2025-03-03"
+  ],
+  "baseEqOff": 4,
+  "baseNeOff": 0,
+  "onEqOff": 4,
+  "onNeOff": 0,
+  "note": "the hindcast calls of P1 give the stage no complete hourly window (day-0 t1 calls of 2 h, t2/t3 3-hourly), so ON = OFF is expected there too"
+ },
+ "days": [
+  "2026-09-15",
+  "2026-10-05",
+  "2026-10-15",
+  "2026-10-24",
+  "2026-10-27"
+ ],
+ "verdict": "identity shown (option off = Fusion 15 byte for byte; negative control acts inside the mask only)"
+}
