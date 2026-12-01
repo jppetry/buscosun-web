@@ -1,0 +1,64 @@
+{
+  "kind": "ns/freeze",
+  "id": "NS-1",
+  "frozenAt": "2026-12-01",
+  "note": "Frozen before any forecast value was read next to a measurement. Until this file was hashed only the inventory existed (sites, counts of readings and events, coverage of the hindcast). Verdict numbers are written by ns-score.mjs from this file, not by the author. Pass marks are reported, not tuned.",
+  "attribution": { "source": "WSL-Institut für Schnee- und Lawinenforschung SLF", "link": "https://www.slf.ch", "licence": "CC BY 4.0", "terms": "https://www.slf.ch/en/services-and-products/slf-data-service" },
+  "truth": {
+    "manual": "SLF manual measurement sites (study plots): HN_1D (cm) and HNW_1D (mm) of the reading stamped D 06:00 UTC (the service stamps every reading 06:00 UTC; the observer reads between 07 and 08 local time, so the stamp is within about one hour of the true reading)",
+    "window": "W(D) = (D-1 06:00, D 06:00] UTC = the 24 hourly stamps D-1 07:00 .. D 06:00 (each stamp = the hour before it). Forecast windows use exactly these stamps",
+    "valid": "a reading counts only when the site also carries a reading (HN not missing) on D-1, so HN stands for 24 h",
+    "event": "HN >= 5 cm or HNW >= 5 mm",
+    "snowDay": "HN >= 1 cm",
+    "dryDay": "HN = 0 and HNW not positive (0 or not recorded: at about nine in ten readings with HN = 0 the service carries no HNW). The strict subset HN = 0 and HNW recorded as 0 is reported next to it",
+    "hnwSet": "events with HNW recorded and > 0: forecast water equivalent against HNW (the precipitation-and-phase error)",
+    "hnSet": "events with HN recorded and > 0: forecast depth against HN (adds the density error); always scored separately from the hnwSet",
+    "imis": "secondary, never mixed with the manual sites: IMIS stations of type SNOW_FLAT, daily file (HS = median of the 24 h, stamped at 06 UTC). Rise = HS(D) - HS(D-1) in cm; event = rise >= 5 cm; compared with the forecast depth. Settling makes the rise smaller than the new snow, so the level reads high; only the pattern by elevation and region is read. HN_1D of that file is a SNOWPACK value and is not used as truth"
+  },
+  "forecast": {
+    "quantity": "new snow as water equivalent of the window = sum over its 24 stamps of precipitation(h) x snow share(h), from ONE answer of buscosun Fusion at the site's own coordinates and elevation with flat terrain at that elevation — the way the glacier ladder computes a level today (scripts/glacier: flatTerrain, forcingFromForecast, weathercore.mjs)",
+    "shareTemperature": "solidFraction(T) of weathercore.mjs = clamp((fsWarm - T) / (fsWarm - fsCold)) with MELT.fsWarm and MELT.fsCold of meltcore.mjs (2 and 0 degC), T = mean of the temperature distribution of the answer. This is the rule that is live (WEATHER_PHASE_DEFAULT = 'temperature') and the primary score",
+    "sharePsnow": "the pSnow of the answer, gaps filled by fillPhase (<= 6 h), an hour without it takes the temperature rule. Scored separately",
+    "depth": "HN forecast (cm) = water equivalent (mm) x 100 / 96 (new-snow density 96 kg/m3 of the snowpack, constant set 'board', E-GM-41); no settling within the 24 h",
+    "snowDayForecast": "forecast depth >= 1 cm",
+    "dryDayAlarm": "forecast water equivalent >= 1 mm on a dry day",
+    "regime": "mean of the 24 hourly temperatures of the Fusion 15 answer of the shortest lead at the site: cold < -2 degC, middle -2 .. +1 degC, warm > +1 degC"
+  },
+  "hindcast": {
+    "sites": "option (a) of the task: manual sites and IMIS SNOW_FLAT stations with a hindcast point within 10 km and +-200 m (the nearest such point). The cube series is the one of that point; coordinates and elevation are the site's own; urban and land-cover rows are the point's. 'co-located' = within 2 km and +-100 m, reported as its own line",
+    "winters": ["2023/24", "2024/25", "2025/26"],
+    "months": "Nov-Apr (the reading day D)",
+    "engine": "src/pointForecast of the repository HEAD, called only (loadEngine of scripts/pruefstand/lib/replay.mjs). Fusion 15 = { learned, stationValue, anomalyInterp } + fusionStage().options; Fusion 14 = the same with entry 15 taken back (fusionStage(r => r.n === 15)). Tables of the register entry fusion-12x (learned, stack, clima, loso; unchanged since 1aaec969), climatology at the site = leave-station-out estimate (an arbitrary point). No station product, no nowcast, no measurements: the hindcast slot carries none (track R of the Pruefstand). On this track 15 differs from 14 only by the valley rule; the mountain measurements and the RUC member do not exist in the vault",
+    "leadDay0": "the 00-UTC day-0 slots of D-1 and D: eight issues per day (nowMs = 00, 03, .. 21 UTC), window 3 h, the steps with lead 1..3 h are taken (the day-0 series has an effective lead of 0..3 h, V-HC-20). This is NOT day 1: it is the shortest lead the vault holds and is named 'day 0'",
+    "leadDay3": "the 00-UTC slot of D-3 with stages 2 and 3 only, steps of tier t2/t3 with lead >= 51 h (the rule of the Pruefstand) = lead 55..78 h for the window. Winters 2024/25 and 2025/26 (stage 2 exists from 2024-04-01)",
+    "notInVault": "day 1 and day 2 with real runs of ICON-D2 / ICON-CH1 (lead 1..48 h) exist in the vault only from 2026-06-17 on (run route) and therefore for no winter. They are not scored here; the live track of section 'live' measures them",
+    "members": "raw members from the day-0 series of the vault at the store cells of the cube cell of the point (mean over the cells): ICON-D2 (dwd_icon_d2), ICON-CH1 control as Open-Meteo archives the EPS (meteoswiss_icon_ch1, from 2025-07-01: winter 2025/26 only), ICON-EU (dwd_icon_eu), IFS (ecmwf_ifs025, 3-hourly, from 2024-01-25). Precipitation = sum of the member's steps in the window; temperature at the site = member 2-m temperature + (-0.0065 K/m) x (site elevation - member orography of the cells); share = the temperature rule (the same as Fusion), per step with the mean of the temperatures at both ends of the step for a 3-h step",
+    "complete": "a window counts for a model only with all 24 stamps (ICON family, Fusion) or all 8 steps (IFS)"
+  },
+  "live": {
+    "what": "buscosun Fusion as it runs (the live cube through the reader of the client, stage of the register, measurement anchors on), collected once a day by ns-collect.mjs into C:/dev/buscosun-glacier-cache/slf/fc/<date>.json",
+    "leads": "day 1 = W(today+1) (06 UTC today .. 06 UTC tomorrow), day 2 = W(today+2), day 3 = W(today+3), from the answer collected between 03:00 and 06:00 UTC of today (the runs nearest before the window start). A collection outside that span is stored but flagged 'late' and not scored for day 1",
+    "sites": "every active manual site and every IMIS SNOW_FLAT station with daily values",
+    "score": "after the first 14 collected days, with the rules of this file, reported separately from the hindcast numbers and never pooled with them"
+  },
+  "split": { "heldBack": "sha256('ns-slf:' + id) as an integer, % 5 == 0", "use": "nothing fitted uses the held-back fifth; every number is reported on all sites AND on the held-back fifth" },
+  "marks": {
+    "within": "share of events with forecast / measured inside [1/1.5, 1.5]",
+    "medianRatio": "median over events of forecast / measured",
+    "bias": "sum of forecast / sum of measured - 1 over events, by region (north-alpine / inner-alpine / south-alpine and glacier region of the catalogue 20261120-1, nearest catalogue glacier within 25 km) and by 500 m band",
+    "pod": "snow days forecast / snow days measured",
+    "far": "forecast snow days without a measured one / forecast snow days",
+    "dryAlarm": "share of dry days with forecast water equivalent >= 1 mm",
+    "thin": "a cell with fewer than 30 events is marked and gets no reading"
+  },
+  "glacier": { "subset": "sites at or above 2000 m and within 15 km of a catalogue glacier (distance to the catalogue point)" },
+  "correction": {
+    "form": "factor per alpine class x 500 m band = sum measured / sum forecast (Fusion 15, temperature rule, hnwSet for water, hnSet for depth) over the events of the sites that are not held back; a cell with fewer than 30 events takes the factor of its class, a class with fewer than 30 the one factor of all",
+    "gain": "on the held-back fifth: MAE of event values and the share within x1.5, with and without the factor. Reported, not built"
+  },
+  "caveats": [
+    "A manual site is a flat field in a valley or on a terrace; a glacier lies higher and collects drifted and avalanched snow. The measurement says how well the precipitation and its phase are forecast where a board lies, not how much snow a glacier receives.",
+    "HNW is measured on about four in ten events, mostly from 10 cm of new snow on; small snowfalls are therefore scored in cm only.",
+    "Day 0 of the vault is close to an analysis; a bias found there is a floor for the forecast error of day 1, not its size."
+  ]
+}
