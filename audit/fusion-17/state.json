@@ -13,6 +13,22 @@
    "doneAt": "2026-12-01T20:37:59.528Z",
    "gates": "in freeze-f17.json gates.a/b; report section 2"
   },
+  "2": {
+   "doneAt": "2026-12-01T21:27:18.303Z",
+   "replay": "replay-near/ replay-far/ 18 months each, 0 errors; f17-check: 55488 site-days = NS replay (max diff 0.00 mm)",
+   "features": "slf/f17/features.json",
+   "rows": 54693,
+   "usableSites": 102,
+   "inMaskSites": 100
+  },
+  "4": {
+   "doneAt": "2026-12-01T21:29:35.287Z",
+   "fit": "audit/fusion-17/fit.json",
+   "trainRows": 27813,
+   "trainSites": 77,
+   "cutA": 0.3,
+   "cScored": true
+  },
   "9": {
    "doneAt": "2026-12-01T20:37:59.534Z",
    "report": "audit/fusion-17.md",

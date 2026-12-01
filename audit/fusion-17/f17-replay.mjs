@@ -12,7 +12,7 @@
  * One month after the other, resumable (a finished month is skipped); stops below 3 GB free memory.
  * Source of the measurements (not read here): WSL-Institut für Schnee- und Lawinenforschung SLF, https://www.slf.ch (CC BY 4.0).
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import os from 'node:os';
 import { gunzipSync } from 'node:zlib';
@@ -68,7 +68,7 @@ for (const s of sites) {
 }
 
 // --- raw members (day-0 series of the vault at the store cells of the point's cube cell); AIFS added for F17 ---
-const MEMBERS = { d2: { src: 'icon_d2', grid: 'icon_d2', model: 'dwd_icon_d2' }, ch1: { src: 'icon_ch1_eps', grid: 'icon_ch1_om', model: 'meteoswiss_icon_ch1' }, eu: { src: 'icon_eu', grid: 'icon_eu', model: 'dwd_icon_eu' }, ifs: { src: 'ifs_hres', grid: 'ecmwf025', model: 'ecmwf_ifs025' }, aifs: { src: 'aifs', grid: 'ecmwf025', model: 'ecmwf_aifs025_single' } };
+const MEMBERS = { d2: { src: 'icon_d2', grid: 'icon_d2', model: 'dwd_icon_d2' }, ch1: { src: 'icon_ch1_eps', grid: 'icon_ch1_om', model: 'meteoswiss_icon_ch1' }, eu: { src: 'icon_eu', grid: 'icon_eu', model: 'dwd_icon_eu' }, ifs: { src: 'ifs_hres', grid: 'ecmwf025', model: 'ecmwf_ifs025' }, aifs: { src: 'aifs_single', grid: 'ecmwf025', model: 'ecmwf_aifs025_single' } };
 const t1cells = loadTierCells('t1');
 for (const m of Object.values(MEMBERS)) {
   m.extract = loadExtract(m.grid);
@@ -82,8 +82,7 @@ for (const s of sites) {
   for (const k of Object.keys(cell?.sources ?? {})) srcKeysSeen.add(k);
   s.members = {};
   for (const [key, m] of Object.entries(MEMBERS)) {
-    // the AIFS has no t1 source entry of its own: it reads the IFS store cells (same 0.25-degree grid)
-    const src = cell?.sources?.[m.src] ?? (key === 'aifs' ? cell?.sources?.ifs_hres : null);
+    const src = cell?.sources?.[m.src];
     if (!src?.covered || !src.store?.length) { s.members[key] = null; continue; }
     const ks = src.store.map(([r, c]) => m.extract.idx.get(`${r}_${c}`)).filter((k) => k != null);
     const hv = ks.map((k) => m.hsurf[k]).filter((v) => v != null && fin(v)).map((v) => (v === -999 ? 0 : v));
@@ -92,7 +91,7 @@ for (const s of sites) {
 }
 function memberFile(m, varName, validMs) {
   const mk = `${m.model}|${varName}`;
-  if (!(mk in m.meta)) { const dir = join(HINDCAST_ROOT, 'cache', m.model, varName, 'series'); let L = null; for (const n of [3900, 10200, 2500, 1550, 4000, 4100]) { const p = join(dir, `chunk_${n}.hcv.gz`); if (existsSync(p)) { L = readHcv(p).header.chunkSeconds; break; } } m.meta[mk] = L; }
+  if (!(mk in m.meta)) { const dir = join(HINDCAST_ROOT, 'cache', m.model, varName, 'series'); const any = existsSync(dir) ? readdirSync(dir).find((x) => /^chunk_\d+\.hcv\.gz$/.test(x)) : null; m.meta[mk] = any ? readHcv(join(dir, any)).header.chunkSeconds : null; }
   const L = m.meta[mk]; if (!L) return null;
   const n = Math.floor(validMs / 1000 / L), key = `${mk}|${n}`;
   if (!m.files.has(key)) {
