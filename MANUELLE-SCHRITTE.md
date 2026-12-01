@@ -5329,3 +5329,12 @@ Nur gemessen und geprüft, nichts gebaut, nichts eingeschaltet, nichts gepusht (
 3. **E-NS-6 — die Spurenschwelle als Anzeige-Kante unter 2 000 m (V-NS-2)?** Am Hindcast halbiert sie die Fehlalarme (FAR 36 → 18 %) und trifft die Saisonsumme (+16 → 0 %), ändert die großen Tage nicht; ab 2 000 m schadet sie (Saison −15 %). Wenn ja: eigene Phase, Schwelle am Live-Sammler bestätigen.
 4. **Tag 3 an allen Feldern** braucht weiter ≈ 100 GB (dynamical) — nur mit deinem Go; der Live-Sammler (§140, E-NS-1) misst Tag 1–3 ohne diese Daten.
 5. Die Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` sind neu (ohne Schalter unverändert).
+
+## 142. F17 — gelernte Schneestufe, Nachtsitzung bei Schritt 2 gestoppt (`audit/fusion-17.md`), 2026-12-01
+
+Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15, die Nummer 17 nicht vergeben. Der Freeze steht (`audit/fusion-17/freeze-f17.json`, sha256 `eac0b328…`, Commit `796632c4`). Die Sitzung hielt an ihrer Regel „unter 3 GB frei“: der Rechner lag fünf Minuten lang bei 1,95–2,76 GB frei, belegt durch andere Sitzungen.
+
+1. **Fortsetzen:** Chrome-Fenster und alte Claude-Sitzungen schließen, bis ≥ 3 GB frei sind, dann die Sitzung ab Schritt 2 fortsetzen lassen (`audit/fusion-17/state.json`). Alternativ die Regel ändern: auf den Eigenbedarf des Laufs beziehen, ≈ 0,1–0,3 GB (V-F17-3).
+2. **Gate (a), dein Wort:** der Höhenwind 850/700 hPa liegt im Archiv (≈ 0,3 GB, ≈ 10 min), aber nicht im Würfel. Soll eine Würfelebene `u850/v850` kommen (Producer, V-F17-1)? Ohne sie rechnen alle Formen mit dem 10-m-Wind, und Smith & Barstad bleibt ein reines Skript.
+3. **Gate (b), dein Wort:** Tag 1/2 aus IFS/AIFS liegen für die 19 nahen Felder schon lokal (0 Byte, zwei Winter). Für alle 102 Felder wären es ≈ 100 GB / 8–10 h. Laden ja/nein?
+4. **E-NS-1 (§140) bleibt Voraussetzung:** ohne eingeplanten SLF-Sammler gibt es keine Tag-1-Messung vor einem Einschalten.

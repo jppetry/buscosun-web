@@ -8,6 +8,27 @@
     "a": "archive yes (~0.3 GB, 5-10 min), cube has no wind aloft -> way B",
     "b": "local for 19 near sites (IFS ENS, AIFS from 2024-04; ICON-EU from 2026-02-10), far sites ~100 GB"
    }
+  },
+  "1": {
+   "doneAt": "2026-12-01T20:37:59.528Z",
+   "gates": "in freeze-f17.json gates.a/b; report section 2"
+  },
+  "9": {
+   "doneAt": "2026-12-01T20:37:59.534Z",
+   "report": "audit/fusion-17.md",
+   "verdict": "not switchable (nothing measured)"
+  },
+  "2-partial": {
+   "doneAt": "2026-12-01T20:37:59.531Z",
+   "done": [
+    "grad.json (f17-grad.py)",
+    "alpineSnowTable.ts (f17-table.mjs, gradient only)",
+    "alpineSnow.ts",
+    "f17-replay.mjs written"
+   ],
+   "notDone": "replay near/far not run",
+   "stoppedBy": "free memory 1.95-2.76 GB < 3 GB for 5 min (other sessions)",
+   "resumeWith": "f17-replay.mjs --set=near then --set=far month by month in the foreground"
   }
  }
 }
