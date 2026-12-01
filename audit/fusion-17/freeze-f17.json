@@ -1,0 +1,127 @@
+{
+  "kind": "f17/freeze",
+  "id": "F17",
+  "candidate": "fusion-17k",
+  "frozenAt": "2026-12-01",
+  "note": "Frozen before any feature of F17 was computed and before any forecast of F17 stood next to a measurement. The NS replays (NS, NS2) and their published tables (report2.json, tables2.md, report3.json) were known; no F17 feature, fit or score existed. Verdicts are written by f17-judge.mjs from this file (sha256 LF-normalised in freeze-f17.sha256); the script refuses another freeze. No form is added, dropped or tuned after scoring. Nothing is switched on; FUSION_CURRENT stays 15; the number 17 is given only on Jan's word.",
+  "attribution": { "source": "WSL-Institut für Schnee- und Lawinenforschung SLF", "link": "https://www.slf.ch", "licence": "CC BY 4.0", "terms": "https://www.slf.ch/en/services-and-products/slf-data-service", "models": "Open-Meteo.com (CC BY 4.0) over AWS Open Data; DWD, MeteoSwiss, ECMWF model data; Copernicus DEM GLO-30 (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA)" },
+  "basedOn": { "nsFreeze": "566f93996ea5740c7ac502fffc5f343586b5985ee43d09b1ac78c4e255da014b", "truth": "readings, validity rule, windows W(D) = (D-1 06, D 06] UTC, events (HN >= 5 cm or HNW >= 5 mm), snow days (HN >= 1 cm), dry days (HN = 0 and HNW not positive) of freeze.json (NS), unchanged", "split": "sha256('ns-slf:' + id) as an integer, % 5 == 0 = held back (the NS rule)" },
+
+  "gates": {
+    "a": "Read before this freeze (listing of s3://openmeteo/data/<model>/, no data): wind u/v at 850 and 700 hPa exist for ICON-D2, ICON-EU, IFS, AIFS (not ICON-CH1); humidity at 850/700 exists and is already in the vault. Cost estimated from the NS2 transfer log (bytes per model-variable): about 0.3 GB and 5-10 min for the 102 sites, three winters. BUT the cube that buscosun Fusion reads at runtime carries no wind aloft (src/point/cubeFormat.ts: t/rh at 925/850/700 only). A feature on wind aloft could only enter the engine with a producer change (Jan's gate). Therefore ALL forms use way B: the 10-m wind of the Fusion 15 answer and the humidity at 850 hPa of the cube cell, both visible to the engine.",
+    "b": "Read before this freeze (headers of the local vault, no download): the dynamical.org runs in C:/dev/buscosun-hindcast/cache hold ALL leads at the vault cells — IFS ENS (control, 3-hourly leads, from 2024-04-01), AIFS single (6-hourly, from 2024-04-01), ICON-EU 5-day (hourly, from 2026-02-10 only). Days 1 and 2 of the coarse models are therefore local for the 19 near sites (0 bytes, winters 2024/25 and 2025/26; ICON-EU half a winter); the 83 far sites would need the same dynamical chunks as day 3 (about 100 GB, 8-10 h, NS section 5.6). Nothing is downloaded; Jan decides.",
+    "step6": "The linear orographic model (Smith & Barstad 2004) needs wind aloft as forcing; its field cannot enter the engine without the producer change of gate a. Step 6 is therefore run only AFTER step 8, if time remains, hard limit 2 h, and its candidate D is reported as a script result only (never in the engine of this session). Otherwise it is reported as open with the cost of gate a."
+  },
+
+  "data": {
+    "forecast": "buscosun Fusion 15 day 0, re-run by f17-replay.mjs exactly as the NS replay (eight issues per day on the day-0 series, lead 1..3 h; engine of the repository HEAD before any F17 change, stage of the register = 15, tables of fusion-12x, climatology of the nearest archive point), manual sites only, both roots (near: C:/dev/buscosun-hindcast, far: slf/hc2). Per hour of W(D) it stores the hour record of the new pure function snowStageHour(step) of src/pointForecast/fusion/alpineSnow.ts: precipitation mean, its p10 and p90, temperature mean, dew point mean, 10-m wind speed mean and direction, pSnow, the cube cell's rh850, and hModEff of the step. The daily features are computed from these 24 records by the same module (snowStageDay) that the engine calls — so the script and the engine share one code path",
+    "members": "raw members of the day-0 series as in NS (d2, ch1, eu, ifs: precipitation and snow water at the site's elevation, temperature rule) plus AIFS (ecmwf_aifs025_single, same rule, complete windows only). ch1 exists only from 2025-07-01 (test winter only) and is never a fitting input",
+    "check": "the replayed Fusion 15 snow water swT must equal the NS replay value at every site-day within 0.01 mm (rounding); otherwise stop",
+    "minSites": 60
+  },
+
+  "mask": {
+    "name": "ALPINE_SNOW_MASK (set)",
+    "rule": "a point is inside when lon in [5.9, 16.3], lat in [45.6, 48.0], the alpine class of the PG/NS split (ns-lib.mjs ALPINE lines) is not 'foreland', AND its elevation hTrue >= 800 m. Below 800 m the SLF set has 2 of 102 sites (no truth); outside the lines there is no truth",
+    "appliesTo": "precipitation only; only complete windows W(D) (24 consecutive hourly steps with a fused precipitation, 06 UTC to 06 UTC) of an answer; only windows whose forecast snow water SW >= 0.96 mm AND snow share SW/P >= 0.5 ('snow windows'). Every other window, hour, variable and point is untouched (factor exactly 1, no arithmetic on it)",
+    "rows": "fitting and scoring use the readings of the sites inside the mask (100 of 102); the two sites below 800 m are reported apart, unchanged"
+  },
+
+  "features": {
+    "fromRecords": {
+      "P": "sum of the hourly precipitation means (mm)",
+      "SW": "sum of precipitation mean x solidFraction(T) (temperature rule 2/0 degC of weathercore.mjs) — the snow water of NS (swT)",
+      "share": "SW / P",
+      "lnR": "ln(1 + R), R = sum over hours of (p90 - p10) / max(P, 0.1) — the spread of the Fusion distribution (the engine-visible expression of member disagreement)",
+      "T": "mean of the hourly temperature means (degC)",
+      "D": "mean of (T - Td) (K)",
+      "wind": "precipitation-weighted mean vector of the hourly 10-m wind (speed mean, direction from); plain mean when P < 0.1. V = its length (m/s); sector N [315,45), E [45,135), S [135,225), W [225,315) of its direction-from",
+      "m": "precipitation-weighted mean of the cube cell's rh850 / 100 (plain mean when P < 0.1); hours without rh850 take the fused humidity at 2 m; clamped to [0, 1.2]",
+      "dz": "(hTrue - mean hModEff of the window) / 1000 (km); 0 when hModEff is missing",
+      "U20": "(u * dh/dx + v * dh/dy) * m with (u, v) the wind vector toward (m/s) and grad h the gradient of GLO-30 smoothed with a Gaussian of FWHM 20 km, read bilinearly from the generated table ALPINE_SNOW_GRAD (0.1 deg grid over the mask box, int8 in units of 0.5 m/km); m/s",
+      "U5": "the same with FWHM 5 km — computed in the script for NS4 and the report only; NO form uses it (the engine carries only the 20-km table)",
+      "region": "north / inner / south by alpineOf (foreland would join north; none inside the mask)",
+      "season": "(D - 1 Nov of the winter) / 181"
+    },
+    "membersOnly": "d2, eu, ifs, aifs, ch1 snow water and precipitation per window — used by form C (script only) and by NS4"
+  },
+
+  "winters": { "all": ["2023/24", "2024/25", "2025/26"], "train": ["2023/24", "2024/25"], "test": "2025/26" },
+  "split": {
+    "train": "readings of in-mask sites NOT held back, winters 2023/24 and 2024/25",
+    "test": "readings of in-mask HELD-BACK sites (all winters) PLUS every in-mask reading of winter 2025/26; disjoint from train; never read before every parameter of A, B, C is fitted and frozen in memory",
+    "lowo": "second view, three folds: train = not-held-back in-mask sites of the two other winters, test = all in-mask sites of the left-out winter; the same fitting code; reported, no verdict from it"
+  },
+
+  "truth": {
+    "wObs": "w_obs = HNW where HNW > 0, else HN x rho / 100 (0 on a dry day). FITTING: rho = rho_train = sum HNW / sum HN over the train events with HNW > 0 and HN > 0. SCORING: rho measured on the scored set (NS3)",
+    "snowObs": "HN >= 1 cm"
+  },
+
+  "forms": {
+    "snowWindow": "a forms acts only on snow windows (mask.appliesTo); every other row keeps k = 1",
+    "A": {
+      "name": "occurrence only",
+      "model": "probit P(HN >= 1 cm | x_A) fitted by IRLS (maximum likelihood) on the train snow windows; standard errors from the inverse Fisher information",
+      "xA": ["1", "ln(1+SW)", "ln(1+P-SW)", "share", "lnR", "T", "D", "V", "m", "U20", "dz", "inner", "south", "season", "season^2"],
+      "cut": "keep the window when p_hat >= c, else k = 0. c = min(0.5, the largest c on a 0.01 grid for which the train POD (all train snow days, forecast snow day = SW' >= 0.96) stays >= 0.92)",
+      "amount": "untouched on kept windows (k = 1)"
+    },
+    "B": {
+      "name": "A + amount",
+      "model": "after A: quasi-Poisson GLM with log link and offset ln(SW), fitted by IRLS on the train snow windows that A KEEPS (including kept windows without observed snow, w_obs = 0) — so the fitted sum equals the observed sum on train. Standard errors: quasi-likelihood (Pearson dispersion) from the inverse Fisher information",
+      "xB": ["1", "U20", "lnR", "dz", "inner", "south"],
+      "apply": "k = 0 where A drops, k = exp(x_B . beta) where A keeps; k clamped to [0.25, 4] (set)"
+    },
+    "C": {
+      "name": "B + member weights by wind sector x region (SCRIPT ONLY: the cube carries no single members; C can never enter the engine of this session)",
+      "base": "SW_C = sum over m in {f15, d2, eu, ifs, aifs} of w_m(sector, region) x SW_m, w >= 0 by non-negative least squares of w_obs on the member snow waters over the train snow windows that A keeps and whose five members are all present; a sector x region cell with < 100 such rows takes its region's weights (all sectors), a region with < 100 the global weights",
+      "then": "the GLM of B refitted with offset ln(SW_C) on the same rows; k_C = SW_C x exp(x_B . beta_C) / SW, clamped like B; rows without all five members fall back to B",
+      "note": "IFS exists from 2024-01-25 and AIFS from the start of its series in the vault; rows before are B rows"
+    },
+    "noOther": "No other form, feature, interaction or cut. Coefficients are reported with standard errors; none is dropped after the fact"
+  },
+
+  "marks": {
+    "set": "test set of the lead, in-mask readings, Fusion 15 day 0 uncorrected (raw) against each candidate",
+    "within": "share of events with HNW > 0 whose forecast water / HNW lies in [1/1.5, 1.5]",
+    "mae": "mean |forecast water - w_obs| over ALL valid test readings (dry days count with w_obs = 0); the event MAE (events with HNW > 0) is reported next to it",
+    "pod": "observed snow days with forecast depth >= 1 cm (water >= 0.96 mm) / observed snow days",
+    "far": "forecast snow days without observed snow day / forecast snow days",
+    "season": "sum of forecast water over the scored readings / sum of w_obs over them - 1 (rho measured on the scored set)",
+    "southBias": "water event-sum bias (sum forecast / sum HNW - 1 over events with HNW > 0) at the south-alpine sites",
+    "subsets": "all; sites >= 2000 m; region north / inner / south; held-back sites apart; winter 2025/26 of the not-held-back sites apart",
+    "conditional": "forecast-conditional view: bins of forecast water [0.96,2), [2,5), [5,10), [10,20), >= 20 mm — n, mean forecast, mean w_obs, ratio, share with observed snow day; and dry forecast (< 0.96) — share with observed snow day. Raw and every candidate",
+    "bootstrap": "sites resampled with all their test readings, 2000 draws (mulberry32 seeded by fnv1a of the tag), 5..95 % (a 90 % range) of candidate minus raw for within, mae (relative), far, pod, season, southBias"
+  },
+
+  "switchable": {
+    "rule": "ALL of the following on the test set against raw; marks 1-7 are judged by f17-judge.mjs, mark 8 by the Pruefstand of step 8 for the engine candidate only",
+    "1_within": "within up by >= 8 points",
+    "2_mae": "mae down by >= 10 % (relative)",
+    "3_far": "far down by >= 10 points AND pod >= 0.90",
+    "4_season": "|season| <= 10 %",
+    "5_south": "|southBias candidate| <= 0.5 x |southBias raw|; with fewer than 30 south events the mark is 'thin' and red",
+    "6_ge2000": "at sites >= 2000 m not worse on any of: within (not lower), mae (not higher), far (not higher), pod (>= 0.90), |season| (not above max(|raw season|, 10 %))",
+    "7_permutation": "permutation control: the truth of each train site is permuted across that site's train days (seed fnv1a('f17-perm')), A, B, C refitted the same way and applied to the test set; the control passes when the permuted candidate gains less than +2 points in within AND less than 3 % in mae against raw",
+    "8_pruefstand": "step 8: precipitation of the engine candidate outside the mask byte-identical to Fusion 15, and inside the mask on W1 not worse (Pruefstand protocol P1 marks for precipitation)",
+    "verdictWords": { "switchable": "marks 1-7 all green (switchable on day 0, mark 8 pending step 8)", "partly": "not switchable, at least one of marks 1-5 green; the line names the green marks", "not": "none of marks 1-5 green" }
+  },
+
+  "engine": {
+    "candidate": "the engine candidate is the best of A and B by this order: switchable before partly before not; within the same word, more green marks 1-6; tie: lower test mae. C is script only. If neither A nor B is at least partly better, steps 6-8 are skipped",
+    "option": "FuseCubeOptions.alpineSnow (0 = off, default; 1 = form A, 2 = form B), register entry n 17 as candidate 'fusion-17k' with value 0; table generated into src/pointForecast/fusion/alpineSnowTable.ts by a script, never edited by hand",
+    "action": "on a snow window inside the mask: every hourly precipitation distribution of the window is multiplied by the window's k (all quantiles and the mean scale; k = 0 makes the hours dry), so the hourly shape is kept and p10/p90 follow; pSnow, temperature and every other variable unchanged",
+    "fallback": "URL switch ?asnow=0 (CubeIo) takes the option back when it is ever switched on",
+    "identity": "option off = Fusion 15 byte for byte: JSON of the full answers of the HEAD engine (git worktree of the commit before the change) and of the changed engine with the option off, on hindcast slots (full horizon calls at the SLF sites) and on archive days, compared byte for byte; negative control: the option on gives a different answer on at least one snow window inside the mask, and an identical one outside the mask",
+    "replay": "step 8a: the stored hour records of the replay with the engine's own snowStageDay + table give the corrected window; it must reproduce the judged numbers of step 5 (reported: largest difference)"
+  },
+
+  "day3": "the 19 near sites carry day 3 (stage 2/3) in the NS replay; step 8c applies the day-0 engine candidate to their day-3 windows with the features of that answer where they exist (wind, humidity of stage 2/3), reported apart and marked thin; no verdict",
+  "transfer": "step 8d: the day-0 and day-3 gains are set side by side; the range between them is reported as an ESTIMATE for days 1-2, labelled as such",
+  "caveats": [
+    "Day 0 of the vault is near an analysis (lead 1..3 h); a gain there is not a gain at day 1.",
+    "Switzerland is the only truth; the mask reaches into Austria and Germany without a measurement there.",
+    "The forms use the 10-m wind (way B); a feature on wind aloft would need a cube layer (producer change)."
+  ]
+}

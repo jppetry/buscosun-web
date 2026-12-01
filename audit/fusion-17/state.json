@@ -1,0 +1,13 @@
+{
+ "kind": "f17/state",
+ "steps": {
+  "0": {
+   "doneAt": "2026-12-01T20:15:28.264Z",
+   "freeze": "eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e",
+   "gates": {
+    "a": "archive yes (~0.3 GB, 5-10 min), cube has no wind aloft -> way B",
+    "b": "local for 19 near sites (IFS ENS, AIFS from 2024-04; ICON-EU from 2026-02-10), far sites ~100 GB"
+   }
+  }
+ }
+}
