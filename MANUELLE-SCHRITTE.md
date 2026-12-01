@@ -5330,11 +5330,15 @@ Nur gemessen und geprüft, nichts gebaut, nichts eingeschaltet, nichts gepusht (
 4. **Tag 3 an allen Feldern** braucht weiter ≈ 100 GB (dynamical) — nur mit deinem Go; der Live-Sammler (§140, E-NS-1) misst Tag 1–3 ohne diese Daten.
 5. Die Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` sind neu (ohne Schalter unverändert).
 
-## 142. F17 — gelernte Schneestufe, Nachtsitzung bei Schritt 2 gestoppt (`audit/fusion-17.md`), 2026-12-01
+## 142. F17 — gelernte Schneestufe, Kandidat `fusion-17k` gemessen und beurteilt: nicht einschaltbar (`audit/fusion-17.md`), 2026-12-01
 
-Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15, die Nummer 17 nicht vergeben. Der Freeze steht (`audit/fusion-17/freeze-f17.json`, sha256 `eac0b328…`, Commit `796632c4`). Die Sitzung hielt an ihrer Regel „unter 3 GB frei“: der Rechner lag fünf Minuten lang bei 1,95–2,76 GB frei, belegt durch andere Sitzungen.
+Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15. Der Registereintrag n 17 steht als Kandidat mit Wert 0. Freeze `eac0b328…` (`796632c4`). Lokale Commits: `5a01220f`, `04dd6458`, `43821732`, `b2139eb6`, `aa21757f` und der Bericht.
 
-1. **Fortsetzen:** Chrome-Fenster und alte Claude-Sitzungen schließen, bis ≥ 3 GB frei sind, dann die Sitzung ab Schritt 2 fortsetzen lassen (`audit/fusion-17/state.json`). Alternativ die Regel ändern: auf den Eigenbedarf des Laufs beziehen, ≈ 0,1–0,3 GB (V-F17-3).
-2. **Gate (a), dein Wort:** der Höhenwind 850/700 hPa liegt im Archiv (≈ 0,3 GB, ≈ 10 min), aber nicht im Würfel. Soll eine Würfelebene `u850/v850` kommen (Producer, V-F17-1)? Ohne sie rechnen alle Formen mit dem 10-m-Wind, und Smith & Barstad bleibt ein reines Skript.
-3. **Gate (b), dein Wort:** Tag 1/2 aus IFS/AIFS liegen für die 19 nahen Felder schon lokal (0 Byte, zwei Winter). Für alle 102 Felder wären es ≈ 100 GB / 8–10 h. Laden ja/nein?
-4. **E-NS-1 (§140) bleibt Voraussetzung:** ohne eingeplanten SLF-Sammler gibt es keine Tag-1-Messung vor einem Einschalten.
+1. **Zur Kenntnis — Urteil:** A nicht besser; B (Motorkandidat) teilweise besser, nur die Saison (+15 → +2 %), dafür innerhalb ×1,5 −5 Punkte und Ereignis −24 → −31 %; C (nur Skript) teilweise besser beim FAR (−11 Punkte bei POD 90 %). Keine Form ist einschaltbar.
+2. **Zur Kenntnis — wichtigster Befund (V-F17-6):** Sagt Fusion 15 ab 5 mm Schnee, fallen im Mittel 94–98 % davon. Die Ereignis-Lücke von NS ist vor allem Auswahl. Der echte Fehler sind Vorhersagen von 1–2 mm, bei denen es nur an jedem vierten Tag schneit.
+3. **E-F17-1 — Kandidat behalten oder zurücknehmen?** Die Option `alpineSnow` (aus) ist im Code, die Identität ist gezeigt (Option aus = Fusion 15 bytegleich, 1 658 Antworten). Sie kostet ≈ 7 KB gzip, und das Budget totalJs ist rot: 2 132,2 / 2 124 KB, Grenze nicht angehoben. Empfehlung: zurücknehmen (`b2139eb6` revert), weil sie nicht einschaltbar ist. Die Skripte und das Urteil bleiben.
+4. **Prüfstand (Schritt 8b) offen:** Er registriert nur bei sauberem `src/`. Die Tour-Linie einer anderen Sitzung liegt uncommittet in `src/route/`. Wenn du W1 in der Maske noch sehen willst: die Linie committen, dann `--registriere=fusion-15`, `--registriere=fusion-17k`, `--kandidat=fusion-17k --modus=voll`.
+5. **Gate (a), dein Wort:** Höhenwind als Würfelebene `u850/v850` (Producer, V-F17-1) — die Voraussetzung für Smith & Barstad (Schritt 6, offen) im Motor.
+6. **Gate (b), dein Wort:** Tag 1/2 aus IFS/AIFS für alle 102 Felder, ≈ 100 GB / 8–10 h — laden ja oder nein? Lokal liegen sie für 19 Felder bereits.
+7. **E-NS-1 (§140) bleibt offen:** Ohne Sammler gibt es keine Messung an Tag 1.
+8. Der Worktree `C:\dev\buscosun-pruefstand\worktrees\f17-base-43821732` (Basis der Identitätsprüfung) kann mit `git worktree remove` weg.

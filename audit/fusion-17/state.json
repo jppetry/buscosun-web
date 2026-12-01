@@ -43,15 +43,26 @@
    },
    "engineCandidate": "B"
   },
+  "6": {
+   "doneAt": "2026-12-01T22:25:20.180Z",
+   "status": "open (wind aloft not in cube; script only)"
+  },
   "7": {
    "doneAt": "2026-12-01T22:21:47.338Z",
    "identity": "audit/fusion-17/identity.json",
    "commit": "b2139eb6"
   },
+  "8": {
+   "doneAt": "2026-12-01T22:25:20.177Z",
+   "a": "exact by construction + consistency 0 mismatch in 41 windows",
+   "b": "outside mask byte-identical (identity); W1 inside OPEN: run.mjs --registriere refuses, foreign uncommitted src/route",
+   "c": "stage cannot act on t2/t3 (3-hourly): day 3 = Fusion 15",
+   "d": "estimate between 0 and day-0 effect"
+  },
   "9": {
-   "doneAt": "2026-12-01T20:37:59.534Z",
+   "doneAt": "2026-12-01T22:25:20.182Z",
    "report": "audit/fusion-17.md",
-   "verdict": "not switchable (nothing measured)"
+   "verdict": "not switchable"
   },
   "2-partial": {
    "doneAt": "2026-12-01T20:37:59.531Z",
