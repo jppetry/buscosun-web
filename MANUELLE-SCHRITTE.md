@@ -5309,3 +5309,13 @@ Nur gemessen und geplant, nichts eingeschaltet, nichts gepusht (Commits lokal au
 3. **E-PG-3 — Anströmung archivieren (Voraussetzung für 2).** Je Gletscherregion und Stunde eine Säule aus `atmo/v1` nach `buscosun-archiv`. Ohne das gibt es in einigen Wochen keine Ereignisse mit Wind, an denen sich das Modell fitten ließe. Eingriff in einen Archiv-Workflow = dein Gate.
 4. **Zur Kenntnis (V-PG-2):** `buscosun-archiv` hält am 29. und 30.11. keinen 17-UTC-Lauf der Schattenpaare (nur 05 bzw. 16 UTC) — die 24-h-Fenster der Linie GM reißen dort.
 5. **Push** von `main` nach Belieben; die Commits tragen nur `audit/niederschlag-hoehe*`, `CLAUDE.md` und diese Datei.
+
+## 140. Neuschnee gegen die SLF-Messfelder, NS — Sammler einplanen, Nachziehen entscheiden (`audit/neuschnee-slf.md`), 2026-12-01
+
+Nur gemessen, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). Rohdaten des SLF liegen nur in `C:\dev\buscosun-glacier-cache\slf\`.
+
+1. **E-NS-1 — den täglichen Sammler einplanen (eilt: jeder Tag ohne ihn fehlt in der 14-Tage-Wertung).** Einmal als Administrator in PowerShell die vier Zeilen aus `audit/neuschnee-slf.md` §6 (`Register-ScheduledTask … buscosun-ns-collect`, täglich 06:40 Ortszeit, weckt den Rechner). Ein Lauf dauert rund 30 Sekunden und schreibt `slf\fc\<Datum>.json`. Probe von Hand: `node --experimental-strip-types --import ./scripts/lib/register-ts.mjs audit/neuschnee-slf/ns-collect.mjs` — zwischen 04:00 und 07:00 Ortszeit, sonst trägt die Datei `late` und Tag 1 zählt nicht.
+2. **Nach 14 gesammelten Tagen (frühestens 15.12.):** die zwei Historien-Dateien neu holen (Befehle in §6) und `node audit/neuschnee-slf/ns-score.mjs --source=live` starten — oder mir sagen, ich werte dann. Ergebnis `report-live.json`, getrennt vom Rückblick.
+3. **E-NS-2 — die 83 Messfelder ohne Hindcast-Punkt nachziehen?** Im Rückblick stehen nur 19 von 102 Messfeldern, ab 2 000 m nur das Weissfluhjoch. Tag 0 für die übrigen: ≈ 3,6 GB Transfer, ≈ 4 Stunden, eigener zweiter Hindcast-Ordner (der bestehende bleibt unberührt). Tag 3: ≈ 100 GB — nur mit deinem ausdrücklichen Go.
+4. **E-NS-3 / E-NS-4 — zur Bestätigung:** `GLACIER_WEATHER_PHASE` bleibt `temperature` (`psnow` trennt im mittleren Temperaturbereich nicht); kein Faktor auf den Neuschnee der Leiter (an Ereignistagen fehlt ein Drittel Wasser, die Saisonsumme liegt aber nicht zu niedrig).
+5. **Zur Kenntnis:** Fusion 15 und 14 sind im Hindcast an den Punkten der Leiter gleich (V-NS-1); buscosun Fusion zeigt an 18 % der trockenen Tage mindestens 1 mm Neuschnee-Wasserwert (V-NS-2) — eine Anzeige-Kante wie beim Regen wäre der kleinste Eingriff, nur auf dein Wort.
