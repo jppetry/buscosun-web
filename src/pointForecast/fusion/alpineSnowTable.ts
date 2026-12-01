@@ -5,7 +5,7 @@
  * 0.1-degree nodes of ALPINE_SNOW_BOX (105 × 25), int8 in units of 0.5 m/km, interleaved gx, gy, rows from the south.
  * measured (terrain). Max |g| 62.95 m/km, clipped 0. Copernicus DEM GLO-30: © DLR e.V. 2010-2014 and © Airbus Defence
  * and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA.
- * ALPINE_SNOW_COEFS: forms A (probit + cut) and B (log-linear amount) fitted on the SLF train set — not fitted yet.
+ * ALPINE_SNOW_COEFS: forms A (probit + cut) and B (log-linear amount) fitted on the SLF train set — audit/fusion-17/fit.json sha256 2152695782f5f9af328c4474bee28a3c6e8b35c52d87025483d36b535edded22 (freeze eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e).
  */
 import type { SnowCoefs, SnowGrad } from './alpineSnow';
 
@@ -19,4 +19,4 @@ export const ALPINE_SNOW_GRAD20: SnowGrad = Object.freeze({
   lon0: 5.9, lat0: 45.6, step: 0.1, nLon: 105, nLat: 25,
   at(i: number, j: number): [number, number] { const k = 2 * (j * 105 + i), a = g20(); return [a[k] * 0.5, a[k + 1] * 0.5]; },
 });
-export const ALPINE_SNOW_COEFS: SnowCoefs | null = null;
+export const ALPINE_SNOW_COEFS: SnowCoefs | null = {"a":{"beta":[-5.4895377726090056,1.4464049169347415,-0.5027547109231609,-0.38695643914249245,1.0928503536099903,-0.07374449434364908,0.0620039143630292,-0.07284830353615399,2.5644632050759193,-0.32808550692014954,1.1946416134632867,0.3053032836205428,0.017133192793240996,0.4192207555008395,0.6197820105736241],"cut":0.3},"b":{"beta":[-1.5279704449866003,0.5396673408458306,1.1464137606302194,0.6277168368994271,0.15529794823705498,0.3237671612086902]}};

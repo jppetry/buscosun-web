@@ -104,7 +104,9 @@ import { decodeGrayPngBrowser, decodeRgbaPngBrowser } from '../point/client/brow
 import { pfStationSourceFrom, pfClimaGridFrom, pfIncaAnchorFrom, pfHourMeanFrom, pfAnchorAtObsFrom, pfObsStoreFrom, pfObsDenseFrom, pfObsVarFrom, pfAnchorBeforeAxisFrom, pfSigmaScaleHourFrom, pfRucMemberFrom } from './pfFlags';
 import { OBS_DENSE_MAX, OBS_VAR_MAX_AGE_MS, OBS_PRODUCT_MAX_AGE_MS, OBS_MTN_ADD, OBS_MTN_DIR, OBS_ROAD_DIR, obsMountainCovers, obsRoadCovers, loadObsMountain, loadObsRoad, loadObsStore, obsTempPool, type ObsTempCandidate } from '../sources/obsStore';
 import { INCA_BOUNDS } from '../sources/geosphereInca';
-import { fusionStage, fusionStageIo, fusionStageNote } from './fusion/fusionRelease';
+import { fusionStage, fusionStageIo, fusionStageNote, FUSION17K_ALPINE_SNOW_FORM } from './fusion/fusionRelease';
+import { completeWindowsOf, insideAlpineSnowMask, scalePrecipDist, snowFactorOf, snowStageDay, snowStageHour } from './fusion/alpineSnow';
+import { ALPINE_SNOW_COEFS, ALPINE_SNOW_GRAD20 } from './fusion/alpineSnowTable';
 
 const H = 3_600_000;
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -572,6 +574,13 @@ export interface FuseCubeOptions {
    * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Without the option ⇒ byte-identical to Fusion 14.
    */
   valleyCaseA?: boolean;
+  /**
+   * Candidate `fusion-17k` (phase F17, register entry n 17, value 0 = NOT a stand; `audit/fusion-17.md`): the learned snow stage in the
+   * Alps (`fusion/alpineSnow.ts`). 1 = form A (snow day kept or dropped), 2 = form B (A + amount). Only inside the Alpine mask, only on
+   * complete windows 06–06 UTC of hourly fused steps that are snow windows; one factor per window on every hourly precipitation
+   * distribution of it. Absent or 0 ⇒ nothing of the stage runs (byte-identical to Fusion 15).
+   */
+  alpineSnow?: 0 | 1 | 2;
   /** AP3: PAP 3 (Nachbargewichtung) anwenden, wenn die Reihe Nachbarn trägt (Voreinstellung ja). `false` = die nächste Zelle (N = 1). */
   grid?: boolean;
   /** AP6: PAP 6 — σ des Cube-Members aus dem Cube, Konsistenz-Ops, Konfidenz (Voreinstellung ja). `false` = Streuungs-Prior des Motors (AP3-Verhalten). */
@@ -1066,6 +1075,31 @@ export function climaGridMonthlyAt(col: Record<string, number | null> | null | u
 function doyOf(ms: number): number {
   const d = new Date(ms);
   return Math.floor((ms - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86_400_000) + 1;
+}
+
+/**
+ * Candidate `fusion-17k` (F17, `fusion/alpineSnow.ts`): one factor per complete snow window W(D) of the answer, on every hourly
+ * precipitation distribution of that window (the hourly shape stays; mean and quantiles follow). Outside the mask, without a table or
+ * on a window that is no snow window nothing changes. A window holding a precipitation family that cannot be scaled exactly is left
+ * whole and counted. Returns the note.
+ */
+function applyAlpineSnow(steps: CubeStep[], lat: number, lon: number, hTrue: number | null, form: 1 | 2): string {
+  const tag = `alpineSnow (Kandidat fusion-17k, Form ${form === 2 ? 'B' : 'A'})`;
+  if (!ALPINE_SNOW_COEFS) return `${tag}: keine Koeffizienten in der Tabelle ⇒ unverändert`;
+  if (!insideAlpineSnowMask(lat, lon, hTrue)) return `${tag}: Punkt außerhalb der Alpenmaske ⇒ unverändert`;
+  const wins = completeWindowsOf(steps, snowStageHour);
+  let snow = 0, dropped = 0, scaled = 0, notScalable = 0;
+  for (const w of wins) {
+    const day = snowStageDay(w.hours, { lat, lon, hTrueM: hTrue as number, endMs: w.endMs }, ALPINE_SNOW_GRAD20);
+    const k = snowFactorOf(day, form, ALPINE_SNOW_COEFS);
+    if (k === 1) continue;
+    snow++;
+    const dists = w.idx.map((i) => scalePrecipDist(steps[i].fused!.precipitation!.dist, k));
+    if (dists.some((d) => d == null)) { notScalable++; continue; }
+    w.idx.forEach((i, n) => { const f = steps[i].fused!; steps[i] = { ...steps[i], fused: { ...f, precipitation: { ...f.precipitation!, dist: dists[n]! } } }; });
+    if (k === 0) dropped++; else scaled++;
+  }
+  return `${tag}: ${wins.length} vollständige Fenster 06–06 UTC, ${snow} korrigiert (${dropped} als kein Schneetag, ${scaled} Menge)${notScalable ? `, ${notScalable} nicht skalierbar unverändert` : ''}`;
 }
 
 export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}): CubeFusionResult {
@@ -2294,6 +2328,8 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
     steps.push(...out);
   }
 
+  // Candidate fusion-17k (F17): the learned snow stage — only with the option; without it nothing of this runs.
+  if (opts.alpineSnow === 1 || opts.alpineSnow === 2) notes.push(applyAlpineSnow(steps, lat, lon, hTrue, opts.alpineSnow));
   if (stackOn) notes.push(stationValueApplied());
   if (windShrinkFromH != null) notes.push(`priorShrinkWindFromH: Klimatologie-Schritt für Wind/Böe an ${windShrinkCount.kept} Schritten ab ${windShrinkFromH} h behalten, an ${windShrinkCount.dropped} davor ausgelassen`);
   if (sigmaInflateFromH != null) notes.push(`sigmaInflate: σ geweitet an ${sigmaInflateCount.t} T- und ${sigmaInflateCount.wind} Wind-Schritten ab ${sigmaInflateFromH} h${sigmaInflateCount.windSkipped ? `; ${sigmaInflateCount.windSkipped} Wind-Schritte mit Rice-Verteilung unverändert` : ''}`);
@@ -2684,6 +2720,12 @@ export interface CubeIo {
    * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
    */
   valleyCaseA?: boolean;
+  /**
+   * Candidate `fusion-17k` (register entry n 17, `FuseCubeOptions.alpineSnow`): `true` turns the snow stage on (form of the candidate)
+   * while the entry is off by value (`?asnow=1`, for testing); `false` is its named fallback once it is ever on (`?asnow=0`). Without the
+   * field the stage decides.
+   */
+  alpineSnow?: boolean;
 }
 
 /** AP13: der Anteil der Io-Optionen am Cache-Schlüssel — leer ohne Optionen (byte-gleicher Schlüssel wie bisher). */
@@ -2718,10 +2760,12 @@ export function cubeIoVariantKey(io: CubeIo): string {
   const vca = io.valleyCaseA === true ? 'vca' : io.valleyCaseA === false ? 'vca0' : null;
   // Fusion 15 candidate, part 3: the road measurements, on or switched back — another product either way; no suffix without the field.
   const road = io.obsRoad === true ? 'road' : io.obsRoad === false ? 'road0' : null;
-  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road) return '';
+  // Candidate fusion-17k, the snow stage: on for testing or switched back — another product either way; no suffix without the field.
+  const asn = io.alpineSnow === true ? 'asnow' : io.alpineSnow === false ? 'asnow0' : null;
+  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road && !asn) return '';
   const stable = (o: Record<string, unknown>): string => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   // Ohne `crossChunk` exakt der Schlüssel von AP13 (keine Verschiebung bestehender Einträge).
-  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}`;
+  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}${asn ? `|${asn}` : ''}`;
 }
 
 /** V-FI-17: so lange (ab Start) wartet der nicht-progressive Modus höchstens auf z0 — nie länger als `OBS_GRACE_MS` nach dem Bündel (set). */
@@ -3054,6 +3098,8 @@ export function defaultCubeIo(): CubeIo {
     ...(valleyFlag != null ? { valleyCaseA: valleyFlag } : {}),
     // Fusion 15 candidate, part 3: `?swis=1` / `?swis=0` (no entry otherwise, key unchanged).
     ...(roadFlag != null ? { obsRoad: roadFlag } : {}),
+    // Candidate fusion-17k: `?asnow=1` turns the snow stage on for testing, `?asnow=0` is its fallback (no entry otherwise, key unchanged).
+    ...(alpineSnowFlag != null ? { alpineSnow: alpineSnowFlag } : {}),
     // AX-8: `?st=s` / `?st=fresh` schalten das Stationsprodukt um; ohne Schalter MOSMIX-L (kein Eintrag, Schlüssel unverändert).
     ...(stationSourceFlag !== 'mosmix_l' ? { stationSource: stationSourceFlag } : {}),
   };
@@ -3078,6 +3124,7 @@ const onOffFlag = (name: string): boolean | null => {
 const mountainFlag = onOffFlag('mtn');
 const valleyFlag = onOffFlag('valley');
 const roadFlag = onOffFlag('swis');
+const alpineSnowFlag = onOffFlag('asnow');
 
 interface CubeCacheEntry { hours: number; forecast: PointForecast; ts: number; update?: Promise<PointForecast | null> }
 const CUBE_CACHE = new Map<string, CubeCacheEntry>();
@@ -3195,6 +3242,11 @@ function forecastFromBundle(
   if (io.valleyCaseA === true && stageFuse.valleyCaseA !== true) {
     stageFuse.valleyCaseA = true;
     input.notes.push('valleyCaseA: Talregel zum Testen an — unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (Kandidat Fusion 15, kein Stand)');
+  }
+  // Candidate fusion-17k, the snow stage: `?asnow=1` for testing while the entry is off (its fallback `false` acts through the register).
+  if (io.alpineSnow === true && !stageFuse.alpineSnow) {
+    stageFuse.alpineSnow = FUSION17K_ALPINE_SNOW_FORM;
+    input.notes.push(`alpineSnow: gelernte Schneestufe zum Testen an (Kandidat fusion-17k, Form ${FUSION17K_ALPINE_SNOW_FORM === 2 ? 'B' : 'A'}, kein Stand)`);
   }
   // E-AX-16: der Leser hat die Stundenmittel des Spiegels geholt (wo der Slot sie führt) — der Motor muss sie als Stundenmittel lesen.
   if (io.nowcastHourMean) {
