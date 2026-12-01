@@ -183,20 +183,9 @@ export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 1;
  * `?swis=0` is the fallback to Fusion 15; while off, `?swis=1` turns it on for testing. Not measured on the bench.
  */
 export const FUSION16_OBS_ROAD: 0 | 1 = 0;
-/**
- * Candidate `fusion-17k` — the learned snow stage in the Alps (phase F17, 01.12.2026, `audit/fusion-17.md`, frozen rule
- * `audit/fusion-17/freeze-f17.json` sha256 eac0b328…; value 0 = NOT a stand, the number 17 is given only on Jan's word). Inside the
- * Alpine mask (`fusion/alpineSnow.ts`), on complete snow windows 06–06 UTC: form B of the frozen candidates (probit keeps or drops the
- * snow day, a log-linear factor corrects the amount of a kept one), fitted on the SLF manual sites (train) and judged on the held-back
- * test set: „partly better" (season sum +15 → +2 %; within ×1,5 and the event bias worse), NOT switchable by the frozen marks.
- * `?asnow=1` turns it on for testing; once on, `?asnow=0` is the fallback to Fusion 15.
- */
-export const FUSION17_ALPINE_SNOW: 0 | 1 | 2 = 0;
-/** The form the candidate would switch on (2 = B, the engine candidate of the judgement, report-f17.json `engineCandidate`). */
-export const FUSION17K_ALPINE_SNOW_FORM: 1 | 2 = 2;
 
 /** The `CubeIo` fields a stand (or the reader part of a stand) can be taken back with (`false` = the named fallback). */
-export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad' | 'alpineSnow';
+export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad';
 
 export interface FusionRelease {
   /** The number of the stand: „buscosun Fusion <n>". Ascending, without gaps. */
@@ -297,13 +286,6 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
     note: 'Temperatur in DE zusätzlich aus den Straßenwetterstationen (obs/v1r: SWIS nach Prüfkette und Versatz), im selben Pool wie die Bergstationen',
     io: { key: 'obsRoad', set: true, flag: '?swis=0' },
     offLabel: 'Straßenmessungen per Schalter aus', needs: 'measurement',
-  },
-  {
-    n: 17, publicLabel: 'Schnee in den Alpen gelernt', date: '2026-12-01', ref: 'Kandidat fusion-17k (Phase F17, audit/fusion-17.md; Freeze eac0b328…): Form B am SLF-Testsatz „teilweise besser" (nur Saisonsumme), nicht einschaltbar; Wert aus, kein Stand, Nummer erst mit Jans Wort',
-    option: 'alpineSnow', value: FUSION17_ALPINE_SNOW,
-    note: 'gelernte Schneestufe in den Alpen: je vollständigem Schneefenster 06–06 UTC ein Faktor auf den Niederschlag (Schneetag behalten oder nicht, Menge log-linear), nur in der Alpenmaske',
-    io: { key: 'alpineSnow', flag: '?asnow=0' },
-    offLabel: 'Schneestufe per Schalter aus',
   },
 ] as const);
 
