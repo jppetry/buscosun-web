@@ -1,0 +1,20 @@
+{
+  "kind": "ns5/freeze",
+  "id": "NS5",
+  "frozenAt": "2026-12-01",
+  "note": "Frozen before the forecast-conditional table of NS5 was computed. Known before: the F17 conditional view on the F17 TEST set with the bins 0.96-2 / 2-5 / 5-10 / 10-20 / >= 20 mm (tables-f17.md). The bins, sets, threshold rule and words below are fixed here; ns5-conditional.mjs writes the table and picks the threshold by this rule.",
+  "attribution": { "source": "WSL-Institut für Schnee- und Lawinenforschung SLF", "link": "https://www.slf.ch", "licence": "CC BY 4.0" },
+  "basedOn": { "nsFreeze": "566f93996ea5740c7ac502fffc5f343586b5985ee43d09b1ac78c4e255da014b", "f17Freeze": "eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e" },
+  "data": "C:/dev/buscosun-glacier-cache/slf/f17/features.json: every valid reading (NS rule) of the 102 SLF manual sites in the winters 2023/24, 2024/25, 2025/26 with a complete day-0 window of buscosun Fusion 15 (forecast = SW, the snow water by the temperature rule, identical to the NS replay swT). Descriptive: nothing is fitted, all rows are used",
+  "forecast": "SW in mm water equivalent (the quantity the glacier ladder shows as 'Neuschnee als Wasserwert')",
+  "bins": [[0, 0.5], [0.5, 1], [1, 2], [2, 5], [5, 10], [10, null]],
+  "truth": { "snowDay": "HN >= 1 cm", "water": "w_obs = HNW where HNW > 0, else HN x rho / 100 (rho measured on the set: sum HNW / sum HN over its events with both > 0); 0 on a dry day" },
+  "perBin": "n, share of days with measured snow (HN >= 1 cm), median / p10 / p90 of w_obs, mean forecast, mean w_obs, mean w_obs / mean forecast; median HN (cm) for reference",
+  "sets": { "all": "all 102 sites", "ge2000": "sites >= 2000 m", "south": "south-alpine sites (ns-lib alpineOf)", "notSouth": "all but south-alpine, for the comparison" },
+  "southGap": "the gap 'survives' in this view when, in BOTH bins 5-10 and > 10 mm, the south ratio mean w_obs / mean forecast is at least 0.15 above the ratio of notSouth (fewer than 30 days in a bin: thin, not judged)",
+  "threshold": {
+    "rule": "T = the largest edge e in {0.5, 1, 2, 5} such that EVERY bin below e has a snow-day share < 0.5 on the set 'all'; if no such edge exists T = 0.5. A ladder day is a trace day when 0.05 <= expected < T, or when expected >= 0.05 and its p90 < 0.05 (the number would show 0,0 in the spread). Below 0.05 (shown as 0,0) nothing changes",
+    "frequencyWords": "per bin from the share s on the set 'all': n = round(1 / s); n = 2..10 -> 'an etwa jedem <ordinal> solchen Tag schneit es' (2 zweiten, 3 dritten, 4 vierten, 5 fünften, 6 sechsten, 7 siebten, 8 achten, 9 neunten, 10 zehnten); n > 10 -> 'an weniger als jedem zehnten solchen Tag schneit es'; a trace day by p90 alone takes the words of the bin of its expected value",
+    "check": "before building, the rule is applied to the table: every bin below T must carry its words; a bin at or above T keeps the number"
+  }
+}
