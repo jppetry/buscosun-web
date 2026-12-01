@@ -5319,3 +5319,13 @@ Nur gemessen, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). R
 3. **E-NS-2 — die 83 Messfelder ohne Hindcast-Punkt nachziehen?** Im Rückblick stehen nur 19 von 102 Messfeldern, ab 2 000 m nur das Weissfluhjoch. Tag 0 für die übrigen: ≈ 3,6 GB Transfer, ≈ 4 Stunden, eigener zweiter Hindcast-Ordner (der bestehende bleibt unberührt). Tag 3: ≈ 100 GB — nur mit deinem ausdrücklichen Go.
 4. **E-NS-3 / E-NS-4 — zur Bestätigung:** `GLACIER_WEATHER_PHASE` bleibt `temperature` (`psnow` trennt im mittleren Temperaturbereich nicht); kein Faktor auf den Neuschnee der Leiter (an Ereignistagen fehlt ein Drittel Wasser, die Saisonsumme liegt aber nicht zu niedrig).
 5. **Zur Kenntnis:** Fusion 15 und 14 sind im Hindcast an den Punkten der Leiter gleich (V-NS-1); buscosun Fusion zeigt an 18 % der trockenen Tage mindestens 1 mm Neuschnee-Wasserwert (V-NS-2) — eine Anzeige-Kante wie beim Regen wäre der kleinste Eingriff, nur auf dein Wort.
+
+## 141. Neuschnee NS2 + NS3 — 102 Messfelder gemessen, Verteilungskorrektur geprüft (`audit/neuschnee-slf.md` §13–§14), 2026-12-01
+
+Nur gemessen und geprüft, nichts gebaut, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). Der zweite Hindcast-Ordner liegt in `C:\dev\buscosun-glacier-cache\slf\hc2\` (kein Repository).
+
+1. **Zur Kenntnis (E-NS-2 Tag 0 erledigt):** alle 102 Messfelder, Tag 0: an Ereignistagen −23 % Wasser (−28 … −19), Saison Tiefe +35 %, FAR 36 % — die Dämpfung von NS hält. Ab 2 000 m −28 %, Südalpen −44 % (Dichte am Brett 142 kg/m³), neu eine Höhensteigung −1,8 % je 100 m.
+2. **E-NS-5 — Ergebnis von NS3 annehmen:** keine der vier Formen ist nach der eingefrorenen Regel deutlich besser; keine Verteilungskorrektur in buscosun Fusion oder in der Gletscher-Leiter.
+3. **E-NS-6 — die Spurenschwelle als Anzeige-Kante unter 2 000 m (V-NS-2)?** Am Hindcast halbiert sie die Fehlalarme (FAR 36 → 18 %) und trifft die Saisonsumme (+16 → 0 %), ändert die großen Tage nicht; ab 2 000 m schadet sie (Saison −15 %). Wenn ja: eigene Phase, Schwelle am Live-Sammler bestätigen.
+4. **Tag 3 an allen Feldern** braucht weiter ≈ 100 GB (dynamical) — nur mit deinem Go; der Live-Sammler (§140, E-NS-1) misst Tag 1–3 ohne diese Daten.
+5. Die Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` sind neu (ohne Schalter unverändert).

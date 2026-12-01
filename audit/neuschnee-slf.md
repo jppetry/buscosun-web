@@ -360,3 +360,76 @@ Auf 102 Feldern bestätigt sich die Dämpfung: an Schneefalltagen gibt buscosun 
 - **V-NS-11** — Im Süden misst das Brett 142 kg/m³; mit 96 liest die Tiefe dort ein Drittel zu hoch. *Skizze:* V-NS-3 mit einer Dichte je Lage prüfen (Linie GM).
 - **V-NS-12** — Unter 1 000 m Schnee an 57–67 % der vorhergesagten Schneetage falsch. *Mehrwert:* für die Leiter ohne Belang (sie liegt höher), für eine Schneeanzeige im Tal schon. *Skizze:* die Anzeige-Kante von V-NS-2 im Tal schärfer.
 - **V-NS-13** — Der zweite Hindcast-Ordner ist ein Werkzeug für beliebige Punktlisten (83 Punkte, 1,2 GB, 25 min Transfer, 40 min Rückblick). *Skizze:* Tag 3 an denselben Punkten würde die Stufe 2/3 brauchen (dynamical, ≈ 100 GB — Jans Go).
+
+Commit `d6b176d4` (vor dem Schreiben von `freeze3.json`).
+
+## 14. NS3 — eine Verteilungskorrektur des Neuschnees, nur geprüft (01.12.2026)
+
+> Nur Test: kein Eingriff in `src/pointForecast/**`, nichts in ein Produkt gebaut. Messdaten: WSL-Institut für Schnee- und Lawinenforschung SLF, <https://www.slf.ch>, CC BY 4.0.
+
+### 14.1 Eingefrorene Regel
+
+`audit/neuschnee-slf/freeze3.json`, sha256 **`e5906edc14c89941073f6ed0c1b5225a56ac05bc6e211cbb49a7bdde78f2d50e`** (LF), Commit `4fd76d0b` — nach dem Commit von Teil 1, vor jeder Wertung auf dem Testsatz. Der Freeze nennt den sha256 von `ns3-correct.mjs` (`a59757f8…`); das Skript verweigert jede andere Fassung.
+
+- **Trennung:** Training = Felder, die nicht zurückgehalten sind, × Winter 2023/24 + 2024/25. Test = zurückgehaltenes Fünftel (Regel von NS, 23 Felder) in allen Wintern PLUS Winter 2025/26 an allen Feldern. Der Fit liest keine Testzeile.
+- **Formen (fest, keine anderen):** (a) Spurenschwelle: Wasserwert < t → 0, t durch Häufigkeitsabgleich (nach der Schwelle gibt es im Training so viele Vorhersagetage mit Schnee wie gemessene Schneetage); (b) empirische Quantilabbildung der Mengen an nassen Tagen (Vorhersage ≥ 0,96 mm ≙ 1 cm → gemessener Wasserwert an Tagen mit HN ≥ 1 cm, HNW wo gemessen, sonst HN × gemessene Dichte des Trainings), 99 Stützstellen, eine Abbildung für alle; (c) wie (b) je Region Nord / inneralpin / Süd, nur mit ≥ 300 nassen Tagen; (d) (a) + (b). Je Vorlauf getrennt (Tag 0, Tag 3).
+- **Urteil:** „deutlich besser“ = |Ereignis-Abweichung Wasser| höchstens halb so groß UND FAR −10 Punkte UND Saisonsumme Wasser innerhalb ±10 %; „etwas besser“ = zwei der drei besser und keine um mehr als 5 Punkte schlechter; sonst „nicht besser“.
+- **Saisonsumme** in Wasser mit der gemessenen Dichte des gewerteten Satzes (die Form „rund +12 %“ aus 5.2). Die Tiefe mit 96 kg/m³ steht daneben, wird aber nicht geurteilt: eine Korrektur des Wassers kann die 96-Tiefe nicht zugleich richtig machen, solange das Brett 106–125 kg/m³ misst (V-NS-3, V-NS-11).
+- **Vor dem Freeze** lief das Skript einmal mit `--smoke` nur auf den Trainingszeilen (in der Stichprobe, Codeprüfung: Häufigkeitsabgleich 7 768 gegen 7 756 Tage); keine Testzeile gelesen, keine Form danach geändert.
+
+### 14.2 Gefittet (Training: 79 Felder, 28 539 Ablesungen)
+
+Tag 0: t = **2,77 mm/Tag** (die Vorhersage hat an 41 % der Tage ≥ 0,96 mm, gemessen schneit es an 27 %); gemessene Dichte im Training 115 kg/m³; eigene Abbildungen für alle drei Regionen (Nord 3 165 / 2 231 nasse Tage, inneralpin 7 282 / 4 739, Süd 1 281 / 786). Tag 3 (15 Felder, ein Winter, dünn): t = 2,13 mm, eigene Abbildung nur inneralpin. Alle Parameter beider Vorläufe zusammen: **9 498 Byte** JSON.
+
+### 14.3 Ergebnis auf dem Testsatz — Tag 0 (99 Felder, 26 154 Ablesungen, 1 358 Ereignisse mit Wasserwert)
+
+Je Zelle: innerhalb ×1,5 · Median · Ereignis-Abweichung. Spanne = 5–95 % über die Felder (2 000 Ziehungen) der Änderung gegen unkorrigiert.
+
+| Form | Wasserwert (HNW) | MAE mm | Tiefe (HN) | POD | FAR | trockene Tage ≥ 1 mm | Saison Wasser | Saison Tiefe 96 | Urteil |
+|---|---|---|---|---|---|---|---|---|---|
+| unkorrigiert | 55 % · 0,80 · −24 % | 8,6 | 56 % · 0,91 · −7 % | 96 % | 36 % | 16 % | +16 % | +28 % | |
+| (a) Schwelle | 55 % · 0,80 · −24 % (Δ ±0) | 8,7 | 56 % · 0,91 · −8 % | 78 % | **18 %** (Δ −19 … −17) | 5 % | **0 %** (Δ −17 … −14) | +11 % | **etwas besser** |
+| (b) Quantilabbildung | 55 % · 1,08 · **+4 %** (Δ\|·\| −26 … −8) | 9,2 | 54 % · 1,20 · +26 % | 96 % | 36 % (Δ 0) | 16 % | **+52 %** (Δ +33 … +40) | +68 % | nicht besser |
+| (c) je Region | 57 % · 1,03 · **0 %** (Δ\|·\| −24 … −12) | 8,9 | 54 % · 1,20 · +23 % | 96 % | 36 % | 16 % | +49 % (Δ +30 … +38) | +65 % | nicht besser |
+| (d) Schwelle + Abbildung | 50 % · 0,81 · −19 % (Δ\|·\| −6 … −4) | 9,2 | 48 % · 0,82 · −6 % | 78 % | **18 %** (Δ −19 … −17) | 5 % | −5 % (Δ −23 … −18) | +5 % | **etwas besser** |
+
+**Ab 2 000 m** (n 198): unkorrigiert −30 % · FAR 33 % · Saison Wasser −2 % (Dichte 125). (a) −31 % · 18 % · **−15 %**; (b) −5 % · 33 % · +29 %; (c) −7 % · 33 % · +35 %; (d) −25 % · 18 % · **−19 %** — alle vier „nicht besser“: oben liegt die Saisonsumme schon richtig, und jede Schwelle nimmt dort Wasser weg.
+
+**Nach Region** (unkorrigiert → (a) / (d), Wasser · FAR · Saison): Nord −18 % · 34 % · +21 % → (a) −18 · 18 · +10, (d) −11 · 18 · +9 — beide „etwas besser“; inneralpin −26 · 37 · +14 → (a) −26 · 17 · −4, (d) −22 · 17 · −12 — beide „etwas besser“; **Süd** −47 · 43 · −6 (n 61) → (a) −47 · 25 · −21, (d) −47 · 25 · −29, (c) −3 % Wasser aber Saison +65 % — alle „nicht besser“.
+
+### 14.4 Tag 3 — DÜNN (19 Felder, Training ein Winter an 15 Feldern, Test 4 267 Ablesungen, 188 Ereignisse)
+
+Unkorrigiert −70 % · FAR 57 % · Saison Wasser −9 %. (a) −71 · 44 · −33 → nicht besser; (b) −20 · 57 · +104 → nicht besser; (c) −26 · 57 · +93 → nicht besser; (d) −46 % (Δ\|·\| −32 … −17) · 44 % (Δ −15 … −11) · +5 % (Δ +4 … +25) → **etwas besser**. Ab 2 000 m sind es 40 Ereignisse an zwei Feldern. Kein Urteil daraus; Tag 3 des Hindcast ist die dünne Stufe 2 (V-NS-5).
+
+### 14.5 Die Zeilen je Form (Tag 0)
+
+- **(a) Spurenschwelle 2,77 mm — etwas besser.** FAR 36 → 18 % (−19 … −17), trockene Tage 16 → 5 %, Saison Wasser +16 → 0 % (−17 … −14); Ereignis-Abweichung unverändert −24 %; POD 96 → 78 %. Ab 2 000 m nicht besser (Saison −15 %).
+- **(b) eine Quantilabbildung — nicht besser.** Ereignis-Abweichung −24 → +4 %, aber FAR bleibt 36 % und die Saisonsumme steigt auf +52 % (+33 … +40).
+- **(c) je Region — nicht besser.** Wie (b): Ereignisse 0 %, Saison +49 %; im Süden Saison +65 %.
+- **(d) Schwelle + Abbildung — etwas besser.** FAR 18 %, Saison −5 %, Ereignis-Abweichung nur −24 → −19 % (Betrag −6 … −4 Punkte, weit vom Halbieren); innerhalb ×1,5 fällt 55 → 50 %, MAE steigt 8,6 → 9,2 mm. Ab 2 000 m nicht besser.
+
+**Keine Form ist deutlich besser.** Der Grund steht in den Zahlen: eine Abbildung der Verteilung hebt die Menge an jedem nassen Vorhersagetag, auch an den falschen — also steigt die Saisonsumme mit (b, c); eine Schwelle nimmt die falschen Tage weg, ändert an den echten Schneefalltagen aber nichts (a), und beides zusammen (d) holt an den Ereignissen nur 5 Punkte, weil die Vorhersagemenge nur lose mit der gemessenen geht (innerhalb ×1,5 nur 55 %): eine Abbildung über die ganze Verteilung trifft den einzelnen großen Tag nicht. Was an den Ereignissen fehlt, ist (so gelesen) eine Frage der Treffsicherheit je Tag, nicht der Verteilung.
+
+### 14.6 Empfehlung
+
+Nichts bauen. Die Regel von Punkt 8 greift nicht (keine Form deutlich besser); ein neuer Stand von buscosun Fusion ist aus dieser Messung nicht begründet. Was die Messung für die Anzeige hergibt: die Schwelle (a) halbiert die Fehlalarme und trifft die Saisonsumme im Mittel genau — das ist die Anzeige-Kante von V-NS-2, ohne Eingriff in den Motor. Sie gehört aber **nicht** in die Gletscher-Leiter: ab 2 000 m liegt die Saisonsumme unkorrigiert schon richtig (−2 %), mit der Schwelle −15 %.
+
+**Entscheidungen (Jan):**
+- **E-NS-5** — Ergebnis annehmen: keine Verteilungskorrektur des Neuschnees in buscosun Fusion oder in der Leiter.
+- **E-NS-6** — die Schwelle (a) nur als Anzeige-Kante unter 2 000 m (V-NS-2) — ja / nein; wenn ja, als eigene Phase mit eigener Regel (die 2,77 mm sind am Hindcast-Tag-0 gefittet und müssten am Live-Sammler bestätigt werden).
+
+**Befunde:**
+- **V-NS-14** — Die Ereignis-Lücke ist bedingt, nicht verteilt: eine Quantilabbildung bringt die Ereignissumme auf 0 %, aber nur, weil sie jeden nassen Tag hebt (Saison +52 %). *Mehrwert:* kein weiterer Versuch mit Verteilungsformen. *Skizze:* wenn überhaupt, eine Korrektur, die an der Vorhersage-Sicherheit hängt (z. B. p90 der 100 Szenarien an Tagen mit hoher Regenchance) — eigene Frage, eigener Freeze.
+- **V-NS-15** — Ab 2 000 m stimmt die Saisonsumme in Wasser schon (−2 %, Dichte 125); jede Schwelle schadet dort. *Mehrwert:* die Leiter braucht keine Spurenkappe. *Skizze:* keine.
+- **V-NS-16** — Der Testsatz von Tag 3 ist zu dünn (zwei Felder ab 2 000 m); die Spannen dort sind entartet. *Skizze:* Tag 3 erst mit dem Live-Sammler (V-NS-5) oder mit Jans Go für 100 GB.
+
+### 14.7 Belege
+
+| Datei | Inhalt |
+|---|---|
+| `freeze3.json`, `freeze3.sha256` | eingefrorene Regel NS3 (Commit `4fd76d0b`) |
+| `ns3-correct.mjs` → `report3.json`, `tables3.md` | Fit auf dem Training, Wertung auf dem Test, Urteile; `--smoke` nur Training |
+| `ns2-setup.mjs`, `ns2-extract.mjs` | zweiter Hindcast-Ordner `slf\hc2\` (Teil 1) |
+| `report2.json`, `tables2.md` | Tabellen A–C auf 102 Feldern (Commit `d6b176d4`) |
+
+Kein Eingriff in `src/`; typecheck, Build und Budget nicht berührt. Die Änderungen an `scripts/hindcast/cells.mjs`, `scripts/fusionfit/features.mjs`, `scripts/punktarchiv/points.mjs` sind je ein optionaler Schalter, ohne ihn unverändert.
