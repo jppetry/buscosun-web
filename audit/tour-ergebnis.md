@@ -168,3 +168,35 @@ Fünf Fragen:
    nach 250 ms.
 
 Offen bei Jan: MANUELLE-SCHRITTE §88.
+
+## 5 Tageslicht-Prüfung (29.11., committet 02.12. mit dem Nachtrag W1)
+
+**Diagnose:** `src/route/` hatte keine Sonnenlogik; das Ergebnis sagte nicht, ob die Ankunft ins Dunkle fällt. Reine Rechnung
+auf dem Zeitplan von `computeTimingIterated` (ETAs mit Pausen und Wind), keine Datenquelle.
+
+**Umsetzung:** `src/route/daylight.ts` (rein; `sunAltitudeDeg` aus `src/photo/sun.ts`, Schwellen wie `seaTrip.ts`
+−0,833° / −6°, kopiert statt importiert, damit kein Seewetter-Code in den Routen-Chunk kommt): `lightAt`, `sunsetNear`,
+`sunriseNear` (Minutensuche wie `seaPlanner.sunAround`), `daylightCheck` (Status bei Ankunft am Ziel ok / knapp
+(< `DAYLIGHT_RESERVE_MIN` = 60, `set`) / Dämmerung / dunkel, Reserve, erster Punkt nach Sonnenuntergang AN SEINEM Ort,
+Start vor Sonnenaufgang, spätester Start = Untergang am Ziel − Dauer mit zweitem Durchgang, Flag `nicht_an_einem_tag`).
+Abend und Morgen einer Nacht trennt die Richtung der Sonnenhöhe (sinkt bis zur Sonnenmitternacht), damit ein Start vor dem
+Morgengrauen kein „Dunkel ab km 0“ wird. Anzeige nur in `TourResultV2.tsx`: „Sonnenuntergang“ im Kopf (Desktop), Chip neben
+dem Urteil (Urteil unverändert), Block in der Startkarte, auch ohne Wetterwerte. Kein Knopf „Übernehmen“, kein URL-Zustand.
+
+**Gate:** `npm run typecheck` grün. `verify:tour-result` 63/66: die 15 neuen Fälle grün (u. a. Stuttgart Untergang 21.12.
+gegen `computeLightWindows` ±2 min, firstDark auf der echten Route at-alpine-patscherkofel/wandern im letzten Drittel,
+Gegenprobe kurze Tour am Mittag); die 3 roten sind auch am sauberen HEAD rot (Register erwartet noch Fusion 14, aktuell 15).
+Budget: HEAD 2 121,6 KB totalJs, HEAD + diese Änderung 2 122,9 / 2 124 (+1,3 KB, Chunk `TourResultV2` 12,4 → 13,5 KB gzip).
+Nicht im Browser gesehen.
+
+- **V-TE-9** Horizont ist flach: im Tal oder am Nordhang wird es früher dunkel (Hinweis steht in der Karte). Mehrwert: echte
+  Dunkelheit im Gelände. Skizze: Horizontwinkel je Sample aus dem DEM der 3D-Ansicht gegen das Sonnenazimut.
+- **V-TE-10** *(behoben 02.12., s. Nachtrag)* Mobil fehlte die Zahl „Sonnenuntergang“ (der Kopf `te-sum` ist nur Desktop); Chip und Startkarte kommen an.
+  Skizze: Zeile „Sonnenuntergang HH:MM“ im Block der Startkarte nur für `.te-m`.
+- **V-TE-11** *(behoben 02.12., s. Nachtrag)* Die Register-Prüfungen in `verify:tour-result` nennen Fusion 14 fest; sie sollten `FUSION_CURRENT` lesen.
+
+**Nachtrag W1 (02.12., Jan):**
+- **Mobilzeile (V-TE-10):** `DaylightBlock` schreibt als erste Zeile „Sonnenuntergang HH:MM“ (`.te-dl-sunset`), ab Werk `display: none`, sichtbar allein unter `@media (max-width: 767px)`. Am Desktop ändert sich kein Pixel (der Kopf `te-sum` nennt die Zeit weiter).
+- **Prüfer (V-TE-11):** die Register-Prüfungen lesen `FUSION_CURRENT` und `fusionName`, keine feste 14 mehr; Gegenprobe: ein Stand „aktueller − 1“ ist nicht der aktuelle Name und trägt den Rückfall-Hinweis. Der Stand 13 hinter `?rucm=0` bleibt als fester Fall.
+- **Gate:** typecheck grün, `verify:tour-result` **68/68** (die drei roten Register-Fälle sind grün, dazu die Gegenprobe und die Prüfung der Mobilzeile samt Gegenprobe auf die Media Query). Build grün, Budget totalJs 2 123,9 / 2 128 KB (Grenze von Hand 2 124 → 2 128, Jan 02.12.). Nicht im Browser gesehen.
+- **V-TE-12** Touch-Tablets zwischen 768 und 1 439 px laufen im Telefon-Layout (`MOBILE_BREAKPOINT_QUERY`, Jan 15.11.) und haben keinen Kopf `te-sum`; die Zeile „Sonnenuntergang“ gilt nach Jans Wort nur bis 767 px und fehlt dort. Chip und Block der Startkarte kommen an. *Skizze:* die Regel auf die Abfrage des Telefon-Layouts erweitern.

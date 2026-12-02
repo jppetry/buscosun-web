@@ -38,6 +38,7 @@ import {
   type StartWindowSummary, type WeatherChange, type WindRelation,
 } from './tourResultModel';
 import { START_OFFSETS_MIN, type EnrichmentMeta } from '../pointForecast/weatherEnrichment';
+import { daylightCheck, DAYLIGHT_CHIP, DAYLIGHT_RESERVE_MIN, type DaylightCheck } from './daylight';
 import { describeCondition, pickWeatherCondition, WeatherIcon } from '../components/WeatherIcon';
 import './tourResult.css';
 
@@ -133,6 +134,8 @@ export default function TourResultV2(p: TourResultV2Props) {
   const stand = useMemo(() => tourStand(meta), [meta]);
   const rel = useMemo(() => (wcur ? windRelationAt(wcur, points) : null), [wcur, points]);
   const nextEvent = useMemo(() => events.find((e) => e.index > i) ?? null, [events, i]);
+  // daylight depends on the plan's timing only, never on weather values
+  const daylight = useMemo(() => daylightCheck(timing, planSamples), [timing, planSamples]);
 
   const ascent = track.meta.elevationAvailable ? track.meta.ascentM : null;
   const far = horizonState(timing.arrivalMs) === 'far_future';
@@ -148,6 +151,9 @@ export default function TourResultV2(p: TourResultV2Props) {
       {verdict ? <><b>{verdict.lead}</b>{verdict.rest ? <span className="te-mute"> {verdict.rest}</span> : null}</> : <span className="te-mute">{busy ? 'Urteil folgt, sobald das Wetter für diesen Plan da ist.' : 'Kein Urteil ohne Wetterwerte.'}</span>}
     </div>
   );
+  const daylightChip = daylight.status !== 'ok'
+    ? <span className={`te-dl-chip is-${daylight.status}`}>{DAYLIGHT_CHIP[daylight.status]}</span>
+    : null;
 
   const horizonNote = far ? <p className="rd-note rd-note--warn te-horizon"><IconWarning size={14} /> Die Ankunft liegt über 14 Tage in der Zukunft — so weit reicht die Vorhersage nicht.</p> : null;
 
@@ -236,7 +242,7 @@ export default function TourResultV2(p: TourResultV2Props) {
 
   const windCard = <WindCard wx={wx} points={points} shares={shares} curDist={cur?.dist ?? 0} onPick={pickDist} busy={busy} />;
   const changeCard = <ChangeCard events={events} delta={delta} ready={ready} busy={busy} onJump={setIdx} />;
-  const startCard = <StartCard sum={startSum} startMs={startMs} ready={ready} busy={busy} onStart={p.onStart} />;
+  const startCard = <StartCard sum={startSum} startMs={startMs} ready={ready} busy={busy} onStart={p.onStart} daylight={daylight} />;
 
   const sources = (
     <p className="te-sources">
@@ -331,6 +337,7 @@ export default function TourResultV2(p: TourResultV2Props) {
       <div className={`te-root te-m te-m--${tab}`}>
         <div className="te-m-top">
           {verdictPill}
+          {daylightChip}
           {horizonNote}
           {statusLine}
         </div>
@@ -359,11 +366,13 @@ export default function TourResultV2(p: TourResultV2Props) {
           <h1 className="te-title">{p.tourName}</h1>
           <p className="te-sum">
             <span>Ankunft <b>{clock(timing.arrivalMs)}</b></span>
+            {daylight.sunsetMs != null && <span>Sonnenuntergang <b>{clock(daylight.sunsetMs)}</b></span>}
             <span><b>{formatHM(timing.totalSec)}</b></span>
             <span><b>{kmStr(track.meta.totalDistanceM)} km</b></span>
             {ascent != null && <span><b>{ascent} hm</b> ↑</span>}
           </p>
           {verdictPill}
+          {daylightChip}
           {horizonNote}
         </div>
         <div className="te-head-r">
@@ -699,8 +708,25 @@ const ChangeCard = memo(function ChangeCard({ events, delta, ready, busy, onJump
 
 const offLabel = (o: number) => (o === 0 ? 'jetzt' : `${o > 0 ? '+' : '−'}${Math.abs(o) >= 60 && Math.abs(o) % 60 === 0 ? `${Math.abs(o) / 60} h` : `${Math.abs(o)}′`}`);
 
-const StartCard = memo(function StartCard({ sum, startMs, ready, busy, onStart }: {
-  sum: StartWindowSummary | null; startMs: number; ready: boolean; busy: boolean; onStart: (ms: number) => void;
+/** Daylight block of the start card: a limit, not a recommendation (no "Übernehmen"). Shows without weather values. */
+function DaylightBlock({ d }: { d: DaylightCheck }) {
+  return (
+    <div className="te-dl">
+      {/* phone only (CSS, max-width 767px): the desktop head `te-sum` already names the sunset (V-TE-10) */}
+      {d.sunsetMs != null && <p className="te-lead te-dl-sunset">Sonnenuntergang <b>{clock(d.sunsetMs)}</b></p>}
+      {d.latestStartMs != null && d.latestStartReserveMs != null && (
+        <p className="te-lead">Spätester Start <b>{clock(d.latestStartMs)}</b> (Ankunft bei Sonnenuntergang) · mit {DAYLIGHT_RESERVE_MIN / 60} h Reserve <b>{clock(d.latestStartReserveMs)}</b></p>
+      )}
+      {d.flag === 'nicht_an_einem_tag' && <p className="te-lead">Die Tour dauert länger als das Tageslicht dieses Tages. Ein spätester Start lässt sich nicht nennen.</p>}
+      {d.firstDark && <p className="te-lead">Dunkel ab km {kmStr(d.firstDark.dist)} ({clock(d.firstDark.etaMs)})</p>}
+      {d.startDark && <p className="te-lead">Start vor Sonnenaufgang ({clock(d.startDark.sunriseMs)}), Stirnlampe</p>}
+      <p className="te-mute te-small">Sonnenstand über freiem Horizont. Im Tal oder am Nordhang wird es früher dunkel.</p>
+    </div>
+  );
+}
+
+const StartCard = memo(function StartCard({ sum, startMs, ready, busy, onStart, daylight }: {
+  sum: StartWindowSummary | null; startMs: number; ready: boolean; busy: boolean; onStart: (ms: number) => void; daylight: DaylightCheck;
 }) {
   if (!ready || !sum) {
     return (
@@ -709,6 +735,7 @@ const StartCard = memo(function StartCard({ sum, startMs, ready, busy, onStart }
         <h2 className="te-card-h">—</h2>
         <div className="te-skel" aria-hidden="true"><i /><i /></div>
         <p className="te-mute">{busy ? 'Wird für diesen Plan gerechnet …' : 'Keine Wetterwerte.'}</p>
+        <DaylightBlock d={daylight} />
       </section>
     );
   }
@@ -723,6 +750,7 @@ const StartCard = memo(function StartCard({ sum, startMs, ready, busy, onStart }
       <p className="te-lead">
         {current ? `Jetzt geplant: ${current.wetMin} min nass${current.complete ? '' : ' (nicht ganz abgedeckt)'}.` : 'Für die gewählte Zeit liegt kein vergleichbarer Wert vor.'}
       </p>
+      <DaylightBlock d={daylight} />
       {sum.betterExists && best && (
         <div className="te-best">
           <div>
