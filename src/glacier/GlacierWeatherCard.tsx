@@ -12,7 +12,7 @@ import { fmt0, fmt1, displayName } from './glacierView';
 import { loadWeather, loadWeatherHourly, type GlacierBases } from './glacierClient';
 import type { GlacierCatalogEntry } from './glacierContract';
 import {
-  GLACIER_WEATHER_DAYS, GLACIER_WEATHER_HOURS, GLACIER_WEATHER_NOTE, GLACIER_WEATHER_WIND_NOTE,
+  GLACIER_WEATHER_DAYS, GLACIER_WEATHER_HOURS, GLACIER_WEATHER_NOTE, GLACIER_WEATHER_NOTE_NEW_SNOW, GLACIER_WEATHER_WIND_NOTE,
   type GlacierWeatherDoc, type GlacierWeatherHourlyDoc, type GlacierWeatherHourlyRow, type GlacierWeatherPointer,
 } from './glacierWeatherContract';
 import { compassOf, weatherView } from './glacierWeatherView';
@@ -203,7 +203,7 @@ export default function GlacierWeatherCard({ g, pointer, byId, nowMs, bases }: {
             </tbody>
           </table>
         </div>
-        <p className="gl-fine">{own ? 'Temperatur an der mittleren Höhe in °C, Wind und Böe in km/h, Niederschlag und Neuschnee (Wasserwert) in mm je Tag. Summen sind Erwartungswerte ohne Spanne. ' : 'Minimum / Maximum je Tag in °C. '}Ein Tag zählt 24 Stunden ab der Laufstunde. {GLACIER_WEATHER_NOTE}.</p>
+        <p className="gl-fine">{own ? 'Temperatur an der mittleren Höhe in °C, Wind und Böe in km/h, Niederschlag und Neuschnee (Wasserwert) in mm je Tag. Summen sind Erwartungswerte ohne Spanne. ' : 'Minimum / Maximum je Tag in °C. '}Ein Tag zählt 24 Stunden ab der Laufstunde. {own ? `Temperatur, Wind und Niederschlag: ${GLACIER_WEATHER_NOTE}. Neuschnee: ${GLACIER_WEATHER_NOTE_NEW_SNOW}.` : `${GLACIER_WEATHER_NOTE}.`}</p>
       </details>
     </section>
   );

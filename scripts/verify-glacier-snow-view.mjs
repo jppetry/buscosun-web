@@ -258,7 +258,35 @@ const measuredOk = tHef.includes(V.SNOW_VIEW_TEXT.measured) && !/noch nicht nach
 add('K4 Vermerk: „im Hochgebirge noch nicht nachgemessen“ ist ersetzt durch das Gemessene (102 Schweizer Messfelder, drei Winter, kürzester Vorlauf: ab 5 mm im Mittel getroffen, Südseite rund ein Drittel mehr; kleine Mengen oft ohne Neuschnee; Vorlauf 1 bis 3 Tage nicht nachgemessen), deutsch, ohne Gedankenstrich in den Sätzen; Quelle SLF mit CC BY 4.0 verlinkt',
   measuredOk, V.SNOW_VIEW_TEXT.measured);
 
-const texts = [...Object.values(V.SNOW_VIEW_TEXT), ...pw, ...Object.values(cases).map((c) => c.why ?? c.text ?? ''), vHef.cellsText, vDie.cellsText, vDie.sharedText, textOf(hHef), textOf(hAle), textOf(hDie), textOf(hGap), textOf(hMiss), tTr, ...V.SNOW_TRACE_BINS.map((b) => b.words)]
+// W1 (V-GV-8, V-GV-9): the south sentence and the first-day wording
+const { alpineOf } = await import(pathToFileURL(join(NS5, 'ns-lib.mjs')).href);
+let gridN = 0, gridBad = 0, gridSouth = 0;
+for (let la = 45.5; la <= 48.3; la += 0.01) for (let lo = 6.5; lo <= 16.6; lo += 0.02) { gridN++; const a = alpineOf(la, lo) === 'south-alpine'; if (a) gridSouth++; if (a !== V.snowSouthAlpine(la, lo)) gridBad++; }
+const sg = rep5.southGap, pct = (r) => Math.round((r - 1) * 100);
+const renderG = (g, model) => R.renderToStaticMarkup(R.createElement(R.SnowLadderBody, { g, nowMs: NOW, stations: null, snow: snowOf(ALE), model }));
+// Vadret da Morteratsch (catalogue 20261120-1: 46,39 °N 9,93 °E) on the row of the Swiss fixture glacier: a Swiss glacier of the south-alpine class
+const gMor = { ...gOf(ALE), lat: 46.39, lon: 9.93 };
+const hMor = renderG(gMor, mAle), southP = /<\/ol><p class="gl-sv-south" data-origin="measured">([\s\S]*?)<\/p>/.exec(hMor)?.[1] ?? '';
+const numsBefore = [...hAle.matchAll(/class="gl-num[^"]*" data-origin="model">([^<]*)</g)].map((m) => m[1]).join('|');
+const numsAfter = [...hMor.matchAll(/class="gl-num[^"]*" data-origin="model">([^<]*)</g)].map((m) => m[1]).join('|');
+add('K5 Südseite (W1, V-GV-8): die Klasse der Seite ist die der Messung (`alpineOf` = „south-alpine“ an jedem Punkt eines Gitters über die Alpen, Gegenprobe: das Gitter trägt beide Klassen); die Zahlen des Satzes stehen im eingefrorenen Bericht (11 Messfelder, 5–10 mm und > 10 mm: 41 und 26 % mehr); ein Schweizer Gletscher der Klasse (Koordinaten des Vadret da Morteratsch) trägt EINEN Satz direkt unter den Sprossen mit Herkunft „gemessen“, und keine Zahl der Leiter ändert sich; der Aletschgletscher (Schweiz, nicht in der Klasse), der Hintereisferner (in der Klasse, Österreich: dort nichts gemessen) und eine Karte ohne Modellwerte tragen ihn nicht; ohne Gedankenstrich',
+  gridN > 100000 && gridBad === 0 && gridSouth > 5000 && gridSouth < gridN - 5000
+  && rep5.table.south.sites === V.SNOW_SOUTH_MORE.sites && sg.verdict === 'survives' && sg.bins.length === 2 && Math.max(...sg.bins.map((b) => pct(b.south))) === V.SNOW_SOUTH_MORE.highPct && Math.min(...sg.bins.map((b) => pct(b.south))) === V.SNOW_SOUTH_MORE.lowPct
+  && V.SNOW_VIEW_TEXT.south.includes(`An ${V.SNOW_SOUTH_MORE.sites} Messfeldern`) && V.SNOW_VIEW_TEXT.south.includes(`${V.SNOW_SOUTH_MORE.lowPct} bis ${V.SNOW_SOUTH_MORE.highPct} % mehr als vorhergesagt`) && V.SNOW_VIEW_TEXT.south.includes(`ab ${V.SNOW_SOUTH_MORE.fromMm} mm`)
+  && /über drei Winter/.test(V.SNOW_VIEW_TEXT.south) && /SLF/.test(V.SNOW_VIEW_TEXT.south) && /nicht korrigiert/.test(V.SNOW_VIEW_TEXT.south) && !/[–—]| - /.test(V.SNOW_VIEW_TEXT.south)
+  && mAle.kind === 'ok' && V.snowSouthNote(gMor) === V.SNOW_VIEW_TEXT.south && (hMor.match(/gl-sv-south/g) ?? []).length === 1 && textOf(southP).endsWith(V.SNOW_VIEW_TEXT.south) && /data-origin="measured"/.test(southP) && /gemessen/i.test(textOf(southP))
+  && numsBefore.length > 0 && numsBefore === numsAfter
+  && V.snowSouthNote(gOf(ALE)) === null && !/gl-sv-south/.test(hAle)
+  && V.snowSouthAlpine(gOf(HEF).lat, gOf(HEF).lon) === true && V.snowSouthNote(gOf(HEF)) === null && !/gl-sv-south/.test(hHef) && !/gl-sv-south/.test(hTr)
+  && !/gl-sv-south/.test(renderG(gMor, V.snowModelView(null, null, ALE, NOW))),
+  `Gitter ${gridN} Punkte, ${gridBad} abweichend, ${gridSouth} Süd; Bericht ${sg.bins.map((b) => b.south).join('/')}; ${textOf(southP).slice(0, 120)}`);
+const laterTrace = mTr.kind === 'ok' ? [2, 1, 0].map((lv) => mTr.days.slice(1).filter((d) => V.snowTraceOf(d.sn[lv], d.snq[lv])).length) : [];
+const firstOnly = ariaTr.length === 3 && ariaTr.every((a) => { const parts = a.split('; '); return parts.slice(1).every((p) => !/solchen Tag/.test(p)); });
+add('K6 Häufigkeit nur am gemessenen Vorlauf (W1, V-GV-9): in der Beschriftung der Tagesbalken stehen die Worte der Häufigkeit allein am ersten Tag; ein späterer Spurentag sagt „Spuren möglich“ ohne Häufigkeit (im Ausschnitt gibt es solche Tage, sonst prüfte die Regel nichts); am ersten Tag stehen die Worte weiter',
+  firstOnly && laterTrace.reduce((a, b) => a + b, 0) > 0 && ariaTr.some((a) => /Spuren möglich, an /.test(a.split('; ')[0])) && ariaTr.some((a) => a.split('; ').slice(1).some((p) => /Spuren möglich, erwartet/.test(p))),
+  `spätere Spurentage je Höhe ${laterTrace.join('/')}`);
+
+const texts = [...Object.values(V.SNOW_VIEW_TEXT), textOf(hMor), ...pw, ...Object.values(cases).map((c) => c.why ?? c.text ?? ''), vHef.cellsText, vDie.cellsText, vDie.sharedText, textOf(hHef), textOf(hAle), textOf(hDie), textOf(hGap), textOf(hMiss), tTr, ...V.SNOW_TRACE_BINS.map((b) => b.words)]
   // the name of the source institution is no warning language (NS5); every other occurrence of the words still counts
   .map((t) => (t ?? '').split(V.SNOW_MEASURED_SOURCE.label).join(''));
 add('I1 Wortlaut: kein gesperrtes Wort (`glacierForbiddenWords`), keine Warn-, Urteils- oder Zustandssprache, nichts über Spalten, Schneebrücken oder Lawinen, kein amtlicher Wortlaut (ausgenommen nur der Name der Quelle „WSL-Institut für Schnee- und Lawinenforschung SLF“); Gegenproben: „begehbar“, „Lawinengefahr“ und der Name mit einem Zusatz „Lawinenwarnung“ schlagen an',
@@ -273,10 +301,10 @@ const at = (re) => board.search(re);
 let changed = [];
 try { changed = execFileSync('git', ['diff', '--name-only', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean); } catch { changed = ['<git nicht lesbar>']; }
 const pkgNow = JSON.parse(src('package.json')).dependencies, pkgHead = (() => { try { return JSON.parse(execFileSync('git', ['show', 'HEAD:package.json'], { cwd: ROOT, encoding: 'utf8' })).dependencies; } catch { return null; } })();
-add('J1 neue UI als Lazy-Chunk NACH der Karte „Wetter am Gletscher“ auf der Ebene Wetter (Ebene 1 des Dossiers, Jan 22.11.): `lazy(() => import(\'./GlacierSnowLadder\'))`, kein statischer Import, CSS am Chunk; im Steckbrief steht die Leiter direkt nach der Wetterkarte; die Wetterkarte ist unverändert (kein Unterschied zu HEAD, nicht in diesem Arbeitsbaum geändert); nur im Dossier; ohne Schalter (keine URL-, Flag- oder Speicherabfrage in den neuen Dateien)',
+add('J1 neue UI als Lazy-Chunk NACH der Karte „Wetter am Gletscher“ auf der Ebene Wetter (Ebene 1 des Dossiers, Jan 22.11.): `lazy(() => import(\'./GlacierSnowLadder\'))`, kein statischer Import, CSS am Chunk; im Steckbrief steht die Leiter direkt nach der Wetterkarte; die Wetterkarte trägt keine Schneefelder der Leiter und kennt seit W1 (Jan 02.12.) den gemessenen Vermerk am Neuschnee (`GLACIER_WEATHER_NOTE_NEW_SNOW`), der alte Vermerk bleibt für Temperatur, Wind und Niederschlag; nur im Dossier; ohne Schalter (keine URL-, Flag- oder Speicherabfrage in den neuen Dateien)',
   /const GlacierSnowLadder = lazy\(\(\) => import\('\.\/GlacierSnowLadder'\)\);/.test(brief) && !/^import .*GlacierSnowLadder/m.test(brief) && /^import '\.\/glacierSnow\.css';\r?$/m.test(ladderSrc)
   && /\{weatherCard \? <div className="gl-hb-wx">\{weatherCard\}<\/div> : null\}\s*\{snowLadder\}/.test(brief) && brief.indexOf("{ tab: 'wetter', title: 'Wetter'") > 0 && brief.indexOf("{ tab: 'wetter'") < brief.indexOf("{ tab: 'heute'")
-  && !changed.includes('src/glacier/GlacierWeatherCard.tsx') && !/Snow|snq|gq/.test(src('src/glacier/GlacierWeatherCard.tsx')) && /const snowLadder = onWetter \?/.test(brief) && !/<GlacierHeuteBoard[^>]*snow=\{/.test(brief)
+  && /Neuschnee: \$\{GLACIER_WEATHER_NOTE_NEW_SNOW\}\./.test(src('src/glacier/GlacierWeatherCard.tsx')) && /Temperatur, Wind und Niederschlag: \$\{GLACIER_WEATHER_NOTE\}\./.test(src('src/glacier/GlacierWeatherCard.tsx')) && !/Snow|snq|gq/.test(src('src/glacier/GlacierWeatherCard.tsx')) && /const snowLadder = onWetter \?/.test(brief) && !/<GlacierHeuteBoard[^>]*snow=\{/.test(brief)
   && /const onWetter = layout === 'dossier' && LEVELS\[levelOf\(state\.tab\)\]\.tab === 'wetter';/.test(brief)
   && !/location|URLSearchParams|localStorage|sessionStorage|glacierFlag/.test(code(ladderSrc) + code(viewSrc)));
 const MQ = '@media (max-width: 767px), (max-width: 1439px) and (pointer: coarse) {';

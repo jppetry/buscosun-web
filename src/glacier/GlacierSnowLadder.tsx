@@ -22,7 +22,7 @@ import { ageText, type StnViewStation } from './glacierStationView';
 import { stnBest, stnMainValues } from './glacierStationMap';
 import {
   SNOW_ORIGIN_LABEL, SNOW_VIEW_ORIGIN, SNOW_VIEW_TEXT, LADDER_LEVEL_NAME, ladderRungs, onIce, snowAnalysisView, snowDayLong, snowDayShort,
-  snowModelView, snowViewDays, spreadText, snowTraceOf, SNOW_MEASURED_SOURCE, mm, type SnowDayState, type SnowLine, type SnowModelDay, type LadderRung, type SnowModelView, type SnowAnalysisView,
+  snowModelView, snowViewDays, spreadText, snowTraceOf, snowSouthNote, SNOW_MEASURED_SOURCE, mm, type SnowDayState, type SnowLine, type SnowModelDay, type LadderRung, type SnowModelView, type SnowAnalysisView,
 } from './glacierSnowView';
 
 const H = 3_600_000;
@@ -38,7 +38,8 @@ function AnalysisChip() {
 function DayBars({ days, level, max, name }: { days: readonly SnowModelDay[]; level: 0 | 1 | 2; max: number; name: string }) {
   const W = 300, HH = 78, bw = W / Math.max(1, days.length);
   const y = (v: number) => 8 + (1 - Math.min(v, max) / max) * (HH - 26);
-  const label = `Neuschnee an der ${name} je Tag als Wasserwert: ${days.map((d) => { const tr = snowTraceOf(d.sn[level], d.snq[level]); return `${dayLabel(d.startMs)} ${tr ? `${SNOW_VIEW_TEXT.trace}, ${tr.words}, ` : ''}erwartet ${mm(d.sn[level])}, ${spreadText(d.snq[level], 'mm')}`; }).join('; ')}`;
+  // the measured frequency belongs to the shortest lead only (V-GV-9): the words stand at the first day, later trace days say „Spuren möglich“ alone
+  const label = `Neuschnee an der ${name} je Tag als Wasserwert: ${days.map((d, i) => { const tr = snowTraceOf(d.sn[level], d.snq[level]); return `${dayLabel(d.startMs)} ${tr ? `${SNOW_VIEW_TEXT.trace}, ${i === 0 ? `${tr.words}, ` : ''}` : ''}erwartet ${mm(d.sn[level])}, ${spreadText(d.snq[level], 'mm')}`; }).join('; ')}`;
   return (
     <svg className="gl-sv-bars" viewBox={`0 0 ${W} ${HH}`} role="img" aria-label={label}>
       {days.map((d, i) => {
@@ -270,6 +271,7 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
   };
   // a snowfall line with no value "now" has no elevation: it stands under the ladder with its course
   const slApart = ok?.sl && ok.sl.now == null ? ok.sl : null;
+  const south = ok ? snowSouthNote(g) : null;
 
   return (
     <section className="gl-card gl-sv" aria-label="Am Gletscher, nach Höhe">
@@ -291,6 +293,7 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
           </li>
         ) : null}
       </ol>
+      {south ? <p className="gl-sv-south" data-origin="measured"><OriginChip origin="measured" /><span>{south}</span></p> : null}
 
       <div className="gl-sv-area" data-origin={SNOW_VIEW_ORIGIN} data-snow={snow.kind}>
         <div className="gl-sv-rhead"><b>Im Gebiet, ohne Höhe</b><AnalysisChip /></div>

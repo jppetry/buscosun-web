@@ -28,6 +28,9 @@
 .gl-sv-age { margin-left: auto; font-size: 12px; color: var(--gl-faint); }
 .gl-sv-meta { margin: 0; font-size: 12.5px; color: var(--gl-muted); line-height: 1.4; }
 .gl-sv-meta .gl-num { color: var(--gl-prov-model-text); }
+/* W1: the measured south-side sentence under the new-snow rows (Swiss glaciers of the south-alpine class) */
+.gl-sv-south { margin: 0; display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--gl-muted); line-height: 1.4; }
+.gl-sv-south > .gl-chip { flex: none; }
 
 .gl-sv-fig { display: grid; grid-template-columns: minmax(0, 230px) minmax(0, 1fr); gap: 16px; align-items: end; }
 .gl-sv-figtx { display: flex; flex-direction: column; gap: 3px; }
