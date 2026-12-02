@@ -5325,20 +5325,39 @@ Nur gemessen, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). R
 Nur gemessen und geprüft, nichts gebaut, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). Der zweite Hindcast-Ordner liegt in `C:\dev\buscosun-glacier-cache\slf\hc2\` (kein Repository).
 
 1. **Zur Kenntnis (E-NS-2 Tag 0 erledigt):** alle 102 Messfelder, Tag 0: an Ereignistagen −23 % Wasser (−28 … −19), Saison Tiefe +35 %, FAR 36 % — die Dämpfung von NS hält. Ab 2 000 m −28 %, Südalpen −44 % (Dichte am Brett 142 kg/m³), neu eine Höhensteigung −1,8 % je 100 m.
-2. **E-NS-5 — Ergebnis von NS3 annehmen:** keine der vier Formen ist nach der eingefrorenen Regel deutlich besser; keine Verteilungskorrektur in buscosun Fusion oder in der Gletscher-Leiter.
-3. **E-NS-6 — die Spurenschwelle als Anzeige-Kante unter 2 000 m (V-NS-2)?** Am Hindcast halbiert sie die Fehlalarme (FAR 36 → 18 %) und trifft die Saisonsumme (+16 → 0 %), ändert die großen Tage nicht; ab 2 000 m schadet sie (Saison −15 %). Wenn ja: eigene Phase, Schwelle am Live-Sammler bestätigen.
+2. **E-NS-5 — erledigt (Jan 02.12.): Ergebnis von NS3 angenommen, nichts gebaut.** Keine der vier Formen ist nach der eingefrorenen Regel deutlich besser; keine Verteilungskorrektur in buscosun Fusion oder in der Gletscher-Leiter.
+3. **E-NS-6 — erledigt (Jan 02.12.): keine Anzeige-Kante, nichts gebaut.** Die Leiter sagt seit NS5 unter 2 mm „Spuren möglich“ mit der gemessenen Häufigkeit und behält jeden Wert (`audit/gletscher-schnee-anzeige.md` §7). Zur Frage stand: am Hindcast halbiert sie die Fehlalarme (FAR 36 → 18 %) und trifft die Saisonsumme (+16 → 0 %), ändert die großen Tage nicht; ab 2 000 m schadet sie (Saison −15 %). Wenn ja: eigene Phase, Schwelle am Live-Sammler bestätigen.
 4. **Tag 3 an allen Feldern** braucht weiter ≈ 100 GB (dynamical) — nur mit deinem Go; der Live-Sammler (§140, E-NS-1) misst Tag 1–3 ohne diese Daten.
 5. Die Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` sind neu (ohne Schalter unverändert).
 
 ## 142. F17 — gelernte Schneestufe, Kandidat `fusion-17k` gemessen und beurteilt: nicht einschaltbar (`audit/fusion-17.md`), 2026-12-01
 
-Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15. Der Registereintrag n 17 steht als Kandidat mit Wert 0. Freeze `eac0b328…` (`796632c4`). Lokale Commits: `5a01220f`, `04dd6458`, `43821732`, `b2139eb6`, `aa21757f` und der Bericht.
+**Stand 02.12.: der Kandidat ist zurückgenommen (`048e8bfa`, Punkt 3).** Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15. Bis zur Rücknahme stand der Registereintrag n 17 als Kandidat mit Wert 0. Freeze `eac0b328…` (`796632c4`). Lokale Commits: `5a01220f`, `04dd6458`, `43821732`, `b2139eb6`, `aa21757f` und der Bericht.
 
 1. **Zur Kenntnis — Urteil:** A nicht besser; B (Motorkandidat) teilweise besser, nur die Saison (+15 → +2 %), dafür innerhalb ×1,5 −5 Punkte und Ereignis −24 → −31 %; C (nur Skript) teilweise besser beim FAR (−11 Punkte bei POD 90 %). Keine Form ist einschaltbar.
 2. **Zur Kenntnis — wichtigster Befund (V-F17-6):** Sagt Fusion 15 ab 5 mm Schnee, fallen im Mittel 94–98 % davon. Die Ereignis-Lücke von NS ist vor allem Auswahl. Der echte Fehler sind Vorhersagen von 1–2 mm, bei denen es nur an jedem vierten Tag schneit.
-3. **E-F17-1 — Kandidat behalten oder zurücknehmen?** Die Option `alpineSnow` (aus) ist im Code, die Identität ist gezeigt (Option aus = Fusion 15 bytegleich, 1 658 Antworten). Sie kostet ≈ 7 KB gzip, und das Budget totalJs ist rot: 2 132,2 / 2 124 KB, Grenze nicht angehoben. Empfehlung: zurücknehmen (`b2139eb6` revert), weil sie nicht einschaltbar ist. Die Skripte und das Urteil bleiben.
-4. **Prüfstand (Schritt 8b) offen:** Er registriert nur bei sauberem `src/`. Die Tour-Linie einer anderen Sitzung liegt uncommittet in `src/route/`. Wenn du W1 in der Maske noch sehen willst: die Linie committen, dann `--registriere=fusion-15`, `--registriere=fusion-17k`, `--kandidat=fusion-17k --modus=voll`.
+3. **E-F17-1 — erledigt (Jan 01.12.): zurückgenommen.** Option `alpineSnow`, `?asnow` und der Registereintrag n 17 sind mit `048e8bfa` aus `cubeSource.ts` und `fusionRelease.ts` entfernt; Skripte, Freeze und Urteil bleiben, `verify:fusion-release` 33/33. Zur Frage stand: die Option `alpineSnow` (aus) ist im Code, die Identität ist gezeigt (Option aus = Fusion 15 bytegleich, 1 658 Antworten). Sie kostet ≈ 7 KB gzip, und das Budget totalJs ist rot: 2 132,2 / 2 124 KB, Grenze nicht angehoben. Empfehlung: zurücknehmen (`b2139eb6` revert), weil sie nicht einschaltbar ist. Die Skripte und das Urteil bleiben.
+4. **Prüfstand (Schritt 8b) entfällt mit der Rücknahme** (kein Kandidat mehr zum Registrieren). Zur Frage stand: er registriert nur bei sauberem `src/`. Die Tour-Linie einer anderen Sitzung liegt uncommittet in `src/route/`. Wenn du W1 in der Maske noch sehen willst: die Linie committen, dann `--registriere=fusion-15`, `--registriere=fusion-17k`, `--kandidat=fusion-17k --modus=voll`.
 5. **Gate (a), dein Wort:** Höhenwind als Würfelebene `u850/v850` (Producer, V-F17-1) — die Voraussetzung für Smith & Barstad (Schritt 6, offen) im Motor.
 6. **Gate (b), dein Wort:** Tag 1/2 aus IFS/AIFS für alle 102 Felder, ≈ 100 GB / 8–10 h — laden ja oder nein? Lokal liegen sie für 19 Felder bereits.
 7. **E-NS-1 (§140) bleibt offen:** Ohne Sammler gibt es keine Messung an Tag 1.
 8. Der Worktree `C:\dev\buscosun-pruefstand\worktrees\f17-base-43821732` (Basis der Identitätsprüfung) kann mit `git worktree remove` weg.
+
+## 143. W1 — Abschluss vor dem Push: Push von `main` und dein Blick im Browser (`audit/gletscher-schnee-anzeige.md` §8, `audit/tour-ergebnis.md` §5), 2026-12-02
+
+Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Kein neuer Schalter, kein Eingriff in buscosun Fusion.
+
+1. **Push von `main`** auf dein Wort. Was damit sichtbar wird: die Gletscher-Leiter mit „Spuren möglich“ unter 2 mm (NS5), der gemessene Vermerk am Neuschnee in Leiter und Wetterkarte, der Südseiten-Satz an Schweizer Gletschern der Südalpen-Klasse, die Tageslicht-Prüfung im Routenplaner. Alles andere in der Liste sind Audit-Dateien und Messskripte (PG, NS, F17 samt Rücknahme).
+2. **Dein Blick, Gletscher (Dossier, Ebene Wetter):**
+   - Ein Gletscher mit kleinen Mengen: an der Sprosse steht „Spuren möglich“, darunter die Häufigkeit in Worten, erwarteter Wert und Spanne.
+   - Vadret da Morteratsch oder Ghiacciaio del Basòdino: unter den Sprossen EIN Satz mit dem Zeichen „gemessen“ (26 bis 41 % mehr an 11 Messfeldern des SLF). Gegenprobe: Grosser Aletschgletscher und Hintereisferner tragen ihn nicht.
+   - Karte „Wetter am Gletscher“, „Tage“ aufklappen: unter der Tabelle steht am Neuschnee das Gemessene (102 Messfelder), „im Hochgebirge noch nicht nachgemessen“ nur noch für Temperatur, Wind und Niederschlag.
+3. **Dein Blick, Routenplaner (Tour-Ergebnis):**
+   - Desktop: „Sonnenuntergang HH:MM“ im Kopf, bei später Ankunft ein Chip neben dem Urteil, in der Startkarte der Block mit „Spätester Start“.
+   - Telefon (bis 767 px), Reiter „Start“: die Zeile „Sonnenuntergang HH:MM“ steht als erste im Block.
+4. **Budget:** totalJs-Grenze von Hand 2 124 → 2 128 KB (dein Wort 02.12.), gemessen 2 123,9 KB.
+5. **Offen, dein Wort:**
+   - E-NS-1 (§140): der Sammler ist weiter nicht eingeplant; jeder Tag ohne ihn fehlt in der Wertung von Tag 1–3.
+   - V-GV-12: österreichische Gletscher südlich der Linie (221) tragen den Südseiten-Satz nicht: dort ist nichts gemessen, und die Linie zählt auch nordseitige wie den Hintereisferner zur Klasse.
+   - V-GV-10 (Rest): der Vertrag des Wetterlaufs trägt weiter `verified.note` „Modell, im Hochgebirge noch nicht nachgemessen“ (Vertrag und Producer sind dein Gate).
+   - V-TE-12: Touch-Tablets zwischen 768 und 1 439 px laufen im Telefon-Layout und zeigen die Zeile „Sonnenuntergang“ nicht (die Regel gilt nach deinem Wort nur bis 767 px).
