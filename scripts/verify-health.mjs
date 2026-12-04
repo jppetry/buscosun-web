@@ -8,6 +8,7 @@
  * können, sonst wiederholt er den Fehler, den er aufdecken soll (V-91).
  */
 import { checkManifest, checkRoadStatus, checkRoadCdn, roadCdnSlot, ROAD_HEALTH, checkSeaStatus, SEA_HEALTH, checkRepackIndex, INDEX_HEALTH, checkPointIndex, POINT_HEALTH, checkArchiveIndex, ARCHIVE_HEALTH } from './health-manifests.mjs';
+import { DATA_BASE } from './lib/dataBase.mjs';
 
 const NOW = Date.parse('2026-08-03T12:00:00.000Z');
 const OPTS = { origin: 'https://buscosun.com', nowMs: NOW, maxRunAgeH: 9, maxUpdateAgeH: 6, proxyPath: '/_dwd_grib' };
@@ -218,7 +219,7 @@ add('H1 rot bei nicht lesbarem Manifest', idOf(checkManifest('m', null, OPTS), '
     POINT_HEALTH.maxRunAgeH.t1 > 3 + 1.67 && POINT_HEALTH.maxRunAgeH.t1 <= 6 + 1.67 && POINT_HEALTH.maxRunAgeH.t2 > 6 + 4.5 && POINT_HEALTH.maxRunAgeH.t2 <= 12 + 4.5 && POINT_HEALTH.maxRunAgeH.t3 > 12 + 7.6 && POINT_HEALTH.maxRunAgeH.t3 <= 24 + 7.6);
   add('I3 rot bei einem Index, dessen jüngster Lauf 12 h alt ist (Publisher steht, publishedAt frisch)', ir({ ...idx, runs: [run('2026101321', '2026-10-13T21:00:00.000Z')] }, 'I3')?.pass === false);
   add('I3 eine Familie ohne `steps`-Liste zählt nicht (wind ohne Schritte in jedem Lauf ⇒ rot)', ir({ ...idx, runs: idx.runs.map((r) => ({ ...r, wind: { channels: 3 } })) }, 'I3')?.pass === false);
-  add('Index-Familien = die vier, die der Client auflöst', INDEX_HEALTH.families.join() === 'wind,temp,gust,precip' && /raw\.githubusercontent\.com\/jppetry\/buscosun-data\/main\/index\.json$/.test(INDEX_HEALTH.url));
+  add('Index-Familien = die vier, die der Client auflöst', INDEX_HEALTH.families.join() === 'wind,temp,gust,precip' && INDEX_HEALTH.url === `${DATA_BASE}/index.json`);   // Phase R2: R2, fester Pfad
 }
 
 // V-AW-72: the archive watch — one check per line of buscosun-archiv, red when the end of the newest day is more than 30 h ago.

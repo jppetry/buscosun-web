@@ -15,6 +15,7 @@
 // ---------------------------------------------------------------------------
 
 import { execFileSync } from 'node:child_process';
+import { DATA_BASE } from './lib/dataBase.mjs';
 import { mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,8 +57,9 @@ mkdirSync(WORK, { recursive: true });
 
 // ── A: Vertrag, netzfrei ──────────────────────────────────────────────────────
 
-add('A1 Basis-URL trägt Version + Radar-CDN-Stamm',
-  RADAR_IMG_BASE === 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/radar/img/v1', RADAR_IMG_BASE);
+// Phase R2 (audit/data-r2.md): der Radar-Spiegel liegt auf R2 unter der Datenbasis (`DATA_BASE`, Voreinstellung R2), fester Pfad.
+add('A1 Basis-URL trägt Version + Radar-Stamm der Datenbasis (R2, kein `@main`)',
+  RADAR_IMG_BASE === `${DATA_BASE}/radar/img/v1` && !RADAR_IMG_BASE.includes('@'), RADAR_IMG_BASE);
 add('A2 Pfade: rv/inca/rzc/konrad haben die Spiegel-Form',
   rvImgDir('2609030815') === `${RADAR_IMG_BASE}/rv/2609030815`
   && incaImgDir('20260903T0800') === `${RADAR_IMG_BASE}/inca/20260903T0800`

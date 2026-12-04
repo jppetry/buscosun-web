@@ -19,7 +19,8 @@ import {
   FUSION_RELEASES, FUSION_BASE, FUSION_BASE_PUBLIC_LABEL, FUSION_BASE_OPTIONS, FUSION_CURRENT, FUSION_NAME, FUSION_BRAND, FUSION_STAGE_NOTE_PREFIX,
   fusionName, fusionStage, fusionStageIo, fusionStageNote, fusionVersionOfNotes, fusionVersionOfEngine, fusionProductBehind, FUSION_PARTS,
 } from '../src/pointForecast/fusion/fusionRelease.ts';
-import { ROAD_FC_RAW_BASE, ROAD_FC_INDEX_PATH, ROAD_FC_SOURCE_TEXT, roadFcSourceText } from '../src/road/roadFc.ts';
+import { ROAD_FC_RAW_BASE } from '../src/road/roadBases.ts';
+import { ROAD_FC_INDEX_PATH, ROAD_FC_SOURCE_TEXT, roadFcSourceText } from '../src/road/roadFc.ts';
 import { roadFcEngineName, roadFcUiNote } from '../src/road/roadFcView.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

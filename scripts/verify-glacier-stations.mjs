@@ -37,6 +37,7 @@ import { memoryStore } from '../src/point/client/store.ts';
 import { ClimaField } from '../src/ml/climaField.ts';
 import { getPointForecastFromCube, fetchCubeObs, clearCubeForecastCache } from '../src/pointForecast/cubeSource.ts';
 import { resetObsMemo } from '../src/sources/obsStore.ts';
+import { DATA_BASE } from './lib/dataBase.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -500,7 +501,8 @@ const { GlacierStationBlock, createElement: h, renderToStaticMarkup: html } = aw
     resetObsMemo(); clearCubeForecastCache();
     const reads = [];
     globalThis.fetch = async (url) => {
-      const u = String(url), m = /buscosun-data(?:@main|\/main)\/([^?]+)/.exec(u);
+      // Phase R2: the data base (R2 by default) or the old line — the same repo path either way
+      const u = String(url), m = (u.startsWith(`${DATA_BASE}/`) ? [u, u.slice(DATA_BASE.length + 1).split('?')[0]] : null) ?? /buscosun-data(?:@main|\/main)\/([^?]+)/.exec(u);
       reads.push(m ? m[1] : u);
       const doc = m ? repo.get(m[1]) : undefined;
       return new Response(doc === undefined ? '' : JSON.stringify(doc), { status: doc === undefined ? 404 : 200, headers: { 'content-type': 'application/json' } });

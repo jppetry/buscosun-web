@@ -24,11 +24,13 @@ import { installNodeShims } from './punktarchiv/lib/nodeShims.mjs';
 import {
   ROAD_FC_REPO_DIR, ROAD_FC_INDEX_PATH, ROAD_FC_POINTS_PATH, ROAD_FC_GEO_PATH, ROAD_FC_STEPS, ROAD_FC_HOURS, ROAD_FC_VAR_IDS, ROAD_FC_VARS, ROAD_FC_RANGE,
   ROAD_FC_SPACING_KM, ROAD_FC_SNAP_MAX_M, ROAD_FC_CRON, ROAD_FC_RETENTION, ROAD_FC_PUBLISH_GATE_MS, ROAD_FC_STALE_MS, ROAD_FC_DEAD_MS, ROAD_FC_MAX_FAILED_SHARE,
-  ROAD_FC_CDN_BASE, ROAD_FC_RAW_BASE, ROAD_FC_ORIGIN, ROAD_FC_INTERPOLATED,
+  ROAD_FC_ORIGIN, ROAD_FC_INTERPOLATED,
   roadFcStamp, roadFcStampToMs, roadFcT0, roadFcEncode, roadFcDecode, roadFcOriginCode, roadFcSeriesProblems, roadFcPointUsable, parseRoadFcFile,
   parseRoadFcIndex, roadFcPickRun, roadFcPrune, roadFcFreshness, roadFcAxisKms, roadFcAxisId, roadPointAtKm, roadLineKm, roadKmBetween,
   roadFcCorridorPath, roadFcStatePath, parseRoadFcPoints, ROAD_FC_ANCHOR_MODE,
 } from '../src/road/roadFc.ts';
+import { ROAD_FC_CDN_BASE, ROAD_FC_RAW_BASE, ROAD_CDN_BASE, ROAD_RAW_BASE } from '../src/road/roadBases.ts';
+import { DATA_BASE } from './lib/dataBase.mjs';
 import { ROAD_REPO_DIR, ROAD_STATIONS_PATH, roadSlotOf, roadStamp } from '../src/road/roadContract.ts';
 import * as fcPointsMod from './road/build-fc-points.mjs';
 import { buildOsmIndex, nearestCarriageway, axisPointsOf, stationPointsOf, buildPoints, buildGeo, footOnSegment, refsOf } from './road/build-fc-points.mjs';
@@ -100,7 +102,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     roadFcOriginCode('t1', false) === 0 && roadFcOriginCode('t2', true) === ROAD_FC_ORIGIN.t2 + ROAD_FC_INTERPOLATED && roadFcOriginCode('station', false) === 3 && roadFcOriginCode('??', false) === null);
   add('A13 Pfade: eigene Linie road/fc/v1 (nicht unter road/v1, das der Spiegel bei jedem Push ersetzt), Lauf/c/Korridor, Lauf/s/Land',
     ROAD_FC_REPO_DIR === 'road/fc/v1' && !ROAD_FC_REPO_DIR.startsWith(`${ROAD_REPO_DIR}/`) && roadFcCorridorPath('2610040813', 'a8') === '2610040813/c/a8.json' && roadFcStatePath('2610040813', 'BW') === '2610040813/s/BW.json'
-    && ROAD_FC_CDN_BASE.endsWith('@main/road/fc/v1') && ROAD_FC_RAW_BASE.endsWith('/main/road/fc/v1'));
+    // Phase R2: R2 under a plain path (`roadBases.ts`); the „raw" name is the same base.
+    && ROAD_FC_CDN_BASE === `${DATA_BASE}/road/fc/v1` && ROAD_FC_RAW_BASE === ROAD_FC_CDN_BASE);
 }
 
 // --- B: point builder ----------------------------------------------------------------------------------
@@ -476,13 +479,15 @@ let built, runFiles;
   const older = mk(64).run, newer = mk(4).run;
   serve((u) => (u === `${ROAD_FC_RAW_BASE}/${ROAD_FC_INDEX_PATH}` ? index : u === `${ROAD_FC_CDN_BASE}/${roadFcCorridorPath(older, 'a8')}` ? fileFor(older) : undefined));
   const a = await loadRoadFc('corridor', 'a8', now);
-  add('F1 Leser: Zeiger NUR über raw.githubusercontent, Lauf-Datei über jsDelivr; der frische Lauf (2 min veröffentlicht) wird übersprungen, der davor gelesen',
-    a.reason === 'ok' && a.run.run === older && a.file.points.length === 1 && calls[0] === `${ROAD_FC_RAW_BASE}/${ROAD_FC_INDEX_PATH}` && calls.filter((c) => c.includes('index.json')).every((c) => c.startsWith('https://raw.githubusercontent.com/'))
-    && calls[1] === `${ROAD_FC_CDN_BASE}/${roadFcCorridorPath(older, 'a8')}` && calls.length === 2, calls.map((c) => c.replace(/^https:\/\//, '').split('/')[0]).join(' → '));
+  // Phase R2 (audit/data-r2.md): pointer and run file come from the data base (R2) under the plain path — one way, no raw
+  add('F1 Leser (Phase R2): Zeiger und Lauf-Datei von der Datenbasis (R2, fester Pfad, kein raw.githubusercontent); der frische Lauf (2 min veröffentlicht) wird übersprungen, der davor gelesen',
+    a.reason === 'ok' && a.run.run === older && a.file.points.length === 1 && calls[0] === `${DATA_BASE}/road/fc/v1/${ROAD_FC_INDEX_PATH}` && calls.every((c) => c.startsWith(`${DATA_BASE}/`))
+    && calls[1] === `${DATA_BASE}/road/fc/v1/${roadFcCorridorPath(older, 'a8')}` && calls.length === 2, calls.map((c) => c.replace(/^https:\/\//, '').split('/')[0]).join(' → '));
   calls.length = 0;
   serve((u) => (u.endsWith(ROAD_FC_INDEX_PATH) ? index : u === `${ROAD_FC_RAW_BASE}/${roadFcStatePath(older, 'BW')}` ? { ...fileFor(older), kind: 'state', id: 'BW' } : undefined));
   const b = await loadRoadFc('state', 'BW', now);
-  add('F2 404 am CDN (jsDelivr löst @main verspätet auf): dieselbe Datei einmal über raw nachgeholt', b.reason === 'ok' && b.file.kind === 'state' && calls.length === 3 && calls[2].startsWith(ROAD_FC_RAW_BASE));
+  // Phase R2: one way — the file is read with ONE request; a missing file is no-file (F3), never a second way
+  add('F2 (Phase R2) die Datei des Landes kommt nach EINEM Abruf von R2 (kein zweiter Weg); fehlt sie, sagt der Leser no-file (F3)', b.reason === 'ok' && b.file.kind === 'state' && calls.length === 2 && calls.every((c) => c.startsWith(`${DATA_BASE}/`)), `${b.reason} · ${calls.length} Abrufe`);
   serve(() => undefined);
   const c = await loadRoadFc('corridor', 'a8', now);
   serve((u) => (u.endsWith(ROAD_FC_INDEX_PATH) ? index : undefined));
@@ -499,7 +504,7 @@ let built, runFiles;
 
   // V-AW-25: the measured slots — a 404 held at the CDN edge is checked once on raw before the reader steps back.
   const { loadRoadSlot } = await import('../src/road/roadClient.ts');
-  const { ROAD_CDN_BASE, ROAD_RAW_BASE, roadExpectedSlot, roadObsPath, ROAD_SLOT_MS } = await import('../src/road/roadContract.ts');
+  const { roadExpectedSlot, roadObsPath, ROAD_SLOT_MS } = await import('../src/road/roadContract.ts');
   const exp = roadExpectedSlot(now), s0 = roadStamp(exp), s1 = roadStamp(exp - ROAD_SLOT_MS);
   const obsFor = (stamp, ms) => ({ schema: 1, product: 'road-obs', slot: stamp, slotMs: ms, killed: false, groups: {}, points: [] });
   calls.length = 0;
@@ -509,9 +514,10 @@ let built, runFiles;
   calls.length = 0;
   serve((u) => (u === `${ROAD_CDN_BASE}/${roadObsPath(s1)}` ? obsFor(s1, exp - ROAD_SLOT_MS) : undefined));
   const h = await loadRoadSlot(now);
-  add('F5 Messslot (V-AW-25): 404 am CDN, raw hat den Slot ⇒ dieser Slot, kein Schritt zurück (2 Abrufe); 404 auf beiden Wegen ⇒ ein Slot zurück (je Slot CDN + raw)',
-    g.reason === 'ok' && g.obs.slot === s0 && callsG.length === 2 && callsG[0] === `${ROAD_CDN_BASE}/${roadObsPath(s0)}` && callsG[1] === `${ROAD_RAW_BASE}/${roadObsPath(s0)}`
-    && h.reason === 'ok' && h.obs.slot === s1 && eq(h.tried, [s0, s1]) && calls.length === 3 && calls[1] === `${ROAD_RAW_BASE}/${roadObsPath(s0)}`,
+  // Phase R2: R2 has one key space — the slot is there (1 request) or a 404 steps back one slot (1 request per slot)
+  add('F5 Messslot (Phase R2): R2 hat den Slot ⇒ dieser Slot nach EINEM Abruf; 404 ⇒ ein Slot zurück (je Slot ein Abruf, alle unter der Datenbasis)',
+    g.reason === 'ok' && g.obs.slot === s0 && callsG.length === 1 && callsG[0] === `${DATA_BASE}/road/v1/${roadObsPath(s0)}`
+    && h.reason === 'ok' && h.obs.slot === s1 && eq(h.tried, [s0, s1]) && calls.length === 2 && calls[1] === `${DATA_BASE}/road/v1/${roadObsPath(s1)}`,
     `${callsG.length} / ${calls.length} Abrufe`);
   globalThis.fetch = realFetch;
 }

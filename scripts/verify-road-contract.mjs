@@ -16,9 +16,11 @@ import { decodeSwisFile } from '../src/road/swisBufr.ts';
 import {
   validateRoadSlot, parseRoadObs, parseRoadH24, roadObsRoundTripOk, roadFreshness, roadExpectedSlot, roadFlagFrom,
   roadStamp, roadStampToMs, normaliseRoad, ROAD_GROUPS, ROAD_SLOT_MS, ROAD_STUCK_RUN, ROAD_RULES, ROAD_OBS_GATE_MS,
-  ROAD_STALE_MS, ROAD_RAW_BASE, ROAD_CDN_BASE, ROAD_REPO_DIR, ROAD_STATUS_PATH, ROAD_LIVE, ROAD_STUCK_PLATEAU, dwdCheckText, roadPointOk, ROAD_FILL,
+  ROAD_STALE_MS, ROAD_REPO_DIR, ROAD_STATUS_PATH, ROAD_LIVE, ROAD_STUCK_PLATEAU, dwdCheckText, roadPointOk, ROAD_FILL,
   roadNeighbourStat,
 } from '../src/road/roadContract.ts';
+import { ROAD_RAW_BASE, ROAD_CDN_BASE } from '../src/road/roadBases.ts';
+import { DATA_BASE } from './lib/dataBase.mjs';
 import { ROAD_HEALTH } from './health-manifests.mjs';
 import { classifySensor, mostSevereCondition } from '../src/road/roadClasses.ts';
 import { makeInDE } from './road/deMask.mjs';
@@ -370,7 +372,7 @@ add('A0 Fixture-Station V164 aus dem echten Slot (FN-BY, A95)', base && base.hig
   // The health watcher is plain JS and carries its own copy of the limit and the paths (scripts/health-manifests.mjs).
   add('F17 Betriebs-Wächter: Grenze gleich ROAD_STALE_MS, Status- und CDN-Pfad gleich dem Vertrag',
     ROAD_HEALTH.staleMin * 60_000 === ROAD_STALE_MS && ROAD_HEALTH.cdnBase === ROAD_CDN_BASE
-      && ROAD_HEALTH.statusUrl === `${ROAD_RAW_BASE}/${ROAD_STATUS_PATH}` && ROAD_RAW_BASE.endsWith(`/main/${ROAD_REPO_DIR}`),
+      && ROAD_HEALTH.statusUrl === `${ROAD_RAW_BASE}/${ROAD_STATUS_PATH}` && ROAD_CDN_BASE === `${DATA_BASE}/${ROAD_REPO_DIR}` && ROAD_RAW_BASE === ROAD_CDN_BASE,
     `${ROAD_HEALTH.staleMin} min · ${ROAD_HEALTH.statusUrl} · ${ROAD_HEALTH.cdnBase}`);
 }
 

@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import { DATA_BASE } from './lib/dataBase.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LIVE = process.argv.includes('--live');
@@ -142,6 +143,8 @@ add('(1) Negativkontrollen: Schema 2, falsche Art, fehlende Liste ⇒ null; ein 
 // ── (5) one file, two ways ──────────────────────────────────────────────────────────────────────────────────────────
 {
   const calls = [];
+  // Phase R2: production has ONE base (R2) — the two-way mechanics (still in the code for `{ raw, cdn }` callers) are tested with two fake hosts.
+  const TWO = { raw: 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1', cdn: 'https://cdn.example.test/obs/v1' };
   const fake = (plan) => async (url, init) => {
     const way = String(url).includes('raw.githubusercontent') ? 'raw' : 'cdn';
     calls.push(way);
@@ -153,25 +156,32 @@ add('(1) Negativkontrollen: Schema 2, falsche Art, fehlende Liste ⇒ null; ein 
     return resp({ way });
   };
   calls.length = 0;
-  const a = await O.fetchObsJson('latest.json', 'raw', { fetchImpl: fake({ raw: {}, cdn: {} }), hedgeMs: 50 });
+  const a = await O.fetchObsJson('latest.json', 'raw', { base: TWO, fetchImpl: fake({ raw: {}, cdn: {} }), hedgeMs: 50 });
   add('(5) primärer Weg antwortet ⇒ sein Ergebnis, der zweite Weg wird nie gestartet', a.way === 'raw' && json(calls) === json(['raw']));
   calls.length = 0;
-  const b = await O.fetchObsJson('latest.json', 'raw', { fetchImpl: fake({ raw: { status: 403 }, cdn: {} }), hedgeMs: 5_000 });
+  const b = await O.fetchObsJson('latest.json', 'raw', { base: TWO, fetchImpl: fake({ raw: { status: 403 }, cdn: {} }), hedgeMs: 5_000 });
   add('(5) primär 403 ⇒ der zweite Weg sofort (nicht erst nach dem Hedge)', b.way === 'cdn' && json(calls) === json(['raw', 'cdn']));
   calls.length = 0;
   const notes = [];
-  const c = await O.fetchObsJson('latest.json', 'cdn', { fetchImpl: fake({ cdn: { delayMs: 300 }, raw: {} }), hedgeMs: 20, onNote: (n) => notes.push(n) });
+  const c = await O.fetchObsJson('latest.json', 'cdn', { base: TWO, fetchImpl: fake({ cdn: { delayMs: 300 }, raw: {} }), hedgeMs: 20, onNote: (n) => notes.push(n) });
   add('(5) primär langsam ⇒ nach dem Hedge der zweite Weg, der schnellere gewinnt, der Hedge ist benannt', c.way === 'raw' && json(calls) === json(['cdn', 'raw']) && notes.some((n) => /Hedge 20 ms/.test(n)) && notes.some((n) => /über raw/.test(n)));
   let err = null;
-  try { await O.fetchObsJson('latest.json', 'raw', { fetchImpl: fake({ raw: { status: 500 }, cdn: { throw: true } }), hedgeMs: 10 }); } catch (e) { err = e; }
+  try { await O.fetchObsJson('latest.json', 'raw', { base: TWO, fetchImpl: fake({ raw: { status: 500 }, cdn: { throw: true } }), hedgeMs: 10 }); } catch (e) { err = e; }
   add('(5) beide Wege scheitern ⇒ Fehler des primären Wegs', /500 .*raw\.githubusercontent/.test(String(err?.message)));
   const ac = new AbortController(); setTimeout(() => ac.abort(), 20);
   err = null;
-  try { await O.fetchObsJson('latest.json', 'raw', { fetchImpl: fake({ raw: { delayMs: 500 }, cdn: { delayMs: 500 } }), hedgeMs: 5, signal: ac.signal }); } catch (e) { err = e; }
+  try { await O.fetchObsJson('latest.json', 'raw', { base: TWO, fetchImpl: fake({ raw: { delayMs: 500 }, cdn: { delayMs: 500 } }), hedgeMs: 5, signal: ac.signal }); } catch (e) { err = e; }
   add('(5) Abbruch des Aufrufers ⇒ AbortError, beide Wege abgebrochen', err?.name === 'AbortError');
   err = null;
-  try { await O.fetchObsJson('latest.json', 'raw', { fetchImpl: fake({ raw: { delayMs: 500 }, cdn: { delayMs: 500 } }), hedgeMs: 5, timeoutMs: 30 }); } catch (e) { err = e; }
+  try { await O.fetchObsJson('latest.json', 'raw', { base: TWO, fetchImpl: fake({ raw: { delayMs: 500 }, cdn: { delayMs: 500 } }), hedgeMs: 5, timeoutMs: 30 }); } catch (e) { err = e; }
   add('(5) Frist ⇒ Fehler „Frist … ms"', /Frist 30 ms/.test(String(err?.message)));
+  // R2 default: both names are the same base ⇒ ONE request, no hedge, even when it is slow or answers 403
+  const urls = [];
+  const one = (plan) => async (url) => { urls.push(String(url)); if (plan.delayMs) await new Promise((r) => setTimeout(r, plan.delayMs)); return plan.status ? resp('', plan.status) : resp({ way: 'r2' }); };
+  const d = await O.fetchObsJson('latest.json', 'raw', { fetchImpl: one({ delayMs: 80 }), hedgeMs: 5 });
+  err = null; try { await O.fetchObsJson('latest.json', 'cdn', { fetchImpl: one({ status: 403 }), hedgeMs: 5_000 }); } catch (e) { err = e; }
+  add('(5) R2 (Voreinstellung): beide Namen sind dieselbe Basis ⇒ EIN Abruf je Datei, auch langsam (kein Hedge) und bei 403 (Fehler statt zweitem Weg)',
+    O.OBS_RAW_BASE === O.OBS_CDN_BASE && O.OBS_CDN_BASE.startsWith(`${DATA_BASE}/`) && d.way === 'r2' && urls.length === 2 && urls.every((u) => u === `${O.OBS_CDN_BASE}/latest.json`) && /403/.test(String(err?.message)), urls.join(' '));
 }
 
 // ── (6) memo ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,9 +191,9 @@ add('(1) Negativkontrollen: Schema 2, falsche Art, fehlende Liste ⇒ null; ein 
   O.resetObsMemo();
   const s1 = await O.loadObsStore({ fetchImpl: fakeStore(), nowMs: NOW, hedgeMs: 0 });
   const s2 = await O.loadObsStore({ fetchImpl: fakeStore(), nowMs: NOW + 1000, hedgeMs: 0 });
-  add('(6) zwei Läufe innerhalb der Memo-Frist ⇒ je Datei EIN Abruf (Hedge 0 ⇒ beide Wege sofort, zählt je Datei 2 Anfragen)', hits.catalog === 2 && hits.latest === 2 && s1.catalog === s2.catalog && s1.latest === s2.latest);
+  add('(6) zwei Läufe innerhalb der Memo-Frist ⇒ je Datei EIN Abruf (R2: ein Weg, eine Anfrage je Datei)', hits.catalog === 1 && hits.latest === 1 && s1.catalog === s2.catalog && s1.latest === s2.latest);
   await O.loadObsStore({ fetchImpl: fakeStore(), nowMs: NOW + O.OBS_LATEST_MEMO_MS + 1, hedgeMs: 0 });
-  add('(6) nach der Frist von latest wird latest neu geholt, der Katalog (6 h) nicht', hits.latest === 4 && hits.catalog === 2);
+  add('(6) nach der Frist von latest wird latest neu geholt, der Katalog (6 h) nicht', hits.latest === 2 && hits.catalog === 1);
   O.resetObsMemo();
   let failed = false;
   try { await O.loadObsStore({ fetchImpl: fakeStore(true), nowMs: NOW, hedgeMs: 0 }); } catch { failed = true; }
