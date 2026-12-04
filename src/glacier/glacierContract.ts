@@ -30,6 +30,11 @@
  * safe once `index.json` names it; the client reads `index.json` with a raw ↔ CDN hedge (pattern obs/v1).
  */
 
+import { DATA_BASE, DATA_BASE_GLACIER_STATIC, R2_DATA_BASE } from '../sources/dataBase.ts';
+
+/** Phase R2: the fixed R2 origin (independent of the dev switch `?data=gh`) — for links that producers write into files. */
+export const GLACIER_R2_DATA_BASE = R2_DATA_BASE;
+
 // --- Paths -------------------------------------------------------------------------------------
 
 export const GLACIER_VERSION = 'v1';
@@ -39,12 +44,17 @@ export const GLACIER_REPO_DIR = `glacier/${GLACIER_VERSION}`;
 /** `main` carries the refreshed lines, this orphan branch the heavy static builds (see the header). */
 export const GLACIER_REF_LIVE = 'main';
 export const GLACIER_REF_STATIC = 'glacier';
-export const GLACIER_CDN_BASE = `https://cdn.jsdelivr.net/gh/${GLACIER_REPO}@${GLACIER_REF_LIVE}/${GLACIER_REPO_DIR}`;
-/** Same files on raw.githubusercontent (CORS *): hedge when jsDelivr hangs or answers 403 (pattern V-FI-5). */
-export const GLACIER_RAW_BASE = `https://raw.githubusercontent.com/${GLACIER_REPO}/${GLACIER_REF_LIVE}/${GLACIER_REPO_DIR}`;
-/** The static builds (`static/<build>/…`) are read from the branch; every other path from `main`. */
-export const GLACIER_STATIC_CDN_BASE = `https://cdn.jsdelivr.net/gh/${GLACIER_REPO}@${GLACIER_REF_STATIC}/${GLACIER_REPO_DIR}`;
-export const GLACIER_STATIC_RAW_BASE = `https://raw.githubusercontent.com/${GLACIER_REPO}/${GLACIER_REF_STATIC}/${GLACIER_REPO_DIR}`;
+/**
+ * Phase R2 (`audit/data-r2.md`): R2 under a plain path. The two branches of the old line share ONE key space on R2
+ * (`@main/<path>` and `@glacier/<path>` → `<R2>/<path>`), so the live lines and the static builds have the same base;
+ * the „raw" names are the same base too (one host — `fetchGlacier` asks one way when both are equal, no hedge).
+ * `DATA_BASE_GLACIER_STATIC` differs only in the dev comparison `?data=gh` (branch `glacier` on raw.githubusercontent).
+ */
+export const GLACIER_CDN_BASE = `${DATA_BASE}/${GLACIER_REPO_DIR}`;
+export const GLACIER_RAW_BASE = GLACIER_CDN_BASE;
+/** The static builds (`static/<build>/…`): on R2 the same key space as every other path. */
+export const GLACIER_STATIC_CDN_BASE = `${DATA_BASE_GLACIER_STATIC}/${GLACIER_REPO_DIR}`;
+export const GLACIER_STATIC_RAW_BASE = GLACIER_STATIC_CDN_BASE;
 /** Day archive (measuring lines), in the archive repo — not read by the page. */
 export const GLACIER_ARCHIVE_REPO = 'jppetry/buscosun-archiv';
 

@@ -19,10 +19,10 @@ import {
   type AtmoColumn, type AtmoIndex, type AtmoTileHeader,
 } from './atmoContract';
 import { fetchSoundingAtPoint as fetchIconEuSounding, type SoundingLevel, type SoundingProfile } from '../sources/iconEuSounding';
+import { DATA_BASE } from '../sources/dataBase.ts';
 
-const DATA_RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
-const DATA_CDN = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main';
-const RAW_HEDGE_MS = 1_000;   // set (Jan 22.11.2026): 1 s instead of 2,5 s, as `RADAR_RAW_HEDGE_MS`
+/** Phase R2 (`audit/data-r2.md`): index and tiles from R2 (one host, plain path). */
+const DATA_RAW = DATA_BASE;
 const INDEX_TTL_MS = 5 * 60_000;
 const TILE_CACHE_MAX = 16;
 
@@ -47,31 +47,23 @@ export async function loadAtmoIndex(signal?: AbortSignal): Promise<AtmoIndex> {
   return index;
 }
 
-/** One tile: jsDelivr first, raw.githubusercontent after `RAW_HEDGE_MS` or when the CDN does not answer ok. */
+/** One tile from R2 (one host, plain path); one retry on the same path after a network error or a 5xx. */
 export async function fetchTileBytes(path: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const acC = new AbortController(), acR = new AbortController();
-  const onAbort = () => { acC.abort(); acR.abort(); };
-  signal?.addEventListener('abort', onAbort, { once: true });
-  const get = async (url: string, ac: AbortController) => {
-    const res = await fetch(url, { signal: ac.signal });
-    if (!res.ok) throw new Error(`${res.status} ${url}`);
+  const url = `${DATA_RAW}/${path}`;
+  const get = async () => {
+    const res = await fetch(url, { signal });
+    if (!res.ok) throw Object.assign(new Error(`${res.status} ${url}`), { status: res.status });
     return new Uint8Array(await res.arrayBuffer());
   };
   try {
-    let startRaw!: () => void;
-    const rawGate = new Promise<void>((r) => { startRaw = r; });
-    const timer = setTimeout(startRaw, RAW_HEDGE_MS);
-    const cdn = get(`${DATA_CDN}/${path}`, acC).finally(() => clearTimeout(timer));
-    cdn.catch(startRaw);
-    const raw = rawGate.then(() => get(`${DATA_RAW}/${path}`, acR));
-    const bytes = await Promise.any([cdn, raw]);
-    acC.abort(); acR.abort();
-    return bytes;
+    return await get();
   } catch (e) {
     if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
-    throw e instanceof AggregateError ? e.errors[0] : e;
-  } finally {
-    signal?.removeEventListener('abort', onAbort);
+    const status = (e as { status?: number }).status;
+    if (status !== undefined && status < 500) throw e;
+    await new Promise((r) => setTimeout(r, 400));
+    if (signal?.aborted) throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    return get();
   }
 }
 

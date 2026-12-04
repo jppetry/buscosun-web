@@ -441,20 +441,20 @@ const rawShell = readFileSync(indexPath, 'utf8');
 // Kein Treffer ⇒ Shell ohne Hinweise — nie ein Fehler, die Seite lädt dann
 // wie bisher. Der Verifier (`verify:routing` §6) prüft die erzeugten Shells.
 const PRECONNECT_BY_ROUTE = {
-  wetterkarte: ['https://tiles.openfreemap.org', 'https://cdn.jsdelivr.net', 'https://s3.amazonaws.com'],
-  warnungen: ['https://tiles.openfreemap.org', 'https://cdn.jsdelivr.net', 'https://s3.amazonaws.com'],
-  regenradar: ['https://tiles.openfreemap.org', 'https://dataset.api.hub.geosphere.at', 'https://data.geo.admin.ch', 'https://cdn.jsdelivr.net'],
+  wetterkarte: ['https://tiles.openfreemap.org', 'https://cdn.buscosun-data.com', 'https://s3.amazonaws.com'],
+  warnungen: ['https://tiles.openfreemap.org', 'https://cdn.buscosun-data.com', 'https://s3.amazonaws.com'],
+  regenradar: ['https://tiles.openfreemap.org', 'https://dataset.api.hub.geosphere.at', 'https://data.geo.admin.ch', 'https://cdn.buscosun-data.com'],
   // Brandradar (Jan 06.11.): Basiskarte + EFFIS (Brandflächen der Woche). Der Eintrag schaltet auch die Vorladeliste frei —
   // der FireRoute-Import steht in der `.then(…)`-Form (s. `routePreloadFiles`), bisher lud die Shell deshalb nichts vor.
   waldbrand: ['https://tiles.openfreemap.org', 'https://maps.effis.emergency.copernicus.eu'],
-  // Gletscher (Jan 06.11.): Zeiger (raw), statische Dokumente (jsDelivr), Basiskarte, Gelände der 3D-Karte.
-  gletscher: ['https://raw.githubusercontent.com', 'https://cdn.jsdelivr.net', 'https://tiles.openfreemap.org', 'https://elevation-tiles-prod.s3.amazonaws.com'],
-  // Autobahnwetter (Jan 06.11.): Messwerte/Gefahren (jsDelivr, raw als Ausweichweg und für den Prognose-Zeiger), Basiskarte.
+  // Gletscher (Jan 06.11.): Zeiger und statische Dokumente (Phase R2: beide auf R2), Basiskarte, Gelände der 3D-Karte.
+  gletscher: ['https://cdn.buscosun-data.com', 'https://tiles.openfreemap.org', 'https://elevation-tiles-prod.s3.amazonaws.com'],
+  // Autobahnwetter (Jan 06.11.): Messwerte/Gefahren und Prognose-Zeiger (Phase R2: R2, ein Host), Basiskarte.
   // Der Eintrag schaltet auch die Vorladeliste frei (RoadRoute-Import in der `.then(…)`-Form).
-  autobahnwetter: ['https://cdn.jsdelivr.net', 'https://raw.githubusercontent.com', 'https://tiles.openfreemap.org'],
-  // Seewetter (Ladezeit 10.11.): Katalog/Lauf/Spotreihen (jsDelivr), Kill-Schalter `status.json` und Ausweichweg (raw), Basiskarte.
+  autobahnwetter: ['https://cdn.buscosun-data.com', 'https://tiles.openfreemap.org'],
+  // Seewetter (Ladezeit 10.11.): Katalog/Lauf/Spotreihen und Kill-Schalter `status.json` (Phase R2: R2, ein Host), Basiskarte.
   // Der Eintrag schaltet auch die Vorladeliste frei (SeaRoute-Import in der `.then(…)`-Form); vorher lud die Shell nichts vor.
-  seewetter: ['https://cdn.jsdelivr.net', 'https://raw.githubusercontent.com', 'https://tiles.openfreemap.org'],
+  seewetter: ['https://cdn.buscosun-data.com', 'https://tiles.openfreemap.org'],
 };
 // Routen, deren Seite ein eigener Lazy-Chunk HINTER dem Route-Chunk ist (`lazy(() => import('…Page'))` im Wrapper): ohne diese
 // Liste lädt die Shell nur den kleinen Wrapper vor, Seite und MapLibre kämen erst in einer dritten Runde.

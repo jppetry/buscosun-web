@@ -15,7 +15,7 @@
  *
  * Aufruf:
  *   node scripts/seo/build-road-seo-facts.mjs --data C:\dev\buscosun-data     (lokaler Klon des Daten-Repos)
- *   node scripts/seo/build-road-seo-facts.mjs                                  (lädt die fünf Dateien von raw.githubusercontent.com)
+ *   node scripts/seo/build-road-seo-facts.mjs                                  (lädt die fünf Dateien von R2, cdn.buscosun-data.com)
  *   node scripts/seo/build-road-seo-facts.mjs --check …                        (schreibt nicht, meldet nur Abweichung)
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
@@ -24,7 +24,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'src', 'road', 'roadSeoFacts.ts');
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/';
+import { DATA_BASE } from '../lib/dataBase.mjs';
+// Phase R2: the five files from R2 (DATA_BASE=r2|gh|<url>, default R2).
+const RAW = `${DATA_BASE}/`;
 
 const argv = process.argv.slice(2);
 const dataDir = (() => { const i = argv.indexOf('--data'); return i >= 0 ? argv[i + 1] : null; })();

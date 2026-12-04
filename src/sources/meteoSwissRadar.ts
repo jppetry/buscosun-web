@@ -22,7 +22,7 @@ import { parseRzcOffMain, warmHdf5Worker } from './hdf5OffMain';
 import { shareInFlight } from './shareInFlight';
 // RD3 (audit/radar-datenrepo.md §14): fertiger Frame vom Daten-Repo-CDN
 import { radarCdnEnabled, radarCdnUsable, radarImgEnabled, noteRadarCdnFailure, radarCdnDeadline } from './radolanRuns';
-import { rzcImgDir, parseRzcImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarRawUrl, pooledAll } from './radarImg';
+import { rzcImgDir, parseRzcImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarFreshUrl, pooledAll } from './radarImg';
 import { loadRadarGrayPngOffMain, loadRadarGrayAlphaPngOffMain, RADAR_PAST_CONCURRENCY } from './radolan';   // Phase PF (M4)
 import { radarDualFlagFrom } from '../scalar/radarHd';
 
@@ -186,7 +186,8 @@ async function loadRzcMirrorSlot(stamp: string, priority: RequestPriority | unde
   const memo = rzcMemoGet(stamp);
   if (memo) { say(', aus dem Sitzungsspeicher'); return memo; }
   const gated = now - radarImgStampToMs(stamp) >= RZC_IMG_GATE_MS;
-  const dir = gated ? rzcImgDir(stamp) : radarRawUrl(rzcImgDir(stamp));
+  // Phase R2: a young stamp reads the same R2 path (`radarFreshUrl`); `meta.json` first, a too-early 404 is held 30 s.
+  const dir = gated ? rzcImgDir(stamp) : radarFreshUrl(rzcImgDir(stamp));
   if (!dir) return null;
   const dl = radarCdnDeadline(undefined);
   try {
@@ -194,7 +195,7 @@ async function loadRzcMirrorSlot(stamp: string, priority: RequestPriority | unde
     if (!meta || meta.stamp !== stamp) return null;
     dl.touch();
     const frame = await readRzcSlotFrame(dir, stamp, meta, dl.signal, priority);
-    say(gated ? '' : ', frischer Slot über raw');
+    say(gated ? '' : ', frischer Slot');
     return frame;
   } catch (err) {
     if (gated && !(err instanceof RadarImg404)) noteRadarCdnFailure();

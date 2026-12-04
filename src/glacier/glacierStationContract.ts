@@ -34,7 +34,7 @@
  * sections of phase GO keep exactly the networks and quantities of phase GO: a page or a producer from before phase GI validates
  * and reads only those (its validator rejects an unknown network or quantity there) and stays correct.
  */
-import { GLACIER_BUILD_RE } from './glacierContract';
+import { GLACIER_BUILD_RE, GLACIER_R2_DATA_BASE } from './glacierContract';
 
 const MIN = 60_000, HOUR = 3_600_000;
 
@@ -107,7 +107,7 @@ export const GLACIER_STN_SOURCES: readonly GlacierStnSource[] = Object.freeze([
   },
   {
     id: 'obs', label: 'Messnetze DWD, GeoSphere Austria (TAWES) und MeteoSchweiz (SwissMetNet)', note: 'DWD · GeoSphere Austria · MeteoSchweiz',
-    licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', url: 'https://github.com/jppetry/buscosun-data/tree/main/obs/v1',
+    licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/', url: `${GLACIER_R2_DATA_BASE}/obs/README.md`,   // Phase R2: the description of the measuring mirror on R2 (fixed, not the dev switch)
     changes: 'aus dem Messspiegel von buscosun übernommen, Werte unverändert',
   },
   {

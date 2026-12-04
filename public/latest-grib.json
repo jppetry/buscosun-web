@@ -335,7 +335,7 @@
   },
   "repack": {
     "schema": 1,
-    "base": "https://cdn.jsdelivr.net/gh/jppetry/buscosun-data",
+    "base": "https://cdn.buscosun-data.com",
     "commit": "8d9dfdcbffcd0a3c7162030b7ab51c830ced9021",
     "run": "2026090406",
     "runAt": "2026-09-04T06:00:00.000Z",

@@ -575,12 +575,9 @@ async function fetchRvTar(ts: string, signal?: AbortSignal, priority?: RequestPr
     const dir = rvImgDir(ts);
     const rawFromStart = rvImgRawFirst(ts) || radarRawFirst(`${dir}/meta.json`);
     let viaImg = await fetchRvFromImg(ts, signal, priority, why);
-    // Phase RN (audit §3.5): the slot failed HARD on the CDN-first way (a hanging body, a deadline — measured 18.11.: jsDelivr
-    // sent the headers of one frame and never its body) and there is no DWD way behind it any more ⇒ the same slot once
-    // more with raw.githubusercontent as the first way (the data repo's second host). Not for „not mirrored" (404 on both
-    // ways) and not when the slot read raw first from the start (then raw is what failed).
-    if (!viaImg && why.hard && !rawFromStart && !rvDwdDirect() && !signal?.aborted && radarRawUrl(dir)) {
-      radarMarkRawFirst(dir);
+    // Phase RN (audit §3.5): the slot failed HARD (a hanging body, a deadline) and there is no DWD way behind it any more ⇒
+    // the same slot once more. Phase R2: on the same R2 path — one host, no second way; not for „not mirrored" (404).
+    if (!viaImg && why.hard && !rawFromStart && !rvDwdDirect() && !signal?.aborted) {
       why.hard = false;
       viaImg = await fetchRvFromImg(ts, signal, priority, why);
     }

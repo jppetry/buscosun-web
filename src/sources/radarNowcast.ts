@@ -9,7 +9,7 @@ import type { QuadCorners } from '../scalar/RainLayer';
 import { radarDualFlagFrom } from '../scalar/radarHd';
 import { shareInFlight } from './shareInFlight';
 import { radarCdnEnabled, radarCdnUsable, radarImgEnabled, noteRadarCdnFailure, radarCdnDeadline } from './radolanRuns';
-import { fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize, pooledAll, radarImgStamp, radarImgStampToMs, radarRawUrl } from './radarImg';
+import { fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize, pooledAll, radarImgStamp, radarImgStampToMs, radarFreshUrl } from './radarImg';
 import { loadRadarGrayPngOffMain, loadRadarGrayAlphaPngOffMain } from './radolan';
 import { RZC_IMG_GATE_MS } from './meteoSwissRadar';
 import {
@@ -36,7 +36,7 @@ export function _resetNcMemo(): void { _rzcNcLast = null; _inca5Last = null; }
 function slotDir(cdnDir: string, stamp: string, gateMs: number): string | null {
   const ms = radarImgStampToMs(stamp);
   if (!Number.isFinite(ms) || Date.now() - ms >= gateMs) return cdnDir;
-  return radarRawUrl(cdnDir);
+  return radarFreshUrl(cdnDir);
 }
 
 export interface RzcNcFrame {

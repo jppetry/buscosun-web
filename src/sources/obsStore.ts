@@ -23,11 +23,17 @@
  * direct adapters as the named fallback on error or an empty answer.
  */
 import type { ForecastBounds, ForecastGrid, ForecastHourPoint } from './openMeteoForecast';
+import { DATA_BASE } from './dataBase.ts';
 
 export const OBS_SCHEMA = 1;
 export const OBS_DIR = 'obs/v1';
-export const OBS_CDN_BASE = `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${OBS_DIR}`;
-export const OBS_RAW_BASE = `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${OBS_DIR}`;
+/**
+ * Phase R2 (`audit/data-r2.md`): ONE host — R2 under the base of `dataBase.ts`. The two names stay (contract of the
+ * `{ raw, cdn }` ways, verifiers with two fake hosts); on R2 they are the same base, and `fetchObsJson` then asks ONE way
+ * (no hedge, no second request).
+ */
+export const OBS_CDN_BASE = `${DATA_BASE}/${OBS_DIR}`;
+export const OBS_RAW_BASE = OBS_CDN_BASE;
 export const OBS_CATALOG_PATH = 'stations.json';
 export const OBS_LATEST_PATH = 'latest.json';
 /** After this the second way starts. set (Jan 22.11.2026): 1 s instead of 2,5 s (the p95 of the measured cold MISS TTFB at jsDelivr) — as `RAW_FALLBACK_HEDGE_MS`. */
@@ -135,13 +141,15 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
   const hedgeMs = opts.hedgeMs ?? OBS_HEDGE_MS;
   const timeoutMs = opts.timeoutMs ?? OBS_DEADLINE_MS;
   const rawBase = opts.base?.raw ?? OBS_RAW_BASE, cdnBase = opts.base?.cdn ?? OBS_CDN_BASE;
-  const ways: Array<{ name: 'raw' | 'cdn'; url: string }> = primary === 'raw'
+  const both: Array<{ name: 'raw' | 'cdn'; url: string }> = primary === 'raw'
     ? [{ name: 'raw', url: `${rawBase}/${path}` }, { name: 'cdn', url: `${cdnBase}/${path}` }]
     : [{ name: 'cdn', url: `${cdnBase}/${path}` }, { name: 'raw', url: `${rawBase}/${path}` }];
+  // Phase R2: the same base twice is ONE way — no hedge, no second request for the same URL.
+  const ways = both[0].url === both[1].url ? [both[0]] : both;
   const acs = ways.map(() => new AbortController());
   return new Promise<unknown>((resolve, reject) => {
     let settled = false;
-    const started = [false, false];
+    const started = ways.map(() => false);
     const errors: Array<unknown> = [null, null];
     let hedge: ReturnType<typeof setTimeout> | null = null;
     const deadline = setTimeout(() => finish(() => reject(new Error(`obs: Frist ${timeoutMs} ms für ${path}`))), timeoutMs);
@@ -157,8 +165,8 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
     }
     const failed = () => {
       if (settled) return;
-      if (!started[1]) { start(1); return; }
-      if (errors[0] != null && errors[1] != null) finish(() => reject(errors[0]));
+      if (ways.length > 1 && !started[1]) { start(1); return; }
+      if (errors.slice(0, ways.length).every((e) => e != null)) finish(() => reject(errors[0]));
     };
     function start(i: number) {
       if (started[i] || settled) return;
@@ -188,6 +196,7 @@ export function fetchObsJson(path: string, primary: 'raw' | 'cdn', opts: ObsFetc
       opts.signal.addEventListener('abort', onAbort, { once: true });
     }
     start(0);
+    if (ways.length < 2) return;
     if (hedgeMs > 0) hedge = setTimeout(() => { if (!started[1]) { opts.onNote?.(`obs: Hedge ${hedgeMs} ms für ${path} — ${ways[1].name} gestartet`); start(1); } }, hedgeMs);
     else start(1);
   });
@@ -252,8 +261,8 @@ export async function loadObsStore(opts: ObsLoadOptions = {}): Promise<ObsStore>
 
 export const OBS_MTN_DIR = 'obs/v1m';
 export const OBS_MTN_BASE = Object.freeze({
-  raw: `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${OBS_MTN_DIR}`,
-  cdn: `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${OBS_MTN_DIR}`,
+  raw: `${DATA_BASE}/${OBS_MTN_DIR}`,
+  cdn: `${DATA_BASE}/${OBS_MTN_DIR}`,
 });
 /** The mountain file is rebuilt every 30 min (glacier station run, cron :12/:42); older than this it is stale. set (Fusion 15, C1). */
 export const OBS_MTN_PRODUCT_MAX_AGE_MS = 75 * 60_000;
@@ -308,8 +317,8 @@ export async function loadObsMountain(opts: ObsLoadOptions = {}): Promise<ObsMou
 // inside `latest.json` (lat, lon, elev), no catalogue file. Only for points treated as DE.
 export const OBS_ROAD_DIR = 'obs/v1r';
 export const OBS_ROAD_BASE = Object.freeze({
-  raw: `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${OBS_ROAD_DIR}`,
-  cdn: `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${OBS_ROAD_DIR}`,
+  raw: `${DATA_BASE}/${OBS_ROAD_DIR}`,
+  cdn: `${DATA_BASE}/${OBS_ROAD_DIR}`,
 });
 /** The file and each reading at most this old (the road slot is 15 min, published ≤ slot + 12 min). set (Fusion 15, G). */
 export const OBS_ROAD_MAX_AGE_MS = 45 * 60_000;

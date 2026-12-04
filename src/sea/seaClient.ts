@@ -4,8 +4,9 @@
  * the contract's client checks before it reaches the page. `status.json` is read for the kill switch and the pointer
  * to the newest wind refresh (raw, short timeout, never blocking — unreachable = not killed, no refresh).
  */
+import { SEA_CDN_BASE, SEA_RAW_BASE } from './seaBases';
 import {
-  SEA_CDN_BASE, SEA_RAW_BASE, SEA_MAX_STEP_BACK, SEA_RUN_EVERY_MS, SEA_SPOT_CATALOG_PATH, SEA_SPOT_CATALOG_DK_PATH, mergeSpotCatalogs, SEA_AREAS_PATH, SEA_STATUS_PATH, SEA_SPOT_VARS,
+  SEA_MAX_STEP_BACK, SEA_RUN_EVERY_MS, SEA_SPOT_CATALOG_PATH, SEA_SPOT_CATALOG_DK_PATH, mergeSpotCatalogs, SEA_AREAS_PATH, SEA_STATUS_PATH, SEA_SPOT_VARS,
   SEA_MODELS, seaExpectedRun, seaRunStamp, seaRunMs, seaRunJsonPath, seaSpotsPath, seaFieldPath, seaCompPath, seaFreshness, spotSeriesProblems,
   decodeSpotValue, encodeSpotValue, spotCatalogProblems, seaTextPath, seaSpotsWindPath, mergeSpotWind, SEA_WIND_VARS,
   spotQuantileProblems, decodeSpotQuantiles, mergeSpotQuantiles, dropQuantilesWithoutMean, hasQuantiles,
@@ -44,6 +45,8 @@ const abortError = (signal: AbortSignal): unknown => signal.reason ?? new DOMExc
 /** One file of `sea/v1/`: CDN, after 2.5 s (or on 403/404/5xx/network) raw; a CDN 404 is checked once on raw. */
 export function fetchSea(path: string, kind: 'json' | 'bytes', signal?: AbortSignal, bases = { cdn: SEA_CDN_BASE, raw: SEA_RAW_BASE }): Promise<unknown> {
   const cdn = `${bases.cdn}/${path}`, raw = `${bases.raw}/${path}`;
+  // Phase R2 (`audit/data-r2.md`): both bases are R2 ⇒ ONE way — no hedge timer, no second request for the same URL.
+  const oneWay = cdn === raw;
   const acC = new AbortController(), acR = new AbortController();
   return new Promise((resolve, reject) => {
     let settled = false, rawStarted = false;
@@ -72,7 +75,7 @@ export function fetchSea(path: string, kind: 'json' | 'bytes', signal?: AbortSig
       (kind === 'json' ? res.json() : res.arrayBuffer().then((b) => new Uint8Array(b))).then((j) => finish(() => resolve(j)), (e) => finish(() => reject(e)));
     };
     const startRaw = () => {
-      if (rawStarted || settled) return;
+      if (rawStarted || settled || oneWay) return;
       rawStarted = true;
       fetch(raw, { signal: acR.signal }).then(
         (res) => { if (settled) return; if (res.ok) { heard(); take(res, acC); return; } rawErr = res.status === 404 || res.status === 403 ? new SeaNotThere(`${res.status} ${raw}`) : new Error(`${res.status} ${raw}`); failed(); },
@@ -80,7 +83,7 @@ export function fetchSea(path: string, kind: 'json' | 'bytes', signal?: AbortSig
       );
     };
     if (signal) { if (signal.aborted) { onAbort(); return; } signal.addEventListener('abort', onAbort, { once: true }); }
-    timer = setTimeout(() => { timer = null; startRaw(); }, SEA_RAW_HEDGE_MS);
+    if (!oneWay) timer = setTimeout(() => { timer = null; startRaw(); }, SEA_RAW_HEDGE_MS);
     stall = setTimeout(() => { stall = null; acC.abort(); acR.abort(); finish(() => reject(new SeaStall(`stall ${path}`))); }, SEA_STALL_MS);
     fetch(cdn, { signal: acC.signal }).then(
       (res) => {

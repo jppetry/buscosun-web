@@ -10,9 +10,11 @@
 
 import type { ObsCatalogStation, ObsLatestStation, ObsSeriesDoc } from './obsWindowSum';
 import { loadObsCatalog as loadFusionObsCatalog, loadObsLatest as loadFusionObsLatest } from '../sources/obsStore';   // Phase PF (M6)
+import { DATA_BASE } from '../sources/dataBase.ts';
 
-export const DATA_RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
-export const DATA_CDN = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main';
+/** Phase R2 (`audit/data-r2.md`): ONE host, R2 — both names are the base of `dataBase.ts` (kept for callers/verifiers). */
+export const DATA_RAW = DATA_BASE;
+export const DATA_CDN = DATA_BASE;
 export const OBS_SUM_DIR = 'obs/v1';
 /** set (Jan 22.11.2026): 1 s instead of 2,5 s, as `RADAR_RAW_HEDGE_MS`. */
 export const OBS_SUM_HEDGE_MS = 1_000;
@@ -28,7 +30,8 @@ function abortErr(): Error { return new DOMException('aborted', 'AbortError'); }
  * erste gültige Antwort gewinnt (jsDelivr antwortet für dieses Repo zeitweise 403 „Package size exceeded", V-FI-5).
  */
 export function fetchDataRepo(path: string, as: 'json' | 'bytes', signal?: AbortSignal, fetchImpl: typeof fetch = fetch): Promise<unknown> {
-  const urls = [`${DATA_RAW}/${path}`, `${DATA_CDN}/${path}`];
+  // Phase R2: one URL (R2) — no second way, no hedge.
+  const urls = [...new Set([`${DATA_RAW}/${path}`, `${DATA_CDN}/${path}`])];
   const acs = urls.map(() => new AbortController());
   return new Promise((resolve, reject) => {
     let done = false, failed = 0, started = 0;
@@ -59,7 +62,7 @@ export function fetchDataRepo(path: string, as: 'json' | 'bytes', signal?: Abort
         });
     };
     start(0);
-    timers.push(setTimeout(() => start(1), OBS_SUM_HEDGE_MS));
+    if (urls.length > 1) timers.push(setTimeout(() => start(1), OBS_SUM_HEDGE_MS));
   });
 }
 

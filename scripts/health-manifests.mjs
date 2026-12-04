@@ -58,6 +58,7 @@
  * seine Standard-Fehlermail) · 2 = Wächter selbst nicht lauffähig.
  */
 import { readFileSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';   // Phase R2: R2 (DATA_BASE=r2|gh|<url>, default R2)
 
 const MAX_RUN_AGE_H = Number(process.env.MAX_RUN_AGE_H ?? 9);
 const MAX_UPDATE_AGE_H = Number(process.env.MAX_UPDATE_AGE_H ?? 6);
@@ -150,7 +151,7 @@ export function checkManifest(name, m, { origin, nowMs, maxRunAgeH, maxUpdateAge
  * Reine Prüflogik, von `verify-health.mjs` netzfrei getestet. Schritte stehen im Index als Objekte (V-BW-51).
  */
 export const INDEX_HEALTH = Object.freeze({
-  url: 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/index.json',
+  url: dataUrl('index.json'),
   families: Object.freeze(['wind', 'temp', 'gust', 'precip']),
 });
 export function checkRepackIndex(idx, { nowMs, maxRunAgeH, maxUpdateAgeH }) {
@@ -195,7 +196,7 @@ export function checkRepackIndex(idx, { nowMs, maxRunAgeH, maxUpdateAgeH }) {
  * `POINT_HEALTH=0` schaltet ab, `POINT_INDEX_URL` überschreibt die Adresse.
  */
 export const POINT_HEALTH = Object.freeze({
-  url: 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/index.json',
+  url: dataUrl('point/index.json'),
   /** Longest acceptable age (h) of the newest run per tier — set from the cron table, not measured on an outage. */
   maxRunAgeH: Object.freeze({ t1: 7, t2: 13, t3: 22 }),
   /** Some tier publishes at least every 3 h (t1); a stalled gate leaves `publishedAt` standing. */
@@ -233,8 +234,8 @@ export function checkPointIndex(idx, { nowMs }) {
  * sie gleich ROAD_STALE_MS / ROAD_DEAD_MS aus `src/road/roadContract.ts` sind.
  */
 export const ROAD_HEALTH = Object.freeze({
-  statusUrl: 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/road/v1/status.json',
-  cdnBase: 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/road/v1',
+  statusUrl: dataUrl('road/v1/status.json'),
+  cdnBase: dataUrl('road/v1'),
   staleMin: 45,
   /** R5 asks the CDN only for slots released at least this long ago (sticky edge 404, jsDelivr `@main` lag ≈ 3 min). */
   cdnMinAgeMin: 10,
@@ -333,7 +334,7 @@ export function checkRoadCdn(obs, slot) {
  *   S3  Texte: Warnstatus WODL45 ≤ 4 h, Seewetterbericht FQDL50 ≤ 6 h alt (Ausgabezeit; Plan SW-1, Client-Regeln)
  */
 export const SEA_HEALTH = Object.freeze({
-  statusUrl: 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/sea/v1/status.json',
+  statusUrl: dataUrl('sea/v1/status.json'),
   runStaleH: 18, wodlStaleH: 4, fqStaleH: 6,
 });
 const seaRunMs = (r) => (typeof r === 'string' && /^\d{10}$/.test(r) ? Date.UTC(+r.slice(0, 4), +r.slice(4, 6) - 1, +r.slice(6, 8), +r.slice(8, 10)) : NaN);
@@ -434,7 +435,7 @@ async function main() {
         const slot = roadCdnSlot(s, nowMs);
         if (slot) {
           let obs = null;
-          try { obs = await loadRemote(`${ROAD_HEALTH.cdnBase}/obs/${slot}.json`); } catch (e) { results.push({ id: 'R5 CDN', name: `road/v1/obs/${slot}.json (jsDelivr) · R5 CDN`, pass: false, detail: String(e?.message ?? e) }); }
+          try { obs = await loadRemote(`${ROAD_HEALTH.cdnBase}/obs/${slot}.json`); } catch (e) { results.push({ id: 'R5 CDN', name: `road/v1/obs/${slot}.json (R2) · R5 CDN`, pass: false, detail: String(e?.message ?? e) }); }
           if (obs) results.push(checkRoadCdn(obs, slot));
         } else {
           results.push({ id: 'R5 CDN', name: 'road/v1/obs (jsDelivr) · R5 CDN', pass: true, detail: 'nicht geprüft: kein freigegebener Slot, der ≥ 10 min alt ist (Frische prüft R3)' });

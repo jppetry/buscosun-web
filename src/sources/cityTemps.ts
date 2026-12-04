@@ -15,12 +15,15 @@
  * older than `CITY_TEMPS_MAX_AGE_MS` counts as not there — same fallback, by itself.
  */
 
+import { dataUrl } from './dataBase.ts';
+
 const H = 3_600_000;
 
 export const CITY_TEMPS_DIR = 'citytemp/v1';
 export const CITY_TEMPS_FILE = 'latest.json';
 export const CITY_TEMPS_GEO_PATH = 'static/geo.json';
-export const CITY_TEMPS_URL = `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${CITY_TEMPS_DIR}/${CITY_TEMPS_FILE}`;
+/** Phase R2: fixed path on R2 (`max-age=30`), base from `dataBase.ts`. */
+export const CITY_TEMPS_URL = dataUrl(`${CITY_TEMPS_DIR}/${CITY_TEMPS_FILE}`);
 /** Hourly steps +0 … +48 h from the run hour. */
 export const CITY_TEMPS_STEPS = 49;
 /** A run older than this is not shown (the producer runs twice an hour; three hours cover a stalled schedule). */

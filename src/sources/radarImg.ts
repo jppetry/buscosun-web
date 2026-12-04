@@ -30,7 +30,7 @@ import {
   RADAR_IMG_BASE, RADAR_IMG_VERSION, RV_IMG_GATE_MS,
   radarImgFrameFile, radarImgDualFile, radarImgFlagFrom, radarImgEnabled, rvImgDir, rvImgEligible,
   RV_PAST_KEEP, RADAR_PAST_WINDOW_MS, rvPastDir, rvPastEligible,
-  RADAR_RAW_BASE, radarRawFlagFrom, radarRawUrl,
+  radarRawFlagFrom, radarRawUrl, radarFreshUrl,
 } from './radolanRuns';
 
 // Die RV-/Schalter-/Gate-Primitiven leben in `radolanRuns.ts` (abhängigkeitsfrei,
@@ -348,7 +348,7 @@ export class RadarImg404 extends Error {}
 // Seit V-AW-25 auch nach einem 404 am CDN EINMAL raw (jsDelivr hält einen zu früh erfragten 404 am Edge
 // fest); „gibt es nicht" ist ein 404 erst auf beiden Wegen. Schalter `?radarraw=0|1` / `localStorage.radarraw`.
 // Basis, Schalter und URL-Abbildung leben seit ND-7 in `radolanRuns.ts` (Start-Chunk, der Frühstart braucht sie) — hier re-exportiert.
-export { RADAR_RAW_BASE, radarRawFlagFrom, radarRawUrl };
+export { radarRawFlagFrom, radarRawUrl, radarFreshUrl };
 /**
  * Wartezeit ohne Kopfzeilen, bevor der zweite Weg dazukommt. set (Jan 22.11.2026): 1 s statt 2,5 s (das war das p95 der
  * gemessenen MISS-TTFB, AP0/AP1). Stichprobe 22.11. 14:35 UTC: jsDelivr gesund 0,12–0,63 s, 6 von 16 Abrufen über 2,5 s oder

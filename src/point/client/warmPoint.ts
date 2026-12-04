@@ -7,14 +7,18 @@
  * feststeht; `httpStore.once` nimmt die laufende Antwort EINMAL entgegen (`takeWarmPoint`) — ohne Frühstart holt er wie
  * bisher selbst. Dasselbe Muster wie `warmRvTar`/`takeWarmRv` (Regenradar) und `warmRepackIndex` (Wetterkarte).
  *
- * Bewusst OHNE Importe: dieses Modul landet im index-Chunk (Router). Die Basis-URLs wohnen deshalb hier und werden von
- * `store.ts` weitergereicht.
+ * Dieses Modul landet im index-Chunk (Router); sein einziger Import ist die importfreie Basis `dataBase.ts`. Die
+ * Basis-URLs wohnen hier und werden von `store.ts` weitergereicht.
  */
+import { DATA_BASE } from '../../sources/dataBase.ts';
 
-/** Das Daten-Repo über jsDelivr — der Weg, den auch die Kartenlinie fährt. */
-export const POINT_CDN_BASE = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main';
-/** Rohweg ohne CDN-Cache. Für Gegenproben unmittelbar nach einem Push (PD-A, §51). */
-export const POINT_RAW_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
+/** Phase R2 (`audit/data-r2.md`): der Punkt-Cube auf R2 unter festem Pfad — kein `@main`, kein Commit. */
+export const POINT_CDN_BASE = DATA_BASE;
+/**
+ * Früher der Rohweg raw.githubusercontent (Gegenproben nach einem Push, V-FI-5). Auf R2 gibt es keinen zweiten Host: der Name
+ * bleibt für Skripte (`--raw`) und ist dieselbe Basis — `rawBaseOf` kennt sie nicht, also startet kein Ausweichweg.
+ */
+export const POINT_RAW_BASE = DATA_BASE;
 /** `POINT_INDEX_PATH` aus `cubeFormat.ts` unter der CDN-Basis (dort: `${POINT_DIR}/index.json`; `cubeFormat` prüft die Gleichheit). */
 export const POINT_INDEX_URL = `${POINT_CDN_BASE}/point/index.json`;
 

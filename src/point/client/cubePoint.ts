@@ -80,7 +80,21 @@ export function manifestStore(store: PointStore, index: Pick<PointIndex, 'commit
   return m ? store.withBase(`${m[1]}@${commit}`) : store;
 }
 
-export type ManifestOrigin = 'pinned' | 'main' | 'none';
+/**
+ * `plain` (Phase R2, `audit/data-r2.md`): die Basis ist kein jsDelivr-`@main` (R2) — es gibt keinen Commit-Pfad und keinen
+ * Edge, der eine alte Fassung 7 Tage hält; der feste Pfad IST die aktuelle Fassung. `run.json` wird beim Anfügen einer Stufe
+ * neu geschrieben und ist auf R2 deshalb `max-age=30` (gemessen 04.12.) — höchstens 30 s alt, kein Hinweis „möglicherweise
+ * veraltet"; fehlt eine Stufe, sagt der Leser es weiter („kennt die Stufe nicht").
+ */
+export type ManifestOrigin = 'pinned' | 'main' | 'plain' | 'none';
+
+/**
+ * Eine HTTP-Basis, die kein jsDelivr ist (R2): der feste Pfad ist die Wahrheit. Speicher- und Datei-Stores der Producer
+ * und Prüfer (`memory://` …) bleiben bei `main` wie vor Phase R2.
+ */
+function plainHttpBase(base: string): boolean {
+  return /^https?:\/\//.test(base) && !/^https:\/\/cdn\.jsdelivr\.net\//.test(base);
+}
 
 /**
  * Ein Lauf-Manifest, zuerst gepinnt, dann `@main` als Rückfall — und die Herkunft dazu.
@@ -106,7 +120,7 @@ export async function loadRunManifestFrom(
     if (man) return { manifest: man, from: 'pinned' };
   }
   const man = await store.json<PointRunManifest>(path);
-  return { manifest: man, from: man ? 'main' : 'none' };
+  return { manifest: man, from: man ? (plainHttpBase(store.base) ? 'plain' : 'main') : 'none' };
 }
 
 export async function loadRunManifest(
