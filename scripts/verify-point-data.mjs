@@ -712,9 +712,12 @@ for (const c of SCHEDULED_CHANGES) {
 }
 {
   // E-EX-5 Gegenprobe (netzfrei): am Tag nach dem DWD-Stichtag fällt der Termin ohne Probe durch, mit „Altpfade liefern" nicht.
+  // Seit V-EX-4 erledigt ist (04.12.), läuft die Regel an einer Kopie des Termins OHNE `resolved`.
   const after = Date.parse('2026-12-01T12:00:00Z');
+  const open = SCHEDULED_CHANGES.map((x) => (x.improvement === 'V-EX-4' ? { ...x, resolved: undefined } : x));
   const pick = (r) => r.checks.find((x) => x.name.startsWith('Termin nicht überfällig: DWD: altes URL-Schema'));
-  const without = pick(sourceMatrixSelfTest(after)), withLive = pick(sourceMatrixSelfTest(after, { stillLive: new Set(['V-EX-4']) }));
+  const without = pick(sourceMatrixSelfTest(after, { changes: open }));
+  const withLive = pick(sourceMatrixSelfTest(after, { stillLive: new Set(['V-EX-4']), changes: open }));
   add('E-EX-5 Gegenprobe: DWD-Termin ohne Laufzeitprobe nach dem Stichtag = Fehlschlag', without && !without.ok, without?.detail);
   add('E-EX-5 Gegenprobe: DWD-Termin mit „Altpfade liefern" = Warnung, kein Fehlschlag', withLive?.ok === true && /Warnung/.test(withLive.detail ?? ''), withLive?.detail);
   const c = SCHEDULED_CHANGES.find((x) => x.improvement === 'V-EX-4');

@@ -692,6 +692,10 @@ export const SCHEDULED_CHANGES: readonly ScheduledChange[] = Object.freeze([
       Object.freeze({ dir: 'icon-eu-eps/grib/00/t_2m/', name: 'icon-eu-eps_europe_icosahedral_single-level_' }),
       Object.freeze({ dir: 'icon-eps/grib/00/t_2m/', name: 'icon-eps_global_icosahedral_single-level_' }),
     ]),
+    resolved: Object.freeze({
+      on: '2026-12-04',
+      evidence: 'gemessen 04.12. ≈ 08:15 UTC: opendata.dwd.de/weather/nwp/icon-d2/grib/00/, icon-eu/grib/00/, icon/grib/00/ und die drei EPS-Verzeichnisse antworten 404, …/weather/nwp/v1/m/ liefert (icon, icon-d2, icon-eu und die EPS-Familien); Producer (Punktwürfel und Kartenlinie) liest /v1/m/ seit 3d473fc (29.11.), Altpfad nur noch Rückfall. Ohne diesen Eintrag stand der Punkt-Cron ab 04.12. ≈ 01 UTC',
+    }),
   }),
   Object.freeze({
     on: '2026-12-31', what: 'MeteoSchweiz kündigt eine Einzelabfrage-API an',
@@ -807,8 +811,10 @@ export interface MatrixCheck { name: string; ok: boolean; detail?: string }
 /**
  * `stillLive`: `improvement`-Kennungen terminierter Änderungen, deren Altpfade eine Laufzeitprobe (`liveProbe`, im Gate
  * `scripts/verify-point-data.mjs`) heute noch liefern sah — ein verstrichener Termin ist dann eine Warnung, kein Fehlschlag.
+ * `changes`: nur für Gegenproben des Gates — eine andere Terminliste statt `SCHEDULED_CHANGES` (z. B. ein erledigter
+ * Termin ohne `resolved`, damit die Regel weiter an ihm geprüft werden kann).
  */
-export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: ReadonlySet<string> } = {}): {
+export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: ReadonlySet<string>; changes?: readonly ScheduledChange[] } = {}): {
   checks: MatrixCheck[]; passed: number; total: number;
 } {
   const checks: MatrixCheck[] = [];
@@ -923,7 +929,7 @@ export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: Rea
   }
 
   // Terminierte Änderungen: eine überfällige Migration muss auffallen.
-  for (const c of SCHEDULED_CHANGES) {
+  for (const c of opts.changes ?? SCHEDULED_CHANGES) {
     const d = daysUntil(c, nowMs);
     if (d == null) continue;
     const live = d <= 0 && !c.resolved && !!c.improvement && !!opts.stillLive?.has(c.improvement);
