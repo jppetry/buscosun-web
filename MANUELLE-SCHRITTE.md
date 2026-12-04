@@ -5361,3 +5361,15 @@ Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Kein neuer S
    - V-GV-12: österreichische Gletscher südlich der Linie (221) tragen den Südseiten-Satz nicht: dort ist nichts gemessen, und die Linie zählt auch nordseitige wie den Hintereisferner zur Klasse.
    - V-GV-10 (Rest): der Vertrag des Wetterlaufs trägt weiter `verified.note` „Modell, im Hochgebirge noch nicht nachgemessen“ (Vertrag und Producer sind dein Gate).
    - V-TE-12: Touch-Tablets zwischen 768 und 1 439 px laufen im Telefon-Layout und zeigen die Zeile „Sonnenuntergang“ nicht (die Regel gilt nach deinem Wort nur bis 767 px).
+
+## 144. R2 — die App liest Daten von `cdn.buscosun-data.com` statt aus `buscosun-data` (`audit/data-r2.md`), 2026-12-04
+
+Lokal committet auf `main`, nichts gepusht, kein Deploy, in `buscosun-pipeline` nichts geändert. Kein Schalter für die Produktion: nach dem Push liest jede Seite R2, ohne Rückfall auf jsDelivr/raw (Auftrag).
+
+1. **Push von `main` auf dein Wort** — wirkt mit dem Netlify-Deploy. Vorher `_status/compare.json` und `drift` der Pipeline ansehen: ein fehlender Lauf auf R2 ist danach für die Seite „keine Daten“, es gibt keinen zweiten Host mehr.
+2. **Producer lesen mit dem Push ebenfalls R2:** die Pipeline holt die Producer aus `buscosun-web@main`; wer über App-Module liest (`obsStore`, `sea-derive --data=cdn`, `gwvariant`, Punktarchiv-Sammler), fragt dann direkt R2 — gleiche Bytes, aber ohne `rewrite`-Zeile und ohne `INPUT_LOG`-Eintrag (`bin/input-check.mjs` meldet „no input log“). In der Pipeline nachziehen (dein Gate, Repo `buscosun-pipeline`).
+3. **Archiv-Workflows** (`road-archiv.yml`, `sea-archiv.yml` in `buscosun-archiv`) holen nur `src/road`/`src/sea`; die Basen stehen deshalb in `roadBases.ts`/`seaBases.ts`, die Verträge importieren nichts Neues — nach dem Push den nächsten Lauf beider Workflows ansehen.
+4. **Dein Blick nach dem Deploy:** Wetterkarte (Wind, Niederschlag), Regenradar am Ort, Dashboard, Autobahnwetter A8, Seewetter Borkum, Gletscher-Steckbrief — DevTools „Netzwerk“: alles von `cdn.buscosun-data.com`, nichts von `cdn.jsdelivr.net/gh/jppetry/buscosun-data` oder `raw.githubusercontent.com/jppetry/buscosun-data`. Telefon (Real-Device) ungeprüft.
+5. **Service Worker:** beim Aktivieren der neuen Fassung fallen raw-Einträge aus `bsc-data`/`bsc-meta`; der Cache-Name ist unverändert.
+6. **Vergleich nur in der Entwicklung:** `npm run dev`, dann `http://localhost:5173/…?data=gh` (alter Baum über raw, gemerkt in der Sitzung), `?data=r2` zurück; im Produktions-Build ist der Schalter nicht enthalten.
+7. **Offen, dein Wort:** E-R2-1 bei R2-Ausfall bewusst kein Notweg (Auftrag) — bestätigen; V-R2-1 404 bleibt am Edge (JSON ≈ 30 s, PNG ≥ 70 s): ein zu früh gefragter Slot ist so lange „nicht da“; V-R2-2 die Producer-Konstanten der alten Linie (`src/point/manifest.ts` `base` in `point/index.json`, `repackManifest.mjs`, Purges) bleiben bis zur Abschaltung der alten Linie. V-R2-3 Wetterkarte/Regenradar nennen einen R2-Ausfall nicht, V-R2-4 `verify:regenradar-profile` C1b veraltet (lief am HEAD wegen jsDelivr-403 nie), V-R2-5 Producer ohne `INPUT_LOG`.
