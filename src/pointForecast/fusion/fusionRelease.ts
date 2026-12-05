@@ -179,9 +179,10 @@ export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 1;
  * 0,7); on or below the model ground PAP 4 stays as in Fusion 15. Measured (GM-T7, frozen rule b8139eda…, unseen days 14.09.–31.10.):
  * better in t1/t2/t3, at night, in DE/AT/CH and on hills below 1 500 m. Number 16: the register switches a stand on only when every
  * number below it is on — the road candidate moved from 16 to 17 with this entry (it never was a stand). Value 0 = Fusion 15.
+ * ON since 05.12.2026 (Jan: „erst einschalten, dann prüfen“) — switched on BEFORE the bench verdict; the Volltest against Fusion 15 follows.
  * Named fallback once on: `CubeIo.freeAtmT: false` (`?hr=0`); while off `?hr=1` turns it on for testing.
  */
-export const FUSION16_HEIGHT_RULE: 0 | 1 = 0;
+export const FUSION16_HEIGHT_RULE: 0 | 1 = 1;
 /**
  * Candidate for buscosun Fusion 17 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; until 29.11. the third part
  * of the candidate entry n 15, moved to n 16 by Jan's ruling of 29.11. (task H) and to n 17 on 05.12. when the height rule took n 16;
