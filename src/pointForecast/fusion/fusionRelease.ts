@@ -173,8 +173,19 @@ export const FUSION15_VALLEY_CASE_A = true;
  */
 export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 1;
 /**
- * Candidate for buscosun Fusion 16 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; until 29.11. the third part
- * of the candidate entry n 15, moved here by Jan's ruling of 29.11. (task H); value 0 = NOT a stand): for points treated as DE inside
+ * buscosun Fusion 16 — the height rule (phase GM-T6/GM-T7, `audit/gletscher-schneemodell.md` §3s.5–§3s.7, `fusion/heightRule.ts`; built
+ * on Jan's word of 05.12.2026 „baue alles fertig … wenn er besser performt wird er sofort eingeschaltet"): above the model ground the cube
+ * temperature mixes in the free atmosphere from the pressure levels 925/850/700 hPa (weight 0 up to 100 m, 1 from 500 m, t3 at most
+ * 0,7); on or below the model ground PAP 4 stays as in Fusion 15. Measured (GM-T7, frozen rule b8139eda…, unseen days 14.09.–31.10.):
+ * better in t1/t2/t3, at night, in DE/AT/CH and on hills below 1 500 m. Number 16: the register switches a stand on only when every
+ * number below it is on — the road candidate moved from 16 to 17 with this entry (it never was a stand). Value 0 = Fusion 15.
+ * Named fallback once on: `CubeIo.freeAtmT: false` (`?hr=0`); while off `?hr=1` turns it on for testing.
+ */
+export const FUSION16_HEIGHT_RULE: 0 | 1 = 0;
+/**
+ * Candidate for buscosun Fusion 17 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; until 29.11. the third part
+ * of the candidate entry n 15, moved to n 16 by Jan's ruling of 29.11. (task H) and to n 17 on 05.12. when the height rule took n 16;
+ * value 0 = NOT a stand): for points treated as DE inside
  * `OBS_ROAD_BOX` (the SWIS catalogue plus 50 km) the READER also loads `obs/v1r` (SWIS air temperature after the
  * frozen check chain and the offset per 3-h window of `audit/fusion-15/g/`, `scripts/obs/road-obs.mjs`; readings ≤ 45 min) into the
  * same pool as the mountain measurements — up to `OBS_MTN_ADD` temperature-only measurements out of the 40 nearest. The dew point stays
@@ -182,10 +193,10 @@ export const FUSION15_OBS_MOUNTAIN: 0 | 1 = 1;
  * of the stand, the engine has no such option and ignores it. With the value on, `fusionStageIo()` sets `CubeIo.obsRoad: true` and
  * `?swis=0` is the fallback to Fusion 15; while off, `?swis=1` turns it on for testing. Not measured on the bench.
  */
-export const FUSION16_OBS_ROAD: 0 | 1 = 0;
+export const FUSION17_OBS_ROAD: 0 | 1 = 0;
 
 /** The `CubeIo` fields a stand (or the reader part of a stand) can be taken back with (`false` = the named fallback). */
-export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad';
+export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad' | 'freeAtmT';
 
 export interface FusionRelease {
   /** The number of the stand: „buscosun Fusion <n>". Ascending, without gaps. */
@@ -272,7 +283,7 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
   },
   {
     // Jan 29.11.2026 (task H): entry 15 REDEFINED before it was ever live — until then a candidate with value off and three parts
-    // (valley rule, mountain and road measurements); now the valley rule and the mountain measurements, both on. The road part is n 16.
+    // (valley rule, mountain and road measurements); now the valley rule and the mountain measurements, both on. The road part is n 17 (n 16 until 05.12.).
     n: 15, publicLabel: 'Kaltluft in Tälern, Bergstationen', date: '2026-11-29', ref: 'Jan 29.11.2026 (Aufgabe H): Talregel E1 (D2 Regel (a), audit/fusion-15.md §1) + Bergmessungen B4/C (§2, E2 „beide“); eingeschaltet ohne Prüfstand-Urteil; Eintrag 15 vor dem ersten Einschalten neu gefasst (vorher Kandidat mit Straßenwetter, das jetzt n 16 ist); Rückweg FUSION_CURRENT = 14',
     option: 'valleyCaseA', value: FUSION15_VALLEY_CASE_A,
     note: 'Talregel: unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (PAP 4); Temperatur zusätzlich aus den Bergstationen (obs/v1m: IMIS, Land Tirol, Südtirol nach der Bergprüfung), bis 6 Messungen nur für T aus den 40 nächsten Stationen, nur in der Box der Stationen',
@@ -281,8 +292,15 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
     offLabel: 'Talregel per Schalter aus',
   },
   {
-    n: 16, publicLabel: 'Straßenwetterstationen', date: '2026-11-29', ref: 'Straßenwetter G (audit/fusion-15.md §4), bis 29.11. dritter Teil des Kandidaten n 15; Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
-    option: 'obsRoad', value: FUSION16_OBS_ROAD,
+    n: 16, publicLabel: 'Temperatur in der Höhe', date: '2026-12-05', ref: 'Jan 05.12.2026: Höhenregel aus GM-T6/GM-T7 (audit/gletscher-schneemodell.md §3s.5–§3s.7; Messung GM-T7 b8139eda…, ungesehen 14.09.–31.10.); Prüfstand-Volltest gegen Fusion 15 §3s.7',
+    option: 'freeAtmT', value: FUSION16_HEIGHT_RULE,
+    note: 'Höhenregel: über dem Modellboden die Temperatur der freien Atmosphäre aus 925/850/700 hPa (Gewicht ab 100 m, voll ab 500 m, t3 höchstens 0,7); im Tal und am Modellboden wie Fusion 15',
+    io: { key: 'freeAtmT', flag: '?hr=0' },
+    offLabel: 'Höhenregel per Schalter aus',
+  },
+  {
+    n: 17, publicLabel: 'Straßenwetterstationen', date: '2026-11-29', ref: 'Straßenwetter G (audit/fusion-15.md §4), bis 29.11. dritter Teil des Kandidaten n 15, bis 05.12. Kandidat n 16; Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
+    option: 'obsRoad', value: FUSION17_OBS_ROAD,
     note: 'Temperatur in DE zusätzlich aus den Straßenwetterstationen (obs/v1r: SWIS nach Prüfkette und Versatz), im selben Pool wie die Bergstationen',
     io: { key: 'obsRoad', set: true, flag: '?swis=0' },
     offLabel: 'Straßenmessungen per Schalter aus', needs: 'measurement',
