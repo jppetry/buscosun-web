@@ -5378,6 +5378,8 @@ Lokal committet auf `main`, nichts gepusht, kein Deploy, in `buscosun-pipeline` 
 
 Vorbereitet, nichts committet oder gepusht, an keinem Repo eine Einstellung geändert. Reihenfolge einhalten: **erst das Archiv auf R2, dann die alte Linie aus, dann privat.**
 
+**Stand 23.12.: A (Schritte 1–5) und B (6–7) sind erledigt, offen ist C (8–11).** Belege: `audit/repo-privat.md` §6.
+
 **A — Archiv auf R2 (vor dem Abschalten, sonst Lücken)**
 1. **R2-Leseschlüssel anlegen:** Cloudflare → R2 → „Manage R2 API Tokens“ → „Create API token“: Berechtigung **Object Read only**, nur Bucket `buscosun-data`, ohne Ablauf oder mit Kalendereintrag. Du bekommst Access Key ID und Secret Access Key.
 2. **Secrets in `buscosun-archiv`:** `gh secret set R2_ACCOUNT_ID -R jppetry/buscosun-archiv` (dieselbe Account-ID wie in der Pipeline), `gh secret set R2_READ_ACCESS_KEY_ID -R jppetry/buscosun-archiv`, `gh secret set R2_READ_SECRET_ACCESS_KEY -R jppetry/buscosun-archiv`.
