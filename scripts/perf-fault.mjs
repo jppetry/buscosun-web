@@ -20,14 +20,14 @@ const WAIT = Number(args.wait ?? 35_000);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const CASES = {
-  // CDN and raw both hang: catalogue, run, texts — before: „Lädt" for ever.
-  'sea-stall': { path: '/seewetter/borkum', stall: ['*cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/sea/*', '*raw.githubusercontent.com/jppetry/buscosun-data/main/sea/*'], re: /Lädt|Keine Daten|nicht ladbar|nicht erreichbar|antwortet nicht|Aktuell|Veraltet/ },
-  // the route-forecast pointer (raw only) hangs: before „Prognose lädt" for ever.
-  'road-fc-stall': { path: '/autobahnwetter/a8', stall: ['*raw.githubusercontent.com/jppetry/buscosun-data/main/road/fc/v1/index.json*'], re: /Prognose lädt|Zeiger nicht lesbar|kein Lauf|älter als 12/ },
+  // the data store hangs: catalogue, run, texts — before: „Lädt" for ever.
+  'sea-stall': { path: '/seewetter/borkum', stall: ['*cdn.buscosun-data.com/sea/*'], re: /Lädt|Keine Daten|nicht ladbar|nicht erreichbar|antwortet nicht|Aktuell|Veraltet/ },
+  // the route-forecast pointer hangs: before „Prognose lädt" for ever.
+  'road-fc-stall': { path: '/autobahnwetter/a8', stall: ['*cdn.buscosun-data.com/road/fc/v1/index.json*'], re: /Prognose lädt|Zeiger nicht lesbar|kein Lauf|älter als 12/ },
   // FIRMS (same-origin `/_firms`, not served by `vite preview` ⇒ fails) and the GWIS fallback hangs.
   'fire-gwis-stall': { path: '/waldbrand', stall: ['*gwis.jrc.ec.europa.eu*'], fail: ['*/_firms/*'], re: /GWIS|FIRMS|nicht erreichbar|keine Antwort|Fehler|lädt|Lädt|Brände|Detektion/ },
-  // the data repo and the DWD proxies refuse: wind/temperature must say so in the layer status.
-  'karte-data-fail': { path: '/wetterkarte/temperatur/muenchen', fail: ['*cdn.jsdelivr.net/gh/jppetry/buscosun-data*', '*raw.githubusercontent.com*', '*/_dwd*', '*/latest-grib.json*'], re: /nicht erreichbar|Fehler|Wind|Temperatur.*(lädt|Lädt)/ },
+  // the data store and the DWD proxies refuse: wind/temperature must say so in the layer status.
+  'karte-data-fail': { path: '/wetterkarte/temperatur/muenchen', fail: ['*cdn.buscosun-data.com*', '*/_dwd*', '*/latest-grib.json*'], re: /nicht erreichbar|Fehler|Wind|Temperatur.*(lädt|Lädt)/ },
   'offline-warm': { path: '/seewetter/borkum', offline: true },
 };
 const CASE_IDS = (args.cases ?? Object.keys(CASES).join(',')).split(',');

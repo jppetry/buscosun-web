@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { DATA_BASE } from './lib/dataBase.mjs';
+import { DATA_BASE, dataUrl } from './lib/dataBase.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LIVE = process.argv.includes('--live');
@@ -258,10 +258,7 @@ add('(9) `?obs=direct` ⇒ Direktabruf; leer, `?obs=1`, `?obs=store` ⇒ Produkt
 // ── (10) live ───────────────────────────────────────────────────────────────────────────────────────────────────────
 if (LIVE) {
   try {
-    // line endings normalised: the checkout carries CRLF (autocrlf), the data repo LF
-    const mine = readFileSync(join(ROOT, 'scripts/obs/obs-mirror.mjs'), 'utf8').replace(/\r\n/g, '\n');
-    const theirs = (await (await realFetch('https://raw.githubusercontent.com/jppetry/buscosun-data/main/scripts/obs-mirror.mjs', { cache: 'no-cache' })).text()).replace(/\r\n/g, '\n');
-    add('(10) --live: beide Kopien des Spiegels gleich (V-OB-4; Zeilenenden normalisiert)', mine === theirs, `${mine.length} / ${theirs.length} Zeichen`);
+    // V-OB-4 (two copies of the mirror) is gone: buscosun-data is archived, the pipeline runs scripts/obs/obs-mirror.mjs of main
     O.resetObsMemo();
     const t0 = performance.now();
     const s = await O.loadObsStore();
@@ -330,7 +327,7 @@ if (LIVE) {
   let cat = null, from = local;
   try {
     if (existsSync(local)) cat = JSON.parse(readFileSync(local, 'utf8'));
-    else { from = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1/stn/stations.json'; cat = await (await realFetch(from, { cache: 'no-cache' })).json(); }
+    else { from = dataUrl('glacier/v1/stn/stations.json'); cat = await (await realFetch(from, { cache: 'no-cache' })).json(); }
   } catch { cat = null; }
   const st = [...(cat?.stations ?? []), ...(cat?.ext?.stations ?? [])].filter((s) => /^(imis|tirol|bz):/.test(s.id));
   const out = st.filter((s) => !O.obsMountainCovers(s.lat, s.lon));

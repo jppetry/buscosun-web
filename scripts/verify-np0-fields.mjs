@@ -16,6 +16,7 @@
  * C (optional, --live) Daten-Repo nach dem Push.
  */
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, cpSync, statSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
 import { join, dirname, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -349,8 +350,7 @@ if (!existsSync(join(DATA, 'point', 'index.json'))) {
 if (args.live) {
   console.log('\n== C Live (Daten-Repo nach Jans Push) ==');
   const api = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'buscosun-verify-np0' } }); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r; };
-  const head = (await (await api('https://api.github.com/repos/jppetry/buscosun-data/commits/main')).json()).sha;
-  const raw = (p) => `https://raw.githubusercontent.com/jppetry/buscosun-data/${head}/${p}`;
+  const raw = dataUrl;
   let idx = null;
   try { idx = parseFieldIndex(await (await api(raw(FIELD_INDEX_PATH))).json()); } catch (e) { add('C1 Feld-Index lesbar', false, e.message); }
   // V-RC-2: derselbe Wächter wie im Punkt-Job, gegen den Cube-Index des Daten-Repos.

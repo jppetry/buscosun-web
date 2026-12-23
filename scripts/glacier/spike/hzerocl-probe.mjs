@@ -1,7 +1,8 @@
 // GL-0 spike (plan §5.8): hzerocl + radiation from the NEW DWD scheme, checked against Jungfraujoch / Sonnblick / Zugspitze.
 import { readFileSync } from 'node:fs';
 import { newestRun, cellCoords, nearestCells, getField, net } from '../lib/dwdNew.mjs';
-const OBS = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1';
+import { dataUrl } from '../../lib/dataBase.mjs';
+const OBS = dataUrl('obs/v1');
 const J = async (p) => (await fetch(`${OBS}/${p}`)).json();
 const model = process.argv[2] ?? 'icon-d2';
 const t0 = Date.now();

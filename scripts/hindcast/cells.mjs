@@ -10,6 +10,7 @@
  * Writes <HINDCAST_ROOT>/cells/{t1,t2,t3}.json, cells/extract-<grid>.json, static/hmodel-v1/<commit>/…
  */
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { dataUrl } from '../lib/dataBase.mjs';
 import { join } from 'node:path';
 import { TIERS, TIER_BY_ID, cellOf, cellCenter, blockOffsets, chunkOf, decodeCubeChunk, planeOffset, dequantize, MISSING, staticChunkPath, staticManifestPath, HMODEL_PRODUCT, HMODEL_VERSION } from '../../src/point/cubeFormat.ts';
 import { SOURCE_BY_ID, coversPoint } from '../../src/point/sourceMatrix.ts';
@@ -17,7 +18,6 @@ import { distanceKm } from '../../src/point/client/cubePoint.ts';
 import { GRIDS, blockOf, fillFrom, nearestStoreCell, storeIndexOfProducer, storeCellLatLon, producerLatLon, gridsSelfTest } from './lib/grids.mjs';
 import { HINDCAST_ROOT, TIER_SOURCES, codeHash, parseArgs, sha256 } from './lib/common.mjs';
 
-const CDN = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data';
 const flags = parseArgs(process.argv.slice(2));
 const HSURF_FULL = {};
 
@@ -26,7 +26,7 @@ async function fetchOk(url, kind) {
     const r = await fetch(url);
     if (r.ok) return kind === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer());
     if (r.status === 404) return null;
-    await new Promise((res) => setTimeout(res, 1500 * (a + 1)));   // jsDelivr 403 is transient (V-FI-5)
+    await new Promise((res) => setTimeout(res, 1500 * (a + 1)));   // transient errors
   }
   throw new Error(`HTTP failed ${url}`);
 }
@@ -39,7 +39,7 @@ async function pinHmodel(commit) {
   let manifest;
   if (existsSync(manPath)) manifest = JSON.parse(readFileSync(manPath, 'utf8'));
   else {
-    manifest = await fetchOk(`${CDN}@${commit}/${staticManifestPath(HMODEL_PRODUCT, HMODEL_VERSION)}`, 'json');
+    manifest = await fetchOk(dataUrl(staticManifestPath(HMODEL_PRODUCT, HMODEL_VERSION)), 'json');
     if (!manifest) throw new Error(`hmodel manifest missing at ${commit}`);
     writeFileSync(manPath, JSON.stringify(manifest));
   }
@@ -51,7 +51,7 @@ async function pinHmodel(commit) {
     const local = join(dir, rel.split('/').slice(-2).join('_'));
     let bytes;
     if (existsSync(local)) bytes = new Uint8Array(readFileSync(local));
-    else { bytes = await fetchOk(`${CDN}@${commit}/${rel}`, 'bytes'); if (bytes) writeFileSync(local, bytes); }
+    else { bytes = await fetchOk(dataUrl(rel), 'bytes'); if (bytes) writeFileSync(local, bytes); }
     const planes = manifest.tiers?.[tierId]?.planes;
     const dec = bytes && planes ? await decodeCubeChunk(bytes, { planes }) : null;
     chunks.set(key, dec ? { dec, planes } : null);
@@ -78,7 +78,7 @@ async function main() {
 
   // `--points=<file>`: another point list of the same form (phase NS2: SLF sites in a second hindcast root); default the archive list
   const pts = JSON.parse(readFileSync(typeof flags.points === 'string' ? flags.points : 'scripts/punktarchiv/points.json', 'utf8'));
-  const index = flags.commit ? { commit: flags.commit } : await fetchOk(`${CDN}@main/point/index.json`, 'json');
+  const index = flags.commit ? { commit: flags.commit } : await fetchOk(dataUrl('point/index.json'), 'json');
   const commit = index.commit;
   console.log(`[cells] ${pts.points.length} Punkte · hmodel @ ${commit.slice(0, 12)}`);
   const hm = await pinHmodel(commit);

@@ -14,6 +14,7 @@
  * L (--live) am jüngsten echten t1-Feld.
  */
 import { readFileSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -281,7 +282,7 @@ console.log('\n== G Verdrahtung ==');
 // ─── L live ───────────────────────────────────────────────────────────────────────────────────
 if (args.has('--live')) {
   console.log('\n== L am jüngsten echten t1-Feld + echtes Terrarium ==');
-  const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/field/v1';
+  const RAW = dataUrl('point/field/v1');
   try {
     const { decodePng, toRgba } = await import('./lib/png.mjs');
     const { parseFieldManifest, decodeSnowPixel } = await import('../src/point/fieldFormat.ts');

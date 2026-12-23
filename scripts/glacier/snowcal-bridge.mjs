@@ -5,17 +5,18 @@
  *
  *   node scripts/glacier/snowcal-bridge.mjs --catalog=<catalog.json> --cache=<dir> --out=<report.json> [--from=2026-11-16 --to=2026-11-21] [--step=fetch|score]
  *
- * buscosun Fusion: the hourly chunks of the weather runs kept in the data repo (`glacier/v1/melt/wx/<run>/<region>.json`, `p` in mm/h from the run hour), read
+ * buscosun Fusion: the hourly chunks of the weather runs kept in the data store (72 h; `glacier/v1/melt/wx/<run>/<region>.json`, `p` in mm/h from the run hour), read
  * only; of every run the hours up to the next run. Analyses: INCA hourly (Austria, `inca-v2-1h-1km` `tp` — the dataset of the current weeks), RprelimD /
  * RhiresD daily (Switzerland; the grid is read by `py/snowcal_grid.py` between the two steps). Days are 06 UTC … 06 UTC, the day of the Swiss grid.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { GEOSPHERE } from './snowcal-forcing.mjs';
+import { dataUrl } from '../lib/dataBase.mjs';
+import { listData } from '../lib/dataList.mjs';
 
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1/melt/wx';
-const API = 'https://api.github.com/repos/jppetry/buscosun-data/contents/glacier/v1/melt/wx?ref=main';
+const RAW = dataUrl('glacier/v1/melt/wx');
 const H = 3_600_000;
 const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
 const runMs = (r) => Date.UTC(+r.slice(0, 4), +r.slice(4, 6) - 1, +r.slice(6, 8), +r.slice(8, 10));
@@ -35,8 +36,9 @@ async function main() {
   const nH = Math.round((toMs - fromMs) / H);
 
   // --- buscosun Fusion: hours of each run up to the next run ---------------------------------------------------------------------
-  const listing = await getJson(API, join(cache, 'runs.json'));
-  const runs = listing.map((e) => e.name).filter((n) => /^\d{10}$/.test(n)).sort();
+  const runsFile = join(cache, 'runs.json');
+  if (!existsSync(runsFile)) writeFileSync(runsFile, JSON.stringify((await listData('glacier-melt', 'glacier/v1/melt/wx')).map((name) => ({ name }))));
+  const runs = JSON.parse(readFileSync(runsFile, 'utf8')).map((e) => e.name).filter((n) => /^\d{10}$/.test(n)).sort();
   const fusion = new Map();      // id → Float64Array(nH) with NaN
   const used = [];
   for (let i = 0; i < runs.length; i++) {

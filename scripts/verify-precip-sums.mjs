@@ -22,6 +22,7 @@
  *   echten RW-/CombiPrecip-/INCA-Dateien.
  */
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { DATA_BASE } from './lib/dataBase.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodePng, toRgba } from './lib/png.mjs';
@@ -591,7 +592,7 @@ console.log('\n== H Gefallen als Fläche (amtliche Summen, B2/B3) ==');
 // ─── Live (optional) ──────────────────────────────────────────────────────────────────────────
 if (args.live) {
   console.log('\n== L live (Daten-Repo, nur lesend) ==');
-  const raw = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
+  const raw = DATA_BASE;
   try {
     const idx = await (await fetch(`${raw}/point/field/v1/index.json`)).json();
     const t1 = idx.latestByTier?.t1;

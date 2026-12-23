@@ -20,6 +20,7 @@
  * glaciers have no entry (the grid covers Austria). buscosun Fusion is not involved and nothing is written to `obs/v1`.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { DATA_BASE_GLACIER_STATIC } from '../lib/dataBase.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -32,7 +33,7 @@ import {
 
 const SELF = fileURLToPath(import.meta.url);
 const UA = 'buscosun-glacier-snow (+https://buscosun.com)';
-const RAW_STATIC = 'https://raw.githubusercontent.com/jppetry/buscosun-data/glacier/glacier/v1/static';
+const RAW_STATIC = `${DATA_BASE_GLACIER_STATIC}/glacier/v1/static`;
 export const snowCatalogUrl = (build) => `${RAW_STATIC}/${build}/catalog.json`;
 export const snowOutlineUrl = (build, region) => `${RAW_STATIC}/${build}/outline/${region}-L1.json`;
 export const snowGridUrl = (day, bbox) => `${SNOWGRID_GRID_URL}?parameters=snow_depth&start=${snowIsoOf(day)}&end=${snowIsoOf(day)}&bbox=${bbox.join(',')}&output_format=geojson`;
