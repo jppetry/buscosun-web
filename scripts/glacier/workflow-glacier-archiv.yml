@@ -44,7 +44,10 @@ jobs:
 
       - name: Checkout archiver (buscosun-web, GLACIER_PRODUCER_REF)
         id: app
+        env:
+          WEB_READ_TOKEN: ${{ secrets.WEB_READ_TOKEN }}
         run: |
+          if [ -n "${WEB_READ_TOKEN:-}" ]; then git config --global url."https://x-access-token:${WEB_READ_TOKEN}@github.com/jppetry/buscosun-web".insteadOf "https://github.com/jppetry/buscosun-web"; fi  # buscosun-web is private
           REF="${GLACIER_PRODUCER_REF:-feat/gletscher}"
           if ! git ls-remote --exit-code --heads https://github.com/jppetry/buscosun-web.git "$REF" >/dev/null 2>&1; then
             # after the merge the feature branch is gone: the producer then lives on main (the file check below idles if it is not there either)
@@ -77,23 +80,49 @@ jobs:
           sparse-checkout: glacier
           sparse-checkout-cone-mode: true
 
-      - name: Checkout glacier store (buscosun-data main glacier/v1 + the catalogue of the static build)
+      - name: Checkout glacier store (glacier/v1 + the catalogue of the static build, from R2 or buscosun-data, ARCHIVE_SOURCE)
         id: data
         if: steps.app.outputs.ready == '1'
+        env:
+          ARCHIVE_SOURCE: ${{ vars.ARCHIVE_SOURCE || 'git' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'buscosun-data' }}
         run: |
-          git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
-          cd data
-          git sparse-checkout set --no-cone /glacier/v1/index.json /glacier/v1/melt/ /glacier/v1/snowpack/ /glacier/v1/stn/map/ /precipsum/v1/
-          git checkout --quiet
+          # Phase RP: ARCHIVE_SOURCE=r2 reads the same paths from R2 (read-only key); git = the old data repo (being retired).
+          r2() { aws s3 "$@" --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --only-show-errors; }
+          echo "Datenquelle: ${ARCHIVE_SOURCE}"
+          if [ "$ARCHIVE_SOURCE" = r2 ]; then
+            if [ -z "${R2_ACCOUNT_ID:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then echo "ARCHIVE_SOURCE=r2, aber die R2-Secrets fehlen"; exit 1; fi
+            r2 cp "s3://$R2_BUCKET/glacier/v1/index.json" "data/glacier/v1/index.json" || echo "glacier/v1/index.json fehlt auf R2"
+            r2 sync "s3://$R2_BUCKET/glacier/v1/melt/" "data/glacier/v1/melt/"; echo "glacier/v1/melt: $(find "data/glacier/v1/melt" -type f 2>/dev/null | wc -l) Dateien von R2"
+            r2 sync "s3://$R2_BUCKET/glacier/v1/snowpack/" "data/glacier/v1/snowpack/"; echo "glacier/v1/snowpack: $(find "data/glacier/v1/snowpack" -type f 2>/dev/null | wc -l) Dateien von R2"
+            r2 sync "s3://$R2_BUCKET/glacier/v1/stn/map/" "data/glacier/v1/stn/map/"; echo "glacier/v1/stn/map: $(find "data/glacier/v1/stn/map" -type f 2>/dev/null | wc -l) Dateien von R2"
+            r2 sync "s3://$R2_BUCKET/precipsum/v1/" "data/precipsum/v1/"; echo "precipsum/v1: $(find "data/precipsum/v1" -type f 2>/dev/null | wc -l) Dateien von R2"
+            cd data
+          else
+            git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
+            cd data
+            git sparse-checkout set --no-cone /glacier/v1/index.json /glacier/v1/melt/ /glacier/v1/snowpack/ /glacier/v1/stn/map/ /precipsum/v1/
+            git checkout --quiet
+          fi
           if [ ! -f glacier/v1/index.json ]; then
             echo "glacier/v1/index.json fehlt im Daten-Repo — die Linie ist noch nicht eingespielt, Ende ohne Fehler."
             echo "ready=0" >> "$GITHUB_OUTPUT"; exit 0
           fi
           BUILD=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync('glacier/v1/index.json','utf8')).static.build)")
           cd ..
-          git clone --depth=1 --quiet --filter=blob:none --no-checkout --branch glacier https://github.com/jppetry/buscosun-data.git static-branch
-          git -C static-branch sparse-checkout set --no-cone "/glacier/v1/static/$BUILD/catalog.json"
-          git -C static-branch checkout --quiet
+          if [ "$ARCHIVE_SOURCE" = r2 ]; then
+            r2 cp "s3://$R2_BUCKET/glacier/v1/static/$BUILD/catalog.json" "static-branch/glacier/v1/static/$BUILD/catalog.json" || echo "glacier/v1/static/$BUILD/catalog.json fehlt auf R2"
+          else
+            git clone --depth=1 --quiet --filter=blob:none --no-checkout --branch glacier https://github.com/jppetry/buscosun-data.git static-branch
+            git -C static-branch sparse-checkout set --no-cone "/glacier/v1/static/$BUILD/catalog.json"
+            git -C static-branch checkout --quiet
+          fi
           test -f "static-branch/glacier/v1/static/$BUILD/catalog.json" || { echo "Katalog des Builds $BUILD fehlt auf dem Zweig glacier"; exit 1; }
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "ready=1" >> "$GITHUB_OUTPUT"
@@ -106,7 +135,8 @@ jobs:
           cd app
           node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/glacier/glacier-archive.mjs \
             --melt=../data/glacier/v1/melt --catalog=../static-branch/glacier/v1/static/${{ steps.data.outputs.build }}/catalog.json \
-            --pairs=../data/glacier/v1/snowpack/pairs --forcing=../data/glacier/v1 --precipsum=../data/precipsum/v1 \n            --archive=../archiv/glacier/v1 --out=../archive-out | tee ../archive.log
+            --pairs=../data/glacier/v1/snowpack/pairs --forcing=../data/glacier/v1 --precipsum=../data/precipsum/v1 \
+            --archive=../archiv/glacier/v1 --out=../archive-out | tee ../archive.log
           echo "days=$(test -d ../archive-out && ls ../archive-out | wc -l)" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push (append-only, with retry)

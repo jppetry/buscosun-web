@@ -5373,3 +5373,26 @@ Lokal committet auf `main`, nichts gepusht, kein Deploy, in `buscosun-pipeline` 
 5. **Service Worker:** beim Aktivieren der neuen Fassung fallen raw-Einträge aus `bsc-data`/`bsc-meta`; der Cache-Name ist unverändert.
 6. **Vergleich nur in der Entwicklung:** `npm run dev`, dann `http://localhost:5173/…?data=gh` (alter Baum über raw, gemerkt in der Sitzung), `?data=r2` zurück; im Produktions-Build ist der Schalter nicht enthalten.
 7. **Offen, dein Wort:** E-R2-1 bei R2-Ausfall bewusst kein Notweg (Auftrag) — bestätigen; V-R2-1 404 bleibt am Edge (JSON ≈ 30 s, PNG ≥ 70 s): ein zu früh gefragter Slot ist so lange „nicht da“; V-R2-2 die Producer-Konstanten der alten Linie (`src/point/manifest.ts` `base` in `point/index.json`, `repackManifest.mjs`, Purges) bleiben bis zur Abschaltung der alten Linie. V-R2-3 Wetterkarte/Regenradar nennen einen R2-Ausfall nicht, V-R2-4 `verify:regenradar-profile` C1b veraltet (lief am HEAD wegen jsDelivr-403 nie), V-R2-5 Producer ohne `INPUT_LOG`.
+
+## 145. RP — `buscosun-web` privat, `buscosun-data` ablösen, Archiv liest R2 (`audit/repo-privat.md`), 2026-12-09
+
+Vorbereitet, nichts committet oder gepusht, an keinem Repo eine Einstellung geändert. Reihenfolge einhalten: **erst das Archiv auf R2, dann die alte Linie aus, dann privat.**
+
+**A — Archiv auf R2 (vor dem Abschalten, sonst Lücken)**
+1. **R2-Leseschlüssel anlegen:** Cloudflare → R2 → „Manage R2 API Tokens“ → „Create API token“: Berechtigung **Object Read only**, nur Bucket `buscosun-data`, ohne Ablauf oder mit Kalendereintrag. Du bekommst Access Key ID und Secret Access Key.
+2. **Secrets in `buscosun-archiv`:** `gh secret set R2_ACCOUNT_ID -R jppetry/buscosun-archiv` (dieselbe Account-ID wie in der Pipeline), `gh secret set R2_READ_ACCESS_KEY_ID -R jppetry/buscosun-archiv`, `gh secret set R2_READ_SECRET_ACCESS_KEY -R jppetry/buscosun-archiv`.
+3. **Die 5 Workflows einspielen** (dein Gate): `audit/repo-privat/workflows/buscosun-archiv/*.yml` nach `.github/workflows/` von `buscosun-archiv` (Stand der Dateien: `main` vom 09.12. abends; hat sich dort seitdem eine Workflow-Datei geändert, nicht überschreiben, sondern `patch_web_auth.py` und `patch_r2_source.py` aus `audit/repo-privat/` auf die aktuelle Datei anwenden). Ohne Variable laufen sie genau wie bisher (`git`).
+4. **Umschalten und ansehen:** `gh variable set ARCHIVE_SOURCE -R jppetry/buscosun-archiv --body r2`, dann je einen Lauf von `road-archiv`, `sea-archiv`, `glacier-archiv`, `glacier-stations-archiv` per „Run workflow“ starten. Im Log: „Datenquelle: r2“, je Pfad „… Dateien von R2“, danach wie gewohnt ein Commit im Archiv (oder „nichts Neues“). Zurück: Variable löschen (= `git`), solange `buscosun-data` noch läuft.
+5. **Commit/Push in `buscosun-web`** (Vorlagen, `scripts/sea/sea-archive.mjs` mit den Seemessungen von R2, drei Verifier, dieses Audit). `sea-archiv` holt `sea-archive.mjs` von `main` — erst mit diesem Push liest es die Seemessungen von R2.
+
+**B — alte Linie abschalten**
+6. Nach ein bis zwei Tagen sauberer Archivläufe: alle Workflows in `buscosun-data` deaktivieren (`gh workflow list -R jppetry/buscosun-data`, dann je `gh workflow disable <name> -R jppetry/buscosun-data`) und in der Pipeline `gh variable set OLD_LINE_COMPARE -R jppetry/buscosun-pipeline --body 0`, damit `drift` nicht mehr gegen die alte Linie vergleicht. Die Pipeline-Workflows `compare`, `lag-probe` und `ledger` vergleichen mit der alten Linie: danach deaktivieren oder ihre Meldungen ignorieren (`point-watchdog` nennt sie ebenfalls). `drift` wird mit dem Push aus Schritt 5 einmal rot (Vorlagen geändert): `node bin/drift.mjs --web <Klon von buscosun-web> --write` in der Pipeline, committen.
+7. **`buscosun-data` privat stellen** und unter Settings „Archive this repository“ schreibgeschützt machen. Ohne Crons kostet es keine Minuten; die Seite liest es nicht mehr.
+
+**C — `buscosun-web` privat**
+8. **Token anlegen:** GitHub → Settings → Developer settings → Fine-grained token: nur `jppetry/buscosun-web`, **Contents: Read-only**, 1 Jahr. **Ablaufdatum in den Kalender** (V-RP-4).
+9. **Secret `WEB_READ_TOKEN`** in `buscosun-pipeline` und `buscosun-archiv` (`gh secret set WEB_READ_TOKEN -R jppetry/<repo>`). Je einen Lauf abwarten, solange das Repo noch öffentlich ist: Pipeline schreibt „buscosun-web: with read token“.
+10. **Umschalten:** `buscosun-web` → Settings → General → Danger Zone → Private. Vorher bei Netlify prüfen, dass die GitHub-App Zugriff auf `buscosun-web` hat; danach einen Deploy anstoßen.
+11. **Danach ansehen:** nächste Läufe von `point`, `radar`, `sea`, `glacier-melt` (Pipeline) und den fünf Archiv-Workflows. „Repository not found“ = Secret fehlt oder Token ohne Zugriff.
+
+**Offen, dein Wort:** V-RP-3 (`buscosun-archiv` privat: erst Wassertemperatur-Verlauf und Heil-Dateien der Streckenprognose über R2), V-RP-2 (Pipeline öffentlich lassen, `CLAUDE.md`/`docs/` ausdünnen?), V-RP-1, V-RP-7, V-RP-8.

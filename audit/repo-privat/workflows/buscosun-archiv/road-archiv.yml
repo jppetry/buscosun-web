@@ -1,0 +1,176 @@
+# ============================================================================
+# road-archiv.yml — Ablage des Straßenwetters (AW-6a, buscosun-web/audit/autobahnwetter.md §12)
+#
+# VORLAGE. Diese Datei gehört nach `.github/workflows/road-archiv.yml` im Archiv-Repo
+# `jppetry/buscosun-archiv` (Jans Freigabe 03.10.2026: „ja mache"). Der Code lebt in
+# `buscosun-web` (`scripts/road/road-archive.mjs`) und wird bei jedem Lauf frisch geklont,
+# die Daten kommen frisch aus `buscosun-data` `road/v1` — beide öffentlich, kein Token.
+# Geschrieben wird nur unter `road/`; das Punktarchiv daneben bleibt unberührt.
+#
+# ── Takt alle 3 h ───────────────────────────────────────────────────────────
+# `status.json` `recent` trägt die letzten 24 Slots (6 h), `quarantine/` 24 h, der Ring 96
+# Slots. Mit 3 h überlappt jeder Lauf das Slot-Protokoll um 3 h und die Quarantäne um 21 h —
+# ein ausgefallener oder verspäteter Lauf kostet nichts. verify:road-archive rechnet das nach.
+#
+# ── Checkout sparse, ohne Blobs ─────────────────────────────────────────────
+# Das Punktarchiv wächst um GB im Jahr; dieser Job braucht nur `road/` (+ die Dateien der
+# obersten Ebene, die der Kegel-Modus immer mitnimmt).
+#
+# ── Rot nur, wenn das Straßenwetter steht ───────────────────────────────────
+# Der Archivschritt endet mit 3, wenn der jüngste Ring älter als 180 min ist und kein
+# Kill-Schalter gesetzt ist — der Commit läuft trotzdem, rot wird erst der letzte Schritt.
+# Das ist seit dem Löschen von health.yml das einzige Lebenszeichen mit Zeitplan (V-AW-19).
+# Seit V-AW-28 ebenso, wenn der Zeiger der Streckenprognose (`road/fc/v1/index.json`) keinen Lauf jünger als
+# 3 h nennt — der Job road-fc im Daten-Repo steht dann (die Seite zeigt nach 3 h „veraltet").
+#
+# ── Kopie der statischen Prognose-Dateien (V-AW-24) ─────────────────────────
+# Der Prognose-Schritt legt `road/fc/v1/static/points.json` und `geo.json` als .gz unter `road/fc/v1/static/`
+# ab (nur bei geänderter Prüfsumme). Fehlen sie im Daten-Repo, holt der Producer sie von hier zurück.
+# ============================================================================
+
+name: road-archiv
+
+on:
+  schedule:
+    - cron: '25 */3 * * *'   # alle 3 h, :25 — abseits des Punktarchivs (23:10)
+  workflow_dispatch: {}
+
+concurrency:
+  group: road-archiv
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+          filter: blob:none
+          # AW-6.2.1: `swsmos` dazu — `git add` in einem Sparse-Checkout verwirft Pfade außerhalb der Muster still (CLAUDE.md).
+          sparse-checkout: |
+            road
+            swsmos
+          sparse-checkout-cone-mode: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Git identity
+        run: |
+          git config user.name  'buscosun-road-archiv[bot]'
+          git config user.email 'road-archiv@users.noreply.github.com'
+
+      # AW-6.2.9: bis zum Merge der Linie VS klont der Job den Zweig aus der Repo-Variable ROAD_VS_WEB_REF (leer = main) —
+      # dieselbe Variable wie `road-vs.yml` im Daten-Repo; nach dem Merge die Variable leeren.
+      - name: Checkout archiver (buscosun-web, WEB_READ_TOKEN, sparse)
+        env:
+          WEB_READ_TOKEN: ${{ secrets.WEB_READ_TOKEN }}
+          WEB_REF: ${{ vars.ROAD_VS_WEB_REF }}
+        run: |
+          if [ -n "${WEB_READ_TOKEN:-}" ]; then git config --global url."https://x-access-token:${WEB_READ_TOKEN}@github.com/jppetry/buscosun-web".insteadOf "https://github.com/jppetry/buscosun-web"; fi  # buscosun-web is private
+          git clone --depth=1 --quiet --filter=blob:none --no-checkout --branch "${WEB_REF:-main}" https://github.com/jppetry/buscosun-web.git app
+          cd app
+          git sparse-checkout set --no-cone scripts/road scripts/lib src/road package.json
+          git checkout --quiet
+          test -f scripts/road/road-archive.mjs || { echo "scripts/road/road-archive.mjs fehlt in buscosun-web ${WEB_REF:-main}"; exit 1; }
+
+      - name: Checkout road store (R2 or buscosun-data, ARCHIVE_SOURCE)
+        env:
+          ARCHIVE_SOURCE: ${{ vars.ARCHIVE_SOURCE || 'git' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'buscosun-data' }}
+        run: |
+          # Phase RP: ARCHIVE_SOURCE=r2 reads the same paths from R2 (read-only key); git = the old data repo (being retired).
+          r2() { aws s3 "$@" --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --only-show-errors; }
+          echo "Datenquelle: ${ARCHIVE_SOURCE}"
+          if [ "$ARCHIVE_SOURCE" = r2 ]; then
+            if [ -z "${R2_ACCOUNT_ID:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then echo "ARCHIVE_SOURCE=r2, aber die R2-Secrets fehlen"; exit 1; fi
+            r2 sync "s3://$R2_BUCKET/road/v1/" "data/road/v1/"; echo "road/v1: $(find "data/road/v1" -type f 2>/dev/null | wc -l) Dateien von R2"
+            r2 sync "s3://$R2_BUCKET/road/fc/v1/" "data/road/fc/v1/"; echo "road/fc/v1: $(find "data/road/fc/v1" -type f 2>/dev/null | wc -l) Dateien von R2"
+            r2 sync "s3://$R2_BUCKET/road/vs/v1/" "data/road/vs/v1/"; echo "road/vs/v1: $(find "data/road/vs/v1" -type f 2>/dev/null | wc -l) Dateien von R2"
+            cd data
+          else
+            git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
+            cd data
+            git sparse-checkout set --no-cone road/v1 road/fc/v1 road/vs/v1
+            git checkout --quiet
+          fi
+          test -f road/v1/status.json || { echo "road/v1/status.json fehlt im Daten-Repo"; exit 1; }
+
+      - name: Archive
+        id: archive
+        continue-on-error: true
+        run: |
+          cd app
+          node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/road/road-archive.mjs \
+            --store=../data/road/v1 --archive=../road/v1
+
+      # AW-6.1: der jüngste Lauf der Streckenprognose, nur Stationspunkte, 0–24 h (road/fc/v1/<tag>/<lauf>.json.gz).
+      # Vergangene Vorhersagen sind nicht nachholbar. Ein Fehler hier hält die Ablage der Messungen nicht auf.
+      - name: Archive route forecast
+        continue-on-error: true
+        run: |
+          cd app
+          test -f ../data/road/fc/v1/index.json || { echo "noch keine Streckenprognose im Daten-Repo"; exit 0; }
+          node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/road/road-fc-archive.mjs             --fc=../data/road/fc/v1 --archive=../road/fc/v1
+
+      # AW-6.2.7: der virtuelle Fahrbahnsensor — Stationspunkte, Antrieb an den Stationen, Schattenpaare je Lauf (road/vs/v1/<Tag>/<Lauf>.json.gz).
+      # Ohne Produkt im Daten-Repo (vor dem ersten Lauf) endet der Schritt grün ohne Ablage.
+      - name: Archive virtual sensor
+        continue-on-error: true
+        run: |
+          cd app
+          test -f ../data/road/vs/v1/index.json || { echo "noch kein virtueller Sensor im Daten-Repo"; exit 0; }
+          node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/road/vs/archive-vs.mjs \
+            --store=../data/road/vs/v1 --archive=../road/vs/v1
+
+      # AW-6.2.1 / E-VS-7: das DWD-Straßenwetter-MOS (SWSMOS), gekürzt auf GMA-Stationen, TL TS TD RC und 48 h, je Lauf eine
+      # Datei unter swsmos/v1/ (≈ 5 MB je Tag). Der DWD hält 48 Läufe vor; ein Durchgang holt bis zu sechs nach — ein
+      # ausgefallener Archivlauf kostet nichts. Ein Fehler hier hält die Ablage der Messungen nicht auf.
+      - name: Archive SWSMOS
+        continue-on-error: true
+        # scripts/lib/bz2.mjs imports the npm package bz2; the sparse app clone has no node_modules (red since 28.10., audit/seo-nischen.md §3).
+        run: |
+          mkdir -p "$RUNNER_TEMP/deps" && npm --prefix "$RUNNER_TEMP/deps" install bz2@^1.0.1 --no-audit --no-fund --silent
+          cd app
+          ln -s "$RUNNER_TEMP/deps/node_modules" node_modules
+          node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/road/swsmos-archive.mjs \
+            --archive=../swsmos/v1 --stations=../data/road/v1/static/stations.json --max=6
+
+      # Append-only: normaler Push mit Wiederholung, NIE --force. Abgewiesen heißt hier nur, dass
+      # das Punktarchiv (oder ein manueller Lauf) dazwischenkam — rebase und erneut.
+      # Every path only if it exists (V-AW-72): a path that does not exist aborts `git add` with exit 128, and with it the commit of the
+      # measurements — so road-archiv committed nothing from 28.10. 06:38 UTC on (`git add -A -- road swsmos`, SWSMOS never wrote swsmos/).
+      # The steps before are `continue-on-error`: a failed SWSMOS (or route forecast, or virtual sensor) never skips this step.
+      - name: Commit and push (append-only, with retry)
+        run: |
+          for p in road swsmos; do
+            if [ -d "$p" ]; then git add -A -- "$p"; else echo "$p/ fehlt — nicht hinzugefügt"; fi
+          done
+          if git diff --cached --quiet; then echo "Nichts Neues — kein Commit."; exit 0; fi
+          git commit -m "road: archiv $(date -u +%Y-%m-%dT%H:%MZ)"
+          for attempt in 1 2 3 4 5; do
+            if git push origin main; then echo "Push in Versuch $attempt gelungen."; exit 0; fi
+            echo "Versuch $attempt scheiterte — rebase und erneut."
+            git pull --rebase origin main || true
+            sleep $((attempt * 15))
+          done
+          echo "Push nach 5 Versuchen gescheitert."; exit 1
+
+      - name: Road line alive
+        if: steps.archive.outcome == 'failure'
+        run: |
+          echo "Archivschritt rot: keine Ringe im Daten-Repo, jüngster Ring älter als 180 min oder Streckenprognose älter als 3 h (siehe Schritt 'Archive')."
+          exit 1

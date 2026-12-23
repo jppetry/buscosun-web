@@ -1,0 +1,1601 @@
+{
+ "test": "GM-T3",
+ "what": "Third look at the glacier line after more days in the archive. A test, not a calibration: no factor, density, threshold or switch is changed, fitted or proposed from these numbers. buscosun Fusion and the producer only read.",
+ "frozenAt": "2026-12-04T19:07:36.845Z",
+ "sources": {
+  "buscosun-archiv": {
+   "commit": "16f5a47aafbdfddc3532524e5f13f62f4fbb9064",
+   "files": [
+    "glacier/v1/<day>/pairs-<run>.json.gz",
+    "glacier/v1/<day>/stn-<hour>.json.gz"
+   ],
+   "pairRuns": [
+    "2026112417",
+    "2026112423",
+    "2026112511",
+    "2026112517",
+    "2026112523",
+    "2026112605",
+    "2026112611",
+    "2026112617",
+    "2026112623",
+    "2026112705",
+    "2026112711",
+    "2026112717",
+    "2026112723",
+    "2026112805",
+    "2026112811",
+    "2026112817",
+    "2026112823",
+    "2026112905",
+    "2026113016",
+    "2026113023",
+    "2026120105",
+    "2026120111",
+    "2026120117",
+    "2026120123",
+    "2026120205",
+    "2026120211",
+    "2026120311",
+    "2026120317",
+    "2026120323",
+    "2026120411"
+   ],
+   "stnHours": 258
+  },
+  "buscosun-data": {
+   "commit": "acf2970a4ed45cb61fc9a7baa12067262c65a8e4",
+   "files": [
+    "glacier/v1/melt/wx/<run>/<region>.json (Fusion forcing p, sn)",
+    "glacier/v1/snowpack/<run>.json (rows z, f; rules F, rhoNew)"
+   ],
+   "wxRuns": [
+    "2026112417",
+    "2026112423",
+    "2026112511",
+    "2026112517",
+    "2026112523",
+    "2026112605",
+    "2026112611",
+    "2026112617",
+    "2026112623",
+    "2026112705",
+    "2026112711",
+    "2026112717",
+    "2026112723",
+    "2026112805",
+    "2026112811",
+    "2026112817",
+    "2026112823",
+    "2026112905",
+    "2026112917",
+    "2026112923",
+    "2026113011",
+    "2026113016",
+    "2026113023",
+    "2026120105",
+    "2026120111",
+    "2026120117",
+    "2026120123",
+    "2026120205",
+    "2026120211",
+    "2026120302",
+    "2026120311",
+    "2026120317",
+    "2026120323",
+    "2026120411"
+   ],
+   "rowRuns": [
+    "2026120117",
+    "2026120123",
+    "2026120205",
+    "2026120211",
+    "2026120302",
+    "2026120311",
+    "2026120317",
+    "2026120323",
+    "2026120411"
+   ]
+  },
+  "blobHashChecked": true
+ },
+ "regimes": {
+  "rule": "by the run of the pair document (forecast side): published weather run with engine and call block as read from buscosun-data melt/wx/<run>.json",
+  "f14-unchecked": "runs ≤ 2026112905: buscosun Fusion 14, station member WITHOUT elevation check, no measurements",
+  "f15-checked-noobs": "runs 2026112917 … 2026113011: buscosun Fusion 15 (2917 still unchecked); no pair document in this span",
+  "f15-checked-obs": "runs ≥ 2026113016: buscosun Fusion 15, member elevation-checked, measurements obs/v1 + obs/v1m (GLACIER_MEMBER_ELEV=check, GLACIER_OBS=on)"
+ },
+ "stations": {
+  "rule": "every station of the shadow pairs in any pair run of the period",
+  "count": 94,
+  "list": [
+   {
+    "id": "at:11268",
+    "net": "at",
+    "z": 2520,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_edelgriess-gletscher",
+     "gl_at_grosser-gosau-gletscher",
+     "gl_at_hallstaetter-gletscher",
+     "gl_at_kleiner-gosau-gletscher",
+     "gl_at_noerdlicher-torstein-gletscher",
+     "gl_at_schladminger-gletscher",
+     "gl_at_schneeloch-gletscher",
+     "gl_at_suedlicher-torstein-gletscher"
+    ]
+   },
+   {
+    "id": "at:11316",
+    "net": "at",
+    "z": 2864,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_brunnenkogel-ferner",
+     "gl_at_mittelberg-ferner",
+     "gl_at_mitterkar-ferner",
+     "gl_at_nn-14009",
+     "gl_at_nn-14011",
+     "gl_at_rofenkar-ferner",
+     "gl_at_taschach-ferner-e"
+    ]
+   },
+   {
+    "id": "at:11343",
+    "net": "at",
+    "z": 3109,
+    "country": "AT",
+    "band": 3000,
+    "glaciers": [
+     "gl_at_goldbergkees-oberer-teil",
+     "gl_at_goldzechkees",
+     "gl_at_hocharnkees",
+     "gl_at_kleinfleisskees",
+     "gl_at_krummlkees",
+     "gl_at_nn-hocharn",
+     "gl_at_nn-umlauft-biwak",
+     "gl_at_schareckkees-e",
+     "gl_at_schareckkees-w",
+     "gl_at_weissenbachkees",
+     "gl_at_wurtenkees"
+    ]
+   },
+   {
+    "id": "bz:15000SF",
+    "net": "bz",
+    "z": 3035,
+    "country": "AT",
+    "band": 3000,
+    "glaciers": [
+     "gl_at_hintereisferner-mit-toteis",
+     "gl_at_hintereiswaende",
+     "gl_at_hochjoch-ferner",
+     "gl_at_rofenberg-e",
+     "gl_at_rofenberg-w",
+     "gl_at_vernaglwand-ferner-n",
+     "gl_at_vernaglwand-ferner-s"
+    ]
+   },
+   {
+    "id": "bz:54100SF",
+    "net": "bz",
+    "z": 2450,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_patscher-kees-un"
+    ]
+   },
+   {
+    "id": "ch:GRH",
+    "net": "ch",
+    "z": 1980,
+    "country": "CH",
+    "band": 1500,
+    "glaciers": [
+     "gl_ch_rhonegletscher"
+    ]
+   },
+   {
+    "id": "ch:GUE",
+    "net": "ch",
+    "z": 2286,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_gurschenfirn"
+    ]
+   },
+   {
+    "id": "imis:ADE2",
+    "net": "imis",
+    "z": 2304,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_ammertegletscher-e",
+     "gl_ch_strubelegga",
+     "gl_ch_strubelgletscher",
+     "gl_ch_taelligletscher-kandersteg"
+    ]
+   },
+   {
+    "id": "imis:ALB2",
+    "net": "imis",
+    "z": 2322,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_vadret-ueertsch-ost"
+    ]
+   },
+   {
+    "id": "imis:ANV3",
+    "net": "imis",
+    "z": 2589,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_besso-nw",
+     "gl_ch_bisgletscher",
+     "gl_ch_glacier-de-moming-zentral",
+     "gl_ch_glacier-du-weisshorn-s",
+     "gl_ch_turtmanngletscher-zentral"
+    ]
+   },
+   {
+    "id": "imis:ARO2",
+    "net": "imis",
+    "z": 2847,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_glacier-d-otemma-n",
+     "gl_ch_glacier-d-otemma-zentral",
+     "gl_ch_glacier-de-cheilon",
+     "gl_ch_glacier-de-l-en-darrey",
+     "gl_ch_glacier-de-la-luette",
+     "gl_ch_glacier-de-la-sale-n",
+     "gl_ch_glacier-de-la-vouasson-zentral",
+     "gl_ch_glacier-de-merdere",
+     "gl_ch_glacier-de-piece",
+     "gl_ch_glacier-de-tsijiore-nouve-e",
+     "gl_ch_glacier-de-tsijiore-nouve-zentral",
+     "gl_ch_glacier-de-zaudric",
+     "gl_ch_glacier-des-darbonires-n",
+     "gl_ch_glacier-des-darbonires-s",
+     "gl_ch_glacier-du-brenay",
+     "gl_ch_glacier-du-gietro",
+     "gl_ch_glacier-inferieur-des-aiguilles-rouges",
+     "gl_ch_glacier-superieur-des-aiguilles-rouges-zentral",
+     "gl_ch_nn-g007442e46041n"
+    ]
+   },
+   {
+    "id": "imis:ARO3",
+    "net": "imis",
+    "z": 2602,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_glacier-de-moiry-zentral",
+     "gl_ch_grande-dent-de-veisivi",
+     "gl_ch_le-biegnet",
+     "gl_ch_nn-g007617e46076n"
+    ]
+   },
+   {
+    "id": "imis:ATT2",
+    "net": "imis",
+    "z": 2550,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_glacier-de-la-chaux",
+     "gl_ch_glacier-de-tortin-zentral",
+     "gl_ch_glacier-du-mont-fort"
+    ]
+   },
+   {
+    "id": "imis:BED4",
+    "net": "imis",
+    "z": 2305,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_gerengletscher",
+     "gl_ch_muttengletscher",
+     "gl_ch_witenwasserengletscher"
+    ]
+   },
+   {
+    "id": "imis:BEL2",
+    "net": "imis",
+    "z": 2554,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_gross-fusshorn-nw",
+     "gl_ch_kortaelli",
+     "gl_ch_nesthorn-ost",
+     "gl_ch_nn-g008000e46443n",
+     "gl_ch_oberaletschgletscher",
+     "gl_ch_unterbaechgletscher-ne",
+     "gl_ch_unterbaechhorn"
+    ]
+   },
+   {
+    "id": "imis:BER2",
+    "net": "imis",
+    "z": 2447,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_forcula-dal-caral",
+     "gl_ch_vadret-da-sassal-mason",
+     "gl_ch_vadret-dal-cambrena"
+    ]
+   },
+   {
+    "id": "imis:BER3",
+    "net": "imis",
+    "z": 2625,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_diavolezza",
+     "gl_ch_nn-g009910e46395n",
+     "gl_ch_nn-g009913e46421n",
+     "gl_ch_vadret-boval-dadains-n",
+     "gl_ch_vadret-boval-dadour",
+     "gl_ch_vadret-da-la-fortezza",
+     "gl_ch_vadret-da-misaun",
+     "gl_ch_vadret-da-morteratsch",
+     "gl_ch_vadret-da-tschierva-e",
+     "gl_ch_vadret-pers",
+     "gl_ch_vadret-prievlus"
+    ]
+   },
+   {
+    "id": "imis:BEV2",
+    "net": "imis",
+    "z": 2512,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_vadret-dal-piz-ot"
+    ]
+   },
+   {
+    "id": "imis:BIN4",
+    "net": "imis",
+    "z": 2354,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_schingletscher"
+    ]
+   },
+   {
+    "id": "imis:BOR2",
+    "net": "imis",
+    "z": 2517,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_chummibort-s",
+     "gl_ch_maettitalgletscher",
+     "gl_ch_nn-g008081e46329n",
+     "gl_ch_nn-g008137e46306n",
+     "gl_ch_ritterpass",
+     "gl_ch_steinugletscher",
+     "gl_ch_tunnelspitz"
+    ]
+   },
+   {
+    "id": "imis:BOV2",
+    "net": "imis",
+    "z": 2687,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_combin-de-corbassiere",
+     "gl_ch_glacier-de-boveire",
+     "gl_ch_glacier-de-corbassiere",
+     "gl_ch_glacier-des-follats",
+     "gl_ch_glacier-des-follats-e",
+     "gl_ch_glacier-du-petit-combin-e",
+     "gl_ch_glacier-du-petit-combin-ne",
+     "gl_ch_glacier-du-petit-combin-w"
+    ]
+   },
+   {
+    "id": "imis:CMA2",
+    "net": "imis",
+    "z": 2325,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_nn-g009192e46885n",
+     "gl_ch_vorabgletscher"
+    ]
+   },
+   {
+    "id": "imis:DAV2",
+    "net": "imis",
+    "z": 2558,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_ducangletscher"
+    ]
+   },
+   {
+    "id": "imis:DIA2",
+    "net": "imis",
+    "z": 2569,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_glacier-de-pierredar-w",
+     "gl_ch_glacier-de-pierrendar-e-b16-12",
+     "gl_ch_glacier-de-tsanfleuron",
+     "gl_ch_glacier-des-diablerets",
+     "gl_ch_glacier-du-dar",
+     "gl_ch_glacier-du-prapio-n",
+     "gl_ch_glacier-du-prapio-s",
+     "gl_ch_glacier-du-sex-rouge",
+     "gl_ch_mauvais-glacier-n",
+     "gl_ch_mauvais-glacier-s",
+     "gl_ch_tchiffa-glacier-de"
+    ]
+   },
+   {
+    "id": "imis:EGH2",
+    "net": "imis",
+    "z": 2500,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_grosser-aletschgletscher",
+     "gl_ch_mittelaletschgletscher",
+     "gl_ch_zenbaechenhorn-e"
+    ]
+   },
+   {
+    "id": "imis:ELA2",
+    "net": "imis",
+    "z": 2726,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_nn-g009708e46612n",
+     "gl_ch_piz-d-err-n",
+     "gl_ch_vadret-digl-ela"
+    ]
+   },
+   {
+    "id": "imis:FIR2",
+    "net": "imis",
+    "z": 2111,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_wellhorn"
+    ]
+   },
+   {
+    "id": "imis:FIS2",
+    "net": "imis",
+    "z": 2155,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_balmhorngletscher",
+     "gl_ch_schwarzgletscher",
+     "gl_ch_wildelsigen"
+    ]
+   },
+   {
+    "id": "imis:FLU2",
+    "net": "imis",
+    "z": 2394,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_joerigletscher",
+     "gl_ch_vadret-da-radoent"
+    ]
+   },
+   {
+    "id": "imis:FNH2",
+    "net": "imis",
+    "z": 2252,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_creux-chateau",
+     "gl_ch_fontabran",
+     "gl_ch_glacier-des-fonds",
+     "gl_ch_glacier-du-mont-ruan-e",
+     "gl_ch_glacier-noir",
+     "gl_ch_grand-revers"
+    ]
+   },
+   {
+    "id": "imis:FOU2",
+    "net": "imis",
+    "z": 2800,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_clochers-du-portalet-w-1",
+     "gl_ch_crete-seche",
+     "gl_ch_glacier-d-arpette",
+     "gl_ch_glacier-d-orny",
+     "gl_ch_glacier-de-l-a-neuve-n",
+     "gl_ch_glacier-de-l-a-neuve-s",
+     "gl_ch_glacier-de-l-evole",
+     "gl_ch_glacier-de-l-evole-w",
+     "gl_ch_glacier-de-saleinaz",
+     "gl_ch_glacier-de-treutsebo",
+     "gl_ch_glacier-des-planereuses",
+     "gl_ch_glacier-des-plines",
+     "gl_ch_glacier-des-ravines-rousses",
+     "gl_ch_glacier-du-trient",
+     "gl_ch_grande-lui",
+     "gl_ch_les-rosettes",
+     "gl_ch_rond-glacier",
+     "gl_ch_suzanne"
+    ]
+   },
+   {
+    "id": "imis:FUL2",
+    "net": "imis",
+    "z": 2602,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_glacier-des-martinets"
+    ]
+   },
+   {
+    "id": "imis:GAD2",
+    "net": "imis",
+    "z": 2063,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_schattmige-stock",
+     "gl_ch_steigletscher",
+     "gl_ch_steilimigletscher",
+     "gl_ch_steinlimigletscher-n",
+     "gl_ch_uratgletscher"
+    ]
+   },
+   {
+    "id": "imis:GAN2",
+    "net": "imis",
+    "z": 2710,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_birggletscher",
+     "gl_ch_dalagletscher",
+     "gl_ch_doldenhorn",
+     "gl_ch_doldenhorngletscher-e",
+     "gl_ch_doldenhorngletscher-w",
+     "gl_ch_ferdengletscher",
+     "gl_ch_fruendengletscher",
+     "gl_ch_fruendenhorn-se",
+     "gl_ch_fruendenjoch",
+     "gl_ch_hohwide",
+     "gl_ch_kanderfirn-n",
+     "gl_ch_kanderfirn-sw",
+     "gl_ch_kleinhockenhorn",
+     "gl_ch_loetschegletscher",
+     "gl_ch_maerbigluecke",
+     "gl_ch_milibachgletscher",
+     "gl_ch_nn-g007777e46441n",
+     "gl_ch_oeschinenjoch",
+     "gl_ch_sackhorn-n",
+     "gl_ch_sackhorn-ne",
+     "gl_ch_silleregletscher",
+     "gl_ch_tellingletscher-g007823e46464n",
+     "gl_ch_tellingletscher-sw",
+     "gl_ch_tennbachgletscher",
+     "gl_ch_tennbachhorn"
+    ]
+   },
+   {
+    "id": "imis:GLA2",
+    "net": "imis",
+    "z": 1632,
+    "country": "CH",
+    "band": 1500,
+    "glaciers": [
+     "gl_ch_nn-g009009e47015n"
+    ]
+   },
+   {
+    "id": "imis:GOM2",
+    "net": "imis",
+    "z": 2439,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_blinnengletscher-e",
+     "gl_ch_blinnengletscher-w",
+     "gl_ch_herchumme",
+     "gl_ch_mittaghorn-n"
+    ]
+   },
+   {
+    "id": "imis:GOM3",
+    "net": "imis",
+    "z": 2427,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_baechigletscher",
+     "gl_ch_fieschergletscher-e",
+     "gl_ch_minstigergletscher",
+     "gl_ch_oberaargletscher"
+    ]
+   },
+   {
+    "id": "imis:GOR2",
+    "net": "imis",
+    "z": 2953,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_breithorngletscher-zermatt",
+     "gl_ch_chli-triftji",
+     "gl_ch_findelgletscher",
+     "gl_ch_gornergletscher",
+     "gl_ch_kleiner-pollux",
+     "gl_ch_monte-rosagletscher",
+     "gl_ch_schwaerze-e",
+     "gl_ch_schwaerzegletscher",
+     "gl_ch_triftjigletscher",
+     "gl_ch_unterer-theodulgletscher"
+    ]
+   },
+   {
+    "id": "imis:GOS2",
+    "net": "imis",
+    "z": 2325,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_baechenfirn-zentral-gurtnellen"
+    ]
+   },
+   {
+    "id": "imis:GUT2",
+    "net": "imis",
+    "z": 2115,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_maehrenhorn",
+     "gl_ch_schafegg-s",
+     "gl_ch_schaflaegersteck",
+     "gl_ch_schoenhubel-s",
+     "gl_ch_schoenhubel-w",
+     "gl_ch_tobigergletscher",
+     "gl_ch_triftgletscher"
+    ]
+   },
+   {
+    "id": "imis:KES2",
+    "net": "imis",
+    "z": 2727,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_vadret-d-es-cha",
+     "gl_ch_vadret-da-porchabella-e",
+     "gl_ch_vadret-da-porchabella-ne",
+     "gl_ch_vadret-da-porchabella-nw",
+     "gl_ch_vadret-da-porchabella-w",
+     "gl_ch_vadret-pischa",
+     "gl_ch_vadret-pischa-w",
+     "gl_ch_vadret-viluoch"
+    ]
+   },
+   {
+    "id": "imis:LAG2",
+    "net": "imis",
+    "z": 2730,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_vadret-gueglia",
+     "gl_ch_vadret-lagrev"
+    ]
+   },
+   {
+    "id": "imis:LHO2",
+    "net": "imis",
+    "z": 2150,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_eigergletscher",
+     "gl_ch_giessengletscher",
+     "gl_ch_guggigletscher",
+     "gl_ch_nn-g007994e46582n",
+     "gl_ch_nn-g008000e46584n",
+     "gl_ch_unterer-grindelwaldgletscher"
+    ]
+   },
+   {
+    "id": "imis:LUK2",
+    "net": "imis",
+    "z": 2555,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_fuorcla-vatgira",
+     "gl_ch_glatscher-da-gannaretsch",
+     "gl_ch_glatscher-da-puozas",
+     "gl_ch_glatscher-dil-lai-blau",
+     "gl_ch_ils-cotschens",
+     "gl_ch_lai-verd",
+     "gl_ch_piz-gannaretsch",
+     "gl_ch_piz-gierm-ne",
+     "gl_ch_piz-vallatscha",
+     "gl_ch_val-garviel"
+    ]
+   },
+   {
+    "id": "imis:LUM2",
+    "net": "imis",
+    "z": 2365,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_brunnifirn",
+     "gl_ch_cavardiras-e",
+     "gl_ch_cavardiras-w"
+    ]
+   },
+   {
+    "id": "imis:LUM3",
+    "net": "imis",
+    "z": 2355,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_tschingelfirn-s-silenen"
+    ]
+   },
+   {
+    "id": "imis:MEI2",
+    "net": "imis",
+    "z": 2220,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_baechenfirn-s",
+     "gl_ch_chli-kroenten-e",
+     "gl_ch_chli-kroenten-n",
+     "gl_ch_chueefadfirn-g008492e46771n",
+     "gl_ch_chueefadstock",
+     "gl_ch_glatt-firn",
+     "gl_ch_griessenfirn",
+     "gl_ch_hangfrin-ne-wassen",
+     "gl_ch_kartigelfirn",
+     "gl_ch_ruetifirn",
+     "gl_ch_rundstock",
+     "gl_ch_schindlach",
+     "gl_ch_schlossberggletscher-erstfeld"
+    ]
+   },
+   {
+    "id": "imis:MUT2",
+    "net": "imis",
+    "z": 2481,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_alplifirn",
+     "gl_ch_glatscher-da-fluaz",
+     "gl_ch_glatscher-da-gavirolas",
+     "gl_ch_glatscher-da-mer",
+     "gl_ch_husstockegg-se",
+     "gl_ch_nn-g008982e46835n",
+     "gl_ch_nn-g009041e46845n",
+     "gl_ch_plattalva",
+     "gl_ch_selbsanft"
+    ]
+   },
+   {
+    "id": "imis:OBW2",
+    "net": "imis",
+    "z": 2432,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_brandlamm-licken"
+    ]
+   },
+   {
+    "id": "imis:ORT2",
+    "net": "imis",
+    "z": 1824,
+    "country": "CH",
+    "band": 1500,
+    "glaciers": [
+     "gl_ch_nn-g008943e46931n",
+     "gl_ch_ortstock-ne"
+    ]
+   },
+   {
+    "id": "imis:PUZ2",
+    "net": "imis",
+    "z": 2196,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_glatscher-da-lavaz"
+    ]
+   },
+   {
+    "id": "imis:SAA2",
+    "net": "imis",
+    "z": 2480,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_balfringletscher"
+    ]
+   },
+   {
+    "id": "imis:SAA4",
+    "net": "imis",
+    "z": 2680,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_balfrin-ne",
+     "gl_ch_bidergletscher",
+     "gl_ch_feegletscher-n",
+     "gl_ch_feegletscher-zentral",
+     "gl_ch_hobaerggletscher",
+     "gl_ch_hohbalmgletscher",
+     "gl_ch_klein-bigerhorn",
+     "gl_ch_riedgletscher"
+    ]
+   },
+   {
+    "id": "imis:SAA5",
+    "net": "imis",
+    "z": 2952,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_grueebugletscher-e",
+     "gl_ch_grueebugletscher-n-g007984e46154n",
+     "gl_ch_grueebugletscher-zentral",
+     "gl_ch_hohsaasgletscher",
+     "gl_ch_laggingletscher",
+     "gl_ch_maelligagletscher",
+     "gl_ch_nn-g007994e46150n",
+     "gl_ch_rotblattgletscher-n",
+     "gl_ch_rotblattgletscher-s",
+     "gl_ch_sibilufluegletscher",
+     "gl_ch_taelligletscher-w-zwischenbergen",
+     "gl_ch_taellihorn",
+     "gl_ch_triftgletscher-ne-saas-grund",
+     "gl_ch_triftgletscher-se-saas-grund",
+     "gl_ch_weissmiesgletscher",
+     "gl_ch_zwischbergengletscher"
+    ]
+   },
+   {
+    "id": "imis:SCA2",
+    "net": "imis",
+    "z": 2032,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_alpgnofer-firn",
+     "gl_ch_firenband-g008754e46812n",
+     "gl_ch_firenband-ost-ur",
+     "gl_ch_griessgletscher",
+     "gl_ch_staefelfirn"
+    ]
+   },
+   {
+    "id": "imis:SMN2",
+    "net": "imis",
+    "z": 2512,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_visnitz-ferner",
+     "gl_ch_nn-g010322e46929n"
+    ]
+   },
+   {
+    "id": "imis:SPN2",
+    "net": "imis",
+    "z": 2620,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_alpjergletscher",
+     "gl_ch_chaltwassergletscher"
+    ]
+   },
+   {
+    "id": "imis:SPN3",
+    "net": "imis",
+    "z": 2424,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_bodmergletscher",
+     "gl_ch_griessernugletscher",
+     "gl_ch_holutriftgletscher",
+     "gl_ch_rossbodegletscher-sw"
+    ]
+   },
+   {
+    "id": "imis:STN2",
+    "net": "imis",
+    "z": 2914,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_abberggletscher",
+     "gl_ch_barrwang",
+     "gl_ch_braendjigletscher",
+     "gl_ch_chanzilti",
+     "gl_ch_holzgletscher",
+     "gl_ch_junggletscher",
+     "gl_ch_obere-stelligletscher",
+     "gl_ch_pipjigletscher-w",
+     "gl_ch_rossgletscher",
+     "gl_ch_rothorngletscher-turtmann-unterems",
+     "gl_ch_schoelligletscher",
+     "gl_ch_undere-stelligletscher"
+    ]
+   },
+   {
+    "id": "imis:TAM2",
+    "net": "imis",
+    "z": 2468,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_pizolgletscher"
+    ]
+   },
+   {
+    "id": "imis:TIT2",
+    "net": "imis",
+    "z": 2149,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_chli-gletscherli-innertkirchen",
+     "gl_ch_chli-sustlifirn",
+     "gl_ch_firnalpeligletscher-nw",
+     "gl_ch_firnalpeligletscher-se",
+     "gl_ch_grassengletscher",
+     "gl_ch_stoessenfirn-w",
+     "gl_ch_stoessenfirn-zentral",
+     "gl_ch_sulzli",
+     "gl_ch_titlisgletscher",
+     "gl_ch_wendengletscher"
+    ]
+   },
+   {
+    "id": "imis:TRU2",
+    "net": "imis",
+    "z": 2459,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_daubenhorngletscher",
+     "gl_ch_glacier-de-la-plaine-morte",
+     "gl_ch_laemmerengletscher",
+     "gl_ch_steghorngletscher-sw",
+     "gl_ch_wildstrubelgletscher"
+    ]
+   },
+   {
+    "id": "imis:TUJ2",
+    "net": "imis",
+    "z": 2262,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_fellelifirn"
+    ]
+   },
+   {
+    "id": "imis:TUM2",
+    "net": "imis",
+    "z": 2191,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_barcun-frisal-sut",
+     "gl_ch_limmerngletscher"
+    ]
+   },
+   {
+    "id": "imis:URS2",
+    "net": "imis",
+    "z": 2169,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_zandgletscher"
+    ]
+   },
+   {
+    "id": "imis:VDS2",
+    "net": "imis",
+    "z": 2385,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_chilchligletscher",
+     "gl_ch_gaeltegletscher-ne",
+     "gl_ch_gaeltegletscher-sw",
+     "gl_ch_tungelgletscher",
+     "gl_ch_wildhorn"
+    ]
+   },
+   {
+    "id": "imis:VSC2",
+    "net": "imis",
+    "z": 2914,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_vadret-da-lischana",
+     "gl_ch_vadret-da-triazza"
+    ]
+   },
+   {
+    "id": "imis:ZER2",
+    "net": "imis",
+    "z": 2752,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_arbengletscher-w",
+     "gl_ch_gabelhorngletscher",
+     "gl_ch_glacier-de-zinal",
+     "gl_ch_hohlichtgletscher",
+     "gl_ch_schaligletscher-e-b58-30",
+     "gl_ch_schaligletscher-w",
+     "gl_ch_triftgletscher-zermatt"
+    ]
+   },
+   {
+    "id": "imis:ZER4",
+    "net": "imis",
+    "z": 2408,
+    "country": "CH",
+    "band": 2000,
+    "glaciers": [
+     "gl_ch_furgggletscher",
+     "gl_ch_zmuttgletscher"
+    ]
+   },
+   {
+    "id": "imis:ZNZ2",
+    "net": "imis",
+    "z": 2677,
+    "country": "CH",
+    "band": 2500,
+    "glaciers": [
+     "gl_ch_gletschtaeli",
+     "gl_ch_piz-vadret",
+     "gl_ch_scalettagletscher",
+     "gl_ch_vadret-da-grialetsch-e",
+     "gl_ch_vadret-da-grialetsch-w",
+     "gl_ch_vadret-da-sarsuera-se",
+     "gl_ch_vadret-da-sarsura",
+     "gl_ch_vadret-da-sarsura-e"
+    ]
+   },
+   {
+    "id": "tirol:089a933f-6efd-4c92-822b-fa65fef32380",
+    "net": "tirol",
+    "z": 2431,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_fasul-ferner-m",
+     "gl_at_fasul-ferner-n",
+     "gl_at_fasul-ferner-s",
+     "gl_at_nn-13053"
+    ]
+   },
+   {
+    "id": "tirol:2381e9d6-9010-f8b5-1369-848f44d9724a",
+    "net": "tirol",
+    "z": 2354,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_nn-13004",
+     "gl_at_nn-13005"
+    ]
+   },
+   {
+    "id": "tirol:46f149e9-fd17-3354-836f-b18724221911",
+    "net": "tirol",
+    "z": 2205,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_nn-13035"
+    ]
+   },
+   {
+    "id": "tirol:47ddab7e-836b-7ce0-1d97-45d9721d669e",
+    "net": "tirol",
+    "z": 2385,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_zwiselbach-ferner"
+    ]
+   },
+   {
+    "id": "tirol:4b2b654d-1c7f-becd-e0a1-ca26324d1d30",
+    "net": "tirol",
+    "z": 2303,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_nn-13059"
+    ]
+   },
+   {
+    "id": "tirol:5769e2d4-77f2-4a97-c521-f7929db270ae",
+    "net": "tirol",
+    "z": 2532,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_aeusserer-pirchelkar-ferner-s",
+     "gl_at_innerer-pirchelkar-ferner"
+    ]
+   },
+   {
+    "id": "tirol:6115f4f9-f5ec-e777-e063-40900a0a5f90",
+    "net": "tirol",
+    "z": 3120,
+    "country": "AT",
+    "band": 3000,
+    "glaciers": [
+     "gl_at_atterkar-ferner",
+     "gl_at_daunkogel-ferner",
+     "gl_at_gaisskar-ferner",
+     "gl_at_kuhscheiben-ferner",
+     "gl_at_nn-2020",
+     "gl_at_nn-2023",
+     "gl_at_nn-2038",
+     "gl_at_pfaffen-ferner",
+     "gl_at_schaufel-ferner",
+     "gl_at_sulztal-ferner",
+     "gl_at_triebenkarlas-ferner",
+     "gl_at_warenkar-ferner",
+     "gl_at_wildkar-ferner",
+     "gl_at_windacher-ferner",
+     "gl_at_wuetenkar-ferner"
+    ]
+   },
+   {
+    "id": "tirol:66d322a5-d80e-2b4e-e214-7adefeb2873c",
+    "net": "tirol",
+    "z": 2380,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_gefrorene-wand-kees",
+     "gl_at_gefrorene-wand-kees-e"
+    ]
+   },
+   {
+    "id": "tirol:707b4417-4828-e0a3-c590-4dadf5573291",
+    "net": "tirol",
+    "z": 2480,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_gepatsch-ferner",
+     "gl_at_glockturm-ferner",
+     "gl_at_kaiserberg-ferner",
+     "gl_at_weisssee-ferner"
+    ]
+   },
+   {
+    "id": "tirol:72e43789-7f32-05ab-b35e-a1a6aa46353a",
+    "net": "tirol",
+    "z": 2503,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_berglas-ferner",
+     "gl_at_berglas-ferner-n",
+     "gl_at_knotenspitz-ferner-e",
+     "gl_at_knotenspitz-ferner-m",
+     "gl_at_knotenspitz-ferner-w",
+     "gl_at_lisenser-ferner"
+    ]
+   },
+   {
+    "id": "tirol:7a0fbd74-0656-8f50-97d6-06907b5ba7fc",
+    "net": "tirol",
+    "z": 2620,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_aperer-freiger-ferner",
+     "gl_at_atterkar-ferner",
+     "gl_at_bockkogel-ferner-e",
+     "gl_at_bockkogel-ferner-w",
+     "gl_at_daunkogel-ferner",
+     "gl_at_daunkopf-ferner",
+     "gl_at_fernau-ferner",
+     "gl_at_grosser-see-ferner",
+     "gl_at_kuhscheiben-ferner",
+     "gl_at_nn-2021",
+     "gl_at_nn-3033",
+     "gl_at_schaufel-ferner",
+     "gl_at_schwarzenberg-ferner",
+     "gl_at_sulztal-ferner",
+     "gl_at_triebenkarlas-ferner",
+     "gl_at_warenkar-ferner",
+     "gl_at_wuetenkar-ferner"
+    ]
+   },
+   {
+    "id": "tirol:81500c11-6a2e-d8f2-7e38-ef2550d8ec41",
+    "net": "tirol",
+    "z": 2290,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_gruenau-ferner",
+     "gl_at_sulzenau-ferner"
+    ]
+   },
+   {
+    "id": "tirol:95ae660f-fa3a-43df-a50a-bc8710fb380f",
+    "net": "tirol",
+    "z": 2850,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_daber-kees-n",
+     "gl_at_landeck-kees-m",
+     "gl_at_landeck-kees-w",
+     "gl_at_nn-5107",
+     "gl_at_nn-5108",
+     "gl_at_nn-5109",
+     "gl_at_nn-5111",
+     "gl_at_nn-6086",
+     "gl_at_nn-6087",
+     "gl_at_nn-6090",
+     "gl_at_nn-6091"
+    ]
+   },
+   {
+    "id": "tirol:986e2d4a-7058-c335-9102-b1289ce99288",
+    "net": "tirol",
+    "z": 2292,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_grosser-kuchen-ferner",
+     "gl_at_grosser-kuechl-ferner-m"
+    ]
+   },
+   {
+    "id": "tirol:9f2faaa5-9c72-71df-8820-4cda2eab7932",
+    "net": "tirol",
+    "z": 2529,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_glaseir-ferner-w",
+     "gl_at_latsch-ferner",
+     "gl_at_steiniglehn-ferner-w",
+     "gl_at_stockkogel-ferner"
+    ]
+   },
+   {
+    "id": "tirol:a10ecab9-f1ec-05d2-928e-d1931fb051a2",
+    "net": "tirol",
+    "z": 2898,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_mittlerer-weisskar-ferner",
+     "gl_at_nn-2138",
+     "gl_at_noerdlicher-weisskar-ferner",
+     "gl_at_suedlicher-weisskar-ferner",
+     "gl_at_tiefenbach-ferner"
+    ]
+   },
+   {
+    "id": "tirol:c7090291-4792-77cd-d84c-25bce6b29118",
+    "net": "tirol",
+    "z": 2380,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_nn-13032",
+     "gl_at_nn-13038"
+    ]
+   },
+   {
+    "id": "tirol:ceaee63b-8f00-9082-05c2-8e658bc1669a",
+    "net": "tirol",
+    "z": 2520,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_alpeiner-ferner-3055",
+     "gl_at_alpeiner-kraeul-ferner",
+     "gl_at_falbesoner-kraeul-ferner",
+     "gl_at_jedlasgruebl-ferner",
+     "gl_at_sommerwand-ferner"
+    ]
+   },
+   {
+    "id": "tirol:d23dbf74-1f6b-5c37-337e-0875ba456823",
+    "net": "tirol",
+    "z": 2970,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_grubenkarle-ferner-n",
+     "gl_at_grubenkarle-ferner-s",
+     "gl_at_gschrapp-ferner",
+     "gl_at_hangender-ferner-2148",
+     "gl_at_karles-ferner",
+     "gl_at_nn-2149",
+     "gl_at_nn-2154",
+     "gl_at_polles-ferner-e",
+     "gl_at_rettenbach-ferner",
+     "gl_at_seiter-ferner"
+    ]
+   },
+   {
+    "id": "tirol:dd449fb2-84b5-7e0a-c3be-1e7e07fd04f6",
+    "net": "tirol",
+    "z": 2490,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_federbett-kees"
+    ]
+   },
+   {
+    "id": "tirol:e092fc9b-53a2-02af-87b7-88c2c88df7de",
+    "net": "tirol",
+    "z": 2205,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_paziel-gletscher-e",
+     "gl_at_paziel-gletscher-w"
+    ]
+   },
+   {
+    "id": "tirol:e1506f47-cf55-bc14-286d-ac987a24d58a",
+    "net": "tirol",
+    "z": 2680,
+    "country": "AT",
+    "band": 2500,
+    "glaciers": [
+     "gl_at_banker-ferner",
+     "gl_at_gaissberg-ferner",
+     "gl_at_gaissberg-ferner-n",
+     "gl_at_hangerer-ferner-e",
+     "gl_at_hangerer-ferner-w",
+     "gl_at_hocheben-ferner",
+     "gl_at_hochfirst-ferner",
+     "gl_at_oestlicher-ferwall-ferner",
+     "gl_at_rotmoos-ferner",
+     "gl_at_westlicher-verwall-ferner"
+    ]
+   },
+   {
+    "id": "tirol:eadf72b0-3690-83a1-4261-eb7cf53401c3",
+    "net": "tirol",
+    "z": 2491,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_nn-13002"
+    ]
+   },
+   {
+    "id": "tirol:edee7151-0f19-94ed-9e04-d455177dd851",
+    "net": "tirol",
+    "z": 2450,
+    "country": "AT",
+    "band": 2000,
+    "glaciers": [
+     "gl_at_fritschnitz-kees-s",
+     "gl_at_mailfrosnitz-kees",
+     "gl_at_sailfrosnitz-kees"
+    ]
+   }
+  ]
+ },
+ "S": {
+  "rule": "GM-T (audit/gletscher-schneemodell.md §3s, freeze.json sha256 1df9b53a…) unchanged in measures, event rule and criteria (a)–(c); C as in GM-T2 (§3s.1, freeze2.json 48115f53…), own forcing only",
+  "windows": [
+   {
+    "A": "2026112417",
+    "B": "2026112517",
+    "part": "GM-T"
+   },
+   {
+    "A": "2026112517",
+    "B": "2026112617",
+    "part": "GM-T"
+   },
+   {
+    "A": "2026112617",
+    "B": "2026112717",
+    "part": "GM-T"
+   },
+   {
+    "A": "2026112717",
+    "B": "2026112817",
+    "part": "GM-T"
+   },
+   {
+    "A": "2026113023",
+    "B": "2026120123",
+    "part": "new"
+   },
+   {
+    "A": "2026120211",
+    "B": "2026120311",
+    "part": "new"
+   },
+   {
+    "A": "2026120311",
+    "B": "2026120411",
+    "part": "new"
+   }
+  ],
+  "windowRule": "greedy chain of 24-h windows between two pair runs exactly 24 h apart, starting at the first pair run; the next window starts at or after the end of the previous one. The first four are the GM-T windows. Hours between windows are not scored (gaps where the archive holds no pair run 24 h later: 28.11. 17 → 30.11. 23, 01.12. 23 → 02.12. 11 UTC).",
+  "rowsRule": "rows (z, f, F, rhoNew) from snowpack/2026120117.json for every window — the data repo no longer holds the rows of the GM-T runs; z, F (CH 1.793, AT 2.326) and rhoNew 96 are unchanged since 23.11. Check: the four GM-T windows must give the GM-T numbers 24/70 · 174/186 · AT +114 % · CH +31 %; if not, the difference is named, not hidden.",
+  "hourRun": "each hour from the latest weather run at or before it (melt/wx runs, also runs without a pair document)",
+  "cells": [
+   {
+    "cell": "snowpack · all",
+    "measure": "fresh",
+    "criteria": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "cell": "snowpack · GM-T windows",
+    "measure": "fresh",
+    "part": "GM-T",
+    "criteria": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "cell": "snowpack · new windows",
+    "measure": "fresh",
+    "part": "new",
+    "criteria": [
+     "a",
+     "b",
+     "c"
+    ]
+   },
+   {
+    "cell": "snowpack · all · own forcing",
+    "measure": "fresh",
+    "own": true,
+    "criteria": [
+     "a",
+     "c"
+    ]
+   },
+   {
+    "cell": "C · all · own forcing",
+    "measure": "C",
+    "own": true,
+    "criteria": [
+     "a",
+     "c"
+    ]
+   },
+   {
+    "cell": "C · new windows · own forcing",
+    "measure": "C",
+    "own": true,
+    "part": "new",
+    "criteria": [
+     "a",
+     "c"
+    ]
+   }
+  ],
+  "minEventsPerCell": 10,
+  "minEventsPerCountry": 5,
+  "minDryDays": 20,
+  "snowfallDays": "V-GM-187: a window with ≥ 5 events at ≥ 5 stations counts as one snowfall day; the report names the number of snowfall days per cell and the share of events of the largest one"
+ },
+ "T": {
+  "unit": "station × pair run × lead; model values are the MEDIAN over the station's pairs (glaciers) with ta in that run",
+  "runs": [
+   "2026112623",
+   "2026112705",
+   "2026112711",
+   "2026112717",
+   "2026112723",
+   "2026112805",
+   "2026112811",
+   "2026112817",
+   "2026112823",
+   "2026112905",
+   "2026113016",
+   "2026113023",
+   "2026120105",
+   "2026120111",
+   "2026120117",
+   "2026120123",
+   "2026120205",
+   "2026120211",
+   "2026120311",
+   "2026120317",
+   "2026120323",
+   "2026120411"
+  ],
+  "leads": [
+   0,
+   24,
+   48
+  ],
+  "judged": [
+   24,
+   48
+  ],
+  "forecast": "f = ta.f[lead] of the pair (buscosun Fusion at station elevation, atElevation between the three published elevations — the published weather row). Descriptive beside it: ta.g (column, ground reference), ta.fr (column, free reference) — the GLACIER_COLUMN shadow",
+  "truth": "station air temperature v.t of the station in the archived hour slot stn-<yyyymmddhh> at run hour + lead (full hour file), stamp within 60 min before / 15 min after the valid hour (the pairs' window); lead 0 = ta.v of the pair itself",
+  "persistence": "reference forecast for +24/+48 h = ta.v at the run hour (same station, measured, 24/48 h earlier — same time of day)",
+  "note0": "lead 0 is not independent in regime f15-checked-obs: the Tirol, Südtirol and IMIS stations are in obs/v1m and anchor the answer. Reported only, never judged.",
+  "metrics": "MAE and bias (forecast − measurement) in K; groups: regime × lead, and within f15-checked-obs: country, band (500 m), network",
+  "criterion": {
+   "text": "per judged lead and regime: ΔMAE = MAE(Fusion) − MAE(persistence) over the same station-run units, 90 % interval from a bootstrap over stations (2000 draws, seed 20261204). Upper bound < 0 ⇒ \"beats persistence\"; lower bound > 0 ⇒ \"worse than persistence\"; else \"not distinguishable\". Fewer than 10 stations or 50 units ⇒ \"too thin\".",
+   "draws": 2000,
+   "seed": 20261204,
+   "level": 0.9,
+   "minStations": 10,
+   "minUnits": 50
+  },
+  "descriptive": "same bootstrap for ΔMAE(g − f) and ΔMAE(fr − f), no verdict"
+ },
+ "notCompared": "snow depth and temperature on the ice: no station stands on the glacier; temperature pairs exist only where the station lies inside the column of the glacier (stations below the tongue have no ta)"
+}

@@ -1,0 +1,190 @@
+{
+ "test": "GM-T6",
+ "what": "Diagnosis of the cold of the cube tiers t2/t3 against t1 at mountain stations (V-GM-196, V-GM-189). Read-only: buscosun Fusion, the cube and the glacier producer are only read; no rule, table or switch is changed or proposed from these numbers without Jan.",
+ "frozenAt": "2026-12-05T10:32:29.628Z",
+ "sources": {
+  "archive": "buscosun-archiv origin/main e77b819b70d31965afcff39567827e3e41dca1da, point slots 2026-11-01 … 2026-12-04 (34)",
+  "slots": [
+   {
+    "path": "2026-11-01/2314.json.gz",
+    "blob": "deb11fa071fba9db853d47376db1151af61cbaf3"
+   },
+   {
+    "path": "2026-11-02/2317.json.gz",
+    "blob": "ecfc7c722b3e298ea6d45ad726a4e50a69107a1c"
+   },
+   {
+    "path": "2026-11-03/2314.json.gz",
+    "blob": "4719f2b08043614af487a4305ee2c57c71266154"
+   },
+   {
+    "path": "2026-11-04/2315.json.gz",
+    "blob": "55caf562da1d755a75861f01e06e57d20114c0df"
+   },
+   {
+    "path": "2026-11-05/2315.json.gz",
+    "blob": "44e87638b1fba72b7612dd0fc7f47fa3c59eb7a9"
+   },
+   {
+    "path": "2026-11-06/2314.json.gz",
+    "blob": "6b2f6cd2baad5140d6d037a0a4e828ae23b3ed90"
+   },
+   {
+    "path": "2026-11-07/2314.json.gz",
+    "blob": "b79e69749ce05345bb932495b590b0c2dd577f91"
+   },
+   {
+    "path": "2026-11-08/2314.json.gz",
+    "blob": "cd0e8d4c206ba711fdad6a36c3c5700484473578"
+   },
+   {
+    "path": "2026-11-09/2314.json.gz",
+    "blob": "e844f3392fb18e8984e523441e20e021de164f39"
+   },
+   {
+    "path": "2026-11-10/2314.json.gz",
+    "blob": "6f00238ce97665b519de347a59595136a92812d4"
+   },
+   {
+    "path": "2026-11-11/2315.json.gz",
+    "blob": "235c6d4838dc4494603ee707db72c3af8a6de941"
+   },
+   {
+    "path": "2026-11-12/2315.json.gz",
+    "blob": "601d8e8b1a138d7657805980c30b9d2579e4ac23"
+   },
+   {
+    "path": "2026-11-13/2315.json.gz",
+    "blob": "86fc6d1c470490b35ae88536a49323d2704e4546"
+   },
+   {
+    "path": "2026-11-14/2315.json.gz",
+    "blob": "dfed7d139012525b764123d7bcd70487659e7406"
+   },
+   {
+    "path": "2026-11-15/2317.json.gz",
+    "blob": "343aef17031fd92545a4dbfc9e5c2d0849b8bb12"
+   },
+   {
+    "path": "2026-11-16/2315.json.gz",
+    "blob": "7e184ec59a6a1584710e6d11be33696d121f6da4"
+   },
+   {
+    "path": "2026-11-17/2316.json.gz",
+    "blob": "186cbe1739b71cacab7863a9df4eebd84062715b"
+   },
+   {
+    "path": "2026-11-18/2317.json.gz",
+    "blob": "cc1954df88f856d2e47170102e864b979f3e8f08"
+   },
+   {
+    "path": "2026-11-19/2315.json.gz",
+    "blob": "3c6b4961cb614e73da616ea59fafa5e7fb04e2cf"
+   },
+   {
+    "path": "2026-11-20/2317.json.gz",
+    "blob": "832bf59c9e829b63d8e7491985bfc0a87e064c19"
+   },
+   {
+    "path": "2026-11-21/2314.json.gz",
+    "blob": "bf8526902a6a3c0e9803df2dd53c68bed8b937bc"
+   },
+   {
+    "path": "2026-11-22/2315.json.gz",
+    "blob": "56f24d651cdbde1e3f329bd4df2d03988016edaf"
+   },
+   {
+    "path": "2026-11-23/2318.json.gz",
+    "blob": "e617683cd0e58d8d3f43b1ea1d306c68b26a8426"
+   },
+   {
+    "path": "2026-11-24/2315.json.gz",
+    "blob": "59651d8766bc67b396b661f5efaa949b8a56bcc1"
+   },
+   {
+    "path": "2026-11-25/2318.json.gz",
+    "blob": "32ca49a3779efdd687acac819207b221aca0bcd3"
+   },
+   {
+    "path": "2026-11-26/2320.json.gz",
+    "blob": "8989c55996d9dce57b54d93222ef6f1b14b7a4a7"
+   },
+   {
+    "path": "2026-11-27/2316.json.gz",
+    "blob": "2ad08bd20cbe5fc55c6bf88ec0b7004b0f5657eb"
+   },
+   {
+    "path": "2026-11-28/2316.json.gz",
+    "blob": "15ed26bf2ece71b404009638f447e0741596cfb1"
+   },
+   {
+    "path": "2026-11-29/2317.json.gz",
+    "blob": "502861a24bcd7d04dcdd3d08a10de8ba492c0929"
+   },
+   {
+    "path": "2026-11-30/2318.json.gz",
+    "blob": "7b1dc48a0959838a62e2bbca95527d44c1b628e6"
+   },
+   {
+    "path": "2026-12-01/2321.json.gz",
+    "blob": "dde8aadf9903b8d5a212499b76ecef2305433eb3"
+   },
+   {
+    "path": "2026-12-02/2323.json.gz",
+    "blob": "7f3003dde236c410d7febcbe042eec33bc8260cb"
+   },
+   {
+    "path": "2026-12-03/2321.json.gz",
+    "blob": "b51c370b97d1b7873000a46fd2eb54552330bdaf"
+   },
+   {
+    "path": "2026-12-04/2316.json.gz",
+    "blob": "565df9133d47c5e48941d0617926e58b2c830281"
+   }
+  ],
+  "engine": "src/pointForecast/fusion/vertical.ts verticalCorrection (as imported at score time) with the profile exactly as cubeSource.cubeSampleOf builds it: gammaEff/zBase/zInv/dTInv when any of them is set, else null"
+ },
+ "points": {
+  "mountain": "points[] of the slot with elev ≥ 1500 m (station elevation of the archive)",
+  "control": "points[] with elev < 800 m and country AT or CH",
+  "bands": [
+   [
+    1500,
+    2000
+   ],
+   [
+    2000,
+    2500
+   ],
+   [
+    2500,
+    9000
+   ]
+  ]
+ },
+ "forecast": {
+  "steps": "every step of cube.t1/t2/t3.byPoint[id] of the slot: valid = tier runAt + leadHours[i]; raw values × scale of scales.cube.<tier>; sentinel −32768 = missing",
+  "variants": {
+   "A": "engine: verticalCorrection({ tMean: t2m, hModEff, hTrue: elev, profile, ps }) — what buscosun Fusion does before anchor, terrain and learned terms",
+   "B": "standard lapse forced: t2m − 0.0065 · (elev − hModEff), every tier",
+   "C": "free atmosphere: station pressure p = ps · exp(−g·dh / (R·T̄)), T̄ = t2m + 273.15 − 0.00325·dh, dh = elev − hModEff (g 9.80665, R 287.05); T linear in ln p between the available levels 925/850/700; p > the lowest available level ⇒ left out of C; p < 700 hPa ⇒ t700 − 0.0065 · (R·(t700+273.15)/g) · ln(700/p)"
+  }
+ },
+ "truth": "truth.byPoint[id] of ALL slots (smn, else tawes, else poi), the hourly value whose obsAtMs equals the valid time exactly; a step without it is left out",
+ "groups": "tier × lead bin (t1: 0–11, 12–23, 24–35, 36–48; t2: 51–72, 75–96, 99–120; t3: 126–168, 174–240, 246–336) × point group/band; per group n, stations, bias (forecast − measurement) and MAE for A, B, C; distribution of dh = elev − hModEff per tier",
+ "questions": {
+  "Q1": "matched overlap, mountain: pairs (point, valid time) carried by t1 AND t2 of the same slot; Δ = bias_A(t2) − bias_A(t1). Upper bound < 0 ⇒ \"t2 colder than t1\"; lower bound > 0 ⇒ \"t2 warmer\"; else \"not distinguishable\"",
+  "Q2": "mountain, t2 all leads: ΔMAE = MAE_C − MAE_A. Upper < 0 ⇒ \"free atmosphere better than the engine\"; lower > 0 ⇒ \"worse\"; else \"not distinguishable\". Same for t3 (Q2b) and t1 (Q2c)",
+  "Q3": "mountain, t1 all leads: ΔMAE = MAE_B − MAE_A. Lower > 0 ⇒ \"the t1 profile helps\"; upper < 0 ⇒ \"the profile hurts\"; else \"not distinguishable\"",
+  "Q4": "control (< 800 m AT/CH), t2: ΔMAE = MAE_C − MAE_A, same wording as Q2 — whether a free-atmosphere value would harm the valleys",
+  "interval": {
+   "text": "90 % interval from a bootstrap over stations",
+   "draws": 2000,
+   "seed": 20261205,
+   "level": 0.9,
+   "minStations": 10,
+   "minUnits": 200
+  }
+ },
+ "limits": "raw cube only: the anchor (decays with lead), the station value, terrain terms and the learned stage of buscosun Fusion are not in A; the glacier rows add their own lapse from the median elevation. A says where the cold enters, not how large it is in the published product. November/early December only (inversion season)."
+}

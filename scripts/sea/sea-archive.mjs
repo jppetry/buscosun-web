@@ -28,6 +28,7 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { dataUrl } from '../lib/dataBase.mjs';
 import { fileURLToPath } from 'node:url';
 import { SEA_SPOT_CATALOG_PATH, SEA_SPOT_CATALOG_DK_PATH, SEA_SPOTS_WIND_RE, SEA_CURRENT_DIR, SEA_CURRENT_RE, seaRunMs, hasQuantiles, hasSight } from '../../src/sea/seaContract.ts';
 import { SEA_LAKES_DIR, SEA_LAKES_RE, SEA_LAKES_PRODUCT, SEA_LAKES_WT_RE, SEA_LAKES_WT_PRODUCT, SEA_SPOT_CATALOG_LAKES_PATH } from '../../src/sea/seaLakes.ts';
@@ -235,7 +236,8 @@ export async function archiveWaterTemp({ storeDir, archiveDir, index, nowMs, day
 
 /** Phase BS: the 10-minute series of obs/v1 the lake stations come from, by the station's first network. */
 export const LAKE_OBS_SERIES = Object.freeze({ dwd10: 'dwd10', smn: 'smn', tawes: 'tawes' });
-export const LAKE_OBS_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1/series/';
+// Phase RP: from R2 like every other read of the data tree (DATA_BASE, scripts/lib/dataBase.mjs); the old repo is retired.
+export const LAKE_OBS_BASE = dataUrl('obs/v1/series/');
 /**
  * Full-hour rows of one station of an obs/v1 series document: wind and direction at the hour (10-minute mean ending
  * there) and the gust of the hour (highest 10-minute gust of the six intervals ending at the hour). Pure.

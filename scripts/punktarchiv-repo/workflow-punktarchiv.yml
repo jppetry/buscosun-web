@@ -73,8 +73,11 @@ jobs:
 
       # Der Sammler aus dem Anwendungs-Repo — sparse: scripts/, src/ (Leser + buscosun Fusion),
       # package.json, und public/climaGrid.json, ohne das `computeDistributions` verweigert.
-      - name: Checkout collector (public, no token, sparse)
+      - name: Checkout collector (private, WEB_READ_TOKEN, sparse)
+        env:
+          WEB_READ_TOKEN: ${{ secrets.WEB_READ_TOKEN }}
         run: |
+          if [ -n "${WEB_READ_TOKEN:-}" ]; then git config --global url."https://x-access-token:${WEB_READ_TOKEN}@github.com/jppetry/buscosun-web".insteadOf "https://github.com/jppetry/buscosun-web"; fi  # buscosun-web is private
           git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-web.git app
           cd app
           git sparse-checkout set --no-cone scripts src package.json public/climaGrid.json
