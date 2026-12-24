@@ -136,6 +136,11 @@ export const EXTRA_FAMILIES = Object.freeze({
   wind850: { file: 'wind850', ...uvAt('85000') },
   wind700: { file: 'wind700', ...uvAt('70000') },
   wind500: { file: 'wind500', ...uvAt('50000') },
+  // Soil moisture index at 9 cm and 81 cm; `mask` = SOILTYP, water/rock/ice stay empty.
+  smi9:    { file: 'smi9', channels: 2, params: ['smi'], level: { lvt: 106, lv: '0.09' }, mask: 'soiltyp', minStep: 0, maxStep: 24 },
+  smi81:   { file: 'smi81', channels: 2, params: ['smi'], level: { lvt: 106, lv: '0.81' }, mask: 'soiltyp', minStep: 0, maxStep: 24 },
+  // Europe: ICON-EU comes later than ICON-D2 ⇒ its newest complete run, named in the entry and in the file name.
+  relhum:  { file: 'relhum', channels: 2, params: ['relhum_2m'], model: 'icon-eu', minStep: 0, maxStep: 24 },
 });
 export const EXTRA_FAMILY_KEYS = Object.freeze(Object.keys(EXTRA_FAMILIES));
 /** The extra families of a run, next to its `repack.json`. */

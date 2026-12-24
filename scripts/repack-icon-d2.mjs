@@ -69,7 +69,7 @@
  *                  dann Schritt für Schritt rechnen, sobald die Dateien liegen —
  *                  Listing alle REPACK_POLL_SEC (30), höchstens REPACK_WAIT_SEC.
  *                  Default 0 = alles rechnen, was jetzt gelistet ist.
- *   REPACK_EXTRA   `1` ⇒ rechnet NUR die Zusatzfelder (`EXTRA_FAMILIES`: Wolken, Höhenwind) für einen schon
+ *   REPACK_EXTRA   `1` ⇒ rechnet NUR die Zusatzfelder (`EXTRA_FAMILIES`: Wolken, Höhenwind, Boden- und Luftfeuchte) für einen schon
  *                  veröffentlichten Lauf nach `runs/<lauf>/repack-extra.json`. Ohne die Variable gibt es sie nicht.
  *   REPACK_BASE    nur mit REPACK_EXTRA: der veröffentlichte Baum (`index.json`, `runs/`) — jüngster Lauf und Bestand.
  *                  Ohne sie nur Probelauf (die Liste liegt dann an der Wurzel von REPACK_OUT).
@@ -99,6 +99,7 @@ import {
   THUNDER_VMIN, THUNDER_VMAX, ROTATION_VMIN, ROTATION_VMAX,
 } from '../src/sources/scalarFrameBuild.ts';
 import { decodeGridStep, decodeGridField } from '../src/sources/gribGridDecode.ts';
+import { isWaterHoldingSoil } from '../src/sources/iconD2Smi.ts';
 import { PRECIP_VMAX, CAPE_MAX } from '../src/scalar/RainLayer.ts';
 import { encodePng, decodePng } from './lib/png.mjs';
 import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS, EXTRA_FAMILIES, EXTRA_FAMILY_KEYS, EXTRA_FILE } from './lib/repackManifest.mjs';
@@ -108,7 +109,7 @@ import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS, EXTRA_FAMILIES, EXTRA_FAMI
 // weiter beide Wege ueber dieses Modul gegeneinander halten kann.
 import { decompressBz2 } from './lib/bz2.mjs';
 export { decompressBz2 };
-import { DWD_V1_BASE, v1StepUrl, v1StepsDir, isV1Url, runOfV1Url, v1CacheName, regularIndexFor, remapToRegular } from './lib/dwdV1Regular.mjs';
+import { DWD_V1_BASE, v1StepUrl, v1StepsDir, isV1Url, runOfV1Url, modelOfV1Url, v1CacheName, regularIndexFor, remapToRegular } from './lib/dwdV1Regular.mjs';
 
 /**
  * E-EX-5: ab 30.11.2026 liegt ICON-D2 nur noch unter `/v1/m/icon-d2` auf dem Dreiecksgitter (rohes GRIB2, CCSDS). Standard
@@ -243,8 +244,9 @@ export async function fetchGrib(url) {
  */
 export async function fetchField(url) {
   if (isV1Url(url)) {
-    const idx = await regularIndexFor(runOfV1Url(url), (u) => fetchRaw(u));
-    return remapToRegular(decodeGrib2(await fetchGrib(url)), idx);
+    const model = modelOfV1Url(url);
+    const idx = await regularIndexFor(runOfV1Url(url), (u) => fetchRaw(u), model);
+    return remapToRegular(decodeGrib2(await fetchGrib(url)), idx, model);
   }
   return decodeGrib2(await fetchGrib(url));
 }
@@ -647,15 +649,38 @@ const EXTRA_BUILDERS = {
     return { ...r, extra: { uMin: b.uMin, uMax: b.uMax, vMin: b.vMin, vMax: b.vMax } };
   },
 };
+/** Ein Wert auf fester Skala, A = 0 ohne Wert (und wo `keep` nein sagt). */
+const greyExtra = (f, keep = () => true) => (fields, ss) => packSampled(fields[0], ss, 2, (k, o, out) => {
+  const v = fields[0].values[k];
+  if (!Number.isFinite(v) || !keep(fields, k)) return;
+  out[o] = byteOf(v, EXTRA_SCALE[f].vMin, EXTRA_SCALE[f].vMax); out[o + 1] = 255;
+});
+EXTRA_BUILDERS.smi = greyExtra('smi9', ([, soil], k) => isWaterHoldingSoil(soil.values[k]));
+EXTRA_BUILDERS.relhum = greyExtra('relhum');
 const extraBuilder = (f) => EXTRA_BUILDERS[f] ?? EXTRA_BUILDERS[f.replace(/\d+$/, '')];
-/** Eintragsköpfe mit fester Skala. */
-const EXTRA_SCALE = { clouds: { vMin: 0, vMax: 100 } };
+/**
+ * Eintragsköpfe mit fester Skala. `smi`: 0,01 je Graustufe, 0 (Welkepunkt) und 1 (Feldkapazität) liegen genau auf einer Stufe;
+ * über 1,55 geklemmt — die Anzeige endet bei 1.
+ */
+const SMI_SCALE = { vMin: -1, vMax: 1.55 };
+const EXTRA_SCALE = { clouds: { vMin: 0, vMax: 100 }, smi9: SMI_SCALE, smi81: SMI_SCALE, relhum: { vMin: 0, vMax: 100 } };
 
 const rangeOf = (values) => {
   let lo = Infinity, hi = -Infinity, n = 0;
   for (const v of values) if (Number.isFinite(v)) { n++; if (v < lo) lo = v; if (v > hi) hi = v; }
   return `${lo.toFixed(2)}…${hi.toFixed(2)} (${((100 * n) / values.length).toFixed(0)} % belegt)`;
 };
+
+/** Jüngster Lauf eines anderen Modells, der alle Schritte 1…`maxStep` führt (Schritt 0 darf fehlen). */
+async function newestCompleteRun(fam, where) {
+  const slot = parseRunStr(expectedRunOf());
+  for (let back = 0; back < 8; back++) {
+    const run = runStrOf(new Date(slot.getTime() - back * 3 * 3600_000));
+    const lists = await Promise.all(fam.params.map((p) => listSteps(run, p, 3, where)));
+    if (lists.every((l) => Array.from({ length: fam.maxStep }, (_, i) => i + 1).every((s) => l.includes(s)))) return run;
+  }
+  throw new Error('kein vollständiger Lauf');
+}
 
 async function mainExtra() {
   if (!REPACK_V1) throw new Error('REPACK_EXTRA braucht den neuen DWD-Baum (REPACK_DWD_V1 nicht 0)');
@@ -677,27 +702,36 @@ async function mainExtra() {
   for (const f of EXTRA_FAMILY_KEYS) {
     if (prev[f]) manifest[f] = prev[f];
     if (ONLY && !ONLY.includes(f)) continue;
-    const fam = EXTRA_FAMILIES[f], where = { level: fam.level };
+    const fam = EXTRA_FAMILIES[f], where = { level: fam.level, model: fam.model };
     try {
-      const lists = await Promise.all(fam.params.map((p) => listSteps(run, p, 3, where)));
-      const have = new Set((prev[f]?.steps ?? []).map((s) => s.step));
+      // Eigenes Modell ⇒ eigener Lauf; ein neuerer ersetzt den abgelegten ganz.
+      const newest = fam.model ? await newestCompleteRun(fam, where) : run;
+      // Ein gestörtes Listing darf den abgelegten Lauf nicht durch einen älteren ersetzen.
+      const src = fam.model && prev[f]?.run > newest ? prev[f].run : newest;
+      const old = fam.model && prev[f]?.run !== src ? null : prev[f];
+      const lists = await Promise.all(fam.params.map((p) => listSteps(src, p, 3, where)));
+      const have = new Set((old?.steps ?? []).map((s) => s.step));
       const todo = lists[0].filter((s) => s >= fam.minStep && s <= fam.maxStep && lists.every((l) => l.includes(s)) && !have.has(s) && (!only || only.includes(s)));
-      const urlsOf = (step) => fam.params.map((p) => v1StepUrl(run, p, step, where));
-      plan.push({ f, fam, todo, urlsOf });
+      const urlsOf = (step) => [
+        ...fam.params.map((p) => v1StepUrl(src, p, step, where)),
+        ...(fam.mask ? [v1StepUrl(src, fam.mask, 0)] : []),
+      ];
+      plan.push({ f, fam, todo, urlsOf, src, old });
     } catch (e) { log(`  ${f} FEHLT — ${e.message}`); }
   }
   for (const { todo, urlsOf } of plan) pool.add(todo.flatMap(urlsOf));
 
   let built = 0;
-  for (const { f, fam, todo, urlsOf } of plan) {
-    const entry = { channels: fam.channels, ...EXTRA_SCALE[f], grid: null, ...prev[f], steps: [...(prev[f]?.steps ?? [])] };
+  for (const { f, fam, todo, urlsOf, src, old } of plan) {
+    const own = fam.model ? { model: fam.model, run: src, runAt: parseRunStr(src).toISOString() } : {};
+    const entry = { channels: fam.channels, ...EXTRA_SCALE[f], ...own, grid: null, ...old, steps: [...(old?.steps ?? [])] };
     for (const step of todo) {
       try {
         const fields = await Promise.all(urlsOf(step).map(fetchField));
         const ss = Math.max(1, Math.ceil(fields[0].ni / TARGET_WIDTH));
         const r = extraBuilder(f)(fields, ss);
         entry.grid ??= gridOf(fields[0], ss);
-        const file = `${fam.file}-${pad3(step)}.png`;
+        const file = `${fam.file}-${fam.model ? `${src}-` : ''}${pad3(step)}.png`;
         writeFileSync(join(dir, file), r.png);
         entry.steps.push({ step, file, bytes: r.png.length, ...r.extra });
         built++;
@@ -706,8 +740,10 @@ async function mainExtra() {
     }
     entry.steps.sort((a, b) => a.step - b.step);
     // Ein Feld ohne einen einzigen Schritt steht nicht im Index — der Rest läuft weiter.
-    if (entry.steps.length) manifest[f] = entry;
-    else log(`  ${f} ohne Schritte → fehlt im Index`);
+    // Ein neuerer Lauf eines anderen Modells löst den abgelegten nur ab, wenn er nicht weniger Schritte bringt.
+    const n = (e) => (e?.steps ?? []).filter((s) => s.step >= 1).length;   // Schritt 0 darf fehlen
+    if (entry.steps.length && n(entry) >= n(prev[f])) manifest[f] = entry;
+    else log(`  ${f} ${entry.steps.length ? 'unvollständig → voriger Lauf bleibt' : 'ohne Schritte → fehlt im Index'}`);
   }
   // Ohne REPACK_BASE ist der Bestand unbekannt ⇒ Probelauf: die Liste liegt dann NICHT im Lauf-Verzeichnis und kann beim
   // Ablegen keine vollständige überschreiben.

@@ -21,6 +21,12 @@ export const ICON_D2_REGULAR = Object.freeze({
   ni: 1215, nj: 746, lat1: 43.18, lon1: -3.9399999999999977, lat2: 58.08, lon2: 20.34, di: 0.02, dj: 0.02, scanMode: 64,
   unstructured: false,
 });
+/** Dasselbe für das alte reguläre ICON-EU-Gitter (Europa, 0,0625°). */
+export const ICON_EU_REGULAR = Object.freeze({
+  ni: 1377, nj: 657, lat1: 29.5, lon1: -23.5, lat2: 70.5, lon2: 62.5, di: 0.0625, dj: 0.0625, scanMode: 64, unstructured: false,
+});
+/** Altes Gitter je Modell und wie weit eine gültige Zelle höchstens entfernt sein darf (ICON-EU: eine Maschenweite). */
+const REGULAR = { 'icon-d2': { grid: ICON_D2_REGULAR, maxDeg: MAX_DEG }, 'icon-eu': { grid: ICON_EU_REGULAR, maxDeg: 0.0625 } };
 
 const pad3 = (n) => String(n).padStart(3, '0');
 export const v1IsoRun = (run) => `${run.slice(0, 4)}-${run.slice(4, 6)}-${run.slice(6, 8)}T${run.slice(8, 10)}%3A00`;
@@ -34,26 +40,29 @@ export function runOfV1Url(url) {
   const m = /\/r\/(\d{4})-(\d\d)-(\d\d)T(\d\d)%3A00\//.exec(url);
   return m ? `${m[1]}${m[2]}${m[3]}${m[4]}` : null;
 }
+/** Modell aus einer v1-URL (`…/m/icon-eu/p/…` → `icon-eu`). */
+export const modelOfV1Url = (url) => url.slice(DWD_V1_BASE.length + 1).split('/')[0];
 /** Eindeutiger Cache-Dateiname (die v1-Dateien heißen alle `PT…H00M.grib2`). */
 export const v1CacheName = (url) => url.slice(DWD_V1_BASE.length + 1).replace(/%3A/g, '').replace(/[/]/g, '_');
 
 /**
- * Index regulärer Gitterpunkt → Dreieckszelle (−1 = leer), einmal je Lauf. Gültig ist eine Zelle, die im Referenzfeld
+ * Index regulärer Gitterpunkt → Dreieckszelle (−1 = leer), einmal je Lauf und Modell. Gültig ist eine Zelle, die im Referenzfeld
  * T_2M zum Schritt 0 einen Wert trägt (die Randzone ohne Wert ist bei allen Feldern dieselbe — gemessen an T_2M, TOT_PREC,
  * T 850, HHL). `getBytes(url)` liefert rohe GRIB2-Bytes (der Plattencache des Producers).
  */
 const indexCache = new Map();
-export function regularIndexFor(run, getBytes) {
-  if (indexCache.has(run)) return indexCache.get(run);
+export function regularIndexFor(run, getBytes, model = 'icon-d2') {
+  const key = `${model}/${run}`;
+  if (indexCache.has(key)) return indexCache.get(key);
   const p = (async () => {
-    const [la, lo, ref] = await Promise.all(['CLAT', 'CLON', 'T_2M'].map(async (q) => decodeGrib2(new Uint8Array(await getBytes(v1StepUrl(run, q, 0))))));
+    const [la, lo, ref] = await Promise.all(['CLAT', 'CLON', 'T_2M'].map(async (q) => decodeGrib2(new Uint8Array(await getBytes(v1StepUrl(run, q, 0, { model }))))));
     const keep = [];
     for (let c = 0; c < ref.values.length; c++) if (Number.isFinite(ref.values[c])) keep.push(c);
-    const g = ICON_D2_REGULAR;
-    const tier = { id: 'icon-d2-regular', lat0: g.lat1, lon0: g.lon1, deg: g.di, ny: g.nj, nx: g.ni };
+    const { grid: g, maxDeg } = REGULAR[model];
+    const tier = { id: `${model}-regular`, lat0: g.lat1, lon0: g.lon1, deg: g.di, ny: g.nj, nx: g.ni };
     const kLat = Float32Array.from(keep, (c) => la.values[c]), kLon = Float32Array.from(keep, (c) => lo.values[c]);
     const near = buildUnstructuredIndex(kLat, kLon, tier);
-    if (!near) throw new Error(`dwdV1Regular: kein Index für ${run}`);
+    if (!near) throw new Error(`dwdV1Regular: kein Index für ${key}`);
     const idx = new Int32Array(near.length).fill(-1);
     const rad = Math.PI / 180;
     for (let j = 0; j < g.nj; j++) {
@@ -62,20 +71,20 @@ export function regularIndexFor(run, getBytes) {
         const k = j * g.ni + i, c = near[k];
         if (c < 0) continue;
         const dx = (kLon[c] - (g.lon1 + i * g.di)) * cos, dy = kLat[c] - lat;
-        if (dx * dx + dy * dy <= MAX_DEG * MAX_DEG) idx[k] = keep[c];
+        if (dx * dx + dy * dy <= maxDeg * maxDeg) idx[k] = keep[c];
       }
     }
     return idx;
   })();
-  indexCache.set(run, p);
-  p.catch(() => indexCache.delete(run));
+  indexCache.set(key, p);
+  p.catch(() => indexCache.delete(key));
   return p;
 }
 
 /** Ein dekodiertes v1-Feld (Dreiecksgitter) als Feld auf dem alten regulären Gitter: alter Gitterkopf, Produktkopf neu. */
-export function remapToRegular(field, idx) {
+export function remapToRegular(field, idx, model = 'icon-d2') {
   if (!field.unstructured) return field;
-  const g = ICON_D2_REGULAR;
+  const g = REGULAR[model].grid;
   const values = new Float32Array(g.ni * g.nj).fill(NaN);
   for (let k = 0; k < values.length; k++) {
     const c = idx[k];
