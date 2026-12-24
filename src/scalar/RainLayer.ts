@@ -280,6 +280,8 @@ export class RainLayer implements CustomLayerInterface {
   filter: RainFilter;
   /** Phase RS: active edge rule (`setEdge`). */
   edge: RainEdge;
+  /** Called at the end of every draw with a frame (load-time line of the map); null = nobody listens. */
+  onDraw: (() => void) | null = null;
   private colorRampStops: Record<number, string>;
   private map: MapLibreMap | null = null;
   private gl: WebGLRenderingContext | null = null;
@@ -547,6 +549,7 @@ export class RainLayer implements CustomLayerInterface {
     if (!prevBlend) gl.disable(gl.BLEND);
     gl.depthMask(prevDepthMask);
     if (!prevDepth) gl.disable(gl.DEPTH_TEST);
+    if (this.opacity > 0) this.onDraw?.();
   }
 }
 

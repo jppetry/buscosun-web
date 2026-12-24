@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router/dom';
 import { createAppRouter } from './router/router';
 import { runLegacyHashMigration } from './router/legacyHash';
 import { captureStaticPage } from './seo/staticPage';
+import { noteNavigation } from './map/loadTimes';
 import './index.css';
 
 // Alt-Permalinks (`/#m=…`, `/#wb=…`, …) VOR dem Router auf die neuen Pfade
@@ -21,6 +22,8 @@ if (migrated) window.history.replaceState(window.history.state, '', migrated);
 captureStaticPage();
 
 const router = createAppRouter();
+noteNavigation(router.state);
+router.subscribe((s) => noteNavigation(s));   // start of a view for the load-time line of the map
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

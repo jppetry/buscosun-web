@@ -542,6 +542,8 @@ export class WindLayer implements CustomLayerInterface {
   private _offscreen = false;
   /** Phase DB (E-DB-5): von außen angehalten, solange die Karte hinter dem Dashboard liegt (`setSuspended`). */
   private _suspended = false;
+  /** Called after every frame that drew wind (load-time line of the map); null = nobody listens. */
+  onDraw: (() => void) | null = null;
   private _intersectionObserver: IntersectionObserver | null = null;
   private onVisibilityChange = () => {
     this._docHidden = typeof document !== 'undefined' && document.hidden;
@@ -1989,6 +1991,7 @@ export class WindLayer implements CustomLayerInterface {
     gl.depthMask(prevDepthMask);
     if (!prevDepth) gl.disable(gl.DEPTH_TEST);
     if (prevStencil) gl.enable(gl.STENCIL_TEST);
+    if (this.showHeatmap || (this.showParticles && !skipParticlesDuringMove)) this.onDraw?.();
 
     // Nur weiter animieren, solange Partikel sichtbar sind. Bei reiner Heatmap
     // („Aus") rendert MapLibre ohnehin bei jeder Karten-/Slider-Bewegung neu —

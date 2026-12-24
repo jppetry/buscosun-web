@@ -156,6 +156,7 @@ import type { RainFrameData, RainMorph, RainFlow } from './scalar/RainLayer';
 import { incaWarpMesh, INCA_WARP_N } from './sources/geosphereIncaGeo';
 import { rzcWarpMesh, RZC_WARP_N } from './sources/meteoSwissGeo';
 // Phase RR: Niederschlags-Profil des Regenradars (reine Tabelle + Zeit-/Komposit-Regeln, headless geprüft).
+import { LoadTimes, type LoadPart } from './map/loadTimes';
 import { RADAR_PROFILE, radarProfileComposite, profileHourOf, morphStep, lerpValues, lerpValuesWet, type MapProfile } from './map/mapProfile';
 import { precipCompositeReady, precipRadarHorizonHours, type PrecipAvailability } from './nowcast/precipSource';
 import {
@@ -751,6 +752,8 @@ export default function MapView({
   // außen meldet — sonst entstünde auf „Zurück" ein neuer History-Eintrag.
   const routeCbRef = useRef({ onLayersChange, onHourChange, onViewChange, onModelSourceChange });
   routeCbRef.current = { onLayersChange, onHourChange, onViewChange, onModelSourceChange };
+  const activeNowRef = useRef(active);
+  activeNowRef.current = active;
   const lastAddedRef = useRef<LayerKey | null>(null);
   const mirrorRef = useRef(false);
   // Hover/Fokus auf einer Dock-Zeile. Seit Phase KD-R (audit/karten-readout.md)
@@ -1655,6 +1658,27 @@ export default function MapView({
       ? HD250_TILE_LIST.map((t) => new RainLayer({ id: t.id, colorRamp: precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current }))
       : [];
     hd250LayersRef.current = new Map(hd250Layers.map((l) => [l.id, l]));
+    // One console line with the load times of this map call (`map/loadTimes.ts`).
+    const loadTimes = new LoadTimes(() => {
+      const on = activeNowRef.current;
+      const parts: LoadPart[] = ['map'];
+      if (on.has('wind')) parts.push('wind');
+      if (on.has('nowcast')) parts.push('DE', 'AT', 'CH');
+      return parts;
+    });
+    map.once('load', () => loadTimes.drawn('map'));
+    wind.onDraw = () => { loadTimes.drawn('wind'); wind.onDraw = null; };
+    if (hd.on) {
+      (['DE', 'AT', 'CH'] as const).forEach((c, i) => { const l = hdLayers[i]; l.onDraw = () => { loadTimes.drawn(c); l.onDraw = null; }; });
+    } else {
+      // The composite carries all three radars in one picture: a country counts once its source is there.
+      rainLayer.onDraw = () => {
+        if (nowcastRef.current || earlyRvRef.current) loadTimes.drawn('DE');
+        if (incaGridRef.current) loadTimes.drawn('AT');
+        if (meteoRadarRef.current) loadTimes.drawn('CH');
+        if (loadTimes.done) rainLayer.onDraw = null;
+      };
+    }
     // Phase DB: entsteht die Karte, während das Dashboard schon wieder vorn liegt, startet der Wind-Loop angehalten.
     if (suspendedRef.current) wind.setSuspended(true);
     // Niederschlag schon aktiv (z. B. per Teilen-Link): keine Wind-Einfärbung von Anfang an.
@@ -2816,6 +2840,7 @@ export default function MapView({
 
     return () => {
       abort.abort();
+      loadTimes.dispose();
       // Installer-Refs nullen: die Abort-Nachhol-Retries (installTemp/-Wind,
       // StrictMode-Race) dürfen nach echtem Unmount nichts mehr anstoßen. Beim
       // StrictMode-Remount weist der neue Effekt-Lauf sie sofort wieder zu.
