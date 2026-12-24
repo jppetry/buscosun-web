@@ -147,7 +147,6 @@ function piInit(): void {
         piPending.delete(d.id);
         if (d.ok && d.idxBuf) p.resolve(new Int32Array(d.idxBuf));
         else if (d.ok && d.maskBuf) p.resolve(new Uint8Array(d.maskBuf));
-        else if (d.ok && d.flow) (p.resolve as unknown as (r: RainFlow) => void)({ u: new Float32Array(d.flow.uBuf), v: new Float32Array(d.flow.vBuf), w: d.flow.w, h: d.flow.h });
         else p.reject(new Error(d.error || 'precip index worker error'));
       };
       w.onerror = () => {
@@ -215,8 +214,32 @@ function maskOffMain(op: 'mask' | 'zone', kind: HdGridKind, corners: QuadCorners
   return p;
 }
 
+// The motion fields have a worker of their own, started with the first field: seconds of them in the pool above would hold
+// up the ownership masks every country radar waits for.
+let flowWorker: Worker | null = null, flowUsable = true;
+const flowPending = new Map<number, { resolve: (r: RainFlow) => void; reject: (e: Error) => void }>();
+function flowWorkerOf(): Worker | null {
+  if (flowWorker || !flowUsable) return flowUsable ? flowWorker : null;
+  try {
+    const w = new Worker(new URL('./precipIndexWorker.ts', import.meta.url), { type: 'module' });
+    w.onmessage = (e: MessageEvent<PiMsg>) => {
+      const d = e.data, p = flowPending.get(d.id);
+      if (!p) return;
+      flowPending.delete(d.id);
+      if (d.ok && d.flow) p.resolve({ u: new Float32Array(d.flow.uBuf), v: new Float32Array(d.flow.vBuf), w: d.flow.w, h: d.flow.h });
+      else p.reject(new Error(d.error || 'flow worker error'));
+    };
+    w.onerror = () => {
+      flowUsable = false;
+      for (const [id, p] of flowPending) { flowPending.delete(id); p.reject(new Error('flow worker crashed')); }
+    };
+    flowWorker = w;
+  } catch { flowUsable = false; }
+  return flowWorker;
+}
+
 /**
- * Phase HD-4: motion field A → B (native texels per interval) in the worker pool, memoised per frame pair (weak on A).
+ * Phase HD-4: motion field A → B (native texels per interval) in its own worker, memoised per frame pair (weak on A).
  * `flowCached` answers synchronously what is already there; `flowOffMain` starts the estimate (fallback: main thread).
  */
 const flows = new WeakMap<Uint8Array, Map<Uint8Array, { flow: RainFlow | null; p: Promise<RainFlow> }>>();
@@ -230,20 +253,19 @@ export function flowOffMain(a: Uint8Array, b: Uint8Array, w: number, h: number, 
   if (hit) return hit.p;
   const entry: { flow: RainFlow | null; p: Promise<RainFlow> } = { flow: null, p: Promise.resolve({ u: new Float32Array(0), v: new Float32Array(0), w: 0, h: 0 }) };
   entry.p = (async () => {
-    piInit();
     let f: RainFlow;
-    if (!piUsable || piWorkers.length === 0) f = estimateMorphFlow(a, b, w, h, factor);
+    const wk = flowWorkerOf();
+    if (!wk) f = estimateMorphFlow(a, b, w, h, factor);
     else {
-      const wk = piWorkers[piRr++ % piWorkers.length];
       const id = piNextId++;
       try {
         f = await new Promise<RainFlow>((resolve, reject) => {
-          piPending.set(id, { resolve: resolve as unknown as (r: Int32Array | Uint8Array) => void, reject });
+          flowPending.set(id, { resolve, reject });
           // copies (no transfer): the frames stay in use by the layers
           wk.postMessage({ id, op: 'flow', corners: [[0, 0], [0, 0], [0, 0], [0, 0]], sCols: w, sRows: h, grid: 'radolan', aBuf: a.slice().buffer, bBuf: b.slice().buffer, factor });
         });
       } catch {
-        piPending.delete(id);
+        flowPending.delete(id);
         f = estimateMorphFlow(a, b, w, h, factor);
       }
     }

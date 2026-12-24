@@ -681,6 +681,12 @@ const SAT_PRODUCT_FULL_LABELS: Record<SatelliteProduct, string> = {
 // voller Titel. „Schneedecke" = aktuelle Höhe (h_snow, t+0), „Neuschnee" = Zuwachs
 // (snow_gsp akkumuliert, minStepHours=1).
 const SNOW_MODES: SnowMode[] = ['depth', 'fresh'];
+/** HD-4: two consecutive radar frames of one country whose motion field the morph needs. */
+interface FlowPair { a: Uint8Array; b: Uint8Array; w: number; h: number; c: 'DE' | 'AT' | 'CH'; aMs: number; bMs: number }
+/** Motion fields computed ahead while the time stands still. set. */
+const FLOW_IDLE_PAIRS = 6;
+/** The time counts as moving (playing, dragging) this long after its last change. set. */
+const FLOW_MOVING_MS = 1500;
 const SNOW_MODE_LABELS: Record<SnowMode, string> = {
   depth: 'Decke',
   fresh: 'Neuschnee',
@@ -1041,6 +1047,13 @@ export default function MapView({
     return o;
   };
   const [hdFlowTick, setHdFlowTick] = useState(0);
+  // HD-4 motion fields: which country radars are through (loaded or failed), the pairs in time order, what the last draw
+  // missed, the shown time with its direction of travel, one field at a time (`flowPumpRef`).
+  const radarSettledRef = useRef(new Set<'DE' | 'AT' | 'CH'>());
+  const flowPairsRef = useRef<FlowPair[]>([]);
+  const flowWantedRef = useRef<FlowPair[]>([]);
+  const flowMoveRef = useRef<{ atMs: number | null; dir: 1 | -1; movedAt: number }>({ atMs: null, dir: 1, movedAt: -Infinity });
+  const flowPumpRef = useRef<() => void>(() => {});
   const hdMaskRef = useRef<{ DE?: Uint8Array; AT?: Uint8Array; CH?: Uint8Array }>({});
   const hdFramesRef = useRef<Map<number, CompositePick>>(new Map());
   const hdMorphBufRef = useRef<{ DE?: Uint8Array; AT?: Uint8Array; CH?: Uint8Array }>({});
@@ -2253,6 +2266,12 @@ export default function MapView({
       if (!nowcastRef.current && !earlyRvRef.current && !incaGridRef.current && !meteoRadarRef.current) updateStatus('nowcast', { err: msg });
       else setCompositeStatus();
     };
+    // Loaded (with its derived product) or failed: the motion fields start once all three are through.
+    const radarSettled = (c: 'DE' | 'AT' | 'CH') => {
+      if (abort.signal.aborted) return;
+      radarSettledRef.current.add(c);
+      flowPumpRef.current();
+    };
     const loadRzc = async () => {
       try {
         meteoRadarRef.current = await fetchRzcLatest(abort.signal, prioFor('CH'));
@@ -2278,7 +2297,7 @@ export default function MapView({
         }
       } catch {
         if (!abort.signal.aborted) noteRadarFail('CH', 'MeteoSchweiz-Radar nicht erreichbar');
-      }
+      } finally { radarSettled('CH'); }
     };
     // DE-Nowcast: DWD RADOLAN-RV (0–2 h).
     // Phase PF (M1): the analysis frame arrives and is decoded before the 24 forecast frames (`fetchRvFromImg`); the map
@@ -2315,7 +2334,7 @@ export default function MapView({
         setCompositeStatus();
       } catch {
         if (!abort.signal.aborted) noteRadarFail('DE', 'RADOLAN-RV nicht erreichbar');
-      } finally { offEarly(); }
+      } finally { offEarly(); radarSettled('DE'); }
     };
     // AT-Nowcast: GeoSphere INCA-Grid (0–3 h, 15-min, 1 km).
     const loadInca = async () => {
@@ -2339,7 +2358,7 @@ export default function MapView({
         }
       } catch {
         if (!abort.signal.aborted) noteRadarFail('AT', 'GeoSphere INCA nicht erreichbar');
-      }
+      } finally { radarSettled('AT'); }
     };
     // ALLE drei Landesradare laden (nicht nur das des gesuchten Orts) — das
     // DACH-Komposit zeigt jedes über seinem Land, egal wo der Ort liegt.
@@ -3793,53 +3812,78 @@ export default function MapView({
   const profileMeshRef = useRef<Float32Array | null>(null);
   useEffect(() => { profileFramesRef.current.clear(); hdFramesRef.current.clear(); }, [nowcastTick, radarPast]);
   // Phase HD-4: with the morph switch, the motion fields of the consecutive frame pairs are computed AHEAD of the
-  // playback (one worker job at a time, forward from „now" first, then the look-back) — at 2,5 frames/s a field
-  // requested only when its pair is shown would always arrive too late. Each pair is memoised (`flowOffMain`).
+  // playback, one at a time in their own worker — at 2,5 frames/s a field requested only when its pair is shown would
+  // always arrive too late. Not before all three radars are through. At rest only the next `FLOW_IDLE_PAIRS` pairs from the
+  // shown time; the others while the time moves (playing, dragging), the next pair in the direction of travel first.
+  // Each pair is memoised (`flowOffMain`); a missing field = the linear mix.
   useEffect(() => {
     if (!hdRef.current.on || !hdMorphRef.current || !profile) return;
-    let alive = true;
-    const pairs: [Uint8Array, Uint8Array, number, number, 'DE' | 'AT' | 'CH'][] = [];
-    const rv = nowcastRef.current;
-    if (rv) {
-      const fr = [...rv.frames].sort((a, b) => a.leadMinutes - b.leadMinutes);
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'DE']);
-      const past = [...(radarPast?.rv ?? [])].filter((p) => p.width === fr[0]?.width && p.height === fr[0]?.height).sort((a, b) => b.validAt.getTime() - a.validAt.getTime());
-      let next: { values: Uint8Array; width: number; height: number } | undefined = fr[0];
-      for (const p of past) { if (next) pairs.push([p.values, next.values, p.width, p.height, 'DE']); next = p; }
-    }
-    // Phase NC: the pairs of the derived products (5-min frames) where they are there, the run/analysis pairs otherwise.
-    const inca5 = inca5Ref.current;
-    const inca = incaGridRef.current;
-    if (inca5) {
-      const fr = inca5.frames;
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'AT']);
-    } else if (inca) {
-      const fr = [...inca.frames].sort((a, b) => a.leadHours - b.leadHours);
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'AT']);
-    }
-    const rzc = meteoRadarRef.current;
-    const rzcNc = rzcNcRef.current;
-    if (rzc && rzcNc) {
-      const fr = [rzc, ...rzcNc.frames];
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'CH']);
-    }
-    if (rzc) {
-      const past = [...(radarPast?.rzc ?? [])].filter((p) => p.width === rzc.width && p.height === rzc.height).sort((a, b) => b.validAt.getTime() - a.validAt.getTime());
-      let next: { values: Uint8Array; width: number; height: number } = rzc;
-      for (const p of past) { if (p !== next) pairs.push([p.values, next.values, p.width, p.height, 'CH']); next = p; }
-    }
-    void (async () => {
-      let any = false;
-      for (const [a, b, w, h, c] of pairs) {
-        if (!alive) return;
-        if (flowCached(a, b)) continue;
-        await flowOffMain(a, b, w, h, RADAR_MORPH_FACTOR[c]).then(() => { any = true; }).catch(() => {});
+    let alive = true, busy = false;
+    const pairs: FlowPair[] = [];
+    const chain = (c: FlowPair['c'], fr: { values: Uint8Array; width: number; height: number; ms: number }[]) => {
+      fr.sort((x, y) => x.ms - y.ms);
+      for (let i = 0; i + 1 < fr.length; i++) {
+        const x = fr[i], y = fr[i + 1];
+        if (x.values !== y.values && x.width === y.width && x.height === y.height) pairs.push({ a: x.values, b: y.values, w: x.width, h: x.height, c, aMs: x.ms, bMs: y.ms });
       }
-      if (alive && any) setHdFlowTick((t) => t + 1);
-    })();
-    return () => { alive = false; };
+    };
+    const timed = <T extends { values: Uint8Array; width: number; height: number; validAt: Date }>(x: T) => ({ values: x.values, width: x.width, height: x.height, ms: x.validAt.getTime() });
+    // measured frames before the first one of the current picture, on the same grid
+    const before = (past: readonly { values: Uint8Array; width: number; height: number; validAt: Date }[] | null | undefined, first: { width: number; height: number; validAt: Date } | undefined) =>
+      (past ?? []).filter((p) => first && p.width === first.width && p.height === first.height && p.validAt.getTime() < first.validAt.getTime()).map(timed);
+    const rv = nowcastRef.current;
+    if (rv) chain('DE', [...before(radarPast?.rv, rv.frames[0]), ...rv.frames.map(timed)]);
+    // Phase NC: the pairs of the derived products (5-min frames) where they are there, the run/analysis pairs otherwise.
+    const inca5 = inca5Ref.current, inca = incaGridRef.current;
+    if (inca5) chain('AT', inca5.frames.map(timed));
+    else if (inca) { const now = Date.now(); chain('AT', inca.frames.map((x) => ({ values: x.values, width: x.width, height: x.height, ms: now + x.leadHours * 3600_000 }))); }
+    const rzc = meteoRadarRef.current;
+    if (rzc) chain('CH', [...before(radarPast?.rzc, rzc), timed(rzc), ...(rzcNcRef.current?.frames ?? []).map(timed)]);
+    flowPairsRef.current = pairs;
+
+    const next = (): FlowPair | null => {
+      const m = flowMoveRef.current, at = m.atMs ?? Date.now();
+      const moving = performance.now() - m.movedAt < FLOW_MOVING_MS, dir = moving ? m.dir : 1;
+      // distance in the direction of travel; the pair being shown is 0 (at speed only in its first half, later it comes too
+      // late); what lies behind comes last, from the far end (the playback starts over there)
+      const BEHIND = 1e10;
+      const rank = (p: FlowPair) => {
+        const ahead = dir > 0 ? p.aMs - at : at - p.bMs;
+        return ahead >= 0 ? ahead : -ahead < (p.bMs - p.aMs) * (moving ? 0.5 : 1) ? 0 : BEHIND + ahead;
+      };
+      const order = flowPairsRef.current.map((p) => ({ p, r: rank(p) })).sort((x, y) => x.r - y.r);
+      const todo = moving ? [...order.map((o) => o.p), ...flowWantedRef.current]
+        : [...flowWantedRef.current, ...order.filter((o) => o.r < BEHIND).slice(0, FLOW_IDLE_PAIRS).map((o) => o.p)];
+      return todo.find((p) => !flowCached(p.a, p.b)) ?? null;
+    };
+    const pump = async () => {
+      if (busy || radarSettledRef.current.size < 3) return;
+      busy = true;
+      try {
+        for (let p = next(); alive && p; p = next()) {
+          const { a, b } = p;
+          await flowOffMain(a, b, p.w, p.h, RADAR_MORPH_FACTOR[p.c]);
+          if (alive && flowWantedRef.current.some((x) => x.a === a && x.b === b)) setHdFlowTick((t) => t + 1);   // the picture shown waits for it
+        }
+      } catch { /* the pair keeps the linear mix; the next call tries again */ } finally { busy = false; }
+    };
+    flowPumpRef.current = () => { void pump(); };
+    flowPumpRef.current();
+    return () => { alive = false; flowPumpRef.current = () => {}; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nowcastTick, radarPast, profile]);
+  const flowAtMs = !profile ? null : timeBracket ? timeBracket.aMs + (timeBracket.bMs - timeBracket.aMs) * timeBracket.frac : timeMs ?? null;
+  useEffect(() => {
+    const m = flowMoveRef.current;
+    if (flowAtMs == null || flowAtMs === m.atMs) return;
+    if (m.atMs != null) {
+      const d = flowAtMs - m.atMs;
+      if (Math.abs(d) <= 30 * 60_000) m.dir = d > 0 ? 1 : -1;   // a bigger step is the start over at the end of the strip
+      m.movedAt = performance.now();
+    }
+    m.atMs = flowAtMs;
+    flowPumpRef.current();
+  }, [flowAtMs]);
   const profileMorphKey = profile && timeBracket
     ? `${timeBracket.aMs}|${timeBracket.bMs}|${morphStep(timeBracket.frac)}`
     : '';
@@ -4096,16 +4140,14 @@ export default function MapView({
           const a = pickAt(tb.aMs), b = pickAt(tb.bMs);
           const bufs = hdMorphBufRef.current, bufs2 = hdMorphBuf2Ref.current;
           // HD-4: with the morph switch, a source whose flow A → B is ready is drawn as frame A + morph (GPU); a flow not
-          // yet there is started in the worker (a tick redraws on arrival), the source meanwhile mixes linearly as before.
+          // yet there is asked for (`flowPumpRef`, a tick redraws on arrival), the source meanwhile mixes linearly as before.
           if (hdMorphRef.current) {
+            const missing: FlowPair[] = [];
             const morphOf = (x: { values: Uint8Array; values2?: Uint8Array; width?: number; height?: number } | null, y: typeof x, key: 'DE' | 'AT' | 'CH', w: number, h: number): RainMorph | null => {
               if (!x || !y || x === y || x.values.length !== y.values.length || x.values.length !== w * h) return null;
               if (!!x.values2 !== !!y.values2) return null;   // one side with a log plane only ⇒ linear mix (planes must match)
               const flow = flowCached(x.values, y.values);
-              if (!flow) {
-                void flowOffMain(x.values, y.values, w, h, RADAR_MORPH_FACTOR[key]).then(() => setHdFlowTick((t) => t + 1)).catch(() => {});
-                return null;
-              }
+              if (!flow) { missing.push({ a: x.values, b: y.values, w, h, c: key, aMs: tb.aMs, bMs: tb.bMs }); return null; }
               const pb = y.values2 && x.values2 ? y.values2 : y.values;
               return { b: pb, flow, frac: q };
             };
@@ -4116,6 +4158,8 @@ export default function MapView({
               AT: morphOf(a.inca, b.inca, 'AT', a.inca?.width ?? 0, a.inca?.height ?? 0),
               CH: morphOf(a.rzc, b.rzc, 'CH', a.rzc?.width ?? 0, a.rzc?.height ?? 0),
             };
+            flowWantedRef.current = missing;
+            if (missing.length) flowPumpRef.current();
             // frame A for the morphing sources, the linear mix for the others (mixedLinear below)
             const mixedOrA = <T extends { values: Uint8Array; values2?: Uint8Array }>(x: T | null, y: T | null, key: 'DE' | 'AT' | 'CH'): T | null => (morphs[key] ? x : mixed(x, y, key));
             const mixed = <T extends { values: Uint8Array; values2?: Uint8Array }>(x: T | null, y: T | null, key: 'DE' | 'AT' | 'CH'): T | null => {
