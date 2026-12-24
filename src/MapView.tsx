@@ -2344,7 +2344,8 @@ export default function MapView({
     // ALLE drei Landesradare laden (nicht nur das des gesuchten Orts) — das
     // DACH-Komposit zeigt jedes über seinem Land, egal wo der Ort liegt.
     const loadNowSource = async () => {
-      if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
+      // With HD the composite is invisible: no compositor ⇒ no `prime…` below, the radar picture is drawn at once.
+      if (!hdRef.current.on && !compositorRef.current) compositorRef.current = new PrecipCompositor();
       // Phase PF (M10): the radar of the place FIRST, the two neighbours after it — on mobile 4G the three slots (RV 5,4 MB,
       // INCA 1,5 MB, rzc) shared one line and the own radar came last; `prioFor` alone (fetch priority) did not order the bytes.
       // The composite still shows every radar over its country, only the order of arrival changes.
@@ -2444,8 +2445,10 @@ export default function MapView({
             // Index-Map off-main vorwärmen (s. PrecipCompositor.primeD2), dann
             // erst ticken — sonst holt build() den Newton-Solver synchron nach.
             void (async () => {
-              if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
-              await compositorRef.current.primeD2(partial);
+              if (!hdRef.current.on) {
+                if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
+                await compositorRef.current.primeD2(partial);
+              }
               setNowcastTick((t) => t + 1);
             })();
           }
@@ -2779,9 +2782,11 @@ export default function MapView({
     installStationsRef.current = installStationsLayer;
     // Niederschlag lazy: erst beim Aktivieren laden. Land-passende „jetzt"-
     // Quelle zuerst (schnell), ICON-D2-Forecast danach im Hintergrund.
+    // With HD the veil „Sicherheit" is the only reader of the ICON-D2 precipitation; switching it on runs this installer again.
+    const wantIconD2 = () => !hdRef.current.on || activeNowRef.current.has('confidence');
     installNowcastRef.current = async () => {
       await loadNowSource();
-      if (!iconD2Ref.current) void installIconD2();
+      if (!iconD2Ref.current && wantIconD2()) void installIconD2();
     };
     installCloudsRef.current = installClouds;
     // Testmodus: der ICON-D2-Niederschlag-Forecast allein (ohne Radar-Reload) —
@@ -2806,7 +2811,10 @@ export default function MapView({
     // beheben das und sind konsistent mit t10/t11 (die schon nur auf die Ref gaten).
     const refreshIconD2Layers = async () => {
       const jobs: Array<() => Promise<void>> = [];
-      if (iconD2Ref.current) jobs.push(installIconD2);
+      if (iconD2Ref.current) {
+        if (wantIconD2()) jobs.push(installIconD2);
+        else iconD2Ref.current = null;   // not refreshed while unread ⇒ loaded afresh when the veil comes back
+      }
       if (iconD2CloudsRef.current) jobs.push(installClouds);
       if (iconD2WindRef.current) jobs.push(installWind);
       if (iconD2TempRef.current) jobs.push(installTemp);
@@ -3842,10 +3850,9 @@ export default function MapView({
     // „Niederschlag · jetzt–2 h" = rein gemessenes Radar/Nowcast (Jan 2026-07-24):
     // der RainLayer ist IMMER die Quelle (auch im Fusion-Modus) — die Modell-/
     // Fusionshälfte ist draußen, also KEIN Zurücktreten vor `precip-forecast` mehr.
-    if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
     // Phase HD-1 (`audit/radar-hochaufloesung.md` §5): with the switch, the three native layers get the SAME frames the
     // composite picks (`pickCompositeFrames`), each on its own grid with its ownership mask; a missing source hides its
-    // layer. The composite below keeps running unchanged (it is the named fallback and feeds nothing else here).
+    // layer. The composite is built only without HD (`?hd=0`) — with HD its layer is invisible and nothing else reads it.
     const hd = hdRef.current;
     // Phase RS: with the edge rule, rain on one side only is not faded in through small bytes (= light-rain classes on the log plane).
     const mixHd = hdEdgeRef.current === 'off' ? lerpValues : lerpValuesWet;
@@ -4014,39 +4021,41 @@ export default function MapView({
       (w.__pfDraw ??= []).push({ t: Math.round(performance.now()), profile: !!profile, timeMs: timeMs ?? null, tMs, rv: !!nowcastRef.current, early: !!earlyRvRef.current, tick: nowcastTick, active: [...active].join(',') });
     }
     if (profile && tMs != null) {
-      const compositor = compositorRef.current;
-      const cache = profileFramesRef.current;
-      const frameAt = (ms: number): CompositeFrame => {
-        const hit = cache.get(ms);
-        if (hit) return hit;
-        const now = Date.now();
-        const input = radarProfileComposite(ms, now, {
-          rv: rvFor(true), inca: incaGridRef.current, rzc: meteoRadarRef.current,
-          rvPast: radarPast?.rv ?? null, rzcPast: radarPast?.rzc ?? null,
-          rzcNc: rzcNcRef.current, inca5: inca5Ref.current,
-        });
-        const f = compositor.build(input.h, input.sources, now);
-        cache.set(ms, f);
-        while (cache.size > 6) { const oldest = cache.keys().next().value; if (oldest === undefined) break; cache.delete(oldest); }
-        return f;
-      };
       const tb = timeBracket;
       const q = tb ? morphStep(tb.frac) : 0;
-      let shown: CompositeFrame;
-      if (tb && tb.bMs !== tb.aMs && q > 0 && q < 1) {
-        const a = frameAt(tb.aMs), b = frameAt(tb.bMs);
-        let buf = profileMorphBufRef.current;
-        if (!buf || buf.length !== a.values.length) { buf = new Uint8Array(a.values.length); profileMorphBufRef.current = buf; }
-        shown = { ...a, values: lerpValues(a.values, b.values, q, buf) };
-      } else {
-        shown = frameAt(tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs);
+      if (!hd.on) {
+        const compositor = (compositorRef.current ??= new PrecipCompositor());
+        const cache = profileFramesRef.current;
+        const frameAt = (ms: number): CompositeFrame => {
+          const hit = cache.get(ms);
+          if (hit) return hit;
+          const now = Date.now();
+          const input = radarProfileComposite(ms, now, {
+            rv: rvFor(true), inca: incaGridRef.current, rzc: meteoRadarRef.current,
+            rvPast: radarPast?.rv ?? null, rzcPast: radarPast?.rzc ?? null,
+            rzcNc: rzcNcRef.current, inca5: inca5Ref.current,
+          });
+          const f = compositor.build(input.h, input.sources, now);
+          cache.set(ms, f);
+          while (cache.size > 6) { const oldest = cache.keys().next().value; if (oldest === undefined) break; cache.delete(oldest); }
+          return f;
+        };
+        let shown: CompositeFrame;
+        if (tb && tb.bMs !== tb.aMs && q > 0 && q < 1) {
+          const a = frameAt(tb.aMs), b = frameAt(tb.bMs);
+          let buf = profileMorphBufRef.current;
+          if (!buf || buf.length !== a.values.length) { buf = new Uint8Array(a.values.length); profileMorphBufRef.current = buf; }
+          shown = { ...a, values: lerpValues(a.values, b.values, q, buf) };
+        } else {
+          shown = frameAt(tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs);
+        }
+        // Ein Mesh für alle Profil-Frames: der RainLayer baut die Geometrie nur bei neuer Mesh-Referenz neu.
+        const mesh = (profileMeshRef.current ??= shown.warpLnglat);
+        rain.setFrame({
+          values: shown.values, width: shown.width, height: shown.height, corners: shown.corners,
+          warpLnglat: mesh, warpN: shown.warpN, warpRows: shown.warpRows,
+        });
       }
-      // Ein Mesh für alle Profil-Frames: der RainLayer baut die Geometrie nur bei neuer Mesh-Referenz neu.
-      const mesh = (profileMeshRef.current ??= shown.warpLnglat);
-      rain.setFrame({
-        values: shown.values, width: shown.width, height: shown.height, corners: shown.corners,
-        warpLnglat: mesh, warpN: shown.warpN, warpRows: shown.warpRows,
-      });
       // Phase HD-1: the same validity times on the native grids; the morph mixes per source (both frames present),
       // a source present on one side only is shown as it is (no fade against nothing).
       if (hd.on) {
@@ -4158,16 +4167,17 @@ export default function MapView({
     // lag bis 30 km zu weit nördlich (§14 `audit/karten-layer-verortung.md`).
     // Phase NC: AT/CH by validity time (now + h) from the derived products when they are there.
     const mapSources = { rv: rvFor(forecastHour === 0), inca: incaGridRef.current, rzc: meteoRadarRef.current, rzcNc: rzcNcRef.current, inca5: inca5Ref.current };
-    const frame = compositorRef.current.build(forecastHour, mapSources, Date.now());
-    rain.setFrame({
-      values: frame.values, width: frame.width, height: frame.height, corners: frame.corners,
-      warpLnglat: frame.warpLnglat, warpN: frame.warpN, warpRows: frame.warpRows,
-    });
-    if (hd.on) syncHd(pickCompositeFrames(forecastHour, mapSources, Date.now()));
-    // Phase R250: only the analysis (slider at „jetzt") is an RV analysis ⇒ tiles; every other hour stays 1 km.
     if (hd.on) {
       const pw = pickCompositeFrames(forecastHour, mapSources, Date.now());
+      syncHd(pw);
+      // Phase R250: only the analysis (slider at „jetzt") is an RV analysis ⇒ tiles; every other hour stays 1 km.
       syncHd250(pw.rv, pw.rv, 0);
+    } else {
+      const frame = (compositorRef.current ??= new PrecipCompositor()).build(forecastHour, mapSources, Date.now());
+      rain.setFrame({
+        values: frame.values, width: frame.width, height: frame.height, corners: frame.corners,
+        warpLnglat: frame.warpLnglat, warpN: frame.warpN, warpRows: frame.warpRows,
+      });
     }
     // Phase RR: `timeMs`/`profileMorphKey`/`radarPast` ändern sich nur im Profil — ohne Profil keine zusätzlichen Läufe.
     // Phase HD-4: `hdFlowTick` tickt nur, wenn ein Bewegungsfeld fertig ist (nur mit `?hdmorph=1`).
@@ -4951,7 +4961,7 @@ export default function MapView({
     if (active.has('snow')) void installSnowRef.current?.();
     if (active.has('rotation')) void installRotationRef.current?.();
     if (active.has('clouds')) void installCloudsRef.current?.();
-    if (active.has('nowcast')) void installIconD2Ref.current?.();
+    if (active.has('nowcast') && (!hdRef.current.on || active.has('confidence'))) void installIconD2Ref.current?.();
   }, [forecastHour, active]);
 
   // Slider-Grenzen: eingebettet auf das Eventfenster des gewählten Tages begrenzt
