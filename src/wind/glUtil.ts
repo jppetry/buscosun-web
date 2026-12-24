@@ -94,15 +94,15 @@ export function createTexture(
   return texture;
 }
 
+const HALF_F = new Float32Array(1), HALF_I = new Int32Array(HALF_F.buffer);   // one pair for all calls of `floatToHalf`
+
 /** IEEE-754 float → half-float (Uint16) Bit-Muster. Für HALF_FLOAT-Uploads,
  *  da WebGL1 keine Float32→Half-Konvertierung beim Upload macht. Rein
  *  arithmetisch (kein DOM/GL) → sicher auch in einem Worker aufrufbar
  *  (s. windBlendRefine.ts). */
 export function floatToHalf(val: number): number {
-  const f = new Float32Array(1);
-  const i = new Int32Array(f.buffer);
-  f[0] = val;
-  const x = i[0];
+  HALF_F[0] = val;
+  const x = HALF_I[0];
   const sign = (x >> 16) & 0x8000;
   let exp = ((x >> 23) & 0xff) - 127 + 15;
   let mant = x & 0x7fffff;
@@ -215,27 +215,6 @@ export function uploadPackedTexture(
   }
   gl.bindTexture(gl.TEXTURE_2D, null);
   return texture;
-}
-
-/**
- * Lädt ein Float-Datenfeld (RGBA, Werte i. d. R. normiert 0..1) als Textur hoch.
- * Bevorzugt HALF_FLOAT (kontinuierliche Werte, halber Speicher), fällt auf FLOAT
- * und zuletzt auf UNSIGNED_BYTE (8-bit, quantisiert) zurück, je nach
- * Extension-Verfügbarkeit. Für die Wind-Engine: kontinuierliche Geschwindigkeit
- * statt 256 Stufen.
- */
-export function createDataTexture(
-  gl: WebGLRenderingContext,
-  filter: number,
-  rgbaFloats: Float32Array,
-  width: number,
-  height: number,
-  out?: DataTextureFormat,
-): WebGLTexture {
-  const kind = pickWindTextureKind(gl, filter === gl.LINEAR);
-  const packed = packRgbaFloats(rgbaFloats, kind);
-  if (out) out.kind = packed.kind;
-  return uploadPackedTexture(gl, filter, packed, width, height);
 }
 
 export function bindTexture(gl: WebGLRenderingContext, texture: WebGLTexture, unit: number) {

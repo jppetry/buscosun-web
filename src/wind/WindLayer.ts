@@ -4,7 +4,6 @@ import {
   bindFramebuffer,
   bindTexture,
   createBuffer,
-  createDataTexture,
   createIndexBuffer,
   createProgram,
   createTexture,
@@ -18,7 +17,7 @@ import {
 import { equiFootprintMesh, mercatorOf, mercYTable, MERC_TABLE_DIM } from '../scalar/quadWarpMesh';
 import { drawFrag, drawVert, drawVertProjected, heatmapFrag, heatmapVert, heatmapVertProjected, quadVert, screenFrag, segDrawFrag, segDrawVert, segDrawVertProjected, updateFrag } from './shaders';
 import { FrameGovernor, readDeviceCaps, initialTier, tierToLevelIndex, type DeviceCaps } from './perfGovernor';
-import { refineNormalizedUV } from './windRefine';
+import { packRefined, refineNormalizedUV, type RefinedUV } from './windRefine';
 import { lookupZoomTable, makeSegmentPreset, type SegmentPreset, type WindParticleStyle } from './particlePreset';
 import {
   advectionStepScale,
@@ -1404,8 +1403,10 @@ export class WindLayer implements CustomLayerInterface {
     // CPU und laden es als HALF_FLOAT hoch — das entfernt die blockigen
     // 1°-Stufen und gibt der Strömung den weichen nullschool-Charakter. Fällt bei
     // fehlender Float-Extension automatisch auf 8-bit zurück.
-    const { rgba, width, height } = this.decodeAndRefine(image, meta);
-    this.windTexture = createDataTexture(gl, gl.LINEAR, rgba, width, height, this._windTexFormat);
+    const refined = this.decodeAndRefine(image, meta);
+    const { width, height } = refined;
+    this._windTexFormat.kind = pickWindTextureKind(gl, true);
+    this.windTexture = uploadPackedTexture(gl, gl.LINEAR, packRefined(refined, this._windTexFormat.kind), width, height);
 
     this.windData = {
       ...meta,
@@ -1482,7 +1483,7 @@ export class WindLayer implements CustomLayerInterface {
   private decodeAndRefine(
     image: HTMLImageElement | HTMLCanvasElement,
     meta: WindMeta,
-  ): { rgba: Float32Array; width: number; height: number } {
+  ): RefinedUV {
     const sw = meta.width;
     const sh = meta.height;
     const cv = document.createElement('canvas');

@@ -8,11 +8,20 @@
  * einzige Implementierung statt zweier, die auseinanderdriften könnten.
  */
 
+import { packRgbaFloats, type DataTextureFormat, type PackedTexture } from './glUtil';
+
 export interface RefinedUV {
   /** RGBA-Floats (R=u, G=v normiert [0,1], B=0, A=1) für den Textur-Upload. */
   rgba: Float32Array;
   width: number;
   height: number;
+  /** Only without upsampling: the same field as 8-bit RGBA, R and G taken over as they came (what `rgba` packs to). */
+  bytes?: Uint8Array;
+}
+
+/** The refined field in the texture format of the GPU; an 8-bit texture takes the source bytes without the way over floats. */
+export function packRefined(r: RefinedUV, kind: DataTextureFormat['kind']): PackedTexture {
+  return kind === 'byte' && r.bytes ? { kind, data: r.bytes } : packRgbaFloats(r.rgba, kind);
 }
 
 /**
@@ -20,6 +29,19 @@ export interface RefinedUV {
  * `upsample`: CPU-Upsampling-Faktor vor dem Textur-Upload (1 = aus).
  */
 export function refineNormalizedUV(
+  px: Uint8ClampedArray | Uint8Array,
+  sw: number,
+  sh: number,
+  upsample: number,
+): RefinedUV {
+  if (Math.max(1, Math.min(4, Math.round(upsample))) !== 1) return refineFloats(px, sw, sh, upsample);
+  const bytes = new Uint8Array(sw * sh * 4);
+  for (let i = 0; i < bytes.length; i += 4) { bytes[i] = px[i]; bytes[i + 1] = px[i + 1]; bytes[i + 3] = 255; }
+  let rgba: Float32Array | null = null;   // only for a float texture
+  return { bytes, width: sw, height: sh, get rgba() { return (rgba ??= refineFloats(px, sw, sh, 1).rgba); } };
+}
+
+function refineFloats(
   px: Uint8ClampedArray | Uint8Array,
   sw: number,
   sh: number,
