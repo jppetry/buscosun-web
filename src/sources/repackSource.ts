@@ -80,6 +80,22 @@ export const REPACK_FAMILIES = {
   cape:        { channels: 1, vMin: 0,             vMax: CAPE_MAX,    fullRes: true },
 } as const;
 export type RepackFamily = keyof typeof REPACK_FAMILIES;
+/**
+ * The families of the second producer pass — mirror of `EXTRA_FAMILIES` in `scripts/lib/repackManifest.mjs`. Every picture
+ * has an alpha channel (0 = no value). They exist in `index.json` only (no GRIB way behind them). `vMin`/`vMax` as above:
+ * another scale in the index means producer and client drifted apart, and the entry is refused.
+ */
+export const REPACK_EXTRA_FAMILIES = {
+  clouds:  { channels: 4, vMin: 0,  vMax: 100 },
+  wind850: { channels: 4 },
+  wind700: { channels: 4 },
+  wind500: { channels: 4 },
+  smi9:    { channels: 2, vMin: -1, vMax: 1.55 },
+  smi81:   { channels: 2, vMin: -1, vMax: 1.55 },
+  /** ICON-EU (Europe): the entry names its own run. */
+  relhum:  { channels: 2, vMin: 0,  vMax: 100 },
+} as const;
+export type RepackExtraFamily = keyof typeof REPACK_EXTRA_FAMILIES;
 /** Die Ein-Kanal-Familien auf dem Anzeigeraster (Grau+Alpha, `ScalarLayer`). */
 export type RepackScalarFamily = 'gust' | 'thunder' | 'rotation' | 'lightningfc' | 'snowDepth' | 'snowFresh';
 
@@ -1257,7 +1273,7 @@ export { repackRunFlagFrom, repackRunEnabled } from './liveManifest';
  */
 export function newestRunFromIndex(
   index: unknown,
-  family: RepackFamily,
+  family: RepackFamily | RepackExtraFamily,
   nowMs: number = Date.now(),
 ): RepackIndexRun | null {
   if (!index || typeof index !== 'object') return null;
@@ -1333,4 +1349,50 @@ export async function resolveRunFromRepackIndex(
     reportManifest(REPACK_INDEX_CDN_URL, stateFromUpdatedAt(atMs, Date.now()), atMs, true);
   }
   return run;
+}
+
+// ---------------------------------------------------------------------------
+// Extra families (`REPACK_EXTRA_FAMILIES`): run, grid and steps from `index.json`
+// ---------------------------------------------------------------------------
+
+export interface RepackExtraStep { step: number; file: string; uMin?: number; uMax?: number; vMin?: number; vMax?: number }
+export interface RepackExtraEntry {
+  /** The model run of the FIELD (for `relhum` the ICON-EU run, not the run of the folder). */
+  runAt: Date;
+  path: string;
+  grid: RepackGrid;
+  steps: RepackExtraStep[];
+}
+
+/** The newest entry of an extra family in the index, checked; `null` = not in the index (or not readable for this code). Pure. */
+export function extraEntryFromIndex(index: unknown, family: RepackExtraFamily, nowMs: number = Date.now()): RepackExtraEntry | null {
+  const run = newestRunFromIndex(index, family, nowMs);
+  if (!run) return null;
+  const entry = (index as { runs: Record<string, unknown>[] }).runs.find((r) => r?.run === run.runStr);
+  const fam = entry?.[family] as Record<string, unknown> | undefined;
+  const want = REPACK_EXTRA_FAMILIES[family] as { channels: number; vMin?: number; vMax?: number };
+  const grid = parseGrid(fam?.grid);
+  if (!entry || !fam || !grid || typeof entry.path !== 'string' || !PATH_RE.test(entry.path) || fam.channels !== want.channels) return null;
+  if (want.vMin !== undefined && (fam.vMin !== want.vMin || fam.vMax !== want.vMax)) return null;
+  const runAt = typeof fam.runAt === 'string' ? new Date(fam.runAt) : run.runAt;
+  if (Number.isNaN(runAt.getTime())) return null;
+  const steps = (fam.steps as RepackExtraStep[])
+    .filter((s) => Number.isInteger(s?.step) && typeof s.file === 'string' && FILE_RE.test(s.file))
+    .sort((a, b) => a.step - b.step);
+  return steps.length ? { runAt, path: entry.path, grid, steps } : null;
+}
+
+/** The entry from the shared index: `null` = the index was read and does not carry the field, `undefined` = no index (ask again). */
+export async function readExtraEntry(family: RepackExtraFamily): Promise<RepackExtraEntry | null | undefined> {
+  if (!repackUsable()) return undefined;
+  const index = await cdnIndex();
+  return index == null ? undefined : extraEntryFromIndex(index, family);
+}
+
+/** Picture of one step as RGBA (where alpha is 0 the whole pixel is 0). `null` = not loadable. */
+export async function loadExtraStep(entry: RepackExtraEntry, step: number, signal?: AbortSignal): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; info: RepackExtraStep } | null> {
+  const info = entry.steps.find((s) => s.step === step);
+  if (brokenNow() || !info) return null;
+  const img = await loadRgba(`${REPACK_CDN_BASE}/${entry.path}/${info.file}`, signal, entry.grid);
+  return img && { rgba: img.data, width: img.width, height: img.height, info };
 }

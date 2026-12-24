@@ -18,8 +18,8 @@
 
 import {
   repackEnabled, repackIndexEnabled, repackRunEnabled, repackStatus, retryRepackNow, preconnectDataCdn,
-  resolveRunFromRepackIndex, resolveRepackSection,
-  type RepackFamily, type RepackIndexRun, type RepackSection,
+  resolveRunFromRepackIndex, resolveRepackSection, readExtraEntry, REPACK_CONCURRENCY,
+  type RepackExtraEntry, type RepackExtraFamily, type RepackFamily, type RepackIndexRun, type RepackSection,
 } from './repackSource';
 
 /** Default of both switches (`d2dwd`, `precipdwd`): the DWD way is off. */
@@ -140,4 +140,35 @@ export async function pumpSteps(
     retryRepackNow();
     todo = missing.sort((a, b) => a - b);
   }
+}
+
+/**
+ * An extra family (clouds, upper wind, soil and air humidity): newest entry of the index, then the pictures of the steps
+ * `pick` chooses — with the attempts and pauses of the other repo readers. `loadOne` returns true when its frame is in.
+ * Throws `IconD2NotInRepo` when the field is not in the index, no longer reaches „now", or brought no picture at all.
+ */
+export async function loadExtraFamily(
+  family: RepackExtraFamily,
+  label: string,
+  pick: (steps: number[], runAt: Date) => number[],
+  loadOne: (entry: RepackExtraEntry, step: number) => Promise<boolean>,
+  signal?: AbortSignal,
+): Promise<RepackExtraEntry> {
+  preconnectDataCdn();
+  let entry: RepackExtraEntry | null | undefined;
+  for (let i = 0; i < D2_REPO_TRIES && entry === undefined; i++) {
+    if (i > 0) await pause(D2_REPO_RETRY_MS[Math.min(i - 1, D2_REPO_RETRY_MS.length - 1)], signal);
+    if (i > 0 || repackStatus().broken) retryRepackNow();
+    entry = await readExtraEntry(family);
+    if (signal?.aborted) throw abortErr(signal);
+  }
+  if (!entry) throw new IconD2NotInRepo(`${label}: ${entry === null ? 'nicht im Index' : 'Index nicht lesbar'}`);
+  const { runAt, steps } = entry;
+  if (runAt.getTime() + steps[steps.length - 1].step * 3_600_000 < Date.now()) throw new IconD2NotInRepo(`${label}: der Lauf deckt „jetzt" nicht mehr`);
+  const wanted = pick(steps.map((s) => s.step), runAt);
+  const found = entry;
+  const missing = await pumpSteps(wanted, (step) => loadOne(found, step), REPACK_CONCURRENCY, signal, label);
+  if (signal?.aborted) throw abortErr(signal);
+  if (missing.length >= wanted.length) throw new IconD2NotInRepo(`${label}: kein Bild lesbar`);
+  return entry;
 }

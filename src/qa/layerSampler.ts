@@ -69,6 +69,7 @@ export function sampleCloudsAt(cl: IconD2CloudStack | null, targetMs: number, lo
   const x = Math.min(f.width - 1, Math.max(0, Math.floor(fu * f.width)));
   const y = Math.min(f.height - 1, Math.max(0, Math.floor(fv * f.height)));
   const i = (y * f.width + x) * 4;
+  if (!f.values[i + 3]) return null;   // no value here
   return {
     low: Math.round((f.values[i] / 255) * 100),
     mid: Math.round((f.values[i + 1] / 255) * 100),

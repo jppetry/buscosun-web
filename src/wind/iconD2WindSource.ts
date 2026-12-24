@@ -136,7 +136,7 @@ function latToEquiY(lat: number): number { return (90 - lat) / 180; }
  *  willReadFrequently: jeder Frame wird potenziell mehrfach per getImageData
  *  zurückgelesen (Blend-Interpolation, decodeAndRefine) — ohne das Flag wählt
  *  Chrome eine GPU-backed Surface, die bei wiederholtem Readback stallt. */
-function rgbaToCanvas(rgba: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
+export function rgbaToCanvas(rgba: Uint8ClampedArray, w: number, h: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = w; canvas.height = h;
   canvas.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(rgba, w, h), 0, 0);

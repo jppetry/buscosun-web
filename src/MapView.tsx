@@ -59,7 +59,7 @@ import { fetchIconD2Wind, windFrameAtValidTimeAsync, loadWindNowCache, saveWindN
 import { frameAtValidTime, bracketAtValidTime } from './sources/frameAtValidTime';
 import { sampleTempAt, sampleGustAt, sampleWindAt, sampleCloudsAt, sampleDemAt } from './qa/layerSampler';
 import { runLayerQA, runSnowlineQA, type SampleApi } from './qa/layerQA';
-import { fetchIconEuPressureWind, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconEuPressureWind';
+import { fetchIconD2PressureWind, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconD2PressureWind';
 import { fetchIconD2Temp, fetchTempRunSpread, type IconD2Temp, type IconD2TempSpread } from './sources/iconD2TempSource';
 import { CITY_TEMPS_ON, CITY_TEMPS_REFRESH_MS, cityTempAt, cityTempsFresh, loadCityTemps, type CityTemps } from './sources/cityTemps';
 import { fetchIconD2Gust, type IconD2Gust } from './sources/iconD2GustSource';
@@ -4269,7 +4269,7 @@ export default function MapView({
       if (!euWindRef.current[windLevel]) {
         updateStatus('wind', {});
         try {
-          const wd = await fetchIconEuPressureWind(windLevel, undefined, (partial) => {
+          const wd = await fetchIconD2PressureWind(windLevel, undefined, (partial) => {
             if (cancelled || windLevelRef.current !== windLevel) return;
             euWindRef.current[windLevel] = partial;
             setNowcastTick((t) => t + 1);
