@@ -213,7 +213,7 @@ add('A19 Kill-Switch: Query schlägt Speicher in beide Richtungen; default an',
   const rad = readFileSync(resolve('src/sources/radolan.ts'), 'utf8');
   const wrk = readFileSync(resolve('src/sources/radolanWorker.ts'), 'utf8');
   add('A30 RV-Bildweg dekodiert off-main (Worker), mit Hauptthread-Rückfall',
-    /decodeGrayPngsOffMain\(/.test(rad) && /rwInit\(\);[\s\S]{0,200}return onMain\(\)/.test(rad)
+    /planes\[i\] = decodeRadarPng\(buf, dual/.test(rad) && /rwInit\(\);[\s\S]{0,200}return onMain\(\)/.test(rad)
     && /w\.postMessage\(\{ id, pngs \}/.test(rad));
   add('A31 Worker kennt beide Aufträge (tarBuf und pngs) und transferiert die Werte',
     /pngs\?:/.test(wrk) && /decodeGrayPng\(/.test(wrk) && /decodeRvTar\(/.test(wrk)

@@ -1680,15 +1680,17 @@ export default function MapView({
       return parts;
     });
     map.once('load', () => loadTimes.drawn('map'));
+    let onRadarDrawn: ((c: 'DE' | 'AT' | 'CH') => void) | null = null;   // `loadNowSource` waits for the own country's first picture
+    const radarDrawn = (c: 'DE' | 'AT' | 'CH') => { loadTimes.drawn(c); onRadarDrawn?.(c); };
     wind.onDraw = () => { loadTimes.drawn('wind'); wind.onDraw = null; };
     if (hd.on) {
-      (['DE', 'AT', 'CH'] as const).forEach((c, i) => { const l = hdLayers[i]; l.onDraw = () => { loadTimes.drawn(c); l.onDraw = null; }; });
+      (['DE', 'AT', 'CH'] as const).forEach((c, i) => { const l = hdLayers[i]; l.onDraw = () => { radarDrawn(c); l.onDraw = null; }; });
     } else {
       // The composite carries all three radars in one picture: a country counts once its source is there.
       rainLayer.onDraw = () => {
-        if (nowcastRef.current || earlyRvRef.current) loadTimes.drawn('DE');
-        if (incaGridRef.current) loadTimes.drawn('AT');
-        if (meteoRadarRef.current) loadTimes.drawn('CH');
+        if (nowcastRef.current || earlyRvRef.current) radarDrawn('DE');
+        if (incaGridRef.current) radarDrawn('AT');
+        if (meteoRadarRef.current) radarDrawn('CH');
         if (loadTimes.done) rainLayer.onDraw = null;
       };
     }
@@ -2377,8 +2379,13 @@ export default function MapView({
       // ND-4: the small GeoSphere `/metadata` call (1,4 s TTFB measured) starts now, next to the own radar, instead of
       // serially after it — another host, no bytes on the CDN line; the AT reader consumes the running answer.
       if (own !== 'AT' && !incaGridRef.current) warmIncaMeta('low');
-      await Promise.allSettled([jobs[own]()].filter(Boolean) as Promise<void>[]);
-      await Promise.allSettled((Object.keys(jobs) as Array<keyof typeof jobs>).filter((c) => c !== own).map((c) => jobs[c]()).filter(Boolean) as Promise<void>[]);
+      // The neighbours start with the first own picture on the map (not after the whole own forecast); without one — the own
+      // radar failed, the layer is hidden, the tab is in the background — when the own load is through.
+      const drawn = new Promise<void>((resolve) => { onRadarDrawn = (c) => { if (c === own) resolve(); }; });
+      const ownJob = jobs[own]();
+      await Promise.race([Promise.resolve(ownJob), drawn]);
+      onRadarDrawn = null;
+      await Promise.allSettled((Object.keys(jobs) as Array<keyof typeof jobs>).filter((c) => c !== own).map((c) => jobs[c]()).concat(ownJob).filter(Boolean) as Promise<void>[]);
       setCompositeStatus();
     };
     // Refresh-Intervall: alle bereits geladenen Quellen erneuern.
