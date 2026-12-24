@@ -69,6 +69,10 @@
  *                  dann Schritt für Schritt rechnen, sobald die Dateien liegen —
  *                  Listing alle REPACK_POLL_SEC (30), höchstens REPACK_WAIT_SEC.
  *                  Default 0 = alles rechnen, was jetzt gelistet ist.
+ *   REPACK_EXTRA   `1` ⇒ rechnet NUR die Zusatzfelder (`EXTRA_FAMILIES`: Wolken, Höhenwind) für einen schon
+ *                  veröffentlichten Lauf nach `runs/<lauf>/repack-extra.json`. Ohne die Variable gibt es sie nicht.
+ *   REPACK_BASE    nur mit REPACK_EXTRA: der veröffentlichte Baum (`index.json`, `runs/`) — jüngster Lauf und Bestand.
+ *                  Ohne sie nur Probelauf (die Liste liegt dann an der Wurzel von REPACK_OUT).
  *   REPACK_BZIP2   BW-9 V1: `1` ⇒ `bzip2`-Binary statt pure-JS (JS bleibt Fallback).
  *   REPACK_FETCH_PAR  BW-9 A: parallele DWD-Abrufe des Prefetch-Pools. Default 6.
  *   DWD_BASE       Default https://opendata.dwd.de/weather/nwp/icon-d2/grib
@@ -97,7 +101,7 @@ import {
 import { decodeGridStep, decodeGridField } from '../src/sources/gribGridDecode.ts';
 import { PRECIP_VMAX, CAPE_MAX } from '../src/scalar/RainLayer.ts';
 import { encodePng, decodePng } from './lib/png.mjs';
-import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS } from './lib/repackManifest.mjs';
+import { RUNS_DIR, HSURF_FILE, FAMILIES, FAMILY_KEYS, EXTRA_FAMILIES, EXTRA_FAMILY_KEYS, EXTRA_FILE } from './lib/repackManifest.mjs';
 
 // bz2: geteilter Weg in `scripts/lib/bz2.mjs` (RD3 herausgeloest; Binary-Flag
 // REPACK_BZIP2=1, Datei-weiser JS-Rueckfall). Re-Export, damit `verify:repack`
@@ -256,11 +260,11 @@ export const urls = { step: stepUrl, invariant: invariantUrl };
  * ab, obwohl jedes einzelne binnen einer Sekunde durchgeht. Deshalb außerdem
  * gedeckelte Parallelität in `familySteps`.
  */
-async function listSteps(run, param, tries = 3) {
+async function listSteps(run, param, tries = 3, where = undefined) {
   const hh = run.slice(8, 10);
   let res = null;
   for (let attempt = 1; attempt <= tries; attempt++) {
-    try { res = await fetch(REPACK_V1 ? v1StepsDir(run, param) : `${DWD_BASE}/${hh}/${param}/`); break; } catch (e) {
+    try { res = await fetch(REPACK_V1 ? v1StepsDir(run, param, where) : `${DWD_BASE}/${hh}/${param}/`); break; } catch (e) {
       if (attempt === tries) throw e;
       await new Promise((r) => setTimeout(r, 500 * 3 ** (attempt - 1)));
     }
@@ -595,7 +599,126 @@ function haveFromEnv(env = process.env) {
   return have;
 }
 
+/** Gitter eines abgetasteten Bilds. */
+function gridOf(field, ss) {
+  // Die Ecken der ABGETASTETEN Punkte, nicht des nativen Gitters (KL3) —
+  // dieselbe Funktion, die der Client für seine uvBounds benutzt.
+  const c = subsampledCorners(field, ss);
+  return {
+    ni: field.ni, nj: field.nj, ss,
+    width: Math.ceil(field.ni / ss), height: Math.ceil(field.nj / ss),
+    corners: { nw: c[0], ne: c[1], se: c[2], sw: c[3] },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Zusatzfelder (REPACK_EXTRA=1): eigener Durchgang NACH der Veröffentlichung der Familien oben
+// ---------------------------------------------------------------------------
+
+/** Abgetastetes, nach Norden gedrehtes Bild: `px(k, o)` füllt `out` ab Byte `o` aus Quellzelle `k` (dieselbe Abtastung wie `buildTempRgba`). */
+function packSampled(field, ss, channels, px) {
+  const { ni, nj } = field;
+  const width = Math.ceil(ni / ss), height = Math.ceil(nj / ss);
+  const out = new Uint8Array(width * height * channels);
+  for (let jj = 0; jj < height; jj++) {
+    const sj = Math.min(nj - 1, jj * ss), y = height - 1 - jj;
+    for (let ii = 0; ii < width; ii++) px(sj * ni + Math.min(ni - 1, ii * ss), (y * width + ii) * channels, out);
+  }
+  return { png: encodePng(width, height, out, channels), width, height };
+}
+const byteOf = (v, vMin, vMax) => Math.max(0, Math.min(255, Math.round(((v - vMin) / (vMax - vMin)) * 255)));
+
+/** Ein Schritt je Zusatzfamilie: dekodierte Felder in der Reihenfolge von `params` → `{ png, extra }` (`extra` = Schlüssel des Schritts). */
+const EXTRA_BUILDERS = {
+  /** R tief, G mittel, B hoch (0–100 % auf 0–255), A = 0 ohne Wert. */
+  clouds: ([lo, mid, hi], ss) => packSampled(lo, ss, 4, (k, o, out) => {
+    const v = [lo.values[k], mid.values[k], hi.values[k]];
+    if (!v.every(Number.isFinite)) return;
+    for (let c = 0; c < 3; c++) out[o + c] = byteOf(v[c], 0, 100);
+    out[o + 3] = 255;
+  }),
+  /** Wie `wind` (R = u, G = v, Normierung je Schritt), dazu A = 0 ohne Wert. */
+  wind: ([u, v], ss) => {
+    const b = buildWindRgba(u, v, TARGET_WIDTH);
+    const r = packSampled(u, ss, 4, (k, o, out) => {
+      if (!Number.isFinite(u.values[k]) || !Number.isFinite(v.values[k])) return;
+      out[o] = b.rgba[o]; out[o + 1] = b.rgba[o + 1]; out[o + 3] = 255;
+    });
+    return { ...r, extra: { uMin: b.uMin, uMax: b.uMax, vMin: b.vMin, vMax: b.vMax } };
+  },
+};
+const extraBuilder = (f) => EXTRA_BUILDERS[f] ?? EXTRA_BUILDERS[f.replace(/\d+$/, '')];
+/** Eintragsköpfe mit fester Skala. */
+const EXTRA_SCALE = { clouds: { vMin: 0, vMax: 100 } };
+
+const rangeOf = (values) => {
+  let lo = Infinity, hi = -Infinity, n = 0;
+  for (const v of values) if (Number.isFinite(v)) { n++; if (v < lo) lo = v; if (v > hi) hi = v; }
+  return `${lo.toFixed(2)}…${hi.toFixed(2)} (${((100 * n) / values.length).toFixed(0)} % belegt)`;
+};
+
+async function mainExtra() {
+  if (!REPACK_V1) throw new Error('REPACK_EXTRA braucht den neuen DWD-Baum (REPACK_DWD_V1 nicht 0)');
+  const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
+  const base = process.env.REPACK_BASE ? resolve(process.env.REPACK_BASE) : null;
+  const run = process.env.REPACK_RUN || (base ? readJson(join(base, 'index.json'))?.runs?.[0]?.run : (await findLatestRun()).run);
+  if (!run) throw new Error(`kein veröffentlichter Lauf in ${base}`);
+  // Zusatzfelder hängen an einem veröffentlichten Lauf: ohne dessen `repack.json` gäbe es keinen Indexeintrag.
+  if (base && !existsSync(join(base, RUNS_DIR, run, 'repack.json'))) throw new Error(`Lauf ${run} liegt nicht in ${base}`);
+  const prev = (base && readJson(join(base, RUNS_DIR, run, EXTRA_FILE))) || {};
+  const manifest = { schema: 1, run, runAt: parseRunStr(run).toISOString(), source: DWD_V1_BASE, license: 'DWD ICON, CC BY 4.0' };
+  const only = process.env.REPACK_STEPS ? process.env.REPACK_STEPS.split(',').map(Number) : null;
+  const dir = join(OUT_DIR, RUNS_DIR, run);
+  mkdirSync(dir, { recursive: true });
+  if (!pool) pool = createFetchPool();
+
+  // Erst die Schrittlisten aller Felder, dann alles vorausholen, was noch nicht abliegt.
+  const plan = [];
+  for (const f of EXTRA_FAMILY_KEYS) {
+    if (prev[f]) manifest[f] = prev[f];
+    if (ONLY && !ONLY.includes(f)) continue;
+    const fam = EXTRA_FAMILIES[f], where = { level: fam.level };
+    try {
+      const lists = await Promise.all(fam.params.map((p) => listSteps(run, p, 3, where)));
+      const have = new Set((prev[f]?.steps ?? []).map((s) => s.step));
+      const todo = lists[0].filter((s) => s >= fam.minStep && s <= fam.maxStep && lists.every((l) => l.includes(s)) && !have.has(s) && (!only || only.includes(s)));
+      const urlsOf = (step) => fam.params.map((p) => v1StepUrl(run, p, step, where));
+      plan.push({ f, fam, todo, urlsOf });
+    } catch (e) { log(`  ${f} FEHLT — ${e.message}`); }
+  }
+  for (const { todo, urlsOf } of plan) pool.add(todo.flatMap(urlsOf));
+
+  let built = 0;
+  for (const { f, fam, todo, urlsOf } of plan) {
+    const entry = { channels: fam.channels, ...EXTRA_SCALE[f], grid: null, ...prev[f], steps: [...(prev[f]?.steps ?? [])] };
+    for (const step of todo) {
+      try {
+        const fields = await Promise.all(urlsOf(step).map(fetchField));
+        const ss = Math.max(1, Math.ceil(fields[0].ni / TARGET_WIDTH));
+        const r = extraBuilder(f)(fields, ss);
+        entry.grid ??= gridOf(fields[0], ss);
+        const file = `${fam.file}-${pad3(step)}.png`;
+        writeFileSync(join(dir, file), r.png);
+        entry.steps.push({ step, file, bytes: r.png.length, ...r.extra });
+        built++;
+        log(`  ${f} ${pad3(step)} → ${(r.png.length / 1024).toFixed(0)} KB · ${fam.params.map((p, i) => `${p} ${rangeOf(fields[i].values)}`).join(' · ')}`);
+      } catch (e) { log(`  ${f} ${pad3(step)} FEHLT — ${e.message}`); }
+    }
+    entry.steps.sort((a, b) => a.step - b.step);
+    // Ein Feld ohne einen einzigen Schritt steht nicht im Index — der Rest läuft weiter.
+    if (entry.steps.length) manifest[f] = entry;
+    else log(`  ${f} ohne Schritte → fehlt im Index`);
+  }
+  // Ohne REPACK_BASE ist der Bestand unbekannt ⇒ Probelauf: die Liste liegt dann NICHT im Lauf-Verzeichnis und kann beim
+  // Ablegen keine vollständige überschreiben.
+  if (built) writeFileSync(join(base ? dir : OUT_DIR, EXTRA_FILE), JSON.stringify(manifest, null, 2) + '\n');
+  writeFileSync(join(OUT_DIR, 'state.json'), JSON.stringify(
+    { run, skipped: built === 0, reason: `Zusatzfelder ${run}: ${built} Schritte neu`, at: new Date().toISOString() }, null, 2) + '\n');
+  log(`Zusatzfelder ${run}: ${built} Schritte neu`);
+}
+
 async function main() {
+  if (process.env.REPACK_EXTRA === '1') return mainExtra();
   const t0 = Date.now();
   // WH: `REPACK_WIND_HD=0` leaves the full-resolution wind out (the client then reads `wind` as before).
   const families = (ONLY ? FAMILY_KEYS.filter((f) => ONLY.includes(f)) : [...FAMILY_KEYS]).filter((f) => !FAMILIES[f].hd || process.env.REPACK_WIND_HD !== '0');
@@ -696,16 +819,6 @@ async function main() {
 
   let gribBytes = 0, pngBytes = 0;
 
-  const gridOf = (field, ss) => {
-    // Die Ecken der ABGETASTETEN Punkte, nicht des nativen Gitters (KL3) —
-    // dieselbe Funktion, die der Client für seine uvBounds benutzt.
-    const c = subsampledCorners(field, ss);
-    return {
-      ni: field.ni, nj: field.nj, ss,
-      width: Math.ceil(field.ni / ss), height: Math.ceil(field.nj / ss),
-      corners: { nw: c[0], ne: c[1], se: c[2], sw: c[3] },
-    };
-  };
   const noteGrid = (field) => {
     if (manifest.grid) return;
     manifest.grid = gridOf(field, Math.max(1, Math.ceil(field.ni / TARGET_WIDTH)));

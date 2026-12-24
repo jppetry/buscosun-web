@@ -24,8 +24,10 @@ export const ICON_D2_REGULAR = Object.freeze({
 
 const pad3 = (n) => String(n).padStart(3, '0');
 export const v1IsoRun = (run) => `${run.slice(0, 4)}-${run.slice(4, 6)}-${run.slice(6, 8)}T${run.slice(8, 10)}%3A00`;
-export const v1StepUrl = (run, param, step) => `${DWD_V1_BASE}/icon-d2/p/${param.toUpperCase()}/r/${v1IsoRun(run)}/s/PT${pad3(step)}H00M.grib2`;
-export const v1StepsDir = (run, param) => `${DWD_V1_BASE}/icon-d2/p/${param.toUpperCase()}/r/${v1IsoRun(run)}/s/`;
+/** `level` (optional): `{ lvt, lv }` = Schichttyp und Wert im neuen Baum, z. B. Druckfläche `{ lvt: 100, lv: '85000' }` (Pa). */
+export const v1StepsDir = (run, param, { model = 'icon-d2', level = null } = {}) =>
+  `${DWD_V1_BASE}/${model}/p/${param.toUpperCase()}${level ? `/lvt1/${level.lvt}/lv1/${level.lv}` : ''}/r/${v1IsoRun(run)}/s/`;
+export const v1StepUrl = (run, param, step, where) => `${v1StepsDir(run, param, where)}PT${pad3(step)}H00M.grib2`;
 export const isV1Url = (url) => url.startsWith(`${DWD_V1_BASE}/`);
 /** Lauf-ID aus einer v1-URL (`…/r/2026-11-29T12%3A00/…` → `2026112912`). */
 export function runOfV1Url(url) {

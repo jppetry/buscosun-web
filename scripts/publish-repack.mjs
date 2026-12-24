@@ -72,7 +72,7 @@ import {
 } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { RUNS_DIR, HSURF_FILE, CDN_BASE, indexEntry, SCHEMA, purgeIndexUntilFresh, RUN_POINTER_FILE, runPointerUrl, warmUrlsFor, warmCdnFiles } from './lib/repackManifest.mjs';
+import { RUNS_DIR, HSURF_FILE, CDN_BASE, indexEntry, EXTRA_FILE, SCHEMA, purgeIndexUntilFresh, RUN_POINTER_FILE, runPointerUrl, warmUrlsFor, warmCdnFiles } from './lib/repackManifest.mjs';
 
 const OUT_DIR = resolve(process.env.REPACK_OUT || 'data/repack');
 const REPO = process.env.REPACK_REPO || 'https://github.com/jppetry/buscosun-data.git';
@@ -291,7 +291,10 @@ async function main() {
       source: 'Deutscher Wetterdienst, ICON-D2 (opendata.dwd.de), CC BY 4.0',
       producer: 'buscosun-web/scripts/repack-icon-d2.mjs',
       keep: KEEP,
-      runs: kept.map((run) => indexEntry(JSON.parse(readFileSync(join(WORK, RUNS_DIR, run, 'repack.json'), 'utf8')))),
+      runs: kept.map((run) => {
+        const read = (f) => JSON.parse(readFileSync(join(WORK, RUNS_DIR, run, f), 'utf8'));
+        return indexEntry(read('repack.json'), existsSync(join(WORK, RUNS_DIR, run, EXTRA_FILE)) ? read(EXTRA_FILE) : null);
+      }),
     };
     writeFileSync(join(WORK, 'index.json'), JSON.stringify(index, null, 2) + '\n');
     // BW-9: je Lauf ein ZEIGER `runs/<run>/index.json` = Commit + der Index-Eintrag

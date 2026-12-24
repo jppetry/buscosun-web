@@ -121,6 +121,25 @@ export const FAMILIES = Object.freeze({
   cape:        { manifest: 'grib', file: 'cape',      channels: 1, params: ['cape_ml'],                        minStep: 0, maxStep: 27, fullRes: true, kind: 'cape' },
 });
 export const FAMILY_KEYS = Object.freeze(Object.keys(FAMILIES));
+
+/**
+ * Extra families (`REPACK_EXTRA=1`): built in a SECOND pass, after the families above are published, and kept in their own
+ * file `runs/<run>/repack-extra.json` — `repack.json` and `FAMILIES` stay as they are. `index.json` carries both.
+ *   level   `{ lvt, lv }` of the new DWD tree (pressure in Pa, soil depth in m)
+ *   model   DWD model, default `icon-d2`; another model has its own run and grid in the entry (`run`, `runAt`, `grid`)
+ *   Every picture has an alpha channel: 0 = no value (never written as the value 0).
+ * The client mirrors the keys (`REPACK_EXTRA_FAMILIES` in `src/sources/repackSource.ts`).
+ */
+const uvAt = (lv) => ({ channels: 4, params: ['u', 'v'], level: { lvt: 100, lv }, minStep: 0, maxStep: 12 });
+export const EXTRA_FAMILIES = Object.freeze({
+  clouds:  { file: 'clouds', channels: 4, params: ['clcl', 'clcm', 'clch'], minStep: 0, maxStep: 12 },
+  wind850: { file: 'wind850', ...uvAt('85000') },
+  wind700: { file: 'wind700', ...uvAt('70000') },
+  wind500: { file: 'wind500', ...uvAt('50000') },
+});
+export const EXTRA_FAMILY_KEYS = Object.freeze(Object.keys(EXTRA_FAMILIES));
+/** The extra families of a run, next to its `repack.json`. */
+export const EXTRA_FILE = 'repack-extra.json';
 /** Familien je Manifest. Seit BW-13 trägt nur noch `latest-grib.json` einen Abschnitt;
  *  `wind` hat `manifest: null` und kommt ausschließlich über `index.json`. */
 export const familiesOf = (manifest) => FAMILY_KEYS.filter((f) => FAMILIES[f].manifest === manifest);
@@ -291,7 +310,7 @@ export async function warmCdnFiles(urls, {
  * Der Eintrag, den `index.json` je Lauf führt — die Producer-Ausgabe
  * (`repack.json`) ohne die Felder, die nur den Producer angehen.
  */
-export function indexEntry(runManifest) {
+export function indexEntry(runManifest, extra = null) {
   const m = runManifest;
   const entry = {
     run: m.run,
@@ -304,6 +323,7 @@ export function indexEntry(runManifest) {
   // über FAMILY_KEYS statt `wind`/`temp` wörtlich).
   for (const f of FAMILY_KEYS) if (m[f]) entry[f] = m[f];
   if (m.missing) entry.missing = m.missing;
+  for (const f of EXTRA_FAMILY_KEYS) if (extra?.run === m.run && extra[f]) entry[f] = extra[f];
   return entry;
 }
 
