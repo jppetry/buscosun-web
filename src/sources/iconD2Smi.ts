@@ -2,12 +2,9 @@
  * DWD ICON-D2 — **Bodenfeuchte-Index `smi`** als natives 2,2-km-Gitter.
  * Datenbasis des Waldbrand-Layers `fireSoilDryness` („Bodentrockenheit").
  *
- * Schwesterloader zu `iconD2Relhum.ts` (Luft-Trockenheit): dieselbe GRIB2-Kette,
- * dieselbe RGBA-Kodierung (R = Wert, A = Verfügbarkeitsmaske), dieselbe
- * gebündelte Nebenläufigkeit — aber aus dem **`soil-level`**-Baum statt aus
- * `single-level`, deshalb über `resolveLatestSoilRun`/`fetchSoilStepField`.
- *
- * Kein Warm-Cron (wie `relhum_2m`) → Directory-Scan, deshalb strikt **lazy**.
+ * Schwesterloader zu `iconD2Relhum.ts` (Luft-Trockenheit): fertige Bilder der
+ * Familien `smi9`/`smi81` aus dem Datenbaum (R2, `scripts/repack-icon-d2.mjs` mit
+ * `REPACK_EXTRA=1`), kein Abruf beim DWD. Grauwert → smi nach `REPACK_EXTRA_FAMILIES`.
  *
  * ── Was `smi` ist ───────────────────────────────────────────────────────────
  * Der Soil Moisture Index ist bereits normiert:
@@ -32,9 +29,9 @@
  *    Modellrandgebiet (151 528 Zellen, davon 0 über Land). Zusätzlich liegen
  *    **212 735** Zellen mit gültigem `smi` auf `soiltyp = 9` (Wasser) — ohne
  *    eigene Maske bekämen Nord- und Ostsee und jeder größere See eine
- *    Trockenheitsfarbe. Deshalb wird `soiltyp` (zeitinvariant, EIN Abruf je
- *    Lauf) mitgeladen und alles außerhalb der wasserführenden Böden (3…8)
- *    transparent gesetzt. Eis (170 Zellen) und Fels (70) fallen mit heraus —
+ *    Trockenheitsfarbe. Deshalb liest der Producer `soiltyp` mit
+ *    (`isWaterHoldingSoil`) und schreibt alles außerhalb der wasserführenden Böden (3…8)
+ *    transparent. Eis (170 Zellen) und Fels (70) fallen mit heraus —
  *    dort ist SMI schlicht nicht definiert.
  *
  * 3. **Die tiefen Ebenen sind nicht unabhängig.** Ebene 243 und 729 liefern
@@ -43,10 +40,8 @@
  *    den Daten nicht gibt — der Wurzelzonen-Modus nimmt deshalb Ebene 81.
  */
 
-import {
-  resolveLatestSoilRun, fetchSoilStepField, fetchInvariantField, subsampledCorners,
-  D2_GRIB_PROXY_BASE, type GribField,
-} from './iconD2Precip';
+import { loadExtraFamily } from './iconD2Repo';
+import { greyToCanvas, loadExtraStep, uvBoundsOfGrid, REPACK_EXTRA_FAMILIES } from './repackSource';
 
 export const ICON_D2_SMI_ATTRIBUTION =
   'Datenbasis: <a href="https://www.dwd.de/DE/leistungen/opendata/opendata.html" '
@@ -84,9 +79,6 @@ export const SOIL_MODE_FULL_LABEL: Record<SoilDrynessMode, string> = {
  *  aus JEDEM Lauf erreichbar ist (`smi` liegt bis +48 h vor, aber ein 00z-Lauf
  *  erreicht den Mittag von Tag 2 nicht mehr). */
 const MAX_STEP = 24;
-const MIN_STEP = 0;
-const TARGET_WIDTH = 700;
-const CONCURRENCY = 4;
 
 /** Wasserführende ICON-Bodenarten. 1 = Eis, 2 = Fels, 9 = Wasser sind draußen. */
 const SOIL_MIN = 3;
@@ -161,52 +153,11 @@ export interface IconD2Smi {
   shareBelowWilting: number;
 }
 
-const lngToEquiX = (lng: number) => (lng + 180) / 360;
-const latToEquiY = (lat: number) => (90 - lat) / 180;
-
 /** Ist dieser Bodentyp wasserführend? Fels/Eis/Wasser sind es nicht. */
 export function isWaterHoldingSoil(soiltyp: number): boolean {
   if (!Number.isFinite(soiltyp)) return false;
   const t = Math.round(soiltyp);
   return t >= SOIL_MIN && t <= SOIL_MAX;
-}
-
-function buildSmiImage(
-  smi: GribField,
-  soiltyp: GribField | null,
-  ss: number,
-): Omit<IconD2SmiFrame, 'validAt' | 'stepHours'> & { belowWilting: number; land: number } {
-  const { ni, nj } = smi;
-  const w = Math.ceil(ni / ss);
-  const h = Math.ceil(nj / ss);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(w, h);
-  let belowWilting = 0, land = 0;
-
-  for (let jj = 0; jj < h; jj++) {
-    const sj = Math.min(nj - 1, jj * ss);
-    const y = h - 1 - jj; // S→N → north-up
-    for (let ii = 0; ii < w; ii++) {
-      const si = Math.min(ni - 1, ii * ss);
-      const k = sj * ni + si;
-      const v = smi.values[k];
-      const idx = (y * w + ii) * 4;
-      // Modellrand (NaN) UND Nicht-Boden (Wasser/Fels/Eis) bleiben transparent.
-      // Ohne den zweiten Test bekäme die Nordsee eine Trockenheitsfarbe — am
-      // Feld gemessen 212 735 Wasserzellen MIT gültigem Wert.
-      if (!Number.isFinite(v)) { img.data[idx + 3] = 0; continue; }
-      if (soiltyp && !isWaterHoldingSoil(soiltyp.values[k])) { img.data[idx + 3] = 0; continue; }
-      land++;
-      if (v <= 0) belowWilting++;
-      img.data[idx] = Math.round(drynessFromSmi(v) * 255);
-      img.data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return { image: canvas, width: w, height: h, belowWilting, land };
 }
 
 /**
@@ -219,68 +170,32 @@ export async function fetchIconD2Smi(
   onProgress?: (partial: IconD2Smi) => void,
 ): Promise<IconD2Smi> {
   const level = SOIL_LEVEL[mode];
-  const { runStr, runAt, steps } = await resolveLatestSoilRun('smi', level, signal);
-  const wanted = steps.filter((s) => s >= MIN_STEP && s <= MAX_STEP);
-  if (wanted.length === 0) throw new Error('ICON-D2 smi: keine Schritte im Horizont');
-
-  const gridRef = await fetchSoilStepField(runStr, 'smi', wanted[0], level, signal, D2_GRIB_PROXY_BASE);
-  const ss = Math.max(1, Math.ceil(gridRef.ni / TARGET_WIDTH));
-  // Ecken der ABGETASTETEN Punkte statt des nativen Gitters (KL3): der Bau
-  // nimmt `min(n-1, k*ss)`, also den ERSTEN Punkt jedes Blocks — ueber
-  // `gribCorners` gespannt landete jeder Wert eine halbe Nativzelle zu weit
-  // noerdlich (audit/karten-layer-verortung.md, B3).
-  const c = subsampledCorners(gridRef, ss); // [NW, NE, SE, SW] in [lon,lat]
-  const uvBounds: [number, number, number, number] = [
-    lngToEquiX(c[0][0]), latToEquiY(c[0][1]), lngToEquiX(c[1][0]), latToEquiY(c[2][1]),
-  ];
-
-  // Bodenart EINMAL je Lauf. Fällt sie aus, wird ohne Maske gezeichnet — dann
-  // ist die Karte über Wasser falsch, aber nicht leer; die Statuszeile sagt es.
-  let soiltyp: GribField | null = null;
-  try {
-    soiltyp = await fetchInvariantField(runStr, 'soiltyp', signal, D2_GRIB_PROXY_BASE);
-  } catch {
-    soiltyp = null;
-  }
-
+  const family = mode === 'topsoil' ? 'smi9' : 'smi81';
+  const { vMin, vMax } = REPACK_EXTRA_FAMILIES[family];
+  const smiOf = (grey: number) => Math.round((vMin + (grey / 255) * (vMax - vMin)) * 100) / 100;
   const frames: IconD2SmiFrame[] = [];
-  let belowWilting = 0, land = 0;
+  const share = new Map<number, number>();
+  const shareNow = () => share.get(frames[0]?.stepHours) ?? 0;
 
-  const loadStep = async (step: number): Promise<void> => {
-    try {
-      const f = await fetchSoilStepField(runStr, 'smi', step, level, signal, D2_GRIB_PROXY_BASE);
-      const built = buildSmiImage(f, soiltyp, ss);
-      if (step === wanted[0]) { belowWilting = built.belowWilting; land = built.land; }
-      frames.push({
-        validAt: new Date(runAt.getTime() + step * 3_600_000), stepHours: step,
-        image: built.image, width: built.width, height: built.height,
-      });
-      frames.sort((a, b) => a.stepHours - b.stepHours);
-      if (onProgress) {
-        onProgress({
-          runAt, mode, level, frames: [...frames], uvBounds,
-          shareBelowWilting: land ? belowWilting / land : 0,
-        });
-      }
-    } catch {
-      // Fehlender Schritt → überspringen (Muster Böen/Temp/LPI/Relhum).
+  const entry = await loadExtraFamily(family, 'Bodentrockenheit (DWD ICON-D2)', (steps) => steps.filter((s) => s <= MAX_STEP), async (e, step) => {
+    const img = await loadExtraStep(e, step, signal);
+    if (!img) return false;
+    let land = 0, below = 0;
+    for (let i = 0; i < img.rgba.length; i += 4) {
+      if (!img.rgba[i + 3]) continue;
+      land++;
+      if (smiOf(img.rgba[i]) <= 0) below++;
     }
-  };
-
-  let ptr = 0;
-  const workers = Array.from({ length: Math.min(CONCURRENCY, wanted.length) }, async () => {
-    while (ptr < wanted.length) {
-      if (signal?.aborted) return;
-      await loadStep(wanted[ptr++]);
-    }
-  });
-  await Promise.all(workers);
-
-  if (frames.length === 0) throw new Error('ICON-D2 smi: keine Frames erzeugt');
-  return {
-    runAt, mode, level, frames, uvBounds,
-    shareBelowWilting: land ? belowWilting / land : 0,
-  };
+    share.set(step, land ? below / land : 0);
+    frames.push({
+      validAt: new Date(e.runAt.getTime() + step * 3_600_000), stepHours: step,
+      image: greyToCanvas(img, (g) => Math.round(drynessFromSmi(smiOf(g)) * 255)), width: img.width, height: img.height,
+    });
+    frames.sort((a, b) => a.stepHours - b.stepHours);
+    onProgress?.({ runAt: e.runAt, mode, level, frames: [...frames], uvBounds: uvBoundsOfGrid(e.grid), shareBelowWilting: shareNow() });
+    return true;
+  }, signal);
+  return { runAt: entry.runAt, mode, level, frames, uvBounds: uvBoundsOfGrid(entry.grid), shareBelowWilting: shareNow() };
 }
 
 // ---------------------------------------------------------------------------

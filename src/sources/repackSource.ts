@@ -1396,3 +1396,19 @@ export async function loadExtraStep(entry: RepackExtraEntry, step: number, signa
   const img = await loadRgba(`${REPACK_CDN_BASE}/${entry.path}/${info.file}`, signal, entry.grid);
   return img && { rgba: img.data, width: img.width, height: img.height, info };
 }
+
+/** Grey picture → canvas for the `ScalarLayer`: R = `lut[grey]`, A = mask. */
+export function greyToCanvas(img: { rgba: Uint8ClampedArray; width: number; height: number }, lut: (grey: number) => number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width; canvas.height = img.height;
+  const ctx = canvas.getContext('2d')!;
+  const out = ctx.createImageData(img.width, img.height);
+  const table = Uint8Array.from({ length: 256 }, (_, i) => lut(i));
+  for (let i = 0; i < img.rgba.length; i += 4) {
+    if (!img.rgba[i + 3]) continue;
+    out.data[i] = table[img.rgba[i]];
+    out.data[i + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+  return canvas;
+}
