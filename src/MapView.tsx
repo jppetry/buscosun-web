@@ -1171,7 +1171,32 @@ export default function MapView({
   // Aktivierung laden statt eager am Mount (Stationen ist kein Default-Layer).
   const installStationsRef = useRef<(() => void | Promise<void>) | null>(null);
   const stationsLoadedRef = useRef(false);
-  const [nowcastTick, setNowcastTick] = useState(0);
+  const [nowcastTick, setNowcastTickNow] = useState(0);
+  // Arrivals of the radar sources come in bursts: everything due within one frame is ONE render (tick and status line
+  // together). The timer runs beside the frame request — a hidden tab gets no frames.
+  const nowcastDueRef = useRef<{ tick: boolean; status: (() => void) | null; raf: number; timer: number }>({ tick: false, status: null, raf: 0, timer: 0 });
+  const scheduleNowcast = useCallback((tick: boolean, status: (() => void) | null) => {
+    const d = nowcastDueRef.current;
+    d.tick ||= tick;
+    d.status = status ?? d.status;
+    if (d.timer) return;
+    const run = () => {
+      cancelAnimationFrame(d.raf); window.clearTimeout(d.timer);
+      const { tick: t, status: s } = d;
+      d.tick = false; d.status = null; d.raf = 0; d.timer = 0;
+      if (t) setNowcastTickNow((n) => n + 1);
+      s?.();
+    };
+    d.timer = window.setTimeout(run, document.hidden ? 50 : 250);
+    d.raf = document.hidden ? 0 : requestAnimationFrame(run);
+  }, []);
+  useEffect(() => () => {
+    const d = nowcastDueRef.current;
+    cancelAnimationFrame(d.raf); window.clearTimeout(d.timer);
+    nowcastDueRef.current = { tick: false, status: null, raf: 0, timer: 0 };
+  }, []);
+  /** Every caller adds 1 — arrivals within one frame add 1 together. */
+  const setNowcastTick = useCallback((_plusOne: (t: number) => number) => scheduleNowcast(true, null), [scheduleNowcast]);
   // City temperatures from buscosun Fusion (`sources/cityTemps.ts`): one small file instead of the t_2m grid with its 90
   // height tiles. 'pending' until the file answered; null = not there, stale or `?ct=0` ⇒ the labels sample the grid as before.
   const cityTempsWanted = CITY_TEMPS_ON && (!profile || RADAR_PROFILE.tempLabels);
@@ -2396,7 +2421,9 @@ export default function MapView({
     };
     // Gemeinsamer Status: welche Landesradare aktuell beitragen. Rein gemessenes
     // Radar/Nowcast (Jan 2026-07-24) — KEINE ICON-D2-Modellverlängerung mehr.
-    const setCompositeStatus = () => {
+    const setCompositeStatus = () => scheduleNowcast(false, writeCompositeStatus);
+    const writeCompositeStatus = () => {
+      if (abort.signal.aborted) return;
       const parts: string[] = [];
       if (nowcastRef.current ?? earlyRvRef.current) parts.push('DE RADOLAN');
       // Phase RA (`audit/radar-aufloesung.md` §2): what each radar can do on the time axis — INCA starts at +15 min and has
@@ -3918,6 +3945,8 @@ export default function MapView({
       // HD-3: a frame with a log plane (`values2`, dual PNG of the mirror) is drawn from that plane with the log ramp;
       // the ramp is swapped only when the encoding of the layer's frame changes (16 × 16 upload).
       // HD-4: `morph` = frame B + flow + fraction for the in-between picture; null switches the morph off.
+      const mixBufs = new Set<Uint8Array | undefined>([...Object.values(hdMorphBufRef.current), ...Object.values(hdMorphBuf2Ref.current)]);
+      const decoded = (f: { values: Uint8Array; values2?: Uint8Array }) => !mixBufs.has(f.values2 ?? f.values);   // not a mix buffer (rewritten in place)
       const show = (layer: RainLayer | undefined, frame: RainFrameData | null, log: boolean, morph: RainMorph | null | undefined, mch = false) => {
         if (!layer) return;
         if (!frame) { if (layer.opacity !== 0) { layer.opacity = 0; mapRef.current?.triggerRepaint(); } return; }
@@ -3935,21 +3964,21 @@ export default function MapView({
       const rvSrc = nowcastRef.current ?? earlyRvRef.current, incaSrc = incaGridRef.current;
       const f0 = rvSrc?.frames[0];
       show(L.hdDe, pick?.rv && rvSrc && f0
-        ? { values: plane(pick.rv)!, width: f0.width, height: f0.height, corners: rvSrc.corners, warpLnglat: de1200WarpMesh(), warpN: DE1200_WARP_N, mask: masks.DE ?? null }
+        ? { values: plane(pick.rv)!, width: f0.width, height: f0.height, corners: rvSrc.corners, warpLnglat: de1200WarpMesh(), warpN: DE1200_WARP_N, mask: masks.DE ?? null, stable: decoded(pick.rv) }
         : null, !!pick?.rv?.values2, morphs.DE);
       show(L.hdAt, pick?.inca && incaSrc
-        ? { values: plane(pick.inca)!, width: pick.inca.width, height: pick.inca.height, corners: incaSrc.corners, warpLnglat: incaWarpMesh(incaSrc.corners), warpN: INCA_WARP_N, mask: masks.AT ?? null }
+        ? { values: plane(pick.inca)!, width: pick.inca.width, height: pick.inca.height, corners: incaSrc.corners, warpLnglat: incaWarpMesh(incaSrc.corners), warpN: INCA_WARP_N, mask: masks.AT ?? null, stable: decoded(pick.inca) }
         : null, !!pick?.inca?.values2, morphs.AT);
       const chLog = !!pick?.rzc?.values2;
       show(L.hdCh, pick?.rzc
-        ? { values: withChStyleMin(plane(pick.rzc)!, chLog), width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null }
+        ? { values: withChStyleMin(plane(pick.rzc)!, chLog), width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null, stable: decoded(pick.rzc) }
         : null, chLog, morphs.CH, chStyleRef.current === 'mch');
       // Phase NC: the unknown areas of the CH extrapolation frame as a grey veil (same grid, same zone mask); an analysis has none.
       const unk = L.hdChUnknown;
       if (unk) {
         const u = pick?.rzc?.unknown;
         if (u && pick?.rzc) {
-          unk.setFrame({ values: u, width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null });
+          unk.setFrame({ values: u, width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null, stable: true });
           unk.setMorph(null);
           if (unk.opacity !== 1) { unk.opacity = 1; mapRef.current?.triggerRepaint(); }
         } else if (unk.opacity !== 0) { unk.opacity = 0; mapRef.current?.triggerRepaint(); }

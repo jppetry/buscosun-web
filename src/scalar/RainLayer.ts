@@ -251,6 +251,9 @@ export interface RainFrameData {
    * verwerfen (`radarCountryMask.ts`). Wird nur bei neuer Referenz hochgeladen; ohne Maske zeichnet der Layer alles.
    */
   mask?: Uint8Array | null;
+  /** `values` is a decoded picture whose bytes never change: the same reference is not uploaded twice. Never set it for a
+   *  buffer that is written again (mix buffers of the morph). */
+  stable?: boolean;
 }
 
 export interface RainLayerOptions {
@@ -283,6 +286,8 @@ export class RainLayer implements CustomLayerInterface {
   edge: RainEdge;
   /** Called at the end of every draw with a frame (load-time line of the map); null = nobody listens. */
   onDraw: (() => void) | null = null;
+  /** The stable values on the GPU (`RainFrameData.stable`); null = upload the next frame whatever it is. */
+  private uploaded: Uint8Array | null = null;
   private colorRampStops: Record<number, string>;
   private map: MapLibreMap | null = null;
   private gl: WebGLRenderingContext | null = null;
@@ -351,6 +356,7 @@ export class RainLayer implements CustomLayerInterface {
   }
 
   onRemove(_map: MapLibreMap, gl: WebGLRenderingContext) {
+    this.uploaded = null;
     if (this.program) releaseProgram(gl, this.program);
     this.program = null; this.programFailed = false;
     if (this.mercBuf) gl.deleteBuffer(this.mercBuf);
@@ -472,6 +478,8 @@ export class RainLayer implements CustomLayerInterface {
 
     // 1-kanalige Werte-Textur (LUMINANCE). UNPACK_ALIGNMENT=1, da Zeilenbreite
     // (z.B. 1215) kein Vielfaches von 4 ist.
+    const onGpu = !!frame.stable && this.uploaded === frame.values && this.texW === frame.width && this.texH === frame.height;
+    this.uploaded = frame.stable ? frame.values : null;
     this.texW = frame.width;
     this.texH = frame.height;
     if (!this.valueTex) this.valueTex = gl.createTexture();
@@ -481,7 +489,7 @@ export class RainLayer implements CustomLayerInterface {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
+    if (!onGpu) gl.texImage2D(
       gl.TEXTURE_2D, 0, gl.LUMINANCE, frame.width, frame.height, 0,
       gl.LUMINANCE, gl.UNSIGNED_BYTE, frame.values,
     );
