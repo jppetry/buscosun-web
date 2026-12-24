@@ -41,6 +41,37 @@ export function createProgram(
   return wrapper;
 }
 
+/**
+ * Programs shared by the layers of one GL context: layers with the same sources get the same program, compiled once at the
+ * first request and deleted with its last user. Every user sets all uniforms before it draws. A lost context drops the
+ * entries (its programs are gone), the next request compiles anew.
+ */
+interface SharedProgram { wrapper: ProgramWrapper; users: number }
+const sharedPrograms = new WeakMap<WebGLRenderingContext, Map<string, SharedProgram>>();
+
+export function acquireProgram(gl: WebGLRenderingContext, vertexSource: string, fragmentSource: string): ProgramWrapper {
+  let per = sharedPrograms.get(gl);
+  if (!per) {
+    per = new Map();
+    sharedPrograms.set(gl, per);
+    gl.canvas?.addEventListener?.('webglcontextlost', () => sharedPrograms.delete(gl), { once: true });
+  }
+  const key = `${vertexSource}\u0000${fragmentSource}`;
+  let e = per.get(key);
+  if (!e) { e = { wrapper: createProgram(gl, vertexSource, fragmentSource), users: 0 }; per.set(key, e); }
+  e.users++;
+  return e.wrapper;
+}
+
+export function releaseProgram(gl: WebGLRenderingContext, wrapper: ProgramWrapper): void {
+  const per = sharedPrograms.get(gl);
+  for (const [key, e] of per ?? []) {
+    if (e.wrapper !== wrapper) continue;
+    if (--e.users <= 0) { per!.delete(key); gl.deleteProgram(wrapper.program); }
+    return;
+  }
+}
+
 export function createTexture(
   gl: WebGLRenderingContext,
   filter: number,

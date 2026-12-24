@@ -16,12 +16,13 @@
 
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
 import {
+  acquireProgram,
   bindAttribute,
   bindTexture,
   createBuffer,
   createIndexBuffer,
-  createProgram,
   getColorRamp,
+  releaseProgram,
   type ProgramWrapper,
 } from '../wind/glUtil';
 import { warpMeshGeometry, mercatorOf } from './quadWarpMesh';
@@ -285,7 +286,8 @@ export class RainLayer implements CustomLayerInterface {
   private colorRampStops: Record<number, string>;
   private map: MapLibreMap | null = null;
   private gl: WebGLRenderingContext | null = null;
-  private program!: ProgramWrapper;
+  private program: ProgramWrapper | null = null;
+  private programFailed = false;
   /** Knoten als Mercator-Paare (`mercatorOf`), Attribut a_merc. */
   private mercBuf: WebGLBuffer | null = null;
   private uvBuf: WebGLBuffer | null = null;
@@ -335,7 +337,6 @@ export class RainLayer implements CustomLayerInterface {
   onAdd(map: MapLibreMap, gl: WebGLRenderingContext) {
     this.map = map;
     this.gl = gl;
-    this.program = createProgram(gl, vert, frag);
     // Geometrie (merc + uv + Indizes) wird in setFrame gebaut — Quad oder Warp-Mesh.
     const ramp = getColorRamp(this.colorRampStops);
     this.colorRampTex = gl.createTexture()!;
@@ -350,7 +351,8 @@ export class RainLayer implements CustomLayerInterface {
   }
 
   onRemove(_map: MapLibreMap, gl: WebGLRenderingContext) {
-    gl.deleteProgram(this.program.program);
+    if (this.program) releaseProgram(gl, this.program);
+    this.program = null; this.programFailed = false;
     if (this.mercBuf) gl.deleteBuffer(this.mercBuf);
     if (this.uvBuf) gl.deleteBuffer(this.uvBuf);
     if (this.indexBuf) gl.deleteBuffer(this.indexBuf);
@@ -418,10 +420,22 @@ export class RainLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  /** The program comes with the first frame (compiling costs up to 0,7 s, most layers never get one); shared per GL context. */
+  private ensureProgram(gl: WebGLRenderingContext): boolean {
+    if (this.program) return true;
+    if (this.programFailed || gl.isContextLost()) return false;
+    try { this.program = acquireProgram(gl, vert, frag); } catch (err) {
+      this.programFailed = true;   // the layer stays empty; the caller (a React effect) must not break
+      console.error(`[${this.id}] shader:`, err);
+      return false;
+    }
+    return true;
+  }
+
   /** Tauscht den angezeigten Frame: lädt die Werte-Textur hoch + setzt die Ecken. */
   setFrame(frame: RainFrameData) {
     const gl = this.gl;
-    if (!gl || !this.ready) { this._pending = frame; return; }
+    if (!gl || !this.ready || !this.ensureProgram(gl)) { this._pending = frame; return; }
 
     // --- Geometrie: feines Warp-Mesh (projektionskorrekt) ODER 4-Eck-Quad ---
     // Nur neu bauen, wenn sich das Gitter ändert (Mesh-/Ecken-Referenz); reine
@@ -494,7 +508,8 @@ export class RainLayer implements CustomLayerInterface {
   }
 
   render(gl: WebGLRenderingContext, args: CustomRenderMethodInput | number[] | Float32Array) {
-    if (!this.mercBuf || !this.uvBuf || !this.valueTex) return;
+    const p = this.program;
+    if (!p || !this.mercBuf || !this.uvBuf || !this.valueTex) return;
     const matrix: Float32List = Array.isArray(args) || args instanceof Float32Array
       ? (args as Float32List)
       : (args.defaultProjectionData.mainMatrix as unknown as Float32List);
@@ -513,7 +528,6 @@ export class RainLayer implements CustomLayerInterface {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    const p = this.program;
     gl.useProgram(p.program);
     bindAttribute(gl, this.mercBuf, p.a_merc as number, 2);
     bindAttribute(gl, this.uvBuf, p.a_uv as number, 2);

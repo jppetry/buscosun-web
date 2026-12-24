@@ -1653,8 +1653,8 @@ export default function MapView({
       ...(hd.on ? { hdDe: hdLayers[0], hdAt: hdLayers[1], hdCh: hdLayers[2], hdChUnknown: hdLayers[3] } : {}) };
     // Phase R250: one RainLayer per 250-m tile (log ramp — the tiles carry the HD-3 log byte), invisible until a tile is set.
     // Phase RA-250: created with HD whatever the switch says (a RainLayer without a frame draws nothing), so the switch can be
-    // flipped at run time; with the switch off no frame is ever set and no tile requested.
-    const hd250Layers = hd.on
+    // flipped at run time; with the switch off no frame is ever set and no tile requested. Not offered ⇒ no layers at all.
+    const hd250Layers = hd.on && RADAR_HD250_OFFERED
       ? HD250_TILE_LIST.map((t) => new RainLayer({ id: t.id, colorRamp: precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current }))
       : [];
     hd250LayersRef.current = new Map(hd250Layers.map((l) => [l.id, l]));
