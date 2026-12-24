@@ -1703,11 +1703,13 @@ export default function MapView({
       if (on.has('wind')) parts.push('wind');
       if (on.has('nowcast')) parts.push('DE', 'AT', 'CH');
       return parts;
-    });
+    }, () => wind.watchFrameRate());
+    // The particles start behind the first weather picture (wind colours or a country radar), 3 s at the latest.
+    wind.holdParticles(3000);
     map.once('load', () => loadTimes.drawn('map'));
     let onRadarDrawn: ((c: 'DE' | 'AT' | 'CH') => void) | null = null;   // `loadNowSource` waits for the own country's first picture
-    const radarDrawn = (c: 'DE' | 'AT' | 'CH') => { loadTimes.drawn(c); onRadarDrawn?.(c); };
-    wind.onDraw = () => { loadTimes.drawn('wind'); wind.onDraw = null; };
+    const radarDrawn = (c: 'DE' | 'AT' | 'CH') => { loadTimes.drawn(c); onRadarDrawn?.(c); wind.releaseParticles(); };
+    wind.onDraw = () => { loadTimes.drawn('wind'); wind.onDraw = null; wind.releaseParticles(); };
     if (hd.on) {
       (['DE', 'AT', 'CH'] as const).forEach((c, i) => { const l = hdLayers[i]; l.onDraw = () => { radarDrawn(c); l.onDraw = null; }; });
     } else {

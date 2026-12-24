@@ -36,12 +36,14 @@ export class LoadTimes {
   private readonly start = performance.now() - viewStart > LOAD_TIMES_MAX_MS ? performance.now() : viewStart;
   private readonly at: Partial<Record<LoadPart, number>> = {};
   private readonly wanted: () => readonly LoadPart[];
+  private readonly onDone?: () => void;
   private readonly timer: number;
   private over = false;
 
   /** `wanted` = the parts of the active layers; the line comes when all of them are drawn, at the latest after 30 s. */
-  constructor(wanted: () => readonly LoadPart[]) {
+  constructor(wanted: () => readonly LoadPart[], onDone?: () => void) {
     this.wanted = wanted;
+    this.onDone = onDone;
     this.timer = window.setTimeout(() => this.print(), Math.max(0, LOAD_TIMES_MAX_MS - (performance.now() - this.start)));
   }
 
@@ -60,5 +62,6 @@ export class LoadTimes {
     this.dispose();
     const s = (ms: number | undefined) => (ms === undefined ? '–' : `${(ms / 1000).toFixed(1).replace('.', ',')} s`);
     console.info(`[buscosun] Ladezeit: ${LABEL.map(([p, l]) => `${l} ${s(this.at[p])}`).join(' · ')}`);
+    this.onDone?.();
   }
 }
