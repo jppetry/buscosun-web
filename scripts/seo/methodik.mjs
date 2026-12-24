@@ -195,7 +195,7 @@ export function buildWettermodellePage() {
     slug: 'wettermodelle',
     title: 'Die Wettermodelle',
     h1: 'Welche Wettermodelle buscosun nutzt und wie die Modellwahl je Land funktioniert',
-    description: 'ICON-D2, ICON-EU, C-LAEF, INCA, ICON-CH1/CH2, IFS, GFS, MOSMIX und mehr: Auflösung, Horizont, Abdeckung DE/AT/CH und Lizenz — direkt aus dem Modellkatalog der App.',
+    description: 'ICON-D2, AICON, C-LAEF, INCA, ICON-CH1/CH2, IFS, GFS, MOSMIX und mehr: Auflösung, Horizont, Abdeckung DE/AT/CH und Lizenz — direkt aus dem Modellkatalog der App.',
     answer: `buscosun führt ${models.length} Modelle und Quellen in einem Katalog, der nur frei lizenzierte Daten zulässt (CC BY 4.0, GeoNutzV-kompatibel, Etalab 2.0, OGL, Public Domain). Standard ist „Native": ICON-D2 des DWD als 2,2-km-Raster für DE, AT und CH, das jeweilige Landesradar und der Punktforecast-Quellenmix. Ein Modell lässt sich je Land umschalten; deckt es das Land nicht ab, fällt die Karte still auf Native zurück, statt leer zu bleiben.`,
     sections: [
       { h2: 'Der Katalog', html: table(['Modell', 'Betreiber', 'Auflösung', 'Horizont', 'Abdeckung', 'Status', 'Lizenz'], rows) + p('Die Tabelle wird beim Build aus <code>src/fusion/modelCatalog.ts</code> erzeugt — dieselbe Datei, die die Modell-Bibliothek der App speist. Eine abgetippte Zweitliste würde driften.') },

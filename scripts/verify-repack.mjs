@@ -837,10 +837,10 @@ if (hsurfGreys.length >= 2) {
     // BW-13 (§32): der Windlayer hat keinen Manifest-Resolver mehr. Geprüft wird
     // die Eigenschaft, um die es immer ging — die CDN-Verbindung steht, BEVOR der
     // erste Abruf dorthin geht. Beim Wind ist das jetzt der Index-Abruf am Anfang
-    // von `fetchIconD2Wind`, bei den Grib-Layern weiterhin der Manifest-Abruf.
-    const w1 = wind.indexOf('preconnectDataCdn();'), w2 = wind.indexOf("resolveRunFromRepackIndex('wind'");
-    const p1 = precip.indexOf('preconnectDataCdn();'), p2 = precip.indexOf('resolveRunFromManifest(');
-    add('Preconnect steht vor dem ersten CDN-Abruf — Wind (Index) wie Grib (Manifest)',
+    // von `fetchIconD2Wind`, beim Niederschlag ebenso (der Manifest-Weg ist seit Dezember 2026 weg).
+    const w1 = wind.indexOf('preconnectDataCdn();'), w2 = wind.indexOf("resolveRepoRun('wind'");
+    const p1 = precip.indexOf('preconnectDataCdn();'), p2 = precip.indexOf('await resolveRunFromRepackIndex(');
+    add('Preconnect steht vor dem ersten CDN-Abruf — Wind wie Niederschlag (Index)',
       w1 > 0 && w2 > w1 && p1 > 0 && p2 > p1, `wind ${w1} < ${w2} · grib ${p1} < ${p2}`);
     // Geprüft wird der MECHANISMUS, nicht die Zeichenkette: der Kommentar oben im
     // Modul erklärt ja gerade, dass es `resolveWindRunFromManifest` und
@@ -863,13 +863,13 @@ if (hsurfGreys.length >= 2) {
       && stripComments("const u = 'https://x/y';").includes("'https://x/y'"));
     // Jeder Loader reicht seine Wunschliste durch — ohne sie wartete er wieder auf den Index.
     const loaders = ['iconD2TempSource', 'iconD2GustSource', 'iconD2Lpi', 'iconD2Rotation', 'iconD2Snow', 'iconD2Thunder', 'iconD2Precip', 'iconD2Cape'];
-    const missing = loaders.filter((f) => !/resolveRepackForRun\([^)]*,\s*(wanted|steps)\)/.test(rf(`src/sources/${f}.ts`, 'utf8')));
-    add('Alle acht GRIB-Manifest-Loader reichen `wanted`/`steps` an `resolveRepackForRun` durch',
+    const missing = loaders.filter((f) => !/resolveRepackForRun\([^)]*,\s*(wanted|steps)\)|resolveRepoRun\([^\n]*pick, signal\)/.test(rf(`src/sources/${f}.ts`, 'utf8')));
+    add('Alle acht Loader reichen ihre Wunschliste durch (`resolveRepoRun` mit `pick` bzw. `resolveRepackForRun`)',
       // BW-12: der Wind-Zweig nimmt seit dem Index-Gate `manifest?.repackRaw ?? null`
       // (der Index-Weg bringt keinen Manifest-Abschnitt mit). Geprüft bleibt, was
       // die Zusicherung meint: Lauf, Familie `wind` und die WUNSCHLISTE gehen
       // durch — ohne sie wartete der Loader wieder auf den Index.
-      missing.length === 0 && /resolveRepackSection\(runStr, 'wind', [^,]+, wanted\)/.test(wind),
+      missing.length === 0 && /resolveRepackSection\(r\.runStr, 'windHd', null, r\.wanted\)/.test(wind),
       missing.length ? missing.join(' · ') : `${loaders.length} + Wind`);
   }
 
@@ -1460,13 +1460,12 @@ if (hsurfGreys.length >= 2) {
       /loadGridStep\(section, 'cape', step, signal[,)]/.test(rf('src/sources/iconD2Cape.ts', 'utf8'))
       && /if \(!wanted\.every\(\(s\) => have\.has\(s\)\)\) return null;/.test(rf('src/sources/iconD2Cape.ts', 'utf8')));
     // Phase RN-2 (audit/radar-nur-datenrepo.md §8): die Familie gibt weiter als GANZES auf (nie gemischt) — `no(…)` liefert
-    // `null` und nennt den Grund. Was danach kommt, entscheidet der Aufrufer: mit `precipdwd=1` GRIB wie bisher, sonst die
+    // `null` und nennt den Grund. Danach kommt die
     // Wiederholung aus dem Daten-Repo (`fetchPrecipRepoOnly`, geprüft in `verify:precip-repo`).
-    add('Client precip: prüft die Schrittfolge (`precipStepsUsable`) und gibt als GANZES auf (dann GRIB mit `precipdwd=1`, sonst Wiederholung)',
+    add('Client precip: prüft die Schrittfolge (`precipStepsUsable`) und gibt als GANZES auf (dann Wiederholung)',
       /precipStepsUsable\(section, steps\)/.test(src) && /loadPrecipStep\(section, step, signal\)/.test(src)
       && /if \(failed \|\| signal\?\.aborted \|\| frames\.length === 0\) return no\(/.test(src)
-      && /const no = \(text: string\): null => \{ if \(why\) why\.text = text; return null; \};/.test(src)
-      && /if \(viaCdn\) return viaCdn;\s*return fetchIconD2Grid\('tot_prec'/.test(src));
+      && /const no = \(text: string\): null => \{ if \(why\) why\.text = text; return null; \};/.test(src));
   }
 
   // ── Die Bytes, je Familie, über die Läufe aus (3) ────────────────────────

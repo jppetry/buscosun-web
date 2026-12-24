@@ -4,27 +4,23 @@
  *
  * Ersetzt die bisherige Open-Meteo-Punktgrid-Quelle (20×16, ratenlimitiert,
  * nicht-kommerziell) durch das native DWD-ICON-D2-Gitter (reguläres lat-lon
- * 0,02°, ~2,2 km, DE + Umfeld) direkt aus den GRIB2-Rohdaten — dieselbe
- * Pipeline wie Niederschlag/Bewölkung (`iconD2Precip`/`iconD2Clouds`):
- * resolveLatestRun → fetchStepField (bz2 im Worker) → decodeGrib2.
+ * 0,02°, ~2,2 km, DE + Umfeld) als fertige Bilder aus dem Datenbaum (R2),
+ * gebaut von `scripts/repack-icon-d2.mjs`.
  *
- * Wind braucht ZWEI Parameter (u + v) → wir kombinieren sie pro Schritt zu
+ * Wind braucht ZWEI Parameter (u + v) → sie liegen pro Schritt in
  * einem RG-Canvas (R = u, G = v, north-up), den der WindLayer direkt als
  * Textur nutzt. Pro Frame eigene u/v-Normierung (wie die bisherige Quelle).
  * CC BY 4.0, kein API-Key.
  */
 
-import { resolveLatestRun, fetchStepBytes, subsampledCorners, decodeGrib2, D2_WIND_PROXY_BASE, type GribField } from '../sources/iconD2Precip';
 import { stepsForNowWindow } from '../sources/frameAtValidTime';
-import { buildWindRgba } from './windFrameBuild';
 import { blendAndRefine, type FrameNorm } from './windBlendRefine';
 import {
-  resolveRepackSection, loadWindStep, loadWindHdStep, uvBoundsOf, uvBoundsOfGrid, sectionCovers, repackUsable, preconnectDataCdn, REPACK_CONCURRENCY,
-  resolveRunFromRepackIndex,
+  resolveRepackSection, loadWindStep, loadWindHdStep, uvBoundsOf, uvBoundsOfGrid, sectionCovers, preconnectDataCdn, REPACK_CONCURRENCY,
   type RepackSection,
 } from '../sources/repackSource';
 import type { DataTextureFormat, PackedTexture } from './glUtil';
-import { d2DwdDirect, resolveRepoRun, pumpSteps, IconD2NotInRepo } from '../sources/iconD2Repo';
+import { resolveRepoRun, pumpSteps, IconD2NotInRepo } from '../sources/iconD2Repo';
 
 export const ICON_D2_WIND_ATTRIBUTION =
   'Wind: <a href="https://www.dwd.de/EN/ourservices/opendata/opendata.html" ' +
@@ -38,21 +34,6 @@ const MAX_STEP = 12;
  *  Schritte (NEAR_STEP+1…MAX_STEP) füllen danach im Hintergrund nach, ohne den
  *  Erstpaint zu blockieren. */
 const NEAR_STEP = 4;
-/** Schritte, die SPEKULATIV (mit dem geratenen Lauf) parallel zur ~1,9-s-
- *  Directory-Auflösung geladen werden — so ist der nahe Horizont da, ohne auf das
- *  Listing zu warten. Bei Fehlgriff (nur am Zyklusrand) werden sie verworfen. */
-const SPEC_STEPS = 3;
-/** Ziel-Breite nach Subsampling (das 1215er-Nativgitter ist für Partikel-Viz Overkill). */
-const TARGET_WIDTH = 700;
-/** Parallele Fetches (bz2-Decompress läuft im Worker-Pool). */
-const CONCURRENCY = 6;
-
-// --- Phase T1: Transportschicht (nur Wind) --------------------------------
-/** Durable-gecachter Edge-Pfad für die immutablen Wind-(Lauf,Step)-Dateien.
- *  In Prod/`netlify dev` bedient die Edge Function `netlify/edge-functions/
- *  dwd-wind.ts` diesen Pfad (durable Edge-Cache); in `vite dev` ein dünner
- *  Pass-Through-Proxy. Precip/Clouds/Temp bleiben unberührt auf `/_dwd_opendata`. */
-const WIND_GRIB_BASE = D2_WIND_PROXY_BASE;
 
 /**
  * Horizont-Guard (2026-08-22, seit BW-13 auf den Index angewandt): ein Lauf kann
@@ -80,9 +61,8 @@ export function runCoversNow(runAtMs: number, steps: readonly number[], nowMs: n
 // nennen — der Abschnitt musste gegen den aufgelösten Lauf geprüft werden (§22.4),
 // und ein eingefrorenes Manifest brauchte eigene Staleness- und Horizont-Wächter.
 //
-// Was bleibt, ist der Notweg unten (Directory-Scan + GRIB über `/_dwd_wind`).
-// Er greift NUR, wenn der Index gar nichts liefert oder alle Bilder scheitern —
-// im Normalbetrieb wird er nicht berührt (gemessen: 1 JSON-Abruf, 0 GRIB).
+// Einen Notweg beim DWD gibt es nicht mehr: die alten Verzeichnisse sind seit
+// Dezember 2026 weg (404). Fehlt der Index oder das Bild ⇒ `IconD2NotInRepo`.
 // ---------------------------------------------------------------------------
 
 export interface IconD2WindFrame {
@@ -129,9 +109,6 @@ export function windModelLabel(wind: Pick<IconD2Wind, 'hd'> | null | undefined):
   return wind?.hd ? 'DWD ICON-D2 u/v 10m · 2,2 km' : 'DWD ICON-D2 u/v 10m · 2,2 km, gezeichnet jede zweite Zelle (4,4 km)';
 }
 
-function lngToEquiX(lng: number): number { return (lng + 180) / 360; }
-function latToEquiY(lat: number): number { return (90 - lat) / 180; }
-
 /** RGBA-Bytes in ein 2D-Canvas übertragen (billiger Main-Thread-Schritt).
  *  willReadFrequently: jeder Frame wird potenziell mehrfach per getImageData
  *  zurückgelesen (Blend-Interpolation, decodeAndRefine) — ohne das Flag wählt
@@ -143,127 +120,13 @@ export function rgbaToCanvas(rgba: Uint8ClampedArray, w: number, h: number): HTM
   return canvas;
 }
 
-/** Kombiniert ein u- und v-Feld zu einem subsampelten, north-up RG-Canvas + Normierung.
- *  Modell-unabhängig (ICON-D2-Surface wie ICON-EU-Druckfläche) → exportiert. Der
- *  teure Kern (`buildWindRgba`) ist DOM-frei und läuft für Wind off-main im Worker;
- *  hier wird das Ergebnis nur noch ins Canvas gelegt (z. B. ICON-EU-Druckwind). */
-/** Ecken des Wind-Rasters — EINE Stelle fuer die Subsampling-Regel, die
- *  `buildWindFrame`/`buildWindRgba` benutzen (KL3). Auch ICON-EU-Druckwind
- *  laeuft hierueber, damit die 700 nicht zweimal im Repo steht. */
-export function windGridCorners(u: GribField): ReturnType<typeof subsampledCorners> {
-  return subsampledCorners(u, Math.max(1, Math.ceil(u.ni / TARGET_WIDTH)));
-}
-
-export function buildWindFrame(u: GribField, v: GribField): Omit<IconD2WindFrame, 'validAt' | 'stepHours'> {
-  const b = buildWindRgba(u, v, TARGET_WIDTH);
-  return { image: rgbaToCanvas(b.rgba, b.width, b.height), width: b.width, height: b.height, uMin: b.uMin, uMax: b.uMax, vMin: b.vMin, vMax: b.vMax };
-}
-
-// ---------------------------------------------------------------------------
-// Wind-Frame-Decode-Pool: decodeGrib2 (u+v) + RGBA-Bau laufen off-main im Worker
-// (`windFrameWorker`) — bisher pro geladenem Frame (×~26 am Kaltstart) auf dem
-// Main-Thread (~2×18 ms Decode + Subsample/Encode). Fetch + bz2 bleiben beim
-// bz2-Worker-Pool; hier gehen nur die ENTPACKTEN Bytes rein, ein RGBA-Puffer raus.
-// Fällt transparent auf Main-Thread-Decode zurück, wenn Worker nicht verfügbar.
-// ---------------------------------------------------------------------------
-/** Was ein fertiger Wind-Frame an Bytes und Normierung braucht — die zwei Wege
- *  (GRIB-Decode und CDN-Bild) liefern genau das, nur auf verschiedenem Weg. */
-export interface WindFrameBytes {
-  rgba: Uint8ClampedArray;
-  width: number; height: number;
-  uMin: number; uMax: number; vMin: number; vMax: number;
-}
-export interface WindBuilt extends WindFrameBytes {
-  corners: [[number, number], [number, number], [number, number], [number, number]];
-}
-interface WfMsg {
-  id: number; ok: boolean; error?: string;
-  rgba?: ArrayBuffer; width?: number; height?: number;
-  uMin?: number; uMax?: number; vMin?: number; vMax?: number;
-  corners?: WindBuilt['corners'];
-}
-const WF_POOL_SIZE = Math.max(1, Math.min((navigator.hardwareConcurrency || 2) - 1, 3));
-let wfWorkers: Worker[] = [];
-let wfUsable = true, wfInited = false, wfRr = 0, wfNextId = 1;
-const wfPending = new Map<number, { resolve: (b: WindBuilt) => void; reject: (e: Error) => void }>();
-
-function wfInit(): void {
-  if (wfInited) return;
-  wfInited = true;
-  try {
-    for (let i = 0; i < WF_POOL_SIZE; i++) {
-      const w = new Worker(new URL('./windFrameWorker.ts', import.meta.url), { type: 'module' });
-      w.onmessage = (e: MessageEvent<WfMsg>) => {
-        const d = e.data;
-        const p = wfPending.get(d.id);
-        if (!p) return;
-        wfPending.delete(d.id);
-        if (d.ok && d.rgba) {
-          p.resolve({
-            rgba: new Uint8ClampedArray(d.rgba), width: d.width!, height: d.height!,
-            uMin: d.uMin!, uMax: d.uMax!, vMin: d.vMin!, vMax: d.vMax!, corners: d.corners!,
-          });
-        } else {
-          p.reject(new Error(d.error || 'wind frame worker error'));
-        }
-      };
-      w.onerror = () => {
-        // Worker-Crash (Script-/Load-Fehler): künftige Frames gehen auf den
-        // Main-Thread-Fallback (wfUsable=false). In-flight-Anfragen NICHT hängen
-        // lassen — ihre Bytes sind bereits transferiert (nicht rückholbar), also
-        // ablehnen; loadStep überspringt den Frame dann sauber.
-        wfUsable = false;
-        for (const [id, p] of wfPending) { wfPending.delete(id); p.reject(new Error('wind frame worker crashed')); }
-      };
-      wfWorkers.push(w);
-    }
-  } catch {
-    wfUsable = false;
-    wfWorkers = [];
-  }
-}
-
-/** Main-Thread-Fallback: decodiert u+v + baut RGBA lokal (wie zuvor). */
-function buildWindOnMain(uBytes: Uint8Array, vBytes: Uint8Array): WindBuilt {
-  const u = decodeGrib2(uBytes);
-  const v = decodeGrib2(vBytes);
-  const b = buildWindRgba(u, v, TARGET_WIDTH);
-  return { ...b, corners: windGridCorners(u) };
-}
-
-/** Decodiert u+v (entpackte GRIB-Bytes) + baut den RGBA-Frame OFF-MAIN. Die
- *  übergebenen Puffer werden an den Worker TRANSFERIERT (danach nicht mehr nutzen). */
-function decodeWindFrameOffMain(uBytes: Uint8Array, vBytes: Uint8Array): Promise<WindBuilt> {
-  wfInit();
-  if (!wfUsable || wfWorkers.length === 0) return Promise.resolve(buildWindOnMain(uBytes, vBytes));
-  const w = wfWorkers[wfRr++ % wfWorkers.length];
-  const id = wfNextId++;
-  return new Promise<WindBuilt>((resolve, reject) => {
-    wfPending.set(id, { resolve, reject });
-    try {
-      w.postMessage(
-        { id, uBuf: uBytes.buffer, vBuf: vBytes.buffer, targetWidth: TARGET_WIDTH },
-        [uBytes.buffer, vBytes.buffer],
-      );
-    } catch {
-      wfPending.delete(id);
-      // Transfer/Worker-Post fehlgeschlagen → Main-Thread. (Puffer ggf. schon
-      // detached; buildWindOnMain nutzt sie dann leer → daher hier NICHT nutzen,
-      // sondern nur ablehnen, falls Bytes weg sind.)
-      try { resolve(buildWindOnMain(uBytes, vBytes)); }
-      catch (e) { reject(e as Error); }
-    }
-  });
-}
-
 /**
  * Lädt das native ICON-D2-10-m-Windgitter (u+v) des jüngsten Laufs.
  *
  * Staged/dynamisch: Der NAHE Horizont (0…NEAR_STEP h) lädt auf dem kritischen
  * Pfad und macht den Wind sofort nutzbar; die Promise löst danach auf. Die
  * FERNEN Schritte (…MAX_STEP h) füllen im HINTERGRUND nach (via `onProgress`,
- * ohne Erstpaint/Basemap zu verdrängen). Zusätzlich werden die ersten Schritte
- * SPEKULATIV parallel zur ~1,9-s-Lauf-Auflösung geladen. `onProgress` feuert pro
+ * ohne Erstpaint/Basemap zu verdrängen). `onProgress` feuert pro
  * fertigem Frame; das übergebene Objekt teilt sich das wachsende `frames`-Array.
  */
 export async function fetchIconD2Wind(
@@ -288,46 +151,16 @@ export async function fetchIconD2Wind(
   const aheadH = opts?.aheadHours ?? 0;
   const frames: IconD2WindFrame[] = [];
   let uvBounds: [number, number, number, number] | null = null;
-  /** BW-3: der geprüfte CDN-Abschnitt, solange er zum AUFGELÖSTEN Lauf gehört.
-   *  Der Scan-Fallback setzt ihn zurück — dort stimmt der Lauf nicht mehr. */
+  /** BW-3: der geprüfte Abschnitt des aufgelösten Laufs. */
   let section: RepackSection | null = null;
   /** Phase WH: the same run's full-resolution section — set only when it carries EVERY wanted step (two grids are never mixed). */
   let hdSection: RepackSection | null = null;
 
-  // Phase RN-3 (audit/radar-nur-datenrepo.md §9): run, section and every image from the data repo only — no speculative
-  // GRIB, no listing, no `/_dwd_wind` (`?d2dwd=1` = the chain as before, „Notweg" included).
-  const repoOnly = !d2DwdDirect();
-
-  const loadStep = async (rs: string, ra: Date, step: number): Promise<boolean> => {
+  const loadStep = async (ra: Date, step: number): Promise<boolean> => {
     try {
-      // BW-3: liegt das fertige Bild im Daten-CDN, ist es der kurze Weg — 242 KB
-      // statt 2 042 KB, kein bz2, kein GRIB-Decode. Die Bytes sind dieselben, die
-      // der GRIB-Zweig unten rechnen würde (`verify:repack` beweist es je Lauf).
-      // `null` heißt hier IMMER „nimm GRIB": Schritt (noch) nicht abgelegt,
-      // Frist abgelaufen, Weg abgeschaltet — der Aufrufer merkt keinen Unterschied.
-      const png = hdSection ? await loadWindHdStep(hdSection, step, signal) : section ? await loadWindStep(section, step, signal) : null;
-      if (!png && (repoOnly || hdSection)) return false;   // RN-3: no GRIB behind it — `pumpSteps` asks again (WH: never a sampled GRIB frame among full ones)
-      let b: WindFrameBytes;
-      if (png) {
-        b = png;
-        // Die Ecken stehen im Abschnitt — der Producer hat sie mit derselben
-        // `subsampledCorners()` gefüllt, die der GRIB-Zweig unten benutzt. Der
-        // Repack-Pfad braucht also kein GRIB mehr, nur um zu wissen, wo das Bild liegt.
-        if (!uvBounds) uvBounds = hdSection?.windHd ? uvBoundsOfGrid(hdSection.windHd.grid) : uvBoundsOf(section!);
-      } else {
-        // Nur fetch + bz2 (bz2-Worker-Pool) auf dem Aufrufer-Pfad; decodeGrib2 + der
-        // RGBA-Bau laufen off-main im Wind-Frame-Worker.
-        const [uBytes, vBytes] = await Promise.all([
-          fetchStepBytes(rs, 'u_10m', step, signal, WIND_GRIB_BASE),
-          fetchStepBytes(rs, 'v_10m', step, signal, WIND_GRIB_BASE),
-        ]);
-        const g = await decodeWindFrameOffMain(uBytes, vBytes);
-        b = g;
-        if (!uvBounds) {
-          const c = g.corners;                  // [NW, NE, SE, SW] in [lon,lat]
-          uvBounds = [lngToEquiX(c[0][0]), latToEquiY(c[0][1]), lngToEquiX(c[1][0]), latToEquiY(c[2][1])];
-        }
-      }
+      const b = hdSection ? await loadWindHdStep(hdSection, step, signal) : section ? await loadWindStep(section, step, signal) : null;
+      if (!b) return false;   // `pumpSteps` asks again
+      if (!uvBounds) uvBounds = hdSection?.windHd ? uvBoundsOfGrid(hdSection.windHd.grid) : uvBoundsOf(section!);
       const image = rgbaToCanvas(b.rgba, b.width, b.height);
       frames.push({
         validAt: new Date(ra.getTime() + step * 3_600_000), stepHours: step,
@@ -342,146 +175,33 @@ export async function fetchIconD2Wind(
     }
   };
 
-  if (repoOnly) {
-    const r = await resolveRepoRun('wind', 'Wind', (steps, ra) => {
-      const capped = steps.filter((s) => s <= MAX_STEP);
-      return nowOnly ? stepsForNowWindow(capped, ra, aheadH) : capped;
-    }, signal, (run) => (runCoversNow(run.runAt.getTime(), run.steps, Date.now()) ? null : 'der Lauf im Daten-Repo deckt „jetzt" nicht mehr'));
-    section = r.section;
-    // WH: the same run at full resolution — only when that family carries every step this caller loads; otherwise the
-    // whole run is read from the sampled family, as before (no second resolve of the run, the index is in the cache).
-    if (windHdWanted()) {
-      const hd = await resolveRepackSection(r.runStr, 'windHd', null, r.wanted).catch(() => null);
-      if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
-      if (hd?.windHd && sectionCovers(hd, 'windHd', r.wanted)) hdSection = hd;
-    }
-    const near = nowOnly ? r.wanted : r.wanted.filter((s) => s <= NEAR_STEP);
-    const far = nowOnly ? [] : r.wanted.filter((s) => s > NEAR_STEP);
-    const one = (step: number) => loadStep(r.runStr, r.runAt, step);
-    await pumpSteps(near, one, REPACK_CONCURRENCY, signal, 'Wind');
-    if (!uvBounds || frames.length === 0) throw new IconD2NotInRepo('ICON-D2 Wind: kein Bild aus dem Daten-Repo lesbar');
-    // Far horizon in the background, as below (half the concurrency, the promise does not wait for it).
-    if (far.length && !signal?.aborted) {
-      void pumpSteps(far, one, Math.ceil(REPACK_CONCURRENCY / 2), signal, 'Wind')
-        .then(() => { if (!signal?.aborted) onSettled?.(); })
-        .catch(() => {});
-    } else {
-      onSettled?.();
-    }
-    return { runAt: r.runAt, frames, uvBounds, hd: !!hdSection };
+  // Run, section and every image come from the data tree only (audit/radar-nur-datenrepo.md §9); without them: `IconD2NotInRepo`.
+  const r = await resolveRepoRun('wind', 'Wind', (steps, ra) => {
+    const capped = steps.filter((s) => s <= MAX_STEP);
+    return nowOnly ? stepsForNowWindow(capped, ra, aheadH) : capped;
+  }, signal, (run) => (runCoversNow(run.runAt.getTime(), run.steps, Date.now()) ? null : 'der Lauf im Daten-Repo deckt „jetzt" nicht mehr'));
+  section = r.section;
+  // WH: the same run at full resolution — only when that family carries every step this caller loads; otherwise the
+  // whole run is read from the sampled family, as before (no second resolve of the run, the index is in the cache).
+  if (windHdWanted()) {
+    const hd = await resolveRepackSection(r.runStr, 'windHd', null, r.wanted).catch(() => null);
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    if (hd?.windHd && sectionCovers(hd, 'windHd', r.wanted)) hdSection = hd;
   }
-
-  // Bounded-Concurrency-Pump über eine Schrittliste (bereits spekulativ geladene
-  // Schritte überspringen).
-  const pump = async (list: number[], rs: string, ra: Date, conc: number, skip: Set<number>) => {
-    let ptr = 0;
-    const workers = Array.from({ length: Math.min(conc, list.length) }, async () => {
-      while (ptr < list.length) {
-        if (signal?.aborted) return;
-        const step = list[ptr++];
-        if (skip.has(step)) continue;
-        await loadStep(rs, ra, step);
-      }
-    });
-    await Promise.all(workers);
-  };
-
-  // NOTWEG-Auflösung (Index unlesbar/leer/ohne Horizont): spekulativer
-  // Kaltstart + Directory-Scan, UNVERÄNDERT. SPECULATIVE near-step fetch
-  // (0…SPEC_STEPS-1): Dateinamen sind für einen 3-h-Zyklus deterministisch, also
-  // parallel zur (~1,9 s) Directory-Auflösung statt danach. Rat = aktueller
-  // 3h-Bucket MINUS ein Zyklus (voriger Bucket): ICON-D2 braucht ~3–3,5 h von der
-  // Referenzzeit bis zur Publikation. Bei Fehlrat werden die spekulativen Frames
-  // verworfen und aus dem aufgelösten Lauf neu geladen — nie schlechter als zuvor.
-  const resolveViaScan = async (): Promise<{ runStr: string; runAt: Date; wanted: number[]; specLoaded: Set<number> }> => {
-    const p2 = (n: number) => String(n).padStart(2, '0');
-    const g = new Date(); g.setUTCMinutes(0, 0, 0); g.setUTCHours(g.getUTCHours() - (g.getUTCHours() % 3) - 3);
-    const guessRunStr = `${g.getUTCFullYear()}${p2(g.getUTCMonth() + 1)}${p2(g.getUTCDate())}${p2(g.getUTCHours())}`;
-    // Nur-Jetzt-Modus: keine spekulativen Vorab-Fetches — es sollen exakt die
-    // Bracket-Schritte des AUFGELÖSTEN Laufs geladen werden, sonst nichts.
-    const specSteps = nowOnly ? [] : Array.from({ length: SPEC_STEPS }, (_, i) => i);
-    const specDone = Promise.all(specSteps.map((s) => loadStep(guessRunStr, g, s)));
-
-    const resolved = await resolveLatestRun('u_10m', signal);
-    const specResults = await specDone;
-    const guessHit = resolved.runStr === guessRunStr;
-    if (!guessHit) { frames.length = 0; uvBounds = null; }     // guess missed → drop, load normally
-    // Nur ERFOLGREICH spekulierte Schritte überspringen (ein fehlender Schritt darf
-    // nicht als „geladen" gelten, sonst bliebe er im nahen Horizont leer).
-    const specLoaded = new Set<number>(guessHit ? specSteps.filter((_, i) => specResults[i]) : []);
-    // BW-3: der Scan löst AM MANIFEST VORBEI auf — sein Lauf kann ein anderer
-    // sein als der des Abschnitts. Deshalb hier keiner (§22.4).
-    section = null;
-    return { runStr: resolved.runStr, runAt: resolved.runAt, wanted: resolved.steps.filter((s) => s <= MAX_STEP), specLoaded };
-  };
-
-  // ── INDEX-GATE (BW-13, §32) — die EINZIGE reguläre Quelle des Laufs ───────
-  // Der Daten-Index führt die Familie `wind` mit den Schritten 0…12, also GENAU
-  // dem Horizont dieses Layers (`MAX_STEP`, von `verify:repack` je Familie gegen
-  // die Producer-Caps geprüft) — und dieselbe Datei nennt auch die Bilder.
-  //
-  // Der HORIZONT-GUARD gilt weiter, nur für die neue Quelle: ein Lauf kann jung
-  // genug sein (24-h-Staleness in `newestRunFromIndex`) und trotzdem keinen
-  // Schritt mehr für „jetzt" tragen — 00z mit 0…12 h endet um 12 UTC. Dann ist
-  // er für die Gegenwart unbrauchbar, und der Notweg holt den aktuellen Lauf.
-  const idx = await resolveRunFromRepackIndex('wind', signal);
-  const fromIndex = idx && runCoversNow(idx.runAt.getTime(), idx.steps, Date.now()) ? idx : null;
-  // „Abkürzung genommen". Trägt den Graceful-Degrade unten: liefert sie keine
-  // Frames, wird EINMAL auf den Scan zurückgefallen, damit der Kaltstart nie
-  // schlechter ist als ohne sie.
-  let usedShortcut = fromIndex != null;
-  let { runStr, runAt, wanted, specLoaded } = fromIndex
-    ? { runStr: fromIndex.runStr, runAt: fromIndex.runAt, wanted: fromIndex.steps.filter((s) => s <= MAX_STEP), specLoaded: new Set<number>() }
-    : await resolveViaScan();
-
-  // Nahen Horizont auf dem kritischen Pfad laden → Wind sofort nutzbar.
-  // Nur-Jetzt-Modus: ausschließlich die zwei Schritte um die aktuelle Uhrzeit.
-  if (nowOnly) wanted = stepsForNowWindow(wanted, runAt, aheadH);
-  // Der Abschnitt zu GENAU den Schritten, die gleich geladen werden (§29.3).
-  // Kein Manifest-Abschnitt mehr (BW-13) — `resolveRepackSection` liest ihn aus
-  // dem Index, den die Lauf-Auflösung eben geholt hat: dasselbe 60-s-Promise,
-  // also kein weiterer Abruf und auch kein Zeiger (V-BW-52).
-  //
-  // Die Prüfung „Abschnitt gehört zu DIESEM Lauf" (§22.4) bleibt in
-  // `parseRepackSection` — sie kann seit BW-13 zwar nicht mehr fehlschlagen
-  // (Lauf und Abschnitt stammen aus derselben Datei), aber sie kostet nichts
-  // und hält die Regel dort, wo der Abschnitt gelesen wird.
-  if (fromIndex && repackUsable()) {
-    section = await resolveRepackSection(runStr, 'wind', null, wanted);
-  }
-  let near = nowOnly ? wanted : wanted.filter((s) => s <= NEAR_STEP);
-  let far = nowOnly ? [] : wanted.filter((s) => s > NEAR_STEP);
-  await pump(near, runStr, runAt, section ? REPACK_CONCURRENCY : CONCURRENCY, specLoaded);
-
-  // Robustheit / Graceful-Degrade: liefert der Index KEINE Frames (CDN nicht
-  // erreichbar, alle Bilder kaputt), ist er nur eine Abkürzung — einmalig
-  // transparent auf den Directory-Scan zurückfallen, damit der Kaltstart nie
-  // schlechter ist als vor T1.
-  if (usedShortcut && (frames.length === 0 || !uvBounds)) {
-    frames.length = 0; uvBounds = null;
-    usedShortcut = false;
-    ({ runStr, runAt, wanted, specLoaded } = await resolveViaScan());
-    if (nowOnly) wanted = stepsForNowWindow(wanted, runAt, aheadH);
-    near = nowOnly ? wanted : wanted.filter((s) => s <= NEAR_STEP);
-    far = nowOnly ? [] : wanted.filter((s) => s > NEAR_STEP);
-    await pump(near, runStr, runAt, CONCURRENCY, specLoaded);
-  }
-
-  if (!uvBounds || frames.length === 0) throw new Error('ICON-D2 Wind: keine Frames erzeugt');
-
-  // Fernen Horizont im Hintergrund nachfüllen (halbe Concurrency des nahen, damit
-  // er nicht mit Erstpaint/Basemap konkurriert). Aktualisiert die Ref via onProgress;
-  // die Promise wartet NICHT darauf. `frames` ist geteilt → das zurückgegebene
-  // Objekt wächst mit, der Slider findet ferne Frames sobald sie da sind.
+  const near = nowOnly ? r.wanted : r.wanted.filter((s) => s <= NEAR_STEP);
+  const far = nowOnly ? [] : r.wanted.filter((s) => s > NEAR_STEP);
+  const one = (step: number) => loadStep(r.runAt, step);
+  await pumpSteps(near, one, REPACK_CONCURRENCY, signal, 'Wind');
+  if (!uvBounds || frames.length === 0) throw new IconD2NotInRepo('ICON-D2 Wind: kein Bild aus dem Daten-Repo lesbar');
+  // Far horizon in the background, as below (half the concurrency, the promise does not wait for it).
   if (far.length && !signal?.aborted) {
-    void pump(far, runStr, runAt, Math.ceil((section ? REPACK_CONCURRENCY : CONCURRENCY) / 2), specLoaded)
+    void pumpSteps(far, one, Math.ceil(REPACK_CONCURRENCY / 2), signal, 'Wind')
       .then(() => { if (!signal?.aborted) onSettled?.(); })
       .catch(() => {});
   } else {
     onSettled?.();
   }
-
-  return { runAt, frames, uvBounds };
+  return { runAt: r.runAt, frames, uvBounds, hd: !!hdSection };
 }
 
 /** Nächster Frame zur Vorlauf-Stunde (clamp). */

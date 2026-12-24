@@ -21,13 +21,10 @@ import { fetchBrightSkyGrid } from '../sources/brightSkyForecast';
 import { fetchBrightSkyCurrentGrid } from '../sources/brightSkyCurrent';
 import { fetchGeoSphereIncaGrid } from '../sources/geosphereInca';
 import { fetchGeoSphereAromeGrid } from '../sources/geosphereArome';
-import { fetchIconD2EpsGrid } from '../sources/iconD2EpsSource';
 import { fetchIconChEpsGrid } from '../sources/iconChEpsSource';
 import { fetchAromeFranceGrid } from '../sources/aromeFranceSource';
-import { fetchIconEuRasterGrid } from '../sources/iconEuRasterSource';
 import { fetchGfs2dGrid } from '../sources/gfs2dSource';
 import { fetchEcmwfGrid } from '../sources/ecmwfIfsSource';
-import { fetchIconGlobalGrid } from '../sources/iconGlobalSource';
 import { fetchAiconGrid } from '../sources/aiconSource';
 import { fetchArpegeGrid } from '../sources/arpegeSource';
 import { fetchTawesCurrentGrid } from '../sources/geosphereTawes';
@@ -168,20 +165,17 @@ async function getCachedSource<T>(
  *  'arome'    → GeoSphere C-LAEF only (1 km, AT/CH/sDE coverage; bis 2026-11-04 mit `?nwp=v1` AROME-AT 2,5 km)
  *  'inca'     → GeoSphere INCA nowcast only (AT, 1 km, ~3 h horizon)
  *  'obs'      → live station obs only (DWD + TAWES + SMN, h=0)
- *  'icon-d2-eps' → DWD ICON-D2-EPS ensemble mean only (2.2 km icosahedral, DACH)
  *  'icon-ch1-eps' / 'icon-ch2-eps' → MeteoSchweiz ICON-CH control run only (CH)
  *  'arome-fr' → Météo-France AROME-France 0.01° only (temp+wind; DE/CH + west AT)
- *  'icon-eu' → DWD ICON-EU single-level 2D raster only (all DACH)
  *  'gfs' → NOAA GFS global 2D raster only (coarse, all DACH)
  *  'ifs' / 'aifs' / 'aifs-ens' → ECMWF IFS / AIFS / AIFS-ENS global 2D raster only
- *  'icon-global' → DWD ICON global 2D raster only (icosahedral, all DACH)
  *  'aicon' → DWD AICON (KI) 2D raster only (temp/wind/precip; all DACH)
  *  'arpege' → Météo-France ARPEGE global 2D raster only (temp/wind; all DACH)
  */
 export type ModelChoice =
   | 'mosmix' | 'arome' | 'inca' | 'obs'
-  | 'icon-d2-eps' | 'icon-ch1-eps' | 'icon-ch2-eps' | 'arome-fr' | 'icon-eu' | 'gfs'
-  | 'ifs' | 'aifs' | 'aifs-ens' | 'icon-global' | 'aicon' | 'arpege';
+  | 'icon-ch1-eps' | 'icon-ch2-eps' | 'arome-fr' | 'gfs'
+  | 'ifs' | 'aifs' | 'aifs-ens' | 'aicon' | 'arpege';
 
 export interface FusedLoadOptions {
   signal?: AbortSignal;
@@ -247,16 +241,13 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
   const useMosmix = allow('mosmix');
   const useInca = allow('inca');
   const useArome = allow('arome');
-  const useEps = allow('icon-d2-eps');
   const useCh1 = allow('icon-ch1-eps');
   const useCh2 = allow('icon-ch2-eps');
   const useAromeFr = allow('arome-fr');
-  const useIconEu = allow('icon-eu');
   const useGfs = allow('gfs');
   const useIfs = allow('ifs');
   const useAifs = allow('aifs');
   const useAifsEns = allow('aifs-ens');
-  const useIconGlobal = allow('icon-global');
   const useAicon = allow('aicon');
   const useArpege = allow('arpege');
 
@@ -304,16 +295,13 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
   const wantArome  = profile.useArome  && useArome;
   const wantTawes  = profile.useTawes  && useObs;
   const wantSmn    = profile.useSmn    && useObs;
-  const wantEps    = useEps;
   const wantCh1    = useCh1;
   const wantCh2    = useCh2;
   const wantAromeFr = useAromeFr;
-  const wantIconEu  = useIconEu;
   const wantGfs     = useGfs;
   const wantIfs     = useIfs;
   const wantAifs    = useAifs;
   const wantAifsEns = useAifsEns;
-  const wantIconGlobal = useIconGlobal;
   const wantAicon = useAicon;
   const wantArpege = useArpege;
 
@@ -322,7 +310,7 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
   // `?obs=direct` the switch back. The interpolation of the raster fusion is untouched — it sees the same 1×N grid form.
   const obsOr = (country: 'DE' | 'AT' | 'CH', direct: () => Promise<ForecastGrid>): Promise<ForecastGrid> =>
     (OBS_STORE ? fetchObsGrid(country, { signal: options.signal, perVar: OBS_VAR }).catch(() => direct()) : direct());
-  const [obs, bs, inca, arome, tawes, smn, eps, ch1, ch2, aromeFr, iconEu, gfs2d, ifs, aifs, aifsEns, iconGlobal, aicon, arpege] = await Promise.all([
+  const [obs, bs, inca, arome, tawes, smn, ch1, ch2, aromeFr, gfs2d, ifs, aifs, aifsEns, aicon, arpege] = await Promise.all([
     wantObs ? getCachedSource(sourceKey('dwd_obs', hours), () =>
         obsOr('DE', () => fetchBrightSkyCurrentGrid({ cols: 10, rows: 8 }))).catch(() => null) : Promise.resolve(null),
     wantMosmix ? getCachedSource(sourceKey('mosmix', hours), () =>
@@ -335,16 +323,12 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
         obsOr('AT', () => fetchTawesCurrentGrid())).catch(() => null) : Promise.resolve(null),
     wantSmn ? getCachedSource(sourceKey('smn', hours), () =>
         obsOr('CH', () => fetchSmnCurrentGrid({ maxStations: 80 }))).catch(() => null) : Promise.resolve(null),
-    wantEps ? getCachedSource(sourceKey('icon-d2-eps', hours), () =>
-        fetchIconD2EpsGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantCh1 ? getCachedSource(sourceKey('icon-ch1-eps', hours), () =>
         fetchIconChEpsGrid('icon-ch1-eps', { hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantCh2 ? getCachedSource(sourceKey('icon-ch2-eps', hours), () =>
         fetchIconChEpsGrid('icon-ch2-eps', { hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantAromeFr ? getCachedSource(sourceKey('arome-fr', hours), () =>
         fetchAromeFranceGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
-    wantIconEu ? getCachedSource(sourceKey('icon-eu', hours), () =>
-        fetchIconEuRasterGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantGfs ? getCachedSource(sourceKey('gfs', hours), () =>
         fetchGfs2dGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantIfs ? getCachedSource(sourceKey('ifs', hours), () =>
@@ -353,8 +337,6 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
         fetchEcmwfGrid('aifs-single', { hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantAifsEns ? getCachedSource(sourceKey('aifs-ens', hours), () =>
         fetchEcmwfGrid('aifs-ens', { hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
-    wantIconGlobal ? getCachedSource(sourceKey('icon-global', hours), () =>
-        fetchIconGlobalGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantAicon ? getCachedSource(sourceKey('aicon', hours), () =>
         fetchAiconGrid({ hours, signal: options.signal })).catch(() => null) : Promise.resolve(null),
     wantArpege ? getCachedSource(sourceKey('arpege', hours), () =>
@@ -392,11 +374,6 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
     engine.ingest(smn, { temperature: 5.0, wind: 3.0, clouds: 0, precipitation: 4.0 });
     modelTags.push('smn');
   }
-  // ICON-D2-EPS — Ensemble-Mittel (2,2 km icosahedral, ganz DACH).
-  if (eps && eps.points[0]?.length) {
-    engine.ingest(eps, { temperature: 1.4, wind: 1.4, clouds: 1.4, precipitation: 1.4 });
-    modelTags.push('icon_d2_eps');
-  }
   // ICON-CH1/CH2-EPS-Kontrolllauf (nur bei Einzelwahl, s. o.) — alleinige Quelle.
   if (ch1 && ch1.points[0]?.length) {
     engine.ingest(ch1, { temperature: 1.4, wind: 1.4, clouds: 1.4, precipitation: 1.4 });
@@ -411,11 +388,6 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
   if (aromeFr && aromeFr.points[0]?.length) {
     engine.ingest(aromeFr, { temperature: 1.4, wind: 1.4, clouds: 0, precipitation: 0 });
     modelTags.push('arome_france');
-  }
-  // ICON-EU single-level (Temperatur/Wind/Wolken/Niederschlag), nur bei Einzelwahl.
-  if (iconEu && iconEu.points[0]?.length) {
-    engine.ingest(iconEu, { temperature: 1.4, wind: 1.4, clouds: 1.4, precipitation: 1.4 });
-    modelTags.push('icon_eu');
   }
   // GFS global (Temperatur/Wind/Wolken/Niederschlag), nur bei Einzelwahl.
   if (gfs2d && gfs2d.points[0]?.length) {
@@ -437,11 +409,6 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
     engine.ingest(aifsEns, { temperature: 1.4, wind: 1.4, clouds: 1.4, precipitation: 1.4 });
     modelTags.push('ecmwf_aifs_ens');
   }
-  // ICON global (DWD, icosahedral) global, nur bei Einzelwahl.
-  if (iconGlobal && iconGlobal.points[0]?.length) {
-    engine.ingest(iconGlobal, { temperature: 1.4, wind: 1.4, clouds: 1.4, precipitation: 1.4 });
-    modelTags.push('icon_global');
-  }
   // AICON (DWD KI): Temp/Wind/Niederschlag (keine Wolken → Gewicht 0).
   if (aicon && aicon.points[0]?.length) {
     engine.ingest(aicon, { temperature: 1.4, wind: 1.4, clouds: 0, precipitation: 1.4 });
@@ -462,16 +429,13 @@ export async function loadFusedForecast(options: FusedLoadOptions): Promise<DwdF
     arome:  'GeoSphere C-LAEF',
     inca:   'GeoSphere INCA',
     obs:    'Station-Obs',
-    'icon-d2-eps': 'DWD ICON-D2-EPS',
     'icon-ch1-eps': 'MeteoSchweiz ICON-CH1',
     'icon-ch2-eps': 'MeteoSchweiz ICON-CH2',
     'arome-fr': 'Météo-France AROME',
-    'icon-eu': 'DWD ICON-EU',
     'gfs': 'NOAA GFS',
     'ifs': 'ECMWF IFS',
     'aifs': 'ECMWF AIFS',
     'aifs-ens': 'ECMWF AIFS-ENS',
-    'icon-global': 'DWD ICON global',
     'aicon': 'DWD AICON',
     'arpege': 'Météo-France ARPEGE',
   };

@@ -5,9 +5,8 @@
  * damit er nicht selbst suchen muss. Das war das Warm-Manifest (T1/T2); seit
  * BW-12/BW-13 ist es der **Index des Daten-Repos** — für den Windlayer sogar
  * ausschließlich, für die Grib-Layer mit `latest-grib.json` als Rückfallweg.
- * Fällt der Schnellzugriff aus, lösen die Loader still per Directory-Scan gegen
- * den DWD auf: die App bleibt korrekt, wird aber langsam, und niemand erfährt
- * davon — weder Nutzer noch Betreiber.
+ * Fällt der Schnellzugriff aus, haben die ICON-D2-Layer keine Daten (die alten
+ * DWD-Verzeichnisse dahinter gibt es seit Dezember 2026 nicht mehr).
  *
  * Dieses Modul ist die winzige Meldestelle dazwischen: die Resolver melden ihren
  * Befund, die UI liest den SCHLECHTESTEN Zustand (mit der `primary`-Regel unten)
@@ -24,7 +23,7 @@ import { MANIFEST_STALE_H } from '../dataAge';
  *  • `stale`   — Manifest da, aber lange nicht aufgefrischt (oder ohne `updatedAt`).
  *                Der Schnellzugriff greift, zeigt aber einen älteren Lauf.
  *  • `absent`  — kein/ungültiges/vom Staleness-Guard verworfenes Manifest.
- *                Die Daten kommen direkt von der Quelle (Directory-Scan).
+ *                Die ICON-D2-Layer sind dann nicht verfügbar.
  *  • `unknown` — noch kein Resolver gelaufen (Startzustand).
  */
 export type ManifestState = 'fresh' | 'stale' | 'absent' | 'unknown';

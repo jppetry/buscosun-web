@@ -60,7 +60,7 @@ import { frameAtValidTime, bracketAtValidTime } from './sources/frameAtValidTime
 import { sampleTempAt, sampleGustAt, sampleWindAt, sampleCloudsAt, sampleDemAt } from './qa/layerSampler';
 import { runLayerQA, runSnowlineQA, type SampleApi } from './qa/layerQA';
 import { fetchIconD2PressureWind, WIND_PRESSURE_ALT, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconD2PressureWind';
-import { fetchIconD2Temp, fetchTempRunSpread, type IconD2Temp, type IconD2TempSpread } from './sources/iconD2TempSource';
+import { fetchIconD2Temp, type IconD2Temp } from './sources/iconD2TempSource';
 import { CITY_TEMPS_ON, CITY_TEMPS_REFRESH_MS, cityTempAt, cityTempsFresh, loadCityTemps, type CityTemps } from './sources/cityTemps';
 import { fetchIconD2Gust, type IconD2Gust } from './sources/iconD2GustSource';
 // Gewitterpotenzial (Feature F1): fusioniert cape_ml×cin_ml×lpi zu einem 0–100-
@@ -655,10 +655,10 @@ const LAYER_OPTIONS: { key: LayerKey; label: string; title: string }[] = LAYER_O
 // Nur engine-gerasterte Modelle; alles andere fällt auf 'fusion' (nur Temp-Fallback,
 // nicht gerendert solange fusionFor=false) bzw. den nativen Pfad zurück.
 const MODEL_ID_TO_CHOICE: Partial<Record<ModelId, ModelChoice>> = {
-  'arome-at': 'arome', inca: 'inca', 'icon-d2-eps': 'icon-d2-eps',
+  'arome-at': 'arome', inca: 'inca',
   'icon-ch1-eps': 'icon-ch1-eps', 'icon-ch2-eps': 'icon-ch2-eps', 'arome-fr': 'arome-fr',
-  'icon-eu': 'icon-eu', gfs: 'gfs', ifs: 'ifs', aifs: 'aifs', 'aifs-ens': 'aifs-ens',
-  'icon-global': 'icon-global', aicon: 'aicon', arpege: 'arpege',
+  gfs: 'gfs', ifs: 'ifs', aifs: 'aifs', 'aifs-ens': 'aifs-ens',
+  aicon: 'aicon', arpege: 'arpege',
 };
 
 /** JS-Pendant zur Mobile-Media-Query in MapView.css — MUSS deckungsgleich
@@ -1078,9 +1078,6 @@ export default function MapView({
   const climaFieldRef = useRef<ClimaField | null>(null);
   const climaFieldLoadingRef = useRef(false);
   const snowlineReadyRef = useRef(false);
-  // Zeitversetztes ICON-D2-Ensemble (Lauf-zu-Lauf-Spread) für den Temperatur-Schleier.
-  const tempSpreadRef = useRef<IconD2TempSpread | null>(null);
-  const tempSpreadLoadingRef = useRef(false);
   // RADOLAN-RV Nowcast: vorgerenderte 0..120-min-Frames. `nowcastTick` triggert
   // den Slider-Render-Effekt neu, sobald ein frischer Lauf geladen ist.
   const nowcastRef = useRef<RvNowcast | null>(null);
@@ -3076,29 +3073,6 @@ export default function MapView({
       .catch(() => { climaFieldLoadingRef.current = false; updateStatus('confidence', { err: 'Klimatologie nicht ladbar' }); });
   }, [active]);
 
-  // Temperatur-Schleier: zeitversetztes ICON-D2-Ensemble (Lauf-zu-Lauf-Spread)
-  // lazy laden, wenn „Sicherheit" im Temperatur-Modus aktiv ist (nicht im PoP-
-  // Modus, der das Flow-Ensemble nutzt). Mehrkosten = ein Extra-Lauf an wenigen
-  // Stützstellen → bewusst opt-in. Schleier zeigt bis dahin nur die Klima-Anomalie.
-  useEffect(() => {
-    if (!active.has('confidence') || active.has('nowcast') || tempSpreadRef.current || tempSpreadLoadingRef.current) return;
-    tempSpreadLoadingRef.current = true;
-    fetchTempRunSpread()
-      .then((sp) => {
-        if (sp) {
-          tempSpreadRef.current = sp;
-          // keine Referenzzeit: der Schleier mischt die statische Klimatologie mit
-          // einem Lauf-zu-Lauf-Spread aus MEHREREN ICON-D2-Läufen (`IconD2TempSpread`
-          // führt bewusst keinen einzelnen Lauf) — ein Wert wäre eine Auswahl, keine Angabe.
-          updateStatus('confidence', { ok: { model: `KI · Klima-MOS + ICON-D2-Lauf-Ensemble (${sp.frames.length} Stützst.)`, fetchedAt: Date.now() } });
-          setNowcastTick((t) => t + 1);
-        } else {
-          tempSpreadLoadingRef.current = false; // kein Vorlauf → später erneut versuchbar
-        }
-      })
-      .catch(() => { tempSpreadLoadingRef.current = false; });
-  }, [active]);
-
   // Geteilte, gecachte Ensemble-PoP (siehe ensembleCacheRef). Liefert für (Fluss-
   // Lauf, Lead k) dasselbe prob-Feld an confidence-PoP UND poprob — eine Berechnung
   // statt zwei, und Re-Renders mit gleichem Lead treffen den Cache (LRU, 6 Einträge).
@@ -3148,15 +3122,12 @@ export default function MapView({
       }
     }
 
-    // Temperatur-Schleier (Default): Klima-Anomalie × Lauf-zu-Lauf-Übereinstimmung
-    // (zeitversetztes ICON-D2-Ensemble), falls vorhanden.
+    // Temperatur-Schleier (Default): Klima-Anomalie.
     const td = iconD2TempRef.current;
     if (!td || td.frames.length === 0) return;
     const targetMs = Date.now() + forecastHour * 3600_000;
     const frame = frameAtValidTime(td.frames, targetMs);
-    const sp = tempSpreadRef.current;
-    const spreadInput = sp ? { ...frameAtValidTime(sp.frames, targetMs), spreadMax: sp.spreadMax } : undefined;
-    const res = buildConfidenceImage(frame, td.uvBounds, leadDays, cf, spreadInput);
+    const res = buildConfidenceImage(frame, td.uvBounds, leadDays, cf);
     if (res) layer.setData(res.image, res.meta);
   }, [forecastHour, nowcastTick, active]);
 
@@ -4814,15 +4785,14 @@ export default function MapView({
   // V-20: Zustand des Schnellzugriffs (Index des Daten-Repos, ersatzweise
   // `latest-grib.json`; das Wind-Manifest ist seit BW-13 entfallen).
   // Die Loader melden ihn beim Auflösen; hier wird er nur gelesen. Fällt der
-  // Schnellzugriff aus, lädt die Karte weiter — nur langsamer, und genau das
-  // soll man sehen statt sich über plötzliche Wartezeiten zu wundern.
+  // Index aus, haben die ICON-D2-Layer keine Daten — das soll man sehen.
   const [manifestHealth, setManifestHealth] = useState<ManifestHealth>(() => getManifestHealth());
   useEffect(() => subscribeManifestHealth(setManifestHealth), []);
   const manifestNote = useMemo(() => {
     if (manifestHealth.state === 'absent') {
       return {
-        text: 'Schnellzugriff nicht aktuell — Daten kommen direkt von der Quelle.',
-        title: `Kein nutzbarer Schnellzugriff (${manifestHealth.sources.join(', ') || '—'}). Die Layer lösen den Lauf per Verzeichnis-Abfrage auf: gleiche Daten, längere Ladezeit.`,
+        text: 'Verzeichnis der Kartendaten nicht lesbar — betroffene Layer sind gerade nicht verfügbar.',
+        title: `Kein nutzbarer Schnellzugriff (${manifestHealth.sources.join(', ') || '—'}). Die Karte fragt von selbst noch einmal.`,
       };
     }
     if (manifestHealth.state === 'stale') {
@@ -5572,7 +5542,7 @@ export default function MapView({
       case 'confidence':
         return active.has('nowcast')
           ? 'Dichtere Schraffur = unsicherere Regenvorhersage. Echter Ensemble-Spread (DE): 15 Member advehieren das Radar mit gestörten Bewegungsfeldern — wo sie uneins sind (Niederschlagskanten, ferne Lead-Zeiten), ist es unsicher.'
-          : 'Dichtere Schraffur = unsicherere Vorhersage. Abweichung von der DWD-Stationsklimatologie (30 J.) × Lauf-zu-Lauf-Übereinstimmung zweier ICON-D2-Läufe (echtes zeitversetztes Ensemble).';
+          : 'Dichtere Schraffur = unsicherere Vorhersage. Abweichung von der DWD-Stationsklimatologie (30 J.), mit der Vorhersagezeit zunehmend.';
       case 'snowline':
         return 'Linie = Übergang Regen↔Schnee; oberhalb fällt Niederschlag als Schnee. KI · ML #2: Physik-Anker + gelernte Orts-Korrektur (DWD-Stationen), dem Gelände folgend. Bei milder Luft existiert keine Linie (alles Regen).';
       case 'flownowcast':

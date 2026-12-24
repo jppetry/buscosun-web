@@ -11,10 +11,10 @@
  * CAPE ist DE-only (ICON-D2-Gitter) und reicht nur über den nahen NWP-Horizont
  * (~24 h) — daher kein Gewittersignal für weit entfernte Event-Tage (ehrlich).
  *
- * Quelle: opendata.dwd.de … /icon-d2/grib/<HH>/cape_ml/  · CC BY 4.0.
+ * Quelle: DWD ICON-D2 `cape_ml`, Bilder aus dem Datenbaum (R2) · CC BY 4.0.
  */
 
-import { fetchIconD2Grid, resolveLatestRun, type IconD2Precip, type IconD2Frame } from './iconD2Precip';
+import { resolveLatestRun, type IconD2Precip, type IconD2Frame } from './iconD2Precip';
 import { repackUsable, resolveRepackForRun, loadGridStep } from './repackSource';
 import type { QuadCorners } from '../scalar/RainLayer';
 import { sampleRadarQuad } from '../pointForecast/quadSampler';
@@ -36,11 +36,9 @@ export interface CapeStep {
 export async function fetchCapeSeriesAtPoint(
   lat: number, lon: number, maxStepHours = 24, signal?: AbortSignal,
 ): Promise<CapeStep[]> {
-  // BW-7a: fertige 8-bit-Raster aus dem Daten-CDN (≈ 50–125 KB je Schritt statt
-  // 2–3 MB GRIB — für EINE Zahl, V-BW-22). Alles oder nichts: fehlt ein gewünschter
-  // Schritt, geht die Reihe wie bisher über GRIB. Dieselben Bytes (`capeToU8`).
-  const grid = (await fetchCapeRepack(maxStepHours, signal).catch(() => null))
-    ?? await fetchIconD2Grid('cape_ml', { accumulate: false, kind: 'cape', maxStep: maxStepHours }, signal);
+  // BW-7a: fertige 8-bit-Raster aus dem Datenbaum, alles oder nichts: fehlt ein gewünschter Schritt, bleibt die Reihe leer.
+  const grid = await fetchCapeRepack(maxStepHours, signal).catch(() => null);
+  if (!grid) return [];
   return grid.frames.map((f) => ({
     stepHours: f.stepHours,
     validAtMs: f.validAt.getTime(),

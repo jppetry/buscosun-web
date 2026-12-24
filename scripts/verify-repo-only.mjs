@@ -8,15 +8,16 @@
  * Gestellt werden `fetch`, ein Browser-Fenster (der Repo-Weg ist nur mit `window` an) und Bild-Dekoder/Canvas (die es in Node
  * nicht gibt — geprüft wird der Transport; die Byte-Gleichheit der Bilder prüft `verify:repack`). Das Fixture der ICON-D2-Teile
  * ist der ECHTE Index des Daten-Repos, einmal über raw geholt — ohne Netz schlägt D0 laut fehl. Jede „0 Abrufe beim DWD"
- * hat eine Gegenprobe mit dem alten Weg (`?d2dwd=1`, `?konraddwd=1`), die DWD-Abrufe unter demselben Muster zeigt.
+ * hat eine Gegenprobe: das Muster trifft die alten Adressen (D0), KONRAD3D zeigt sie mit `?konraddwd=1`. Den DWD-Weg der
+ * ICON-D2-Layer (`?d2dwd=1`) gibt es seit Dezember 2026 nicht mehr — der alte Schalter darf nichts bewirken.
  *
  *   D0  Fixture, Schalter
  *   D1  je Layer: Normalfall (Index + Bilder vom CDN), jsDelivr tot (alles über raw)
  *   D2  ein Bild scheitert auf beiden Hosts und kommt in der zweiten Runde; die echte Pause wird gemessen
- *   D3  je Layer: beide Hosts tot ⇒ drei Versuche, `IconD2NotInRepo`, 0 DWD — Gegenprobe `?d2dwd=1`
+ *   D3  je Layer: beide Hosts tot ⇒ drei Versuche, `IconD2NotInRepo`, 0 DWD — auch mit dem alten `?d2dwd=1`
  *   D4  Temperatur: Orographie tot ⇒ wiederholt, benannter Fehler statt `hsurf` als GRIB — Gegenprobe
  *   D5  Wind: Lauf deckt „jetzt" nicht mehr ⇒ benannter Fehler ohne Wiederholung, kein „Notweg"
- *   D6  `resolveLatestRun`: mit Familie nie zum DWD, ohne Familie (Wolken …) wie bisher
+ *   D6  `resolveLatestRun`: nie zum DWD
  *   K0–K9  KONRAD3D
  *
  * Phase R2 (`audit/data-r2.md`): EIN Host (R2, `DATA_BASE`). Wo früher raw.githubusercontent als zweiter Host einsprang,
@@ -56,11 +57,9 @@ const runOf = Object.fromEntries(FAMS.map((f) => [f, index ? RS.newestRunFromInd
 add('D0 Fixture: echter Index des Daten-Repos gelesen, er führt für jede der acht Familien einen Lauf',
   !!index && FAMS.every((f) => !!runOf[f]), index ? FAMS.map((f) => `${f}:${runOf[f]?.steps.length ?? '—'}`).join(' ') : 'kein Index (Netz?)');
 
-add('D0 Schalter `d2dwd`: Voreinstellung aus, Query schlägt Speicher; `precipdwd` rechnet mit derselben Regel',
-  R.D2_DWD_DEFAULT === false && R.dwdFlagFrom('d2dwd', '', null) === false && R.dwdFlagFrom('d2dwd', '?d2dwd=1', null) === true
-  && R.dwdFlagFrom('d2dwd', '', '1') === true && R.dwdFlagFrom('d2dwd', '?d2dwd=0', '1') === false && R.dwdFlagFrom('d2dwd', '?precipdwd=1', null) === false
-  && P.precipDwdFlagFrom('?precipdwd=1', null) === true && P.precipDwdFlagFrom('?d2dwd=1', null) === false);
-add('D0 ohne `window` (Node, Verifier) gilt der alte Weg — die übrigen Prüfer rechnen wie bisher', R.d2DwdDirect() === true && P.precipDwdDirect() === true);
+add('D0 der DWD-Weg ist weg: weder `d2dwd` noch `precipdwd` hat noch einen Schalter im Code; das Muster der „0 Abrufe" trifft die alten Adressen',
+  !('d2DwdDirect' in R) && !('dwdDirect' in R) && !('precipDwdDirect' in P)
+  && ['/_dwd_opendata/weather/nwp/icon-d2/grib/00/t_2m/', '/_dwd_grib/weather/nwp/icon-d2/grib/00/t_2m/x', '/_dwd_wind/weather/nwp/icon-d2/grib/00/u_10m/x'].every((u) => DWD.test(u)));
 add('D0 EINE Fehlerklasse für alle Leser (die Karte fragt mit `instanceof`)', P.IconD2NotInRepo === R.IconD2NotInRepo);
 
 // ── gestellte Welt ───────────────────────────────────────────────────────────
@@ -130,7 +129,7 @@ if (index && FAMS.every((f) => !!runOf[f])) {
     { key: 'Schneedecke', fam: 'snowDepth', file: /\/snowdepth-\d+\.png$/, dwd: /h_snow/, load: (s) => SNOW.fetchIconD2Snow('depth', s, undefined, now0) },
     { key: 'Neuschnee', fam: 'snowFresh', file: /\/snowfresh-\d+\.png$/, dwd: /snow_gsp/, load: (s) => SNOW.fetchIconD2Snow('fresh', s, undefined, now0) },
     { key: 'Temperatur', fam: 'temp', file: /\/temp-\d+\.png$|\/hsurf-v1\.png$/, dwd: /t_2m/, load: (s) => TEMP.fetchIconD2Temp(s, undefined, now0) },
-    { key: 'Wind', fam: 'wind', file: /\/wind-\d+\.png$/, dwd: /u_10m|v_10m/, load: (s) => WIND.fetchIconD2Wind(s, undefined, undefined, now0) },
+    { key: 'Wind', fam: 'wind', q: '?windhd=0', file: /\/wind-\d+\.png$/, dwd: /u_10m|v_10m/, load: (s) => WIND.fetchIconD2Wind(s, undefined, undefined, now0) },
   ];
   const grid = index.runs.find((r) => r.run === runOf.gust.runStr).grid;
   const nameOk = LAYERS.every((L) => {
@@ -141,16 +140,16 @@ if (index && FAMS.every((f) => !!runOf[f])) {
 
   // ── D1: je Layer Normalfall und „jsDelivr tot" ─────────────────────────────
   for (const L of LAYERS) {
-    await withWorld('', async () => {
+    await withWorld(L.q ?? '', async () => {
       stubDom(grid.width, grid.height);
       rule = (u) => (isIndex(u) ? { json: index } : u.startsWith(CDN_HOST) && isPng(u) ? { bytes: true } : { status: 404 });
       const r = await elapsed(quiet(() => L.load()));
       add(`D1 ${L.key}: Lauf aus dem Index, Bilder von der Datenbasis — 0 Abrufe beim DWD, 0 an einem anderen Host`,
-        R.d2DwdDirect() === false && !!r.v && r.v.frames.length >= 1 && r.v.runAt.getTime() === runOf[L.fam].runAt.getTime()
+        !!r.v && r.v.frames.length >= 1 && r.v.runAt.getTime() === runOf[L.fam].runAt.getTime()
         && calls.some((u) => L.file.test(u)) && dwdCalls().length === 0 && onlyData(),
         r.v ? `${r.v.frames.length} Frame(s), ${calls.filter((u) => u.startsWith(CDN_HOST)).length} Abrufe am CDN` : String(r.e?.message));
     });
-    await withWorld('', async () => {
+    await withWorld(L.q ?? '', async () => {
       stubDom(grid.width, grid.height);
       rule = (u, nth) => (nth === 1 ? { status: 503 } : isIndex(u) ? { json: index } : isPng(u) ? { bytes: true } : { status: 404 });
       const r = await elapsed(quiet(() => L.load()));
@@ -196,10 +195,8 @@ if (index && FAMS.every((f) => !!runOf[f])) {
       stubDom(grid.width, grid.height);
       rule = () => ({ status: 503 });
       const r = await elapsed(quiet(() => L.load()));
-      const dwd = dwdCalls();
-      add(`D3 ${L.key} Gegenprobe \`?d2dwd=1\`: derselbe Ausfall geht wie früher zum DWD — das Muster der „0 Abrufe" trifft also`,
-        R.d2DwdDirect() === true && dwd.some((u) => L.dwd.test(u)) && !(r.e instanceof R.IconD2NotInRepo),
-        `${dwd.length} Abrufe beim DWD, z. B. ${dwd.find((u) => L.dwd.test(u)) ?? '—'}`);
+      add(`D3 ${L.key}: der alte Schalter \`?d2dwd=1\` ändert nichts — derselbe benannte Fehler, 0 Abrufe beim DWD`,
+        r.e instanceof R.IconD2NotInRepo && dwdCalls().length === 0, `${r.e?.constructor?.name}: ${calls.length} Abrufe`);
     }, { fast: true });
   }
   {
@@ -218,13 +215,6 @@ if (index && FAMS.every((f) => !!runOf[f])) {
       r.e instanceof R.IconD2NotInRepo && /Orographie/.test(r.e.message) && tries === 6 && dwdCalls().length === 0 && !calls.some((u) => /\/temp-\d+\.png$/.test(u)),
       `${r.e?.message} · ${tries} Versuche`);
   }, { fast: true });
-  await withWorld('?d2dwd=1', async () => {
-    stubDom(grid.width, grid.height);
-    rule = (u) => (isIndex(u) ? { json: index } : isHsurf(u) ? { status: 503 } : isPng(u) ? { bytes: true } : { status: 404 });
-    await elapsed(quiet(() => TEMP.fetchIconD2Temp(undefined, undefined, now0)));
-    const dwd = dwdCalls();
-    add('D4 Gegenprobe `?d2dwd=1`: dieselbe Lage holt `hsurf` als GRIB beim DWD', dwd.some((u) => /hsurf/.test(u)), `${dwd.length} Abrufe, z. B. ${dwd.find((u) => /hsurf/.test(u)) ?? '—'}`);
-  }, { fast: true });
 
   // ── D5: Wind — Lauf deckt „jetzt" nicht mehr ───────────────────────────────
   {
@@ -241,13 +231,6 @@ if (index && FAMS.every((f) => !!runOf[f])) {
         r.e instanceof R.IconD2NotInRepo && /deckt/.test(r.e.message) && calls.filter(isIndex).length === 1 && dwdCalls().length === 0 && r.ms < 1500,
         `${r.e?.message} · ${r.ms} ms`);
     });
-    await withWorld('?d2dwd=1', async () => {
-      stubDom(grid.width, grid.height);
-      rule = (u) => (isIndex(u) ? { json: stale } : isPng(u) ? { bytes: true } : { status: 404 });
-      await elapsed(quiet(() => WIND.fetchIconD2Wind(undefined, undefined, undefined, now0)));
-      const dwd = dwdCalls();
-      add('D5 Gegenprobe `?d2dwd=1`: dieselbe Lage nimmt den „Notweg" (Listing `u_10m`)', dwd.some((u) => /u_10m/.test(u)), `${dwd.length} Abrufe beim DWD`);
-    }, { fast: true });
   }
 
   // ── D6: resolveLatestRun ───────────────────────────────────────────────────
@@ -255,10 +238,8 @@ if (index && FAMS.every((f) => !!runOf[f])) {
     rule = () => ({ status: 503 });
     const a = await elapsed(P.resolveLatestRun('vmax_10m', undefined, 'gust'));
     const n = dwdCalls().length;
-    const b = await elapsed(P.resolveLatestRun('clcl'));
-    add('D6 `resolveLatestRun`: MIT Familie ohne Index ⇒ IconD2NotInRepo und 0 DWD (Dashboard-Kasten, 30-min-Auffrischung); OHNE Familie (Wolken) wie bisher das Listing',
-      a.e instanceof R.IconD2NotInRepo && n === 0 && dwdCalls().some((u) => /\/clcl\/$/.test(u)) && !(b.e instanceof R.IconD2NotInRepo),
-      `mit Familie ${n} DWD-Abrufe, ohne ${dwdCalls().length}`);
+    add('D6 `resolveLatestRun` ohne Index ⇒ IconD2NotInRepo und 0 DWD (Dashboard-Kasten, 30-min-Auffrischung)',
+      a.e instanceof R.IconD2NotInRepo && n === 0, `${n} DWD-Abrufe`);
   }, { fast: true });
 } else {
   add('D1–D6 übersprungen', false, 'ohne Fixture nicht prüfbar');

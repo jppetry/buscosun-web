@@ -58,7 +58,7 @@ export default function NerdPanel() {
           <p className="atm-nerd-cap">
             {capping
               ? <>Deckelinversion: {de0(capping.baseM)}–{de0(capping.topM)} m, +{de1(capping.deltaC)} °C{capping.thin ? ' (evtl. nicht aufgelöst — dünner als 200 m)' : ''}.</>
-              : profile.inversionNote ?? 'Keine ausgeprägte Deckelinversion.'}
+              : 'Keine ausgeprägte Deckelinversion.'}
           </p>
         </div>
       </div>
@@ -81,8 +81,8 @@ export default function NerdPanel() {
       </table>
 
       <p className="atm-nerd-src">
-        ICON-EU (~7 km) · Lauf {fmtUTC(snd.runAt)}{ageH != null ? ` (vor ${ageH} h)` : ''} · gültig {fmtUTC(snd.validAt)} ·
-        Richtwert; grobe Standard-Druckflächen, kein Radiosonden-Ersatz.
+        {snd.source?.detail ?? 'ICON-D2 · Höhen-Cube'} · Lauf {fmtUTC(snd.runAt)}{ageH != null ? ` (vor ${ageH} h)` : ''} · gültig {fmtUTC(snd.validAt)} ·
+        Richtwert, kein Radiosonden-Ersatz.
       </p>
     </div>
   );

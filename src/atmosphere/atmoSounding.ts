@@ -10,15 +10,15 @@
  * the real terrain `surfaceM` (alpine valleys: the nearest 0.1° point may sit on the slope); without terrain the
  * nearest one. Never averaged.
  *
- * Fallback: `?snd=eu` forces the ICON-EU path; outside the cube grid, beyond the run's 48 h, or when the cube cannot be
- * read or fails the plausibility check, the ICON-EU path is used and the profile says so (`source`).
+ * No fallback: outside the cube grid, beyond the run's 48 h, or when the cube cannot be read or fails the plausibility
+ * check, the panel says so (the ICON-EU pressure-level files of the old DWD directories are gone since December 2026).
  */
 import {
   ATMO_GRID, ATMO_INDEX_PATH, ATMO_SOURCE_LABEL, GRID_NX, GRID_NY, TILE_CELLS,
   checkColumnStep, decodeAtmoTile, gridLat, gridLon, runMs, tilePath,
   type AtmoColumn, type AtmoIndex, type AtmoTileHeader,
 } from './atmoContract';
-import { fetchSoundingAtPoint as fetchIconEuSounding, type SoundingLevel, type SoundingProfile } from '../sources/iconEuSounding';
+import type { SoundingLevel, SoundingProfile } from '../sources/iconEuSounding';
 import { DATA_BASE } from '../sources/dataBase.ts';
 
 /** Phase R2 (`audit/data-r2.md`): index and tiles from R2 (one host, plain path). */
@@ -27,12 +27,6 @@ const INDEX_TTL_MS = 5 * 60_000;
 const TILE_CACHE_MAX = 16;
 
 export const ATMO_SOUNDING_SOURCE = { label: 'ICON-D2 · Höhen-Cube', detail: `${ATMO_SOURCE_LABEL}, 43 Flächen` } as const;
-export const ICON_EU_SOUNDING_SOURCE = { label: 'ICON-EU', detail: 'ICON-EU (~7 km, Druckflächen)' } as const;
-
-/** `?snd=eu` ⇒ the old ICON-EU path. */
-function forceIconEu(): boolean {
-  try { return new URLSearchParams(window.location.search).get('snd') === 'eu'; } catch { return false; }
-}
 
 let indexCache: { at: number; index: AtmoIndex } | null = null;
 
@@ -155,23 +149,9 @@ export async function fetchAtmoSoundingAtPoint(
   };
 }
 
-/**
- * The profile for the emagram and the 3D panel: the height cube, the ICON-EU path as named fallback (`?snd=eu`, or
- * when the cube cannot serve this point and hour). `leadHours` = hours from now.
- */
+/** The profile for the emagram and the 3D panel, from the height cube. `leadHours` = hours from now. */
 export async function fetchProfileAtPoint(
   lat: number, lon: number, surfaceM = 0, leadHours = 0, signal?: AbortSignal,
 ): Promise<SoundingProfile> {
-  if (!forceIconEu()) {
-    try {
-      return await fetchAtmoSoundingAtPoint(lat, lon, surfaceM, leadHours, signal);
-    } catch (e) {
-      if (signal?.aborted) throw e;
-      const why = e instanceof Error ? e.message : String(e);
-      const eu = await fetchIconEuSounding(lat, lon, surfaceM, leadHours, signal);
-      return { ...eu, source: { label: ICON_EU_SOUNDING_SOURCE.label, detail: `${ICON_EU_SOUNDING_SOURCE.detail} — Rückfall (${why})` } };
-    }
-  }
-  const eu = await fetchIconEuSounding(lat, lon, surfaceM, leadHours, signal);
-  return { ...eu, source: { ...ICON_EU_SOUNDING_SOURCE } };
+  return fetchAtmoSoundingAtPoint(lat, lon, surfaceM, leadHours, signal);
 }

@@ -86,7 +86,7 @@ export const LAYER_SLUG_TITLE: Record<LayerKey, string> = {
  *  Absichtlich hier statt in `src/seo/*`: der Client setzt sie beim Routenwechsel (RouteMeta),
  *  also müssen sie im Start-Bundle liegen — kurz, damit die Budget-Ratsche hält. */
 export const LAYER_SLUG_DESCRIPTION: Record<LayerKey, string> = {
-  wind: 'Wind in 10 m Höhe als animierte Partikel über einer Heatmap — DWD ICON-D2, 2,2 km, bis 12 h voraus; Höhenwind 850/700/500 hPa aus ICON-EU.',
+  wind: 'Wind in 10 m Höhe als animierte Partikel über einer Heatmap — DWD ICON-D2, 2,2 km, bis 12 h voraus; Höhenwind 850/700/500 hPa ebenfalls aus ICON-D2.',
   gust: 'Spitzenböen bis 24 h voraus als Fläche über DACH — DWD ICON-D2 vmax_10m, 2,2 km; für Kran, Gerüst, Drohne, Segeln und Zeltaufbau.',
   nowcast: 'Gemessenes Landesradar als DACH-Komposit: RADOLAN-RV (DE, bis 2 h), INCA (AT, bis 3 h), MeteoSchweiz — bewusst ohne Modellverlängerung.',
   temp: '2-m-Temperatur aus DWD ICON-D2, je Pixel auf das echte Gelände höhenkorrigiert — stündlich bis 24 h voraus für DE, AT und CH.',

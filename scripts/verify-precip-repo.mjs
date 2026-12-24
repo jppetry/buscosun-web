@@ -15,7 +15,7 @@
  *   P0  Fixture, Schalter, keine Adress-Abbildung mehr (`repackRawUrl` ⇒ null)
  *   P1  JSON (Index): 503 / hängend / 404 / dauerhaft tot; `retryRepackNow` vergisst Fehlschläge
  *   P2  Bild: 503 ⇒ derselbe Pfad noch einmal; dauerhaft tot ⇒ Sperre mit Ablauf nach REPACK_BROKEN_MS
- *   P3  `fetchIconD2Precip`: Normalfall, ein Aussetzer, dauerhaft tot (3 Versuche, benannter Fehler), Gegenprobe `precipdwd=1`
+ *   P3  `fetchIconD2Precip`: Normalfall, ein Aussetzer, dauerhaft tot (3 Versuche, benannter Fehler), alter Schalter `precipdwd=1` ohne Wirkung
  */
 const checks = [];
 const add = (name, ok, detail) => checks.push({ name, ok: !!ok, detail });
@@ -41,11 +41,10 @@ add('P0 Phase R2: kein zweiter Host — `repackRawUrl` bildet nichts mehr ab, de
   RS.repackRawUrl(RS.REPACK_INDEX_CDN_URL) === null && RS.repackRawUrl(`${RS.REPACK_CDN_BASE}/runs/2026111818/precip-001.png`) === null
   && RS.repackRawUrl(undefined) === null && RS.REPACK_INDEX_CDN_URL === `${RS.REPACK_CDN_BASE}/index.json` && !RS.REPACK_INDEX_CDN_URL.includes('@'),
   RS.REPACK_INDEX_CDN_URL);
-add('P0 Schalter: raw-Weg aus (auch mit `?repackraw=1`), DWD-Weg aus, Query schlägt Speicher',
+add('P0 Schalter: raw-Weg aus (auch mit `?repackraw=1`), DWD-Weg entfernt; das Muster der „0 Abrufe" trifft die alten Adressen',
   RS.repackRawFlagFrom('', null) === false && RS.repackRawFlagFrom('?repackraw=1', '1') === false
-  && P.PRECIP_DWD_DEFAULT === false && P.precipDwdFlagFrom('', null) === false && P.precipDwdFlagFrom('?precipdwd=1', null) === true
-  && P.precipDwdFlagFrom('', '1') === true && P.precipDwdFlagFrom('?precipdwd=0', '1') === false);
-add('P0 ohne `window` (Node, Verifier) gilt der alte Weg — die übrigen Prüfer rechnen wie bisher', P.precipDwdDirect() === true);
+  && !('precipDwdDirect' in P) && !('precipDwdFlagFrom' in P)
+  && DWD.test('/_dwd_opendata/weather/nwp/icon-d2/grib/00/tot_prec/') && DWD.test('/_dwd_grib/weather/nwp/icon-d2/grib/00/tot_prec/x'));
 
 // ── gestellte Welt ───────────────────────────────────────────────────────────
 let calls = [];
@@ -169,7 +168,7 @@ if (index && run) {
       rule = (u) => (isIndex(u) ? { json: index } : isPrecipCdn(u) ? { bytes: true } : { status: 404 });
       const r = await elapsed(P.fetchIconD2Precip(undefined, undefined, opts));
       add('P3 Normalfall: Lauf aus dem Index, Bilder von der Datenbasis, 0 Abrufe beim DWD, 0 an einem anderen Host',
-        P.precipDwdDirect() === false && !!r.v && r.v.frames.length >= 1 && r.v.runAt.getTime() === run.runAt.getTime()
+        !!r.v && r.v.frames.length >= 1 && r.v.runAt.getTime() === run.runAt.getTime()
         && !calls.some((u) => DWD.test(u)) && onlyData(),
         r.v ? `${r.v.frames.length} Frame(s), ${calls.length} Abrufe` : String(r.e?.message));
     });
@@ -197,16 +196,9 @@ if (index && run) {
       stubDecoder(W, H);
       rule = () => ({ status: 503 });
       const r = await elapsed(P.fetchIconD2Precip(undefined, undefined, opts));
-      const dwd = calls.filter((u) => DWD.test(u));
-      add('P3 Gegenprobe: mit `?precipdwd=1` geht derselbe Ausfall wie früher zum DWD (Listing `tot_prec`) — das Muster der „0 Abrufe" trifft also',
-        P.precipDwdDirect() === true && dwd.length >= 1 && dwd.some((u) => /\/_dwd_opendata\/weather\/nwp\/icon-d2\/grib\/\d\d\/tot_prec\/$/.test(u)) && !(r.e instanceof P.IconD2NotInRepo),
-        `${dwd.length} Abrufe beim DWD, z. B. ${dwd[0] ?? '—'}`);
+      add('P3 der alte Schalter `?precipdwd=1` ändert nichts: derselbe benannte Fehler, 0 Abrufe beim DWD',
+        r.e instanceof P.IconD2NotInRepo && !calls.some((u) => DWD.test(u)) && onlyData(), `${r.e?.constructor?.name}, ${calls.length} Abrufe`);
     });
-    for (const [search, word] of [['?repack=0', 'repack=0'], ['?repackidx=0', 'repackidx=0'], ['?repackrun=0', 'repackrun=0']]) {
-      await withWorld(search, async () => {
-        add(`P3 Diagnose-Schalter \`${word}\` nimmt den Index-Weg weg ⇒ er heißt weiter „alte Kette" (DWD-Weg erlaubt)`, P.precipDwdDirect() === true);
-      });
-    }
   }
 }
 

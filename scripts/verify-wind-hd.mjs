@@ -156,8 +156,8 @@ const ws = src('src/wind/iconD2WindSource.ts'), wl = src('src/wind/WindLayer.ts'
 const count = (s, re) => (s.match(re) ?? []).length;
 add('D1 ein Lauf, EIN Gitter: das volle Bild nur, wenn seine Familie JEDEN geladenen Schritt trägt; sonst der ganze Lauf abgetastet — und nie ein GRIB-Bild dazwischen',
   /if \(hd\?\.windHd && sectionCovers\(hd, 'windHd', r\.wanted\)\) hdSection = hd;/.test(ws) && /if \(windHdWanted\(\)\) \{\n\s+const hd = await resolveRepackSection\(r\.runStr, 'windHd', null, r\.wanted\)/.test(ws)
-  && /const png = hdSection \? await loadWindHdStep\(hdSection, step, signal\) : section \? await loadWindStep\(section, step, signal\) : null;/.test(ws)
-  && /if \(!png && \(repoOnly \|\| hdSection\)\) return false;/.test(ws) && count(ws, /hdSection = /g) === 1);
+  && /const b = hdSection \? await loadWindHdStep\(hdSection, step, signal\) : section \? await loadWindStep\(section, step, signal\) : null;/.test(ws)
+  && /if \(!b\) return false;/.test(ws) && !/_dwd_|decodeGrib2/.test(ws) && count(ws, /hdSection = /g) === 1);
 add('D2 die Lage des Bilds kommt aus dem Gitter der benutzten Familie; der Lauf sagt, welches es ist',
   /uvBounds = hdSection\?\.windHd \? uvBoundsOfGrid\(hdSection\.windHd\.grid\) : uvBoundsOf\(section!\);/.test(ws) && /return \{ runAt: r\.runAt, frames, uvBounds, hd: !!hdSection \};/.test(ws)
   && /onProgress\(\{ runAt: ra, frames: \[\.\.\.frames\], uvBounds, hd: !!hdSection \}\)/.test(ws));

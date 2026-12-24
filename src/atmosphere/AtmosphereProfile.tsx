@@ -2,8 +2,8 @@
  * Atmosphäre · Vertikalprofil-Loader (Datenanbindung).
  *
  * Holt für die aktive Marker-Position und die aktive Stunde (Time-Scrubber) das
- * Profil aus dem Höhen-Cube `atmo/v1` (ICON-D2-Modellflächen, eine Kachel; Rückfall
- * ICON-EU, `?snd=eu`) plus die Terrainhöhe (Terrarium-DEM), leitet die
+ * Profil aus dem Höhen-Cube `atmo/v1` (ICON-D2-Modellflächen, eine
+ * Kachel) plus die Terrainhöhe (Terrarium-DEM), leitet die
  * Profilmerkmale ab (profile-derivations) und rendert das SVG-Profil.
  *
  * Auf Marker-/Stunden-Wechsel wird DEBOUNCED und die letzte gültige Darstellung

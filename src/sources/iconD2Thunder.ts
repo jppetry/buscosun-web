@@ -21,14 +21,10 @@
  * Layers — Kaltstart der Karte bleibt unberührt. CC BY 4.0, kein API-Key.
  */
 
-import {
-  resolveLatestRun, fetchStepField, subsampledCorners,
-  D2_GRIB_PROXY_BASE, type GribField,
-} from './iconD2Precip';
-import { buildThunderRgba, THUNDER_VMIN, THUNDER_VMAX } from './scalarFrameBuild';
+import { THUNDER_VMIN, THUNDER_VMAX } from './scalarFrameBuild';
 export { THUNDER_VMIN, THUNDER_VMAX } from './scalarFrameBuild';
-import { resolveRepackForRun, loadScalarStep, uvBoundsOf, REPACK_CONCURRENCY, type RepackSection } from './repackSource';
-import { d2DwdDirect, resolveRepoRun, pumpSteps, IconD2NotInRepo } from './iconD2Repo';
+import { loadScalarStep, uvBoundsOf, REPACK_CONCURRENCY } from './repackSource';
+import { resolveRepoRun, pumpSteps, IconD2NotInRepo } from './iconD2Repo';
 import { stepsForNowWindow } from './frameAtValidTime';
 
 export const ICON_D2_THUNDER_ATTRIBUTION =
@@ -38,10 +34,6 @@ export const ICON_D2_THUNDER_ATTRIBUTION =
 /** Horizont-Cap (h) — ehrlicher Konvektions-Horizont (~0–12 h, §2.3). Über den
  *  Slider hinaus zeigt `frameAtValidTime` den nächstliegenden (12-h-)Frame. */
 const MAX_STEP = 12;
-/** Ziel-Breite nach Subsampling (1215er-Nativgitter ist für ein Raster Overkill). */
-const TARGET_WIDTH = 700;
-/** Parallele Schritte (je Schritt 3 Felder; bz2-Decompress läuft im Worker-Pool). */
-const CONCURRENCY = 3;
 /** Physikalischer Wertebereich des Index (0..100) — Normierung des Werte-Canvas. */
 // THUNDER_VMIN/THUNDER_VMAX leben seit BW-6a in `scalarFrameBuild.ts` (geteilt mit dem Producer).
 
@@ -63,10 +55,6 @@ export interface IconD2Thunder {
   vMax: number;
 }
 
-function lngToEquiX(lng: number): number { return (lng + 180) / 360; }
-function latToEquiY(lat: number): number { return (90 - lat) / 180; }
-
-
 /** RGBA-Bytes → Canvas (billiges `putImageData`; die Mathematik lebt in `scalarFrameBuild.ts`). */
 function rgbaToCanvas(rgba: Uint8ClampedArray, width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -74,35 +62,6 @@ function rgbaToCanvas(rgba: Uint8ClampedArray, width: number, height: number): H
   const ctx = canvas.getContext('2d')!;
   ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
   return canvas;
-}
-
-let cinSignLogged = false;
-
-/**
- * Baut das RGBA-Werte-Bild eines Schritts aus den drei Roh-Feldern:
- * R = Gewitterpotenzial-Score/100, A = Maske (0 = außerhalb der ICON-D2-Domäne).
- * Domänenanker ist `cape_ml`: ist es dort NaN (Bitmap-Maske, `gribDecode.ts:299`),
- * liefert `thunderScore` NaN → alpha 0 → transparent (nie 0). Grid-Mismatch
- * eines Nebenfeldes → dieses Feld als 0 behandeln (kein Deckel/keine Auslösung).
- */
-function buildThunderImage(cape: GribField, cin: GribField | null, lpi: GribField | null, ss: number): Omit<IconD2ThunderFrame, 'validAt' | 'stepHours'> {
-  // Dev-Diagnose (einmalig): min/max des dekodierten cin_ml bestätigt die
-  // Vorzeichen-Konvention zur Laufzeit (siehe Diagnose §8.2). Die Fusion ist
-  // per `Math.abs` bereits vorzeichen-invariant — dies ist nur Beleg. Bleibt
-  // bewusst HIER (Client) und nicht im geteilten Modul: in Node gibt es kein `import.meta.env`.
-  const cinOk = !!cin && cin.ni === cape.ni && cin.nj === cape.nj;
-  if (import.meta.env.DEV && !cinSignLogged && cinOk && cin) {
-    let mn = Infinity, mx = -Infinity;
-    for (let k = 0; k < cin.values.length; k++) {
-      const v = cin.values[k];
-      if (Number.isFinite(v)) { if (v < mn) mn = v; if (v > mx) mx = v; }
-    }
-    // eslint-disable-next-line no-console
-    console.debug(`[thunder] cin_ml decode min=${mn.toFixed(1)} max=${mx.toFixed(1)} J/kg (|CIN|-Gate ist vorzeichen-invariant)`);
-    cinSignLogged = true;
-  }
-  const { rgba, width, height } = buildThunderRgba(cape, cin, lpi, ss);
-  return { image: rgbaToCanvas(rgba, width, height), width, height };
 }
 
 /**
@@ -117,40 +76,13 @@ export async function fetchIconD2Thunder(
    *  ohne die Option alle Schritte, wie bisher. */
   opts?: { nowOnly?: boolean; aheadHours?: number },
 ): Promise<IconD2Thunder> {
-  // Phase RN-3 (audit/radar-nur-datenrepo.md §9): run, section and every image from the data repo only — no listing, no GRIB
-  // (`?d2dwd=1` = the chain as before).
-  const repoOnly = !d2DwdDirect();
+  // Run, section and every image come from the data tree only (audit/radar-nur-datenrepo.md §9); without them: `IconD2NotInRepo`.
   const pick = (steps: number[], runAt: Date): number[] => {
     const capped = steps.filter((s) => s <= MAX_STEP);
     return opts?.nowOnly ? stepsForNowWindow(capped, runAt, opts.aheadHours ?? 0) : capped;
   };
-  let runStr: string, runAt: Date, wanted: number[], section: RepackSection | null;
-  if (repoOnly) {
-    ({ runStr, runAt, wanted, section } = await resolveRepoRun('thunder', 'Gewitterpotenzial', pick, signal));
-  } else {
-    // cape_ml ist der Energieanker & immer publizierte Param → löst Lauf/Steps auf.
-    const r = await resolveLatestRun('cape_ml', signal, 'thunder');
-    runStr = r.runStr; runAt = r.runAt; wanted = pick(r.steps, r.runAt);
-    if (wanted.length === 0) throw new Error('ICON-D2 Gewitter: keine Schritte im Horizont');
-    // BW-6c: liegen die Bilder für GENAU DIESEN Lauf im Daten-CDN? Geprüft
-    // gegen `runStr`, den Lauf, den die Auflösung wirklich geliefert hat (§22.4).
-    // Mit Abschnitt entfällt der GRIB-Abruf, der sonst nur der Geometrie diente.
-    section = await resolveRepackForRun(runStr, 'thunder', wanted);
-  }
-  let uvBounds: [number, number, number, number];
-  if (section) {
-    uvBounds = uvBoundsOf(section);
-  } else {
-    const gridRef = await fetchStepField(runStr, 'cape_ml', wanted[0], signal, D2_GRIB_PROXY_BASE);
-    const ss = Math.max(1, Math.ceil(gridRef.ni / TARGET_WIDTH));
-    // Ecken der ABGETASTETEN Punkte statt des nativen Gitters (KL3): der Bau
-    // nimmt `min(n-1, k*ss)`, also den ERSTEN Punkt jedes Blocks — über
-    // `gribCorners` gespannt landete jeder Wert eine halbe Nativzelle zu weit
-    // nördlich (audit/karten-layer-verortung.md, B3).
-    const c = subsampledCorners(gridRef, ss); // [NW, NE, SE, SW] in [lon,lat]
-    uvBounds = [lngToEquiX(c[0][0]), latToEquiY(c[0][1]), lngToEquiX(c[1][0]), latToEquiY(c[2][1])];
-  }
-  const ssOf = (g: GribField) => Math.max(1, Math.ceil(g.ni / TARGET_WIDTH));
+  const { runAt, wanted, section } = await resolveRepoRun('thunder', 'Gewitterpotenzial', pick, signal);
+  const uvBounds = uvBoundsOf(section);
 
   const frames: IconD2ThunderFrame[] = [];
 
@@ -160,18 +92,9 @@ export async function fetchIconD2Thunder(
       // fehlen (→ als 0 behandelt); cape_ml ist Pflicht (Energieanker).
       // BW-6c: EIN fertiges Score-Bild (≈ 30 KB) statt DREI GRIBs (≈ 3 MB) —
       // der Score ist im Producer mit demselben `buildThunderRgba` gerechnet.
-      const png = section ? await loadScalarStep(section, 'thunder', step, signal) : null;
-      if (!png && repoOnly) return false;   // RN-3: no GRIB behind it — `pumpSteps` asks again
-      const built = png
-        ? { image: rgbaToCanvas(png.rgba, png.width, png.height), width: png.width, height: png.height }
-        : await (async () => {
-          const [cape, cin, lpi] = await Promise.all([
-            fetchStepField(runStr, 'cape_ml', step, signal, D2_GRIB_PROXY_BASE),
-            fetchStepField(runStr, 'cin_ml', step, signal, D2_GRIB_PROXY_BASE).catch(() => null),
-            fetchStepField(runStr, 'lpi', step, signal, D2_GRIB_PROXY_BASE).catch(() => null),
-          ]);
-          return buildThunderImage(cape, cin, lpi, ssOf(cape));
-        })();
+      const png = await loadScalarStep(section, 'thunder', step, signal);
+      if (!png) return false;   // `pumpSteps` asks again
+      const built = { image: rgbaToCanvas(png.rgba, png.width, png.height), width: png.width, height: png.height };
       frames.push({ validAt: new Date(runAt.getTime() + step * 3_600_000), stepHours: step, ...built });
       frames.sort((a, b) => a.stepHours - b.stepHours);
       if (onProgress) onProgress({ runAt, frames: [...frames], uvBounds, vMin: THUNDER_VMIN, vMax: THUNDER_VMAX });
@@ -182,8 +105,8 @@ export async function fetchIconD2Thunder(
     }
   };
 
-  await pumpSteps(wanted, loadStep, section ? REPACK_CONCURRENCY : CONCURRENCY, signal, repoOnly ? 'Gewitterpotenzial' : undefined);
+  await pumpSteps(wanted, loadStep, REPACK_CONCURRENCY, signal, 'Gewitterpotenzial');
 
-  if (frames.length === 0) throw repoOnly ? new IconD2NotInRepo('ICON-D2 Gewitterpotenzial: kein Bild aus dem Daten-Repo lesbar') : new Error('ICON-D2 Gewitter: keine Frames erzeugt');
+  if (frames.length === 0) throw new IconD2NotInRepo('ICON-D2 Gewitterpotenzial: kein Bild aus dem Daten-Repo lesbar');
   return { runAt, frames, uvBounds, vMin: THUNDER_VMIN, vMax: THUNDER_VMAX };
 }

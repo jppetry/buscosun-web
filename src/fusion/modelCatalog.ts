@@ -14,7 +14,8 @@
  * WHITELIST-INVARIANTE: Es existieren ausschließlich die vom Betreiber vorab
  * freigegebenen Modelle (kommerziell frei/unlimitiert: CC BY 4.0, Etalab 2.0,
  * OGL, CC0, Public Domain). `CATALOG_IDS` ist die abgeschlossene Menge — der
- * Resolver lädt/zeigt nichts außerhalb davon (Deliverable-Test h).
+ * Resolver lädt/zeigt nichts außerhalb davon (Deliverable-Test h). Nicht mehr dabei: `icon-d2-eps`, `icon-eu`,
+ * `icon-global` (alte DWD-Verzeichnisse seit Dezember 2026 weg); `?modell=` damit fällt auf den Standard zurück.
  *
  * Rein & importzyklusfrei (nur Typ-Import von `../types`), damit die Node-
  * strip-types-Harness (`scripts/verify-*.mjs`) es direkt prüfen kann.
@@ -29,9 +30,9 @@ export type ModelId =
   // Heute ingestiert (Switcher geht damit live):
   | 'icon-d2' | 'mosmix' | 'inca' | 'arome-at' | 'obs'
   // Regional/teilw. — Phase 4:
-  | 'icon-d2-eps' | 'icon-eu' | 'icon-ch1-eps' | 'icon-ch2-eps' | 'arome-fr'
+  | 'icon-ch1-eps' | 'icon-ch2-eps' | 'arome-fr'
   // Global/grob — Phase 4:
-  | 'ukmo' | 'arpege' | 'icon-global' | 'gem' | 'ifs' | 'gfs'
+  | 'ukmo' | 'arpege' | 'gem' | 'ifs' | 'gfs'
   // KI — Phase 4:
   | 'aicon' | 'aifs' | 'aifs-ens' | 'aigfs' | 'aigefs' | 'graphcast';
 
@@ -142,13 +143,6 @@ export const MODEL_CATALOG: readonly ModelEntry[] = [
     ingested: true, rasterCapable: true, coverage: full3, group: 'local',
   },
   {
-    id: 'icon-d2-eps', name: 'ICON-D2-EPS', operator: 'DWD', kind: 'raster', ensemble: true,
-    resolutionKm: 2.2, horizonH: 48, license: 'CC-BY-4.0',
-    attribution: 'Daten: DWD · CC BY 4.0',
-    ingested: true, rasterCapable: true, engineGridded: true, coverage: full3, group: 'local',
-    pipelineNote: '2D-Raster aktuell als Kurzfrist-Ensemble-Mittel (0–6 h); lädt im Hintergrund.',
-  },
-  {
     id: 'icon-ch2-eps', name: 'ICON-CH2-EPS', operator: 'MeteoSchweiz', kind: 'raster',
     ensemble: true, resolutionKm: 2.1, horizonH: 120, license: 'CC-BY-4.0',
     attribution: 'Daten: MeteoSchweiz · CC BY 4.0',
@@ -177,13 +171,6 @@ export const MODEL_CATALOG: readonly ModelEntry[] = [
 
   // ---- Regional (7 km / Stationen) ------------------------------------------
   {
-    id: 'icon-eu', name: 'ICON-EU', operator: 'DWD', kind: 'raster',
-    resolutionKm: 7, horizonH: 120, license: 'CC-BY-4.0',
-    attribution: 'Daten: DWD · CC BY 4.0',
-    ingested: true, rasterCapable: true, engineGridded: true, coverage: full3, group: 'regional',
-    pipelineNote: '2D-Raster (Temperatur/Wind/Wolken/Niederschlag), 0–6 h; lädt im Hintergrund.',
-  },
-  {
     id: 'mosmix', name: 'MOSMIX', operator: 'DWD', kind: 'point',
     horizonH: 240, license: 'CC-BY-4.0',
     attribution: 'Daten: DWD MOSMIX · CC BY 4.0',
@@ -209,13 +196,6 @@ export const MODEL_CATALOG: readonly ModelEntry[] = [
     attribution: 'Daten: Météo-France · Etalab 2.0', ingested: true, rasterCapable: true,
     engineGridded: true, coverage: coarse3, group: 'global',
     pipelineNote: '2D-Raster nur Temperatur + Wind (0–6 h); große gebündelte Dateien, Erstabruf langsam.',
-  },
-  {
-    id: 'icon-global', name: 'ICON global', operator: 'DWD', kind: 'raster',
-    resolutionKm: 13, horizonH: 180, license: 'CC-BY-4.0',
-    attribution: 'Daten: DWD · CC BY 4.0', ingested: true, rasterCapable: true,
-    engineGridded: true, coverage: coarse3, group: 'global',
-    pipelineNote: '2D-Raster (Temperatur/Wind/Wolken/Niederschlag), icosahedral 13 km, 0–6 h.',
   },
   {
     id: 'aicon', name: 'AICON', operator: 'DWD', kind: 'raster', ai: true,
