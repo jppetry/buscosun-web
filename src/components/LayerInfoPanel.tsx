@@ -162,7 +162,7 @@ const LAYER_INFO: Record<LayerKey, Info> = {
   },
 };
 
-export function LayerInfoPanel({ layer, style, suffix, note }: {
+export function LayerInfoPanel({ layer, style, suffix, note, desc }: {
   layer: LayerKey;
   style?: CSSProperties;
   /** Dynamischer Titel-Zusatz (z. B. Schnee-Modus, „Sicherheit · Regen"). */
@@ -170,6 +170,8 @@ export function LayerInfoPanel({ layer, style, suffix, note }: {
   /** Phase SE (E-SE-3): a line under the description that names what the data of THIS moment carry — e.g. that the
    *  mirror's echo filter took echoes without precipitation out of the shown radar slot. Static text stays in `desc`. */
   note?: ReactNode;
+  /** Replaces the fixed description when the layer shows something else at the moment (wind on a pressure level). */
+  desc?: string;
 }) {
   const info = LAYER_INFO[layer];
   if (!info) return null;
@@ -177,7 +179,7 @@ export function LayerInfoPanel({ layer, style, suffix, note }: {
     <div className="layer-info" style={{ ['--li-accent']: `var(${info.accent})`, ...style } as CSSProperties} role="note">
       <span className="layer-info-eyebrow">{info.eyebrow}</span>
       <h3 className="layer-info-title">{info.title}{suffix && <span className="layer-info-suffix"> {suffix}</span>}</h3>
-      <p className="layer-info-desc">{info.desc}</p>
+      <p className="layer-info-desc">{desc ?? info.desc}</p>
       {note && <p className="layer-info-note">{note}</p>}
       <div className="layer-info-legend">{info.legend}</div>
       {info.source && <span className="layer-info-src">{info.source}</span>}

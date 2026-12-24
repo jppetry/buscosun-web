@@ -62,7 +62,7 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     facts: [
       { label: 'Quelle', text: 'DWD ICON-D2, Windkomponenten u/v in 10 m (GeoNutzV)' },
       { label: 'Auflösung · Takt', text: '2,2 km · stündlich, acht Modellläufe am Tag' },
-      { label: 'Horizont', text: '0 bis +12 h; Höhenwind 850/700/500 hPa aus ICON-EU (~7 km)' },
+      { label: 'Horizont', text: '0 bis +12 h; Höhenwind 850/700/500 hPa aus ICON-D2 (2,2 km)' },
       { label: 'Abdeckung', text: 'DE, AT, CH vollständig; jenseits der Grenzen abgedunkelt' },
       { label: 'Grenze', text: 'Mittelwind, keine Böen; keine Straßenschluchten, keine Talwind-Systeme unter 2 km' },
     ],

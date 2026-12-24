@@ -418,9 +418,9 @@ const TERMS = [
   },
   {
     id: 'icon-eu', term: 'ICON-EU',
-    short: 'DWD-Modell mit rund 7 km Gitter über Europa, vier Läufe täglich bis +120 Stunden; Quelle des Höhenwinds der Windkarte auf buscosun.',
-    html: '<p><strong>ICON-EU</strong> ist der Nest-Bereich des globalen ICON über Europa. Es reicht weiter voraus als ICON-D2 und liefert Druckflächen: Temperatur, Feuchte und Wind auf Standardniveaus, aus denen buscosun den Höhenwind der Windkarte (850, 700 und 500 hPa) nimmt. Die Druckflächen kommen mit CCSDS-Kompression, die der eigene GRIB2-Decoder dekodiert. Für Tage 3 bis 5 ist es die feinste offene DWD-Quelle.</p>',
-    links: ['/methodik/wettermodelle/', '/wetterkarte/wind'],
+    short: 'DWD-Modell mit rund 7 km Gitter über Europa, vier Läufe täglich bis +120 Stunden; Quelle der Luftfeuchte im Feuerwetter-Treiber auf buscosun.',
+    html: '<p><strong>ICON-EU</strong> ist der Nest-Bereich des globalen ICON über Europa. Es deckt ganz Europa ab und reicht weiter voraus als ICON-D2. buscosun nimmt daraus die relative Feuchte für den Feuerwetter-Treiber der Brandkarte. Für Tage 3 bis 5 ist es die feinste offene DWD-Quelle.</p>',
+    links: ['/methodik/wettermodelle/', '/waldbrand'],
   },
   {
     id: 'arome', term: 'AROME',

@@ -3080,6 +3080,8 @@ function LayerStatus(
                 Für aktive Brände gibt es in DE, AT und CH <strong>keine offene behördliche
                 Echtzeitquelle</strong> — nur die Satellitendetektion, die hier gerade ausfällt.
               </>
+            : id === 'fireSoilDryness'
+              ? <>Die Bodenfeuchte des DWD (ICON-D2) ist gerade nicht verfügbar.</>
             : <>Die europäische Quelle (Copernicus {id === 'fireBurnt' ? 'EFFIS' : 'GWIS'}) antwortet gerade nicht.</>}
       </p>
     );

@@ -59,7 +59,7 @@ import { fetchIconD2Wind, windFrameAtValidTimeAsync, loadWindNowCache, saveWindN
 import { frameAtValidTime, bracketAtValidTime } from './sources/frameAtValidTime';
 import { sampleTempAt, sampleGustAt, sampleWindAt, sampleCloudsAt, sampleDemAt } from './qa/layerSampler';
 import { runLayerQA, runSnowlineQA, type SampleApi } from './qa/layerQA';
-import { fetchIconD2PressureWind, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconD2PressureWind';
+import { fetchIconD2PressureWind, WIND_PRESSURE_ALT, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconD2PressureWind';
 import { fetchIconD2Temp, fetchTempRunSpread, type IconD2Temp, type IconD2TempSpread } from './sources/iconD2TempSource';
 import { CITY_TEMPS_ON, CITY_TEMPS_REFRESH_MS, cityTempAt, cityTempsFresh, loadCityTemps, type CityTemps } from './sources/cityTemps';
 import { fetchIconD2Gust, type IconD2Gust } from './sources/iconD2GustSource';
@@ -854,13 +854,22 @@ export default function MapView({
   const [windCfg] = useState<{ on: boolean; intensive: boolean; density: number }>(
     { on: true, intensive: false, density: WEATHER_WIND_DENSITY },
   );
-  // Wind-Höhe: 'surface' = natives ICON-D2 10-m-Gitter (2,2 km), sonst ICON-EU-
-  // Druckfläche (850/700/500 hPa, ~7 km). windLevelRef spiegelt den State für
+  // Wind-Höhe: 'surface' = natives ICON-D2 10-m-Gitter (2,2 km), sonst ICON-D2-
+  // Druckfläche (850/700/500 hPa). windLevelRef spiegelt den State für
   // die (ref-getriebenen) Slider-/Refresh-Effekte ohne Stale-Closure.
   const [windLevel, setWindLevel] = useState<'surface' | WindPressureLevel>('surface');
   const windLevelRef = useRef<'surface' | WindPressureLevel>('surface');
-  // Geladene ICON-EU-Höhenwinde, je Druckfläche gecacht (Frames + uvBounds).
-  const euWindRef = useRef<Record<number, IconD2Wind>>({});
+  // Geladene Höhenwinde, je Druckfläche gecacht (Frames + uvBounds).
+  const levelWindRef = useRef<Record<number, IconD2Wind>>({});
+  // Höhe, deren Bild im Wind-Layer liegt. Weicht sie von der gewählten ab (Feld fehlt oder lädt), ist der Layer
+  // unsichtbar — nie das Bild einer anderen Höhe unter dem Namen der gewählten.
+  const windDrawnRef = useRef<'surface' | WindPressureLevel | null>(null);
+  const windShows = () => windDrawnRef.current === null || windDrawnRef.current === windLevelRef.current;
+  /** Sichtbarkeit des Wind-Layers nach `windShows` (die Schalterlogik der übrigen Layer bleibt, wo sie ist). */
+  const showWindLayer = () => {
+    const map = mapRef.current;
+    if (map?.getLayer('wind')) map.setLayoutProperty('wind', 'visibility', active.has('wind') && windShows() ? 'visible' : 'none');
+  };
   // forecast cache + currently displayed hour (0 = "now", positive = hours into the future)
   const [forecast, setForecast] = useState<DwdForecastResult | null>(null);
   const [forecastHour, setForecastHour] = useState(() => (profile && timeMs != null ? profileHourOf(timeMs, Date.now()) : (initialHour ?? 0)));
@@ -1226,7 +1235,7 @@ export default function MapView({
     setStatuses(prev => ({ ...prev, [key]: patch }));
   }
 
-  /** Referenzzeit eines Modelllaufs (ICON-D2/ICON-EU) für `updateStatus`. */
+  /** Referenzzeit eines Modelllaufs (ICON-D2) für `updateStatus`. */
   const runRef = (runAt: Date | undefined | null): DataRef | undefined =>
     runAt ? { atMs: runAt.getTime(), kind: 'run' } : undefined;
   /** Referenzzeit einer Messung (Radar, Satellit, Blitze). */
@@ -1795,7 +1804,7 @@ export default function MapView({
     };
     const applyVisibility = () => {
       const set: Record<string, boolean> = {
-        wind: active.has('wind'),
+        wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
         temperature: active.has('temp'),
         gust: active.has('gust'),
@@ -2473,13 +2482,14 @@ export default function MapView({
         const cached = await loadWindNowCache();
         const windL = layerRefs.current.wind;
         // Nur malen, wenn Surface auch wirklich die aktive Höhe ist — sonst würde
-        // der verzögerte Sofort-Paint eine ICON-EU-Druckflächen-Ansicht übermalen.
+        // der verzögerte Sofort-Paint eine Druckflächen-Ansicht übermalen.
         if (cached && windL && !iconD2WindRef.current && !abort.signal.aborted && windLevelRef.current === 'surface') {
           windL.setWindData(cached.image, {
             width: cached.width, height: cached.height,
             uMin: cached.uMin, uMax: cached.uMax, vMin: cached.vMin, vMax: cached.vMax,
             uvBounds: cached.uvBounds, upsample: windUpsampleOf(cached),
           });
+          windDrawnRef.current = 'surface';
         }
       }
       try {
@@ -2507,11 +2517,11 @@ export default function MapView({
         iconD2WindRef.current = wd;
         setNowcastTick((t) => t + 1);
         if (wd.frames[0]) saveWindNowCache(wd.frames[0], wd.uvBounds, wd.hd === true); // für den nächsten Sofort-Start
-        updateStatus('wind', { ok: { model: windModelLabel(wd), fetchedAt: Date.now(), ref: runRef(wd.runAt) } });
+        if (windLevelRef.current === 'surface') updateStatus('wind', { ok: { model: windModelLabel(wd), fetchedAt: Date.now(), ref: runRef(wd.runAt) } });
       } catch (err) {
         // nicht fatal — beim nächsten Aufruf greift der Cache erneut. Ladezeit (10.11.): kein stiller Fehler mehr — der
         // Layer-Status sagt es (der Sofort-Platzhalter aus dem Cache bleibt sonst unkommentiert als „aktuell" stehen).
-        if (!abort.signal.aborted && !iconD2WindRef.current) updateStatus('wind', { err: 'ICON-D2 Wind nicht erreichbar' });
+        if (!abort.signal.aborted && !iconD2WindRef.current && windLevelRef.current === 'surface') updateStatus('wind', { err: 'ICON-D2 Wind nicht erreichbar' });
         retryNotInRepo('wind', err, () => { void installWindRef.current?.(); });
       }
       } finally {
@@ -3705,7 +3715,7 @@ export default function MapView({
     const { wind, temp, precip } = layerRefs.current;
 
     // WIND (Fusion-Quelle): nur wenn der Resolver Fusion wählt UND Surface aktiv ist
-    // (die Fusion hat keine Druckflächen — dort speist weiter nativ ICON-EU). Wind
+    // (die Fusion hat keine Druckflächen — dort speist weiter nativ ICON-D2). Wind
     // wird NICHT gelerpt (uMin/uMax variieren je Stunde) → nächstliegende Stunde.
     // Der native Wind-Slider-Effekt macht bei Fusion+Surface einen Early-Return.
     const lWind = (frac > 0.5 && lB.wind) ? lB.wind : lA.wind;
@@ -3715,6 +3725,8 @@ export default function MapView({
         uMin: lWind.uMin, uMax: lWind.uMax, vMin: lWind.vMin, vMax: lWind.vMax,
         uvBounds: lWind.uvBounds,
       });
+      windDrawnRef.current = 'surface';
+      showWindLayer();
       reportValidAt(A.timestamp.getTime());
     }
 
@@ -4208,24 +4220,27 @@ export default function MapView({
   // mit Niederschlag/Temperatur). Sobald geladen, ersetzt das die Fusion-Quelle.
   useEffect(() => {
     const wind = layerRefs.current.wind;
+    const myGen = ++windReqGenRef.current;   // zuerst: ein spätes Bild (vorige Höhe, Layer inzwischen aus) verfällt immer
     if (!wind || !active.has('wind')) return;
-    // Aktive Quelle je nach Höhe: Surface = ICON-D2, sonst ICON-EU-Druckfläche.
-    const lvl = windLevelRef.current;
+    // Aktive Quelle je nach Höhe: Surface = 10 m, sonst Druckfläche.
+    const lvl = windLevel;
+    windLevelRef.current = lvl;
+    showWindLayer();
     // Bei aktiver Fusion-Wind + Surface (gewählt UND Daten bereit) speist die gridded
     // Fusion (zentraler Fusion-Effekt); hier nativ zurücktreten. Fehlt/scheitert die
     // Fusion → nativ (ICON-D2) rendert weiter.
     if (lvl === 'surface' && fusionActiveFor('wind')) return;
-    const wd = lvl === 'surface' ? iconD2WindRef.current : euWindRef.current[lvl];
+    const wd = lvl === 'surface' ? iconD2WindRef.current : levelWindRef.current[lvl];
     if (!wd || wd.frames.length === 0) return;
     const targetMs = Date.now() + forecastHour * 3600_000;
     // Blend+Upsample+Pack laufen off-main (Worker, s. windFrameAtValidTimeAsync);
     // ein rascher weiterer Slider-Tick kann diese Anfrage überholen, bevor sie
     // zurück ist — Generation-Guard verhindert, dass ein verspätetes Ergebnis
     // den Wind kurz auf eine alte Slider-Position zurückspringen lässt.
-    const myGen = ++windReqGenRef.current;
     windFrameAtValidTimeAsync(wd, targetMs, windUpsampleOf(wd) ?? wind.upsampleFactor, wind.windTextureKind)
       .then((res) => {
         if (windReqGenRef.current !== myGen) return;
+        windDrawnRef.current = lvl;
         if (res.kind === 'image') {
           wind.setWindData(res.frame.image, {
             width: res.frame.width, height: res.frame.height,
@@ -4241,6 +4256,7 @@ export default function MapView({
           );
           reportValidAt(targetMs);
         }
+        showWindLayer();
       })
       .catch(() => {
         // Worker-Fehler o. Ä. (selten, s. windFrameAtValidTimeAsync) — dieser
@@ -4249,7 +4265,7 @@ export default function MapView({
   }, [forecastHour, nowcastTick, active, windLevel, modelSource, forecast, reportValidAt]);
 
   // Wind-Höhe (Druckfläche) laden + anwenden. Surface kommt aus installWind
-  // (ICON-D2); Druckflächen aus ICON-EU, je Level gecacht. Frame-Setzen läuft
+  // (ICON-D2); Druckflächen ebenso aus ICON-D2, je Level gecacht. Frame-Setzen läuft
   // über den Slider-Effekt oben (nowcastTick triggert ihn neu).
   useEffect(() => {
     windLevelRef.current = windLevel;
@@ -4258,31 +4274,31 @@ export default function MapView({
     let cancelled = false;
     void (async () => {
       if (windLevel === 'surface') {
-        if (!iconD2WindRef.current) await installWindRef.current?.();
-        if (!cancelled) {
+        if (!iconD2WindRef.current) { updateStatus('wind', {}); await installWindRef.current?.(); }
+        if (!cancelled && iconD2WindRef.current) {
           updateStatus('wind', { ok: { model: windModelLabel(iconD2WindRef.current), fetchedAt: Date.now(), ref: runRef(iconD2WindRef.current?.runAt) } });
           setNowcastTick((t) => t + 1);
         }
         return;
       }
-      // Druckfläche: ICON-EU (gecacht je Level).
-      if (!euWindRef.current[windLevel]) {
+      // Druckfläche (gecacht je Level).
+      if (!levelWindRef.current[windLevel]) {
         updateStatus('wind', {});
         try {
           const wd = await fetchIconD2PressureWind(windLevel, undefined, (partial) => {
             if (cancelled || windLevelRef.current !== windLevel) return;
-            euWindRef.current[windLevel] = partial;
+            levelWindRef.current[windLevel] = partial;
             setNowcastTick((t) => t + 1);
           });
-          if (cancelled) return;
-          euWindRef.current[windLevel] = wd;
+          levelWindRef.current[windLevel] = wd;
+          if (cancelled) { if (windLevelRef.current === windLevel) setNowcastTick((t) => t + 1); return; }
         } catch {
-          if (!cancelled) updateStatus('wind', { err: `ICON-EU ${windLevel} hPa nicht erreichbar` });
+          if (!cancelled) updateStatus('wind', { err: `Höhenwind ${windLevel} hPa (DWD ICON-D2) nicht verfügbar` });
           return;
         }
       }
       if (cancelled || windLevelRef.current !== windLevel) return;
-      updateStatus('wind', { ok: { model: `DWD ICON-EU ${windLevel} hPa · 7 km`, fetchedAt: Date.now(), ref: runRef(euWindRef.current[windLevel]?.runAt) } });
+      updateStatus('wind', { ok: { model: `DWD ICON-D2 ${windLevel} hPa · 2,2 km`, fetchedAt: Date.now(), ref: runRef(levelWindRef.current[windLevel]?.runAt) } });
       setNowcastTick((t) => t + 1);
     })();
     return () => { cancelled = true; };
@@ -4703,7 +4719,7 @@ export default function MapView({
     if (!map) return;
     const apply = () => {
       const set: Record<string, boolean> = {
-        wind: active.has('wind'),
+        wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
         temperature: active.has('temp'),
         gust: active.has('gust'),
@@ -5362,7 +5378,7 @@ export default function MapView({
           type="button"
           className={windLevel === lvl ? 'is-active' : ''}
           onClick={() => setWindLevel(lvl)}
-          title={`${lvl} hPa Höhenwind (ICON-EU, ~7 km)`}
+          title={`Höhenwind ${lvl} hPa · ${WIND_PRESSURE_ALT[lvl]} (ICON-D2, 2,2 km)`}
         >
           {lvl}
         </button>
@@ -5427,10 +5443,17 @@ export default function MapView({
    *  ihre Zusätze weiterhin im eigenen Markup — dort bleibt alles unverändert. */
   // Phase SE (E-SE-3): the nowcast card names the mirror's echo filter when the shown RV slot was filtered — and says what it
   // does NOT touch (V-SE-2: the computing paths read the official composite unchanged).
-  const layerNote = (key: LayerKey): React.ReactNode => (key === 'nowcast' && rvClutterCells > 0
+  const layerNote = (key: LayerKey): React.ReactNode => (active.has(key) && statuses[key]?.err
+    ? `Keine aktuellen Daten: ${statuses[key].err}.`
+    : key === 'nowcast' && rvClutterCells > 0
     ? 'Echos ohne Niederschlag ausgeblendet: der Radar-Spiegel nimmt Echos, deren ρHV in den DWD-Polarscans keinen Niederschlag zeigt (Vogelzug, Insekten), aus der Anzeige — Regenbeginn und buscosun Fusion rechnen weiter mit dem amtlichen Komposit.'
     : null);
+  /** Beschreibung der Infokarte, wenn der Wind auf einer Druckfläche steht (sonst gilt der feste Text „10 m"). */
+  const layerDesc = (key: LayerKey): string | undefined => (key === 'wind' && windLevel !== 'surface'
+    ? `Windrichtung und -geschwindigkeit auf der Druckfläche ${windLevel} hPa (${WIND_PRESSURE_ALT[windLevel]}) als animierte Partikel über einer Geschwindigkeits-Heatmap.`
+    : undefined);
   const layerTitleSuffix = (key: LayerKey): React.ReactNode => {
+    if (key === 'wind') return `· ${windLevel === 'surface' ? '10 m' : `${windLevel} hPa`}`;
     if (key === 'snow') return `· ${snowMode === 'depth' ? 'Schneedecke' : 'Neuschnee'}`;
     if (key === 'confidence') return `· ${active.has('nowcast') ? 'Regen' : 'Temperatur'}`;
     if (key === 'rotation') return '· Experten-Layer';
@@ -5860,7 +5883,7 @@ export default function MapView({
     const extOpen = expandedLayerExt.has(k);
     return (
       <>
-        <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} />
+        <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} desc={layerDesc(k)} />
         {ext && (
           <div className="mdk-ro-lext">
             <button

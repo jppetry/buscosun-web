@@ -13,6 +13,8 @@ import { rgbaToCanvas, type IconD2Wind, type IconD2WindFrame } from './iconD2Win
 /** Im UI angebotene Druckflächen (≈ Standard-Niveaus). */
 export type WindPressureLevel = 850 | 700 | 500;
 export const WIND_PRESSURE_LEVELS: readonly WindPressureLevel[] = [850, 700, 500] as const;
+/** Ungefähre Höhe der Druckfläche (Standardatmosphäre) für Knöpfe und Infokarte. */
+export const WIND_PRESSURE_ALT: Record<WindPressureLevel, string> = { 850: '≈ 1 500 m', 700: '≈ 3 000 m', 500: '≈ 5 500 m' };
 
 /** Lädt eine Druckfläche des jüngsten Laufs. Progressiv: `onProgress` feuert pro fertigem Frame. */
 export async function fetchIconD2PressureWind(

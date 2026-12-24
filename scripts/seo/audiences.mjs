@@ -32,7 +32,7 @@ export const AUDIENCES = [
   // Belege: src/atmosphere/AtmosphereDeck.tsx (LAYER_ROWS, PointQuery), src/threed/SectionChart.tsx (Wind-Heatmap,
   // Pfeile, MeasuredColumn), src/threed/buildCrossSection.ts (5 Anker, sectionMethod), src/threed/crossSection.ts
   // (Windbänder, Scherung 25 km/h je 300 m, 150-m-Stufen, topM, Wolkenbasis ab 35 % Bewölkung), radiosonde.ts (40 km,
-  // 30 h), wind/iconEuPressureWind.ts (850/700/500 hPa). Föhn-, Thermik- und Go/No-Go-Ansicht: zurückgezogen 01.11.2026.
+  // 30 h), wind/iconD2PressureWind.ts (850/700/500 hPa). Föhn-, Thermik- und Go/No-Go-Ansicht: zurückgezogen 01.11.2026.
   // ---------------------------------------------------------------------------
   {
     slug: 'gleitschirmflieger',
@@ -46,7 +46,7 @@ export const AUDIENCES = [
       { h2: 'Was du hier bekommst', html:
         p('Im <strong>Vertikalschnitt</strong> ziehst du auf der Karte eine Linie, etwa vom Startplatz zum Landeplatz oder quer über ein Tal. Darüber zeichnet buscosun das Geländeprofil und den Wind je Höhe in fünf Bändern (unter 15, 15–30, 30–45, 45–60 und über 60 km/h) mit Pfeilen für die Richtung. Zuschaltbar sind Böen, Zonen starker Windscherung (ab 25 km/h je 300 m), Strömungslinien und die Wolkenbasis. Ein Klick in den Schnitt nennt für diesen Punkt die Höhe, den Abstand über Grund, Mittelwind, Böe, Richtung und Temperatur; der Zeit-Regler läuft über die nächsten Stunden.') +
         p('Die Werte je Höhe kommen aus dem Höhen-Cube mit den Modellflächen von ICON-D2 (DWD, rund 2,2 km), am Boden an fünf Punkten der Linie auf buscosun Fusion verankert. Fehlt der Cube, rechnet der Schnitt aus dem Bodenwind mit einem Potenzgesetz hoch und schreibt das dazu. Liegt ein Radiosondenaufstieg höchstens 40 km neben der Linie und ist er höchstens 30 Stunden alt, steht sein gemessener Wind als eigene, beschriftete Säule daneben.') +
-        p('Auf der Wetterkarte schaltet der Windlayer vom 10-m-Wind (ICON-D2, 2,2 km) auf die Druckflächen 850, 700 und 500 hPa aus ICON-EU um; die Böenkarte reicht 24 Stunden voraus. Das Regenradar zeigt, ob Schauer am Standort ankommen, und die Wissensseiten erklären Thermik, Talwind und Inversion als Phänomene, ohne dass buscosun sie für deinen Startplatz vorhersagt.') },
+        p('Auf der Wetterkarte schaltet der Windlayer vom 10-m-Wind (ICON-D2, 2,2 km) auf die Druckflächen 850, 700 und 500 hPa desselben Modells um; die Böenkarte reicht 24 Stunden voraus. Das Regenradar zeigt, ob Schauer am Standort ankommen, und die Wissensseiten erklären Thermik, Talwind und Inversion als Phänomene, ohne dass buscosun sie für deinen Startplatz vorhersagt.') },
       { h2: 'So nutzt du buscosun als Gleitschirmflieger', html: ol([
         `Öffne den ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')}, wähle den Ort und ziehe eine Linie vom Startplatz zum Landeplatz; der Schnitt öffnet sich von selbst. Die Windbänder zeigen, wo es kräftig wird.`,
         `Schalte Böen und Wolkenbasis zu, bewege den Zeit-Regler und tippe in den Schnitt, um Wind und Temperatur an einem Punkt abzulesen.`,
@@ -63,11 +63,11 @@ export const AUDIENCES = [
         'Keine Startplatz-Datenbank, keine Fluggebiets-Regeln, keine Luftraumdaten. ' + NO_WARNING,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Der Höhenwind im Schnitt kommt für Deutschland, Österreich und die Schweiz gleichermaßen aus ICON-D2 (DWD, CC BY 4.0), die Druckflächen der Windkarte aus ICON-EU (rund 7 km). Damit gibt es hier keine Länderlücke im Profil selbst. Unterschiede entstehen erst bei den Zusatzinformationen: Amtliche Warnungen erscheinen als Flächen nur für Deutschland (DWD) und die Schweiz (MeteoSchweiz über MeteoAlarm); Österreich hat im Layer noch keine Flächen, das Panel nennt stattdessen GeoSphere Austria. Die Blitzkarte stammt vom DWD-Blitznetz und ist auf Deutschland fokussiert. Live-Stationen decken DE (DWD), AT (TAWES) und CH (SMN) ab.') },
+        p('Der Höhenwind im Schnitt kommt für Deutschland, Österreich und die Schweiz gleichermaßen aus ICON-D2 (DWD, CC BY 4.0), ebenso die Druckflächen der Windkarte. Damit gibt es hier keine Länderlücke im Profil selbst. Unterschiede entstehen erst bei den Zusatzinformationen: Amtliche Warnungen erscheinen als Flächen nur für Deutschland (DWD) und die Schweiz (MeteoSchweiz über MeteoAlarm); Österreich hat im Layer noch keine Flächen, das Panel nennt stattdessen GeoSphere Austria. Die Blitzkarte stammt vom DWD-Blitznetz und ist auf Deutschland fokussiert. Live-Stationen decken DE (DWD), AT (TAWES) und CH (SMN) ab.') },
     ],
     faqs: [
       { q: 'Zeigt buscosun die Thermik-Stärke in m/s?', a: 'Nein. Es gibt keine Thermik-Prognose und keinen Steigwert. Der Vertikalschnitt zeigt Höhenwind, Böen, Windscherung und die Wolkenbasis als Näherung; die Einschätzung der Thermik bleibt bei dir und bei Flugwetter-Diensten.' },
-      { q: 'Woher kommt der Höhenwind?', a: 'Im Vertikalschnitt aus den Modellflächen von ICON-D2 (DWD, rund 2,2 km), am Boden auf buscosun Fusion verankert. Auf der Windkarte aus den ICON-EU-Druckflächen 850, 700 und 500 hPa (rund 7 km).' },
+      { q: 'Woher kommt der Höhenwind?', a: 'Im Vertikalschnitt aus den Modellflächen von ICON-D2 (DWD, rund 2,2 km), am Boden auf buscosun Fusion verankert. Auf der Windkarte aus den ICON-D2-Druckflächen 850, 700 und 500 hPa.' },
       { q: 'Gibt es einen Föhn-Index?', a: 'Nein. Den Wind über dem Kamm zeigt der Vertikalschnitt, wenn die Linie quer über den Kamm läuft. Föhnverdacht kennzeichnet nur die Tourenplanung, als Heuristik und ohne amtlichen Charakter.' },
       { q: 'Ersetzt buscosun das DHV-Wetter?', a: 'Nein. buscosun ist ein Modell-Kontext ohne Briefing-Charakter. Für die Flugentscheidung gelten amtliche Quellen, Fluggebietsregeln und die eigene Einschätzung am Startplatz.' },
     ],
@@ -286,7 +286,7 @@ export const AUDIENCES = [
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Böen und Wind kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, CC BY 4.0), die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Höhenwind der Druckflächen auf der Windkarte stammt aus ICON-EU. Amtliche Warnungen erscheinen als Flächen nur für Deutschland und die Schweiz; für Österreich nennt das Panel GeoSphere Austria. Das Regenradar reicht in Deutschland 2 Stunden (RADOLAN-RV), in Österreich 3 Stunden (INCA), in der Schweiz nur bis jetzt.') },
+        p('Böen und Wind kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, CC BY 4.0), die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Höhenwind der Druckflächen auf der Windkarte stammt ebenfalls aus ICON-D2. Amtliche Warnungen erscheinen als Flächen nur für Deutschland und die Schweiz; für Österreich nennt das Panel GeoSphere Austria. Das Regenradar reicht in Deutschland 2 Stunden (RADOLAN-RV), in Österreich 3 Stunden (INCA), in der Schweiz nur bis jetzt.') },
     ],
     faqs: [
       { q: 'Welchen Windgrenzwert soll ich ansetzen?', a: 'Den aus der Betriebsanleitung deines Geräts. buscosun kennt dein Modell nicht und prüft keinen Grenzwert; du vergleichst den Modellwert selbst.' },
@@ -467,7 +467,7 @@ export const AUDIENCES = [
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Wind und Böen kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, 2,2 km), die Druckflächen der Windkarte aus ICON-EU (rund 7 km), die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Punktforecast nutzt die nächsten Messstationen (DWD, TAWES, SMN). Der Föhnverdacht der Tourenplanung ist auf Alpen-Südföhn ausgelegt, also Nordtirol, Vorarlberg, Ostschweiz und das Bayerische Oberland. Amtliche Warnungen, etwa Sturmwarnungen bei Föhnsturm, erscheinen als Flächen nur für Deutschland und die Schweiz.') },
+        p('Wind und Böen kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, 2,2 km), ebenso die Druckflächen der Windkarte, die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Punktforecast nutzt die nächsten Messstationen (DWD, TAWES, SMN). Der Föhnverdacht der Tourenplanung ist auf Alpen-Südföhn ausgelegt, also Nordtirol, Vorarlberg, Ostschweiz und das Bayerische Oberland. Amtliche Warnungen, etwa Sturmwarnungen bei Föhnsturm, erscheinen als Flächen nur für Deutschland und die Schweiz.') },
     ],
     faqs: [
       { q: 'Sagt buscosun, ob ich heute Föhn-Kopfschmerzen bekomme?', a: 'Nein. buscosun macht keine Gesundheitsaussagen und hat kein Biowetter.' },
