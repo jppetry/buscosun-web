@@ -8,6 +8,8 @@
  *   radar/img/v1/rv-past/<YYMMDDHHMM>/hd250.json                  meta (schema 1, builder/checker below)
  *   radar/img/v1/rv-past/<YYMMDDHHMM>/h<ty><tx>.png               up to 16 tiles 1100 × 1200, grey 8 bit = `precipToU8Log`
  *                                                                 (dry tiles are not written; the meta lists the present ones)
+ *   radar/img/v1/rv-past/<YYMMDDHHMM>/o<ty><tx>.png               up to 4 tiles 1100 × 1200 of the 500-m overview, same log
+ *                                                                 bytes (only with `RADAR_HD250_SMOOTH=1`; meta field `overview`)
  *
  * Grid: the DE1200 grid of RV divided by four — 4400 × 4800 cells of 250 m in the same polar-stereographic plane; tile
  * (tx, ty) covers columns tx·1100 … and rows ty·1200 … of it, i.e. exactly the quarter (tx/4 … (tx+1)/4, ty/4 … (ty+1)/4)
@@ -429,6 +431,40 @@ export function hd250Tiles(field: Float32Array): Hd250Tile[] {
   return tiles;
 }
 
+// --- 500-m overview (zoomed out) -----------------------------------------------------------------------------------
+/** 2 × 2 cells of 250 m = one overview cell; 2200 × 2400 cells in 2 × 2 tiles of the same size as the 250-m tiles. */
+export const HD500_CELL_M = 500;
+export const HD500_COLS = HD250_COLS / 2;
+export const HD500_ROWS = HD250_ROWS / 2;
+export const HD500_TILES_X = 2;
+export const HD500_TILES_Y = 2;
+/** A cell is wet when at least this many of its four parts are. */
+const HD500_MIN_WET = 2;
+export function hd500TileFile(tx: number, ty: number): string { return `o${ty}${tx}.png`; }
+
+/** Overview tiles of the 250-m field: mean of the wet parts in mm/h (not of the bytes), as log bytes. */
+export function hd500Tiles(field: Float32Array): Hd250Tile[] {
+  if (field.length !== HD250_COLS * HD250_ROWS) throw new Error(`hd250: Feld mit ${field.length} Zellen`);
+  const tiles: Hd250Tile[] = [], min = PRECIP_LOG_MIN - PRECIP_LOG_EPS;
+  for (let ty = 0; ty < HD500_TILES_Y; ty++) for (let tx = 0; tx < HD500_TILES_X; tx++) {
+    const data = new Uint8Array(HD250_TILE_W * HD250_TILE_H);
+    let wet = false;
+    for (let y = 0; y < HD250_TILE_H; y++) for (let x = 0; x < HD250_TILE_W; x++) {
+      const a = 2 * (ty * HD250_TILE_H + y) * HD250_COLS + 2 * (tx * HD250_TILE_W + x), b = a + HD250_COLS;
+      let s = 0, n = 0;
+      if (field[a] >= min) { s += field[a]; n++; }
+      if (field[a + 1] >= min) { s += field[a + 1]; n++; }
+      if (field[b] >= min) { s += field[b]; n++; }
+      if (field[b + 1] >= min) { s += field[b + 1]; n++; }
+      if (n < HD500_MIN_WET) continue;
+      data[y * HD250_TILE_W + x] = precipToU8Log(s / n);
+      wet = true;
+    }
+    tiles.push({ tx, ty, data, wet });
+  }
+  return tiles;
+}
+
 /** The 1-km cell (i, j) of a 250-m target cell (k, l). */
 export function hd250Parent(k: number, l: number): [number, number] { return [Math.floor(k / HD250_FACTOR), Math.floor(l / HD250_FACTOR)]; }
 
@@ -438,6 +474,8 @@ export function hd250TileFile(tx: number, ty: number): string { return `h${ty}${
 export function hd250Dir(rvStamp: string): string { return rvPastDir(rvStamp); }
 
 export interface Hd250MetaTile { tx: number; ty: number; file: string; bytes: number }
+/** The 500-m overview of the slot (`o<ty><tx>.png`), same log bytes; dry tiles are not listed. */
+export interface Hd500Meta { cols: number; rows: number; cellM: number; tile: { nx: number; ny: number; w: number; h: number }; tiles: Hd250MetaTile[] }
 export interface Hd250Meta {
   schema: 1; source: 'hd250'; stamp: string; validAtMs: number;
   cols: number; rows: number; cellM: number; factor: number;
@@ -457,11 +495,13 @@ export interface Hd250Meta {
   src?: Hd250Source;
   /** 1 = smoothed to the beam width and softly anchored (`anchorToRvSoft`). Absent = steps at the 1-km blocks. */
   smooth?: 1;
+  /** Absent = slot without overview. */
+  overview?: Hd500Meta;
 }
 /* Phase SE (`audit/radar-stoerecho.md` §6): `blocks.clutter` = 1-km blocks the producer's echo filter took out before the
  * anchoring (they are dry in all 16 cells and not counted in `wet`). Absent = no filter ran for the slot. */
 
-export function makeHd250Meta(stamp: string, validAtMs: number, sites: string[], missing: string[], field: Hd250Field, tiles: Hd250MetaTile[], extra?: { displayMin?: number; clutterBlocks?: number; src?: Hd250Source; smooth?: 1 }): Hd250Meta {
+export function makeHd250Meta(stamp: string, validAtMs: number, sites: string[], missing: string[], field: Hd250Field, tiles: Hd250MetaTile[], extra?: { displayMin?: number; clutterBlocks?: number; src?: Hd250Source; smooth?: 1; overviewTiles?: Hd250MetaTile[] }): Hd250Meta {
   return {
     schema: 1, source: 'hd250', stamp, validAtMs,
     cols: HD250_COLS, rows: HD250_ROWS, cellM: HD250_CELL_M, factor: HD250_FACTOR,
@@ -473,7 +513,25 @@ export function makeHd250Meta(stamp: string, validAtMs: number, sites: string[],
     ...(extra?.displayMin !== undefined ? { displayMin: extra.displayMin } : {}),
     ...(extra?.src !== undefined ? { src: extra.src } : {}),
     ...(extra?.smooth ? { smooth: 1 as const } : {}),
+    ...(extra?.overviewTiles ? { overview: { cols: HD500_COLS, rows: HD500_ROWS, cellM: HD500_CELL_M, tile: { nx: HD500_TILES_X, ny: HD500_TILES_Y, w: HD250_TILE_W, h: HD250_TILE_H }, tiles: extra.overviewTiles } } : {}),
   };
+}
+
+/** Tile list of a grid of nx × ny tiles: well-formed, named by `fileOf`, unique. */
+function tilesOk(tiles: unknown, nx: number, ny: number, fileOf: (tx: number, ty: number) => string): boolean {
+  if (!Array.isArray(tiles) || tiles.length > nx * ny) return false;
+  const seen = new Set<string>();
+  for (const t of tiles as Hd250MetaTile[]) {
+    if (!t || !Number.isInteger(t.tx) || !Number.isInteger(t.ty) || t.tx < 0 || t.tx >= nx || t.ty < 0 || t.ty >= ny) return false;
+    if (t.file !== fileOf(t.tx, t.ty) || !Number.isFinite(t.bytes) || t.bytes <= 0 || seen.has(t.file)) return false;
+    seen.add(t.file);
+  }
+  return true;
+}
+function overviewOk(o: Hd500Meta | null): boolean {
+  return !!o && typeof o === 'object' && o.cols === HD500_COLS && o.rows === HD500_ROWS && o.cellM === HD500_CELL_M
+    && !!o.tile && o.tile.nx === HD500_TILES_X && o.tile.ny === HD500_TILES_Y && o.tile.w === HD250_TILE_W && o.tile.h === HD250_TILE_H
+    && tilesOk(o.tiles, HD500_TILES_X, HD500_TILES_Y, hd500TileFile);
 }
 
 /** Strict checker — the ONE rejection point of the client: constants must match, tiles well-formed and unique. */
@@ -492,13 +550,6 @@ export function parseHd250Meta(j: unknown): Hd250Meta | null {
   if (m.displayMin !== undefined && !(Number.isFinite(m.displayMin) && m.displayMin >= PRECIP_LOG_MIN)) return null;   // Phase RG
   if (m.src !== undefined && !HD250_SOURCES.includes(m.src)) return null;   // Phase HDR
   if (m.smooth !== undefined && m.smooth !== 1) return null;
-  if (!Array.isArray(m.tiles) || m.tiles.length > HD250_TILES_X * HD250_TILES_Y) return null;
-  const seen = new Set<string>();
-  for (const t of m.tiles) {
-    if (!t || !Number.isInteger(t.tx) || !Number.isInteger(t.ty) || t.tx < 0 || t.tx >= HD250_TILES_X || t.ty < 0 || t.ty >= HD250_TILES_Y) return null;
-    if (t.file !== hd250TileFile(t.tx, t.ty) || !Number.isFinite(t.bytes) || t.bytes <= 0) return null;
-    if (seen.has(t.file)) return null;
-    seen.add(t.file);
-  }
-  return m;
+  if (m.overview !== undefined && !overviewOk(m.overview)) return null;
+  return tilesOk(m.tiles, HD250_TILES_X, HD250_TILES_Y, hd250TileFile) ? m : null;
 }
