@@ -3,8 +3,8 @@
  *
  * Pure (no DOM, no maplibre): the verifier reads it headless. With the switch off, `MapView` draws exactly as before
  * Phase R250 (the three native 1-km layers of Phase HD); with it on (the default since Phase HDR), the RV ANALYSES (measured frames — now and the
- * look-back, never the extrapolation) are drawn from the 250-m tiles of the mirror wherever the view is zoomed in
- * far enough and the tile is loaded; the 1-km DE layer stays underneath as the named fallback (progressive: it shows
+ * look-back, never the extrapolation) are drawn from the 250-m tiles of the mirror, or their 500-m overview, as fine as
+ * the screen can show (`radarFineLevel`) once the tiles are loaded; the 1-km DE layer stays underneath as the named fallback (progressive: it shows
  * first, the tiles replace it per slot as they arrive).
  *
  *   `?hd250=1` on · `?hd250=0` off (beats the store) · else `localStorage.radarhd250` · else `RADAR_HD250_DEFAULT_ON`.
@@ -12,11 +12,11 @@
 
 import { de1200Node } from '../sources/radolanGeo';
 import { warpMeshFromProjection } from './quadWarpMesh';
-import { HD250_TILES_X, HD250_TILES_Y, HD250_TILE_W, HD250_TILE_H, hd250TileFile } from '../sources/radarHd250';
+import { HD250_TILES_X, HD250_TILES_Y, HD250_TILE_W, HD250_TILE_H, HD500_TILES_X, HD500_TILES_Y, hd250TileFile, hd500TileFile } from '../sources/radarHd250';
 import type { QuadCorners } from './RainLayer';
 
 /**
- * Phase HDR (`audit/hd-radar.md` §9, Jan 04.11.2026): the 250-m tiles are ON by default from zoom 9 (the mirror composes
+ * Phase HDR (`audit/hd-radar.md` §9, Jan 04.11.2026): the 250-m tiles are ON by default (the mirror composes
  * them from the DWD HX composite, `RADAR_HD250_SRC`). `?hd250=0` is the hard off; the switch „1 km" in the layer panel
  * (`setRadarHd250Pref`, kept in `localStorage.radarhd250` and in the share link as `hd250=0`) or the store turn them off.
  * History: default on from zoom 9 (E-R250-1, 09.10.), off unless asked for (Phase RA-250, Jan 13.10.), on again (HDR).
@@ -29,18 +29,45 @@ export const RADAR_HD250_DEFAULT_ON = true;
 export const RADAR_HD250_OFFERED = false;
 export const RADAR_HD250_STORE_KEY = 'radarhd250';
 export const RADAR_HD250_QUERY_KEY = 'hd250';
+/** Cell width (m) of the picture shown for Germany: the 1-km layer, the 500-m overview or the 250-m tiles. */
+export type RadarFineLevel = 1000 | 500 | 250;
+/** Zooming out keeps the finer level this many zoom steps longer, so nothing flips at a threshold. */
+export const RADAR_FINE_HYSTERESIS = 0.15;
+/** Metres per CSS pixel: MapLibre draws the world 512 px wide at zoom 0 (z9 ≈ 98 m/px at 50° N, not 196). */
+export function metersPerCssPixel(lat: number, zoom: number): number {
+  return (78271.5 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
+}
+/** Most 250-m tiles in view at a time; more ⇒ the overview. Fewer on touch devices and with up to four cores. */
+export function radarFineMaxTiles(): number { return isWeakDevice() ? 6 : 12; }
+const isTouch = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+const isWeakDevice = (): boolean => isTouch() || (typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
+
 /**
- * Below this zoom a 250-m cell is narrower than one screen pixel (z9 ≈ 196 m/px at 50° N) — the 1-km layer carries
- * the picture alone and no tile is requested. `set`: Mercator metres per pixel at z = 156 543 · cos φ / 2^z.
+ * The level the screen can show: 1 km while a 1-km cell is at most one device pixel wide, 250 m as soon as a 500-m cell is
+ * wider than one (and at most `maxTiles` tiles are in view), else 500 m. `prev` = the level so far (hysteresis).
  */
-export const RADAR_HD250_MIN_ZOOM = 9;
+export function radarFineLevel(
+  view: [number, number, number, number], lat: number, zoom: number, pixelRatio: number,
+  prev?: RadarFineLevel | null, maxTiles: number = radarFineMaxTiles(),
+): RadarFineLevel {
+  const at = (z: number): RadarFineLevel => {
+    const px = pixelRatio / metersPerCssPixel(lat, z);   // device pixels per metre
+    return 1000 * px <= 1 ? 1000 : 500 * px > 1 ? 250 : 500;
+  };
+  let level = at(zoom);
+  if (prev && prev < level) level = Math.max(prev, at(zoom + RADAR_FINE_HYSTERESIS)) as RadarFineLevel;
+  return level === 250 && hd250VisibleTiles(view).length > maxTiles ? 500 : level;
+}
 /** Decoded tiles kept in memory (1,32 MB each): 24 slots × up to 4 visible tiles would be 127 MB — the cache holds the
- *  most recently used 40 (≈ 53 MB) and evicts the oldest. */
+ *  most recently used 40 (≈ 53 MB) and evicts the oldest; on touch devices 12 (≈ 16 MB). */
 export const RADAR_HD250_CACHE_TILES = 40;
+export const RADAR_HD250_CACHE_TILES_TOUCH = 12;
+export function radarHd250CacheTiles(): number { return isTouch() ? RADAR_HD250_CACHE_TILES_TOUCH : RADAR_HD250_CACHE_TILES; }
 /** Parallel tile fetches of one slot. */
 export const RADAR_HD250_MAX_PARALLEL = 4;
 /** Subdivisions of a tile's warp mesh: a quarter of the DE1200 mesh (352) at the same node spacing. */
 export const HD250_TILE_WARP_N = 88;
+export const radarTileWarpN = (level: RadarTileLevel): number => (level === 250 ? HD250_TILE_WARP_N : HD250_TILE_WARP_N * 2);
 
 export function radarHd250FlagFrom(
   search: string = typeof location !== 'undefined' ? location.search : '',
@@ -101,7 +128,7 @@ export function onRadarHd250Pref(cb: (on: boolean) => void): () => void {
  * there yet (the 1-km layer carries the picture); `forecast` = the drawn frame is the extrapolation (+5 … +120 min),
  * which has no 250-m product — 1 km by design; `none` = the shown analysis slot carries no 250-m product (slot before
  * the mirror built tiles, or its derive failed); `avail` = switch OFF, but the shown analysis has 250-m tiles in view
- * (known from `hd250.json` alone — no tile is fetched while the switch is off); `null` = nothing to say (zoom < 9, no
+ * (known from `hd250.json` alone — no tile is fetched while the switch is off); `null` = nothing to say (1 km is as fine as the screen shows, no
  * DE frame, switch off without a product in view).
  */
 export type RadarHd250Note = 'tiles' | 'loading' | 'forecast' | 'none' | 'avail' | null;
@@ -128,46 +155,55 @@ export function radarHd250NoteText(note: RadarHd250Note, on: boolean): string {
     case 'forecast': return 'Vorhersage: 1 km';
     case 'none': return 'für diesen Slot keine 250 m (1 km)';
     case 'avail': return '250 m verfügbar';
-    default: return on ? 'ab Zoom 9' : '';
+    default: return on ? '1 km' : '';
   }
 }
 
+/** The two tiled levels: 4 × 4 tiles of 250 m, 2 × 2 of the 500-m overview — every tile 1100 × 1200 cells. */
+export type RadarTileLevel = 250 | 500;
+export interface RadarTile { level: RadarTileLevel; tx: number; ty: number; file: string; id: string }
 /** Layer id of tile (tx, ty) — drawn right above the DE 1-km layer of Phase HD. */
-export function hd250LayerId(tx: number, ty: number): string { return `precip-rain-hd250-${ty}${tx}`; }
-export const HD250_TILE_LIST: readonly { tx: number; ty: number; file: string; id: string }[] = Object.freeze(
-  Array.from({ length: HD250_TILES_X * HD250_TILES_Y }, (_, k) => {
-    const tx = k % HD250_TILES_X, ty = Math.floor(k / HD250_TILES_X);
-    return Object.freeze({ tx, ty, file: hd250TileFile(tx, ty), id: hd250LayerId(tx, ty) });
+export function hd250LayerId(tx: number, ty: number, level: RadarTileLevel = 250): string { return `precip-rain-hd${level}-${ty}${tx}`; }
+const tileList = (level: RadarTileLevel, nx: number, ny: number, file: (tx: number, ty: number) => string): readonly RadarTile[] => Object.freeze(
+  Array.from({ length: nx * ny }, (_, k) => {
+    const tx = k % nx, ty = Math.floor(k / nx);
+    return Object.freeze({ level, tx, ty, file: file(tx, ty), id: hd250LayerId(tx, ty, level) });
   }),
 );
+export const HD250_TILE_LIST = tileList(250, HD250_TILES_X, HD250_TILES_Y, hd250TileFile);
+export const HD500_TILE_LIST = tileList(500, HD500_TILES_X, HD500_TILES_Y, hd500TileFile);
+const tilesX = (level: RadarTileLevel): number => (level === 250 ? HD250_TILES_X : HD500_TILES_X);
+const tilesY = (level: RadarTileLevel): number => (level === 250 ? HD250_TILES_Y : HD500_TILES_Y);
 
-/** Exact lon/lat of the tile's grid point (u, v): the quarter (tx/4 … (tx+1)/4, ty/4 … (ty+1)/4) of the DE1200 footprint. */
-export function hd250TileNode(tx: number, ty: number): (u: number, v: number) => [number, number] {
-  return (u, v) => de1200Node((tx + u) / HD250_TILES_X, (ty + v) / HD250_TILES_Y);
+/** Exact lon/lat of the tile's grid point (u, v): its share (tx/4 … (tx+1)/4, ty/4 … (ty+1)/4; halves for 500 m) of the
+ *  DE1200 footprint. */
+export function hd250TileNode(tx: number, ty: number, level: RadarTileLevel = 250): (u: number, v: number) => [number, number] {
+  const nx = tilesX(level), ny = tilesY(level);
+  return (u, v) => de1200Node((tx + u) / nx, (ty + v) / ny);
 }
 
 const meshCache = new Map<string, Float32Array>();
 /** Warp mesh of a tile ((N+1)² lon/lat pairs, uv(0,0) = NW), memoised — the RainLayer rebuilds geometry only on a new reference. */
-export function hd250TileMesh(tx: number, ty: number): Float32Array {
-  const key = `${tx},${ty}`;
+export function hd250TileMesh(tx: number, ty: number, level: RadarTileLevel = 250): Float32Array {
+  const key = hd250LayerId(tx, ty, level);
   let m = meshCache.get(key);
-  if (!m) { m = warpMeshFromProjection(hd250TileNode(tx, ty), HD250_TILE_WARP_N); meshCache.set(key, m); }
+  if (!m) { m = warpMeshFromProjection(hd250TileNode(tx, ty, level), radarTileWarpN(level)); meshCache.set(key, m); }
   return m;
 }
 
 /** The four geo corners [NW, NE, SE, SW] of a tile (for `RainFrameData.corners`). */
-export function hd250TileCorners(tx: number, ty: number): QuadCorners {
-  const n = hd250TileNode(tx, ty);
+export function hd250TileCorners(tx: number, ty: number, level: RadarTileLevel = 250): QuadCorners {
+  const n = hd250TileNode(tx, ty, level);
   return [n(0, 0), n(1, 0), n(1, 1), n(0, 1)];
 }
 
 const bboxCache = new Map<string, [number, number, number, number]>();
 /** lon/lat bounding box [west, south, east, north] of a tile, from 9 samples along each edge (the edges are curved). */
-export function hd250TileBbox(tx: number, ty: number): [number, number, number, number] {
-  const key = `${tx},${ty}`;
+export function hd250TileBbox(tx: number, ty: number, level: RadarTileLevel = 250): [number, number, number, number] {
+  const key = hd250LayerId(tx, ty, level);
   const hit = bboxCache.get(key);
   if (hit) return hit;
-  const n = hd250TileNode(tx, ty);
+  const n = hd250TileNode(tx, ty, level);
   let w = Infinity, s = Infinity, e = -Infinity, no = -Infinity;
   for (let i = 0; i <= 8; i++) {
     const t = i / 8;
@@ -180,28 +216,25 @@ export function hd250TileBbox(tx: number, ty: number): [number, number, number, 
   return box;
 }
 
-/** Tiles whose bounding box intersects the view [west, south, east, north]; empty below `RADAR_HD250_MIN_ZOOM`. */
-export function hd250VisibleTiles(view: [number, number, number, number], zoom: number): { tx: number; ty: number }[] {
-  if (!(zoom >= RADAR_HD250_MIN_ZOOM)) return [];
-  const out: { tx: number; ty: number }[] = [];
-  for (const t of HD250_TILE_LIST) {
-    const [w, s, e, n] = hd250TileBbox(t.tx, t.ty);
-    if (e < view[0] || w > view[2] || n < view[1] || s > view[3]) continue;
-    out.push({ tx: t.tx, ty: t.ty });
-  }
-  return out;
+/** Tiles of a level whose bounding box intersects the view [west, south, east, north]. */
+export function hd250VisibleTiles(view: [number, number, number, number], level: RadarTileLevel = 250): RadarTile[] {
+  return (level === 250 ? HD250_TILE_LIST : HD500_TILE_LIST).filter((t) => {
+    const [w, s, e, n] = hd250TileBbox(t.tx, t.ty, level);
+    return !(e < view[0] || w > view[2] || n < view[1] || s > view[3]);
+  });
 }
 
 /**
- * Ownership mask of a tile from the DE1200 mask of Phase HD (1100 × 1200, 1 = pixel belongs to Germany): each 250-m
+ * Ownership mask of a tile from the DE1200 mask of Phase HD (1100 × 1200, 1 = pixel belongs to Germany): each fine
  * cell inherits the byte of its 1-km parent — no new geometry, the border is the same one the 1-km layer uses.
  */
-export function hd250TileMask(mask1km: Uint8Array, tx: number, ty: number): Uint8Array {
+export function hd250TileMask(mask1km: Uint8Array, tx: number, ty: number, level: RadarTileLevel = 250): Uint8Array {
+  const sh = level === 250 ? 2 : 1;
   if (mask1km.length !== 1100 * 1200) throw new Error(`hd250: Maske mit ${mask1km.length} Zellen`);
   const out = new Uint8Array(HD250_TILE_W * HD250_TILE_H);
   for (let y = 0; y < HD250_TILE_H; y++) {
-    const j = (ty * HD250_TILE_H + y) >> 2, row = y * HD250_TILE_W, srow = j * 1100;
-    for (let x = 0; x < HD250_TILE_W; x++) out[row + x] = mask1km[srow + ((tx * HD250_TILE_W + x) >> 2)];
+    const j = (ty * HD250_TILE_H + y) >> sh, row = y * HD250_TILE_W, srow = j * 1100;
+    for (let x = 0; x < HD250_TILE_W; x++) out[row + x] = mask1km[srow + ((tx * HD250_TILE_W + x) >> sh)];
   }
   return out;
 }

@@ -146,7 +146,7 @@ import { fetchRzcNowcast, fetchInca5m, type RzcNowcast, type Inca5mGrid } from '
 import { radarNcFlagFrom, RZC_NC_LABEL, INCA_5M_LABEL, RZC_NC_UNKNOWN_WORD } from './sources/radarNowcastImg';
 import { radarImgStamp as ncRadarImgStamp } from './sources/radarImg';
 // Phase R250 (`audit/radar-250m.md`): the RV analyses on 250-m tiles (DWD site radars) above the DE 1-km layer, `?hd250=0` = off.
-import { RADAR_HD250_OFFERED, radarHd250FlagFrom, HD250_TILE_LIST, hd250LayerId, hd250VisibleTiles, hd250TileMesh, hd250TileCorners, hd250TileMask, hd250TileFlow, HD250_TILE_WARP_N, RADAR_HD250_MIN_ZOOM, onRadarHd250Pref, publishRadarHd250Note, radarHd250NoteText, type RadarHd250Note } from './scalar/radarHd250';
+import { RADAR_HD250_OFFERED, radarHd250FlagFrom, HD250_TILE_LIST, hd250LayerId, hd250VisibleTiles, hd250TileMesh, hd250TileCorners, hd250TileMask, hd250TileFlow, HD250_TILE_WARP_N, radarFineLevel, onRadarHd250Pref, publishRadarHd250Note, radarHd250NoteText, type RadarHd250Note } from './scalar/radarHd250';
 import { hd250Store, type Hd250TileState } from './scalar/radarHd250Store';
 import { HD250_TILE_W, HD250_TILE_H, HD250_FACTOR } from './sources/radarHd250';
 /** Phase R250: a dry tile on one side of a mix (the slot has no file for it = every cell 0). */
@@ -2438,7 +2438,7 @@ export default function MapView({
       } else if (incaGridRef.current) parts.push('AT INCA (ab +15 min, kein Rückblick)');
       if (rzcNcRef.current) parts.push(`CH ${rzcNcRef.current.label || RZC_NC_LABEL} (bis +2 h, ${RZC_NC_UNKNOWN_WORD})`);
       else if (meteoRadarRef.current) parts.push('CH rzc (nur Messung)');
-      // Phase R250: the DE analyses come on 250-m tiles from the site radars (from zoom 9; measured 250 m radial × 1° azimuth).
+      // Phase R250: the DE analyses come on fine tiles (250 m / 500 m by what the screen shows, `radarFineLevel`).
       // Phase RG: the status names the display threshold (measured, `RADAR_DISPLAY_MIN_MMH`); `?rmin=` shows the compared value.
       const rminText = hdRef.current.on ? ` · ab ${rminRef.current.toFixed(2).replace('.', ',')} mm/h` : '';
       // Phase SE (E-SE-3): the slot says whether the mirror's echo filter took echoes without precipitation out of the drawn plane
@@ -2450,7 +2450,7 @@ export default function MapView({
       const gridText = hdRef.current.on ? ' · 1-km-Gitter (HD)' : ' · Komposit 600 × 512 (≈ 2 km, kein 1-km-Gitter)';
       const noteWords = radarHd250NoteText(hd250NoteRef.current, hd250Ref.current);
       const hd250Text = !nowcastRef.current || !hdRef.current.on ? ''
-        : hd250Ref.current ? ` · DE 250 m (Standortradare, ab Zoom ${RADAR_HD250_MIN_ZOOM})${hd250NoteRef.current && noteWords ? ` · ${noteWords}` : ''}`
+        : hd250Ref.current ? ` · DE 250 m${hd250NoteRef.current && noteWords ? ` · ${noteWords}` : ''}`
         : hd250NoteRef.current === 'avail' && RADAR_HD250_OFFERED ? ` · ${noteWords} (DE)` : '';
       // ND-6: a country radar that failed is named — the empty area is „nicht erreichbar", not „trocken".
       const failText = (['DE', 'AT', 'CH'] as const).filter((c) => radarFailRef.current[c]).map((c) => `${c}: ${radarFailRef.current[c]}`).join(' · ');
@@ -3986,7 +3986,7 @@ export default function MapView({
         } else if (unk.opacity !== 0) { unk.opacity = 0; mapRef.current?.triggerRepaint(); }
       }
     };
-    // Phase R250 (`audit/radar-250m.md` §6): the 250-m tiles of the RV ANALYSES above the DE 1-km layer — only from zoom 9
+    // Phase R250 (`audit/radar-250m.md` §6): the 250-m tiles of the RV ANALYSES above the DE 1-km layer — only where the screen shows them (`radarFineLevel`)
     // and only when every tile in view is resolved (decoded or dry) for the shown slot(s); until then, and between an
     // analysis and a nowcast frame, the 1-km layer carries the picture exactly as before. `ra`/`rb` = the picked RV
     // frames of the two bracket times, `q` their mix (0 = a, 1 = b). Between two analyses the tiles morph with the 1-km
@@ -4010,9 +4010,9 @@ export default function MapView({
       // Phase RA-250: the note for the status line and the switch — set only on change (a state write per draw would re-render).
       const note = (n: RadarHd250Note) => { if (hd250NoteRef.current !== n) { hd250NoteRef.current = n; setHd250Note(n); publishRadarHd250Note(n); } };
       if (!map || !layers.size) { hideAll(); note(null); return; }
-      const zoom = map.getZoom();
       const bb = map.getBounds();
-      const vis = hd250VisibleTiles([bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()], zoom);
+      const view: [number, number, number, number] = [bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()];
+      const vis = radarFineLevel(view, map.getCenter().lat, map.getZoom(), map.getPixelRatio()) === 250 ? hd250VisibleTiles(view) : [];
       const first = q >= 1 ? rb : ra;
       const second = q > 0 && q < 1 && rb !== ra ? rb : null;
       const sa = analysisStampOf(first);

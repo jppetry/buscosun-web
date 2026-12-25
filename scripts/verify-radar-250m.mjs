@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
-  radarHd250FlagFrom, RADAR_HD250_DEFAULT_ON, RADAR_HD250_MIN_ZOOM, HD250_TILE_LIST, hd250SearchWith, setRadarHd250Pref, onRadarHd250Pref, publishRadarHd250Note, currentRadarHd250Note, radarHd250NoteText, hd250LayerId, hd250TileNode, hd250TileMesh, hd250TileCorners,
+  radarHd250FlagFrom, RADAR_HD250_DEFAULT_ON, radarFineLevel, metersPerCssPixel, RADAR_FINE_HYSTERESIS, HD250_TILE_LIST, hd250SearchWith, setRadarHd250Pref, onRadarHd250Pref, publishRadarHd250Note, currentRadarHd250Note, radarHd250NoteText, hd250LayerId, hd250TileNode, hd250TileMesh, hd250TileCorners,
   hd250TileBbox, hd250VisibleTiles, hd250TileMask, hd250TileFlow, HD250_TILE_WARP_N,
 } from '../src/scalar/radarHd250.ts';
 import {
@@ -45,7 +45,7 @@ const skip = (name, why) => { skipped++; console.log(`⊘ ${name} — ${why}`); 
 const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * 111.195 * Math.cos(a[1] * Math.PI / 180), (a[1] - b[1]) * 111.195);
 
 // ── A: switches / constants ─────────────────────────────────────────────────
-add('A1 default ON (Phase HDR, Jan 04.11.: 250 m from zoom 9 unless switched off; RA-250 13.10. had it off on request); `?hd250=0` beats the store; `?hd250=1` and the store switch it on',
+add('A1 default ON (Phase HDR, Jan 04.11.: 250 m unless switched off; RA-250 13.10. had it off on request); `?hd250=0` beats the store; `?hd250=1` and the store switch it on',
   RADAR_HD250_DEFAULT_ON === true && radarHd250FlagFrom('', null) === true && radarHd250FlagFrom('?hd250=0', '1') === false
   && radarHd250FlagFrom('?hd250=1', '0') === true && radarHd250FlagFrom('', '0') === false && radarHd250FlagFrom('?hd250=foo', '0') === false
   && radarHd250FlagFrom('%E0%A4%A', null) === RADAR_HD250_DEFAULT_ON && radarHd250FlagFrom('', '1') === true && radarHd250FlagFrom('?hd250=foo', null) === true);
@@ -58,12 +58,18 @@ add('A1b hd250SearchWith: off adds hd250=0, on (= default) removes any hd250 pai
 add('A1c headless: setRadarHd250Pref / onRadarHd250Pref / publishRadarHd250Note are no-ops without a DOM; the note words are fixed',
   (() => { try { setRadarHd250Pref(true); const off = onRadarHd250Pref(() => {}); off(); publishRadarHd250Note('tiles'); return currentRadarHd250Note() === 'tiles'; } catch { return false; } })()
   && radarHd250NoteText('tiles', true) === '250-m-Gitter · 250 m radial · 1° Azimut' && radarHd250NoteText('forecast', true) === 'Vorhersage: 1 km'
-  && radarHd250NoteText(null, true) === 'ab Zoom 9' && radarHd250NoteText(null, false) === '' && radarHd250NoteText('avail', false) === '250 m verfügbar');
+  && radarHd250NoteText(null, true) === '1 km' && radarHd250NoteText(null, false) === '' && radarHd250NoteText('avail', false) === '250 m verfügbar');
 add('A2 16 tiles, unique ids and files, size × count = the 250-m target grid = DE1200 × 4',
   HD250_TILE_LIST.length === 16 && new Set(HD250_TILE_LIST.map((t) => t.id)).size === 16 && new Set(HD250_TILE_LIST.map((t) => t.file)).size === 16
   && HD250_TILES_X * HD250_TILE_W === HD250_COLS && HD250_TILES_Y * HD250_TILE_H === HD250_ROWS && HD250_COLS === 1100 * HD250_FACTOR && HD250_ROWS === 1200 * HD250_FACTOR
   && HD250_TILE_W === 1100 && HD250_TILE_H === 1200 && HD250_TILE_LIST.every((t) => t.id === hd250LayerId(t.tx, t.ty) && t.file === hd250TileFile(t.tx, t.ty) && t.file === `h${t.ty}${t.tx}.png`));
-add('A3 min zoom 9 (250-m cell ≥ 1 px) and the DWD Z-R parameters a = 256, b = 1,42', RADAR_HD250_MIN_ZOOM === 9 && HD250_ZR.a === 256 && HD250_ZR.b === 1.42);
+{
+  const small = [9.9, 49.9, 10.1, 50.1], all = [1, 45, 19, 56], lv = (z, pr = 1, prev = null, view = small, max = 12) => radarFineLevel(view, 50, z, pr, prev, max);
+  add('A3 level by screen sharpness (512-px world: 98 m/px at z9, 50° N): 1 km ≤ 1 px, 250 m once 500 m > 1 px, one zoom earlier at pixel ratio 2, coarser only 0,15 zooms later, too many tiles → 500 m; Z-R a = 256, b = 1,42',
+    Math.abs(metersPerCssPixel(50, 9) - 98.27) < 0.05 && lv(5.6) === 1000 && lv(5.7) === 500 && lv(6.6) === 500 && lv(6.7) === 250 && lv(4.7, 2) === 500 && lv(5.7, 2) === 250
+    && RADAR_FINE_HYSTERESIS === 0.15 && lv(6.55, 1, 250) === 250 && lv(6.45, 1, 250) === 500 && lv(5.55, 1, 500) === 500 && lv(5.45, 1, 500) === 1000 && lv(5.6, 1, 250) === 500
+    && lv(8, 1, null, all) === 500 && lv(8, 1, 250, all, 16) === 250 && HD250_ZR.a === 256 && HD250_ZR.b === 1.42);
+}
 add('A4 site table: 17 sites with distinct ids/WMO; file name and URL carry WMO, stamp and site', PX250_SITES.length === 17
   && new Set(PX250_SITES.map((s) => s.id)).size === 17 && new Set(PX250_SITES.map((s) => s.wmo)).size === 17
   && px250FileName({ id: 'hnr', wmo: 10339 }, '2610091720') === 'rab02-tt_10339-20261009172000-dehnr-hd5'
@@ -96,10 +102,9 @@ add('A5 projection check accepts the RV/px250 projdef and rejects a sphere or an
     && kmBetween([mesh[(44 * 89 + 44) * 2], mesh[(44 * 89 + 44) * 2 + 1]], hd250TileNode(1, 2)(0.5, 0.5)) < 0.02);
   const box = hd250TileBbox(1, 1);
   const inside = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
-  add('B4 visible tiles: none below zoom 9; a small view inside one tile → that tile only; the DACH box → all 16; a view in the Atlantic → none',
-    hd250VisibleTiles([inside[0] - 0.1, inside[1] - 0.1, inside[0] + 0.1, inside[1] + 0.1], 8.9).length === 0
-    && JSON.stringify(hd250VisibleTiles([inside[0] - 0.05, inside[1] - 0.05, inside[0] + 0.05, inside[1] + 0.05], 10)) === JSON.stringify([{ tx: 1, ty: 1 }])
-    && hd250VisibleTiles([1, 45, 19, 56], 10).length === 16 && hd250VisibleTiles([-30, 40, -20, 45], 12).length === 0);
+  add('B4 visible tiles: a small view inside one tile → that tile only; the DACH box → all 16 (4 of the overview); a view in the Atlantic → none',
+    hd250VisibleTiles([inside[0] - 0.05, inside[1] - 0.05, inside[0] + 0.05, inside[1] + 0.05]).map((t) => t.file).join() === 'h11.png'
+    && hd250VisibleTiles([1, 45, 19, 56]).length === 16 && hd250VisibleTiles([1, 45, 19, 56], 500).length === 4 && hd250VisibleTiles([-30, 40, -20, 45]).length === 0);
   // tile mask = parent byte of the 1-km mask
   const m1 = new Uint8Array(1100 * 1200);
   for (let i = 0; i < m1.length; i++) m1[i] = (i * 7919) % 3 === 0 ? 1 : 0;

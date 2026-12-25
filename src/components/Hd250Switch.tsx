@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import {
   radarHd250FlagFrom, setRadarHd250Pref, onRadarHd250Pref, onRadarHd250Note, currentRadarHd250Note, radarHd250NoteText,
-  RADAR_HD250_MIN_ZOOM, type RadarHd250Note,
+  type RadarHd250Note,
 } from '../scalar/radarHd250';
 
 /** The switch state as React state (query / store at mount, then the event). */
@@ -43,7 +43,7 @@ export function Hd250Switch({ segClass, btnClass, eyebrowClass, accent }: {
         <button
           type="button" className={`${btnClass}${on ? ' is-active' : ''}`} aria-pressed={on}
           onClick={() => setRadarHd250Pref(true)}
-          title={`250-m-Gitter aus den 17 DWD-Standortradaren · 250 m radial · 1° Azimut · nur Messungen (Rückblick und jetzt), ab Zoom ${RADAR_HD250_MIN_ZOOM}; die Vorhersage bleibt 1 km`}
+          title={`250-m-Gitter aus den 17 DWD-Standortradaren · 250 m radial · 1° Azimut · nur Messungen (Rückblick und jetzt); die Vorhersage bleibt 1 km`}
         >
           250 m
         </button>
