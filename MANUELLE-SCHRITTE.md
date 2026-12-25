@@ -2062,7 +2062,7 @@ Skript und die Workflow-Zeile `RADAR_HD250: '1'` (s. 2.).
    laufen mit der rv-past-Altersregel (2 h) aus. Bitte den ersten Spiegel-Job nach dem Web-Push im Log ansehen: Zeile
    „Start · … · 250 m an" und je RV-Slot „hd250 … ms → n Kacheln … KB (17/17 Standorte)".
 3. **Ansehen nach dem ersten Slot mit Kacheln** (≈ 4 min nach einem RV-Slot): `/wetterkarte/niederschlag/<ort>` bei Zoom ≥ 9
-   über Regen — Status nennt „DE 250 m (Standortradare, ab Zoom 9)"; `/regenradar/<ort>` im Rückblick (nur Analysen tragen
+   über Regen — Status nennt „DE 250 m"; `/regenradar/<ort>` im Rückblick (nur Analysen tragen
    Kacheln, die Extrapolation +5 … +120 min bleibt 1 km — gewollt, Messung ≠ Vorhersage). `?hd250=0` = Stand vor R250.
    Live-Prüfung: `node scripts/radar-250m-probe.mjs --base=<vite preview> --dir=<Slot-Verzeichnis>` (die Sonde schiebt einen
    lokal abgeleiteten Slot unter; ohne `--dir` nur mit dem Live-Spiegel sinnvoll, sobald er Kacheln trägt).

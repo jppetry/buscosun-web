@@ -21,7 +21,7 @@ import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
-  radarHd250FlagFrom, RADAR_HD250_DEFAULT_ON, radarFineLevel, metersPerCssPixel, RADAR_FINE_HYSTERESIS, HD250_TILE_LIST, hd250SearchWith, setRadarHd250Pref, onRadarHd250Pref, publishRadarHd250Note, currentRadarHd250Note, radarHd250NoteText, hd250LayerId, hd250TileNode, hd250TileMesh, hd250TileCorners,
+  radarHd250FlagFrom, RADAR_HD250_DEFAULT_ON, RADAR_HD250_OFFERED, radarFineLevel, metersPerCssPixel, RADAR_FINE_HYSTERESIS, HD250_TILE_LIST, hd250SearchWith, setRadarHd250Pref, onRadarHd250Pref, publishRadarHd250Note, currentRadarHd250Note, radarHd250NoteText, hd250LayerId, hd250TileNode, hd250TileMesh, hd250TileCorners,
   hd250TileBbox, hd250VisibleTiles, hd250TileMask, hd250TileFlow, HD250_TILE_WARP_N,
 } from '../src/scalar/radarHd250.ts';
 import {
@@ -45,10 +45,15 @@ const skip = (name, why) => { skipped++; console.log(`⊘ ${name} — ${why}`); 
 const kmBetween = (a, b) => Math.hypot((a[0] - b[0]) * 111.195 * Math.cos(a[1] * Math.PI / 180), (a[1] - b[1]) * 111.195);
 
 // ── A: switches / constants ─────────────────────────────────────────────────
-add('A1 default ON (Phase HDR, Jan 04.11.: 250 m unless switched off; RA-250 13.10. had it off on request); `?hd250=0` beats the store; `?hd250=1` and the store switch it on',
-  RADAR_HD250_DEFAULT_ON === true && radarHd250FlagFrom('', null) === true && radarHd250FlagFrom('?hd250=0', '1') === false
-  && radarHd250FlagFrom('?hd250=1', '0') === true && radarHd250FlagFrom('', '0') === false && radarHd250FlagFrom('?hd250=foo', '0') === false
-  && radarHd250FlagFrom('%E0%A4%A', null) === RADAR_HD250_DEFAULT_ON && radarHd250FlagFrom('', '1') === true && radarHd250FlagFrom('?hd250=foo', null) === true);
+add('A1 default ON and offered; only the query decides (`?hd250=0` off, `?hd250=1` on), an old choice in the store is ignored',
+  RADAR_HD250_DEFAULT_ON === true && RADAR_HD250_OFFERED === true && radarHd250FlagFrom('') === true && radarHd250FlagFrom('?hd250=0') === false
+  && radarHd250FlagFrom('?hd250=1') === true && radarHd250FlagFrom('?hd250=foo') === true
+  && radarHd250FlagFrom('%E0%A4%A') === RADAR_HD250_DEFAULT_ON
+  && (() => {
+    const own = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => '0' }, configurable: true });
+    try { return radarHd250FlagFrom('') === true; } finally { if (own) Object.defineProperty(globalThis, 'localStorage', own); else delete globalThis.localStorage; }
+  })());
 // Phase RA-250/HDR: the share link carries the choice, not the default — with default ON `hd250=0` only when off; other keys byte for byte (no re-encoding)
 add('A1b hd250SearchWith: off adds hd250=0, on (= default) removes any hd250 pair, other keys untouched (commas, colons, empty query)',
   hd250SearchWith('', false) === '?hd250=0' && hd250SearchWith('', true) === ''
@@ -57,8 +62,9 @@ add('A1b hd250SearchWith: off adds hd250=0, on (= default) removes any hd250 pai
   && hd250SearchWith('?hd250', true) === '' && hd250SearchWith('?hd250=0', false) === '?hd250=0');
 add('A1c headless: setRadarHd250Pref / onRadarHd250Pref / publishRadarHd250Note are no-ops without a DOM; the note words are fixed',
   (() => { try { setRadarHd250Pref(true); const off = onRadarHd250Pref(() => {}); off(); publishRadarHd250Note(250); return currentRadarHd250Note() === 250; } catch { return false; } })()
-  && radarHd250NoteText(250) === 'DE 250 m · AT/CH 1 km' && radarHd250NoteText(500) === 'DE 500 m · AT/CH 1 km' && radarHd250NoteText(1000) === '1 km'
-  && radarHd250NoteText('forecast') === 'Vorhersage 1 km' && radarHd250NoteText(null) === '');
+  && radarHd250NoteText(250) === 'DE 250 m · AT/CH 1 km · Quelle DWD HX und RV' && radarHd250NoteText(500) === 'DE 500 m · AT/CH 1 km · Quelle DWD HX und RV'
+  && radarHd250NoteText(1000) === '1 km · Quelle DWD RV'
+  && radarHd250NoteText('forecast') === 'Vorhersage 1 km · Quelle DWD RV' && radarHd250NoteText(null) === '');
 add('A2 16 tiles, unique ids and files, size × count = the 250-m target grid = DE1200 × 4',
   HD250_TILE_LIST.length === 16 && new Set(HD250_TILE_LIST.map((t) => t.id)).size === 16 && new Set(HD250_TILE_LIST.map((t) => t.file)).size === 16
   && HD250_TILES_X * HD250_TILE_W === HD250_COLS && HD250_TILES_Y * HD250_TILE_H === HD250_ROWS && HD250_COLS === 1100 * HD250_FACTOR && HD250_ROWS === 1200 * HD250_FACTOR

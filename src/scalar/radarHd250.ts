@@ -7,7 +7,7 @@
  * the screen can show (`radarFineLevel`) once the tiles are loaded; the 1-km DE layer stays underneath as the named fallback (progressive: it shows
  * first, the tiles replace it per slot as they arrive).
  *
- *   `?hd250=1` on · `?hd250=0` off (beats the store) · else `localStorage.radarhd250` · else `RADAR_HD250_DEFAULT_ON`.
+ *   `?hd250=1` on · `?hd250=0` off · else `RADAR_HD250_DEFAULT_ON`.
  */
 
 import { de1200Node } from '../sources/radolanGeo';
@@ -16,18 +16,14 @@ import { HD250_TILES_X, HD250_TILES_Y, HD250_TILE_W, HD250_TILE_H, HD500_TILES_X
 import type { QuadCorners } from './RainLayer';
 
 /**
- * Phase HDR (`audit/hd-radar.md` §9, Jan 04.11.2026): the 250-m tiles are ON by default (the mirror composes
- * them from the DWD HX composite, `RADAR_HD250_SRC`). `?hd250=0` is the hard off; the switch „1 km" in the layer panel
- * (`setRadarHd250Pref`, kept in `localStorage.radarhd250` and in the share link as `hd250=0`) or the store turn them off.
- * History: default on from zoom 9 (E-R250-1, 09.10.), off unless asked for (Phase RA-250, Jan 13.10.), on again (HDR).
+ * Phase HDR (`audit/hd-radar.md` §9): the fine tiles are ON by default (the mirror composes them from the DWD HX composite,
+ * `RADAR_HD250_SRC`). `?hd250=0` is the hard off.
  */
 export const RADAR_HD250_DEFAULT_ON = true;
 /**
- * Jan 11.11.2026: the 250-m picture is not mature yet — the radar stays on 1 km for everyone and the switch
- * „1 km | 250 m“ is hidden. `false` overrides the default, `localStorage.radarhd250` and `?hd250=1`; `true` = as before.
+ * Whether the fine picture is offered at all. `false` keeps the radar on 1 km for everyone, whatever `?hd250=1` says (the way back).
  */
-export const RADAR_HD250_OFFERED = false;
-export const RADAR_HD250_STORE_KEY = 'radarhd250';
+export const RADAR_HD250_OFFERED = true;
 export const RADAR_HD250_QUERY_KEY = 'hd250';
 /** Cell width (m) of the picture shown for Germany: the 1-km layer, the 500-m overview or the 250-m tiles. */
 export type RadarFineLevel = 1000 | 500 | 250;
@@ -69,20 +65,12 @@ export const RADAR_HD250_MAX_PARALLEL = 4;
 export const HD250_TILE_WARP_N = 88;
 export const radarTileWarpN = (level: RadarTileLevel): number => (level === 250 ? HD250_TILE_WARP_N : HD250_TILE_WARP_N * 2);
 
-export function radarHd250FlagFrom(
-  search: string = typeof location !== 'undefined' ? location.search : '',
-  stored?: string | null,
-): boolean {
+/** Only the query decides: a choice kept in `localStorage.radarhd250` is ignored, its switch is gone from the pages. */
+export function radarHd250FlagFrom(search: string = typeof location !== 'undefined' ? location.search : ''): boolean {
   let q: string | null = null;
   try { q = new URLSearchParams(search).get('hd250'); } catch { /* broken query = no vote */ }
   if (q === '0') return false;
   if (q === '1') return true;
-  let s = stored;
-  if (s === undefined) {
-    try { s = typeof localStorage !== 'undefined' ? localStorage.getItem('radarhd250') : null; } catch { s = null; }
-  }
-  if (s === '0') return false;
-  if (s === '1') return true;
   return RADAR_HD250_DEFAULT_ON;
 }
 
@@ -101,12 +89,11 @@ export function hd250SearchWith(search: string, on: boolean): string {
 
 const HD250_PREF_EVENT = 'buscosun:radarhd250';
 /**
- * Phase RA-250: the switch. Writes the store (`radarhd250` = '1' | '0'), the query of the current page (replaceState,
+ * Phase RA-250: the switch. Writes the query of the current page (replaceState,
  * never a history entry) and tells every listener (`onRadarHd250Pref`) — the maps on the page follow without a reload.
  * No DOM (verifier) = no-op.
  */
 export function setRadarHd250Pref(on: boolean): void {
-  try { if (typeof localStorage !== 'undefined') localStorage.setItem(RADAR_HD250_STORE_KEY, on ? '1' : '0'); } catch { /* private mode: the page state still changes */ }
   if (typeof window === 'undefined') return;
   try {
     const { pathname, search, hash } = window.location;
@@ -145,10 +132,10 @@ export function onRadarHd250Note(cb: (note: RadarHd250Note) => void): () => void
 /** The words of the note (status line, Regenradar panel). Austria and Switzerland have no finer source than 1 km. */
 export function radarHd250NoteText(note: RadarHd250Note): string {
   switch (note) {
-    case 250: return 'DE 250 m · AT/CH 1 km';
-    case 500: return 'DE 500 m · AT/CH 1 km';
-    case 1000: return '1 km';
-    case 'forecast': return 'Vorhersage 1 km';
+    case 250: return 'DE 250 m · AT/CH 1 km · Quelle DWD HX und RV';
+    case 500: return 'DE 500 m · AT/CH 1 km · Quelle DWD HX und RV';
+    case 1000: return '1 km · Quelle DWD RV';
+    case 'forecast': return 'Vorhersage 1 km · Quelle DWD RV';
     default: return '';
   }
 }

@@ -2500,14 +2500,13 @@ export default function MapView({
       // (channel 2 of the dual frames = what the HD layers draw; the composite `?hd=0` and `?hdv2=0` show every echo).
       const clutterCells = hdRef.current.on ? (nowcastRef.current?.clutter?.cells ?? 0) : 0;
       const clutterText = clutterCells > 0 ? ' · Echos ohne Niederschlag ausgeblendet' : '';
-      // Phase RA-250 (`audit/radar-aufloesung.md`): the grid is named — `?hd=0` is the lat/lon composite (600 × 512, 2,2 × 1,3–1,5 km),
-      // not a 1-km grid; the 250-m tiles only on request, with what they do for the drawn frame (tiles / forecast = 1 km / none / available).
-      const gridText = hdRef.current.on ? ' · 1-km-Gitter (HD)' : ' · Komposit 600 × 512 (≈ 2 km, kein 1-km-Gitter)';
+      // Phase RA-250 (`audit/radar-aufloesung.md`): the level on screen is named (250 m / 500 m / 1 km) — `?hd=0` is the lat/lon
+      // composite (600 × 512, 2,2 × 1,3–1,5 km), not a 1-km grid.
       const noteWords = radarHd250NoteText(hd250NoteRef.current);
-      const hd250Text = hdRef.current.on && hd250Ref.current && noteWords ? ` · ${noteWords}` : '';
+      const gridText = !hdRef.current.on ? ' · Komposit 600 × 512 (≈ 2 km, kein 1-km-Gitter)' : ` · ${noteWords || '1-km-Gitter (HD)'}`;
       // ND-6: a country radar that failed is named — the empty area is „nicht erreichbar", not „trocken".
       const failText = (['DE', 'AT', 'CH'] as const).filter((c) => radarFailRef.current[c]).map((c) => `${c}: ${radarFailRef.current[c]}`).join(' · ');
-      const model = parts.length ? `DACH-Komposit · ${parts.join(' · ')}${gridText}${hd250Text}${rminText}${clutterText}${failText ? ` · ${failText}` : ''}` : '';
+      const model = parts.length ? `DACH-Komposit · ${parts.join(' · ')}${gridText}${rminText}${clutterText}${failText ? ` · ${failText}` : ''}` : '';
       setRvClutterCells(clutterCells);
       // V-19: Das Komposit ist so alt wie sein ÄLTESTER Teil (konservativ). DE
       // (RADOLAN-RV) und CH (rzc, ODIM-/what) weisen eine Messzeit aus; das
@@ -5602,8 +5601,8 @@ export default function MapView({
   // does NOT touch (V-SE-2: the computing paths read the official composite unchanged).
   const layerNote = (key: LayerKey): React.ReactNode => (active.has(key) && statuses[key]?.err
     ? `Keine aktuellen Daten: ${statuses[key].err}.`
-    : key === 'nowcast' && rvClutterCells > 0
-    ? 'Echos ohne Niederschlag ausgeblendet: der Radar-Spiegel nimmt Echos, deren ρHV in den DWD-Polarscans keinen Niederschlag zeigt (Vogelzug, Insekten), aus der Anzeige — Regenbeginn und buscosun Fusion rechnen weiter mit dem amtlichen Komposit.'
+    : key === 'nowcast' && active.has(key)
+    ? [hd250Note && `Gezeigte Auflösung: ${radarHd250NoteText(hd250Note)}.`, rvClutterCells > 0 && 'Echos ohne Niederschlag ausgeblendet: der Radar-Spiegel nimmt Echos, deren ρHV in den DWD-Polarscans keinen Niederschlag zeigt (Vogelzug, Insekten), aus der Anzeige — Regenbeginn und buscosun Fusion rechnen weiter mit dem amtlichen Komposit.'].filter(Boolean).join(' ') || null
     : null);
   /** Beschreibung der Infokarte, wenn der Wind auf einer Druckfläche steht (sonst gilt der feste Text „10 m"). */
   const layerDesc = (key: LayerKey): string | undefined => (key === 'wind' && windLevel !== 'surface'
