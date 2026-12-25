@@ -123,15 +123,10 @@ export function onRadarHd250Pref(cb: (on: boolean) => void): () => void {
 }
 
 /**
- * Phase RA-250: what the 250-m layer does for the frame the map draws right now — the map publishes it, the switch in
- * the layer panel and the status line read it. `tiles` = the 250-m tiles are on screen; `loading` = asked for, not all
- * there yet (the 1-km layer carries the picture); `forecast` = the drawn frame is the extrapolation (+5 … +120 min),
- * which has no 250-m product — 1 km by design; `none` = the shown analysis slot carries no 250-m product (slot before
- * the mirror built tiles, or its derive failed); `avail` = switch OFF, but the shown analysis has 250-m tiles in view
- * (known from `hd250.json` alone — no tile is fetched while the switch is off); `null` = nothing to say (1 km is as fine as the screen shows, no
- * DE frame, switch off without a product in view).
+ * The level of the German picture on screen (m) — the map publishes it, the status line and the Regenradar panel read it.
+ * `forecast` = the drawn frame is the extrapolation (+5 … +120 min), 1 km by design; `null` = no DE frame.
  */
-export type RadarHd250Note = 'tiles' | 'loading' | 'forecast' | 'none' | 'avail' | null;
+export type RadarHd250Note = RadarFineLevel | 'forecast' | null;
 const HD250_NOTE_EVENT = 'buscosun:radarhd250note';
 let lastHd250Note: RadarHd250Note = null;
 export function publishRadarHd250Note(note: RadarHd250Note): void {
@@ -147,15 +142,14 @@ export function onRadarHd250Note(cb: (note: RadarHd250Note) => void): () => void
   window.addEventListener(HD250_NOTE_EVENT, h);
   return () => window.removeEventListener(HD250_NOTE_EVENT, h);
 }
-/** The words of the note (status line and switch). `set`: wording, not a measurement. */
-export function radarHd250NoteText(note: RadarHd250Note, on: boolean): string {
+/** The words of the note (status line, Regenradar panel). Austria and Switzerland have no finer source than 1 km. */
+export function radarHd250NoteText(note: RadarHd250Note): string {
   switch (note) {
-    case 'tiles': return '250-m-Gitter · 250 m radial · 1° Azimut';
-    case 'loading': return '250 m lädt … (1 km)';
-    case 'forecast': return 'Vorhersage: 1 km';
-    case 'none': return 'für diesen Slot keine 250 m (1 km)';
-    case 'avail': return '250 m verfügbar';
-    default: return on ? '1 km' : '';
+    case 250: return 'DE 250 m · AT/CH 1 km';
+    case 500: return 'DE 500 m · AT/CH 1 km';
+    case 1000: return '1 km';
+    case 'forecast': return 'Vorhersage 1 km';
+    default: return '';
   }
 }
 
@@ -222,6 +216,14 @@ export function hd250VisibleTiles(view: [number, number, number, number], level:
     const [w, s, e, n] = hd250TileBbox(t.tx, t.ty, level);
     return !(e < view[0] || w > view[2] || n < view[1] || s > view[3]);
   });
+}
+
+/** What a view asks for: the level, its tiles in view, the overview tiles in view, and a key that changes with them. */
+export interface RadarFineView { level: RadarFineLevel; tiles: RadarTile[]; overview: RadarTile[]; key: string }
+export function radarFineView(view: [number, number, number, number], lat: number, zoom: number, pixelRatio: number, prev?: RadarFineLevel | null): RadarFineView {
+  const level = radarFineLevel(view, lat, zoom, pixelRatio, prev);
+  const overview = hd250VisibleTiles(view, 500), tiles = level === 250 ? hd250VisibleTiles(view) : [];
+  return { level, tiles, overview, key: [level, ...overview, ...tiles].map((x) => (typeof x === 'number' ? x : x.file)).join() };
 }
 
 /**

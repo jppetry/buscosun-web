@@ -7,7 +7,7 @@
 
 import { fetchImgRes, RadarImg404 } from './radarImg';
 import { parseHd250Meta, hd250Dir, HD250_META_FILE, HD250_TILE_W, HD250_TILE_H, type Hd250Meta } from './radarHd250';
-import { radarCdnDeadline, noteRadarCdnFailure, radarCdnUsable, radarCdnEnabled, radarImgEnabled } from './radolanRuns';
+import { radarCdnDeadline, radarCdnUsable, radarCdnEnabled, radarImgEnabled } from './radolanRuns';
 import { decodeGrayPngOffMain } from './radolan';
 
 const metaCache = new Map<string, Promise<Hd250Meta | null>>();
@@ -26,9 +26,9 @@ export function fetchHd250Meta(stamp: string, signal?: AbortSignal): Promise<Hd2
       const meta = parseHd250Meta(await res.json());
       return meta && meta.stamp === stamp ? meta : null;
     } catch (err) {
-      if (signal?.aborted) { metaCache.delete(stamp); throw err; }
-      if (!(err instanceof RadarImg404)) { noteRadarCdnFailure(); metaCache.delete(stamp); }   // a hard error is retried later
-      return null;
+      if (!signal?.aborted && err instanceof RadarImg404) return null;
+      metaCache.delete(stamp);   // a hard error is retried later; it never closes the CDN way of the 1-km radar
+      throw err;
     } finally { dl.done(); }
   })();
   metaCache.set(stamp, p);
@@ -38,16 +38,11 @@ export function fetchHd250Meta(stamp: string, signal?: AbortSignal): Promise<Hd2
 /** One tile (log bytes, 1100 × 1200). Throws on failure (the caller keeps the 1-km picture). */
 export async function fetchHd250Tile(stamp: string, file: string, signal?: AbortSignal): Promise<Uint8Array> {
   const dl = radarCdnDeadline(signal);
-  try {
-    const res = await fetchImgRes(`${hd250Dir(stamp)}/${file}`, dl.signal);
-    const buf = await res.arrayBuffer();
-    const g = await decodeGrayPngOffMain(buf);
-    if (g.width !== HD250_TILE_W || g.height !== HD250_TILE_H) throw new Error(`hd250: Kachel ${g.width}×${g.height} statt ${HD250_TILE_W}×${HD250_TILE_H}`);
-    return g.values;
-  } catch (err) {
-    if (!signal?.aborted && !(err instanceof RadarImg404)) noteRadarCdnFailure();
-    throw err;
-  } finally { dl.done(); }
+  let buf: ArrayBuffer;
+  try { buf = await (await fetchImgRes(`${hd250Dir(stamp)}/${file}`, dl.signal)).arrayBuffer(); } finally { dl.done(); }
+  const g = await decodeGrayPngOffMain(buf);
+  if (g.width !== HD250_TILE_W || g.height !== HD250_TILE_H) throw new Error(`hd250: Kachel ${g.width}×${g.height} statt ${HD250_TILE_W}×${HD250_TILE_H}`);
+  return g.values;
 }
 
 /** Only for the verifier/tests. */

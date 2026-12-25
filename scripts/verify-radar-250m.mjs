@@ -56,9 +56,9 @@ add('A1b hd250SearchWith: off adds hd250=0, on (= default) removes any hd250 pai
   && hd250SearchWith('?hd250=0&lat=48.1,11.5', true) === '?lat=48.1,11.5' && hd250SearchWith('?lat=1&hd250=1&z=9', false) === '?lat=1&z=9&hd250=0'
   && hd250SearchWith('?hd250', true) === '' && hd250SearchWith('?hd250=0', false) === '?hd250=0');
 add('A1c headless: setRadarHd250Pref / onRadarHd250Pref / publishRadarHd250Note are no-ops without a DOM; the note words are fixed',
-  (() => { try { setRadarHd250Pref(true); const off = onRadarHd250Pref(() => {}); off(); publishRadarHd250Note('tiles'); return currentRadarHd250Note() === 'tiles'; } catch { return false; } })()
-  && radarHd250NoteText('tiles', true) === '250-m-Gitter · 250 m radial · 1° Azimut' && radarHd250NoteText('forecast', true) === 'Vorhersage: 1 km'
-  && radarHd250NoteText(null, true) === '1 km' && radarHd250NoteText(null, false) === '' && radarHd250NoteText('avail', false) === '250 m verfügbar');
+  (() => { try { setRadarHd250Pref(true); const off = onRadarHd250Pref(() => {}); off(); publishRadarHd250Note(250); return currentRadarHd250Note() === 250; } catch { return false; } })()
+  && radarHd250NoteText(250) === 'DE 250 m · AT/CH 1 km' && radarHd250NoteText(500) === 'DE 500 m · AT/CH 1 km' && radarHd250NoteText(1000) === '1 km'
+  && radarHd250NoteText('forecast') === 'Vorhersage 1 km' && radarHd250NoteText(null) === '');
 add('A2 16 tiles, unique ids and files, size × count = the 250-m target grid = DE1200 × 4',
   HD250_TILE_LIST.length === 16 && new Set(HD250_TILE_LIST.map((t) => t.id)).size === 16 && new Set(HD250_TILE_LIST.map((t) => t.file)).size === 16
   && HD250_TILES_X * HD250_TILE_W === HD250_COLS && HD250_TILES_Y * HD250_TILE_H === HD250_ROWS && HD250_COLS === 1100 * HD250_FACTOR && HD250_ROWS === 1200 * HD250_FACTOR
@@ -426,7 +426,8 @@ if (realSlot) {
     const u = String(url);
     const m = /\/rv-past\/(\d{10})\/([a-z0-9.]+)$/.exec(u);
     if (!m || m[1] !== stamp || !existsSync(join(dir, m[2]))) return new Response('', { status: 404 });
-    const body = readFileSync(join(dir, m[2]));
+    let body = readFileSync(join(dir, m[2]));
+    if (m[2] === 'hd250.json') body = JSON.stringify({ ...JSON.parse(body), smooth: 1 });   // the store takes smooth slots only
     return new Response(body, { status: 200, headers: { 'content-type': m[2].endsWith('.json') ? 'application/json' : 'image/png' } });
   };
   try {

@@ -150,7 +150,7 @@ add('E1 RainLayer default edge `off`', /this\.edge = options\.edge \?\? 'off';/.
 add('E2 MapView: switch read once, passed to the three HD layers and the 250-m tiles',
   /const hdEdgeRef = useRef\(radarEdgeFlagFrom\(\)\);/.test(mv) && (mv.match(/filter: hd\.filter, edge: hdEdgeRef\.current \}/g) ?? []).length === 4);
 add('E3 HD mixes use `mixHd` (= `lerpValuesWet` with the switch), the composite mix stays `lerpValues`',
-  /const mixHd = hdEdgeRef\.current === 'off' \? lerpValues : lerpValuesWet;/.test(mv) && (mv.match(/mixHd\(/g) ?? []).length === 7
+  /const mixHd = hdEdgeRef\.current === 'off' \? lerpValues : lerpValuesWet;/.test(mv) && (mv.match(/mixHd\(/g) ?? []).length === 6
   && /shown = \{ \.\.\.a, values: lerpValues\(a\.values, b\.values, q, buf\) \};/.test(mv) && (mv.match(/lerpValues\(/g) ?? []).length === 1);
 
 // ── F: real frames ───────────────────────────────────────────────────────────

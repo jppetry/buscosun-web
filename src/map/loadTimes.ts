@@ -1,11 +1,11 @@
 /**
- * Load times of the map in ONE console line per map call — "[buscosun] Ladezeit: Karte x,x s · Wind x,x s · Radar DE x,x s · …".
+ * Load times of the map in ONE console line per map call — "[buscosun] Ladezeit: Karte x,x s · Wind x,x s · Radar DE x,x s · … · Radar fein x,x s".
  * Each part is the time until its picture is drawn for the first time, counted from the opening of the page (first view) or
  * from the start of the route change (later views, `noteNavigation` from the router). Reads clocks only, changes nothing.
  */
-export type LoadPart = 'map' | 'wind' | 'DE' | 'AT' | 'CH';
+export type LoadPart = 'map' | 'wind' | 'DE' | 'AT' | 'CH' | 'fine';
 
-const LABEL: ReadonlyArray<readonly [LoadPart, string]> = [['map', 'Karte'], ['wind', 'Wind'], ['DE', 'Radar DE'], ['AT', 'AT'], ['CH', 'CH']];
+const LABEL: ReadonlyArray<readonly [LoadPart, string]> = [['map', 'Karte'], ['wind', 'Wind'], ['DE', 'Radar DE'], ['AT', 'AT'], ['CH', 'CH'], ['fine', 'Radar fein']];
 export const LOAD_TIMES_MAX_MS = 30_000;
 
 interface NavState { initialized: boolean; historyAction: string; location: { pathname: string; search: string }; navigation: { state: string } }
@@ -52,7 +52,12 @@ export class LoadTimes {
   drawn(part: LoadPart): void {
     if (this.over || this.at[part] !== undefined) return;
     this.at[part] = performance.now() - this.start;
-    if (this.wanted().every((p) => this.at[p] !== undefined)) this.print();
+    this.check();
+  }
+
+  /** Again when a wanted part dropped out (no fine radar picture for this view). */
+  check(): void {
+    if (!this.over && this.wanted().every((p) => this.at[p] !== undefined)) this.print();
   }
 
   dispose(): void { this.over = true; window.clearTimeout(this.timer); }

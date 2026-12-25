@@ -249,12 +249,12 @@ interface RwMsg {
   /** HD-3: `values2Buf` = Log-Ebene eines Dual-PNGs. */
   frames?: { width: number; height: number; valuesBuf: ArrayBuffer; values2Buf?: ArrayBuffer }[];
 }
-/** Order of decoding (small first): the pictures for now, the own country's forecast, the neighbours' forecast, the look-back. */
-export type RadarDecodeRank = 0 | 1 | 2 | 3 | 4;
+/** Order of decoding (small first): the pictures for now, the fine tiles, the own country's forecast, the neighbours' forecast, the look-back. */
+export type RadarDecodeRank = 0 | 1 | 2 | 3 | 4 | 5;
 /** `priority: 'low'` marks the neighbour countries (the map's `prioFor`). */
-export function radarDecodeRank(what: 'now' | 'forecast' | 'past', priority?: RequestPriority): RadarDecodeRank {
+export function radarDecodeRank(what: 'now' | 'fine' | 'forecast' | 'past', priority?: RequestPriority): RadarDecodeRank {
   const neighbour = priority === 'low';
-  return what === 'past' ? 4 : what === 'now' ? (neighbour ? 1 : 0) : neighbour ? 3 : 2;
+  return what === 'past' ? 5 : what === 'fine' ? 2 : what === 'now' ? (neighbour ? 1 : 0) : neighbour ? 4 : 3;
 }
 interface DecodedPng { width: number; height: number; values: Uint8Array; values2?: Uint8Array }
 interface RwJob { id: number; rank: RadarDecodeRank; buf: ArrayBuffer; dual: boolean; resolve: (r: DecodedPng) => void; reject: (e: Error) => void }
@@ -448,7 +448,7 @@ async function fetchRvAnalysisFromImg(ts: string, signal?: AbortSignal, rank: Ra
  * das tut der Aufrufer (`radarHd250Read.ts`).
  */
 export async function decodeGrayPngOffMain(buf: ArrayBuffer): Promise<{ width: number; height: number; values: Uint8Array }> {
-  return decodePngOffMain(buf, false, radarDecodeRank('forecast'));
+  return decodePngOffMain(buf, false, radarDecodeRank('fine'));
 }
 
 /**

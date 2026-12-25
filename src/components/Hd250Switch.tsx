@@ -28,7 +28,7 @@ export function Hd250Switch({ segClass, btnClass, eyebrowClass, accent }: {
 }) {
   const on = useRadarHd250Pref();
   const note = useRadarHd250Note();
-  const words = radarHd250NoteText(note, on);
+  const words = radarHd250NoteText(note);
   return (
     <>
       {eyebrowClass ? <span className={eyebrowClass}>Auflösung · DE</span> : null}
