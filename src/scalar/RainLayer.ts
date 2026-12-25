@@ -26,6 +26,7 @@ import {
   type ProgramWrapper,
 } from '../wind/glUtil';
 import { warpMeshGeometry, mercatorOf } from './quadWarpMesh';
+import { metersPerCssPixel } from './radarHd250';
 import { RAIN_EDGE_CODE, RAIN_FILTER_CODE, RADAR_MORPH_MAX_TEXELS, type RainEdge, type RainFilter } from './radarHd';
 
 // KL9/V-KL-3 (2026-08-27, Jans Go): die Knoten kommen als fertige Mercator-
@@ -155,6 +156,7 @@ float sampleAny(sampler2D sm, vec2 uv) {
 // neighbourhood take the wet fill (bilinear mean of the wet inner texels) before the filter; Catmull-Rom is clamped to the
 // range of the WET inner texels. Returns 0 when no inner texel is wet.
 uniform int u_edge;               // 0 = off (path before RS) · 1 = round · 2 = nearest
+uniform float u_aa;               // texels per device pixel (u_edge 1): the rain edge fades over one pixel around ind = 0.5
 const float WET = 0.5 / 255.0;
 float sampleWet(sampler2D sm, vec2 uv, out float ind) {
   vec2 coord = uv * u_texsize - 0.5;
@@ -193,19 +195,22 @@ void main() {
   float mw = 1.0;
   if (u_mask_on > 0.5) { mw = texture2D(u_mask, (floor(v_uv * u_texsize) + 0.5) / u_texsize).r; if (mw < 0.002) discard; }
   float t;
+  float cover = 1.0;   // only the alpha: the colour stays the one of the wet texels, so the soft edge has no light ring
   if (u_edge != 0) {
-    float ia, ib;
+    float ia, ib, ind;
     if (u_morph_on > 0.5) {
       // the contour moves continuously from A to B (mixed wet share); a side that is dry here never enters the value
       vec2 d = (texture2D(u_flow, v_uv).rg * 2.0 - 1.0) * u_flow_scale / u_texsize;
       float ta = sampleWet(u_value, v_uv - u_frac * d, ia);
       float tb = sampleWet(u_value_b, v_uv + (1.0 - u_frac) * d, ib);
-      if (mix(ia, ib, u_frac) < 0.5) discard;
+      ind = mix(ia, ib, u_frac);
       t = ta > 0.0 && tb > 0.0 ? mix(ta, tb, u_frac) : max(ta, tb);
     } else {
       t = sampleWet(u_value, v_uv, ia);
-      if (ia < 0.5) discard;
+      ind = ia;
     }
+    cover = u_edge == 1 ? clamp((ind - 0.5) / u_aa + 0.5, 0.0, 1.0) : step(0.5, ind);
+    if (cover <= 0.0) discard;
   } else if (u_morph_on > 0.5) {
     // HD-4: Verschiebung (Texel) aus dem Bewegungsfeld an dieser Stelle; A um −frac, B um +(1 − frac) versetzt lesen.
     vec2 d = (texture2D(u_flow, v_uv).rg * 2.0 - 1.0) * u_flow_scale / u_texsize;
@@ -218,7 +223,7 @@ void main() {
   if (t < 0.002) discard; // 0 = trocken oder außerhalb der Abdeckung
   vec2 rp = vec2(fract(16.0 * t), floor(16.0 * t) / 16.0);
   vec4 c = texture2D(u_color_ramp, rp);
-  gl_FragColor = vec4(c.rgb, c.a * u_opacity * mw);
+  gl_FragColor = vec4(c.rgb, c.a * u_opacity * mw * cover);
 }
 `;
 
@@ -311,6 +316,8 @@ export class RainLayer implements CustomLayerInterface {
   /** Dimensionen der aktuellen Werte-Textur (für die bikubische Abtastung). */
   private texW = 1;
   private texH = 1;
+  /** Edge length of a texel on the ground (m), from the frame's western edge. */
+  private cellM = 1000;
   /** Index-Puffer (Dreiecksliste über die Knoten — 6 Indizes für das Quad,
    *  nx·ny·6 für das Warp-Mesh; Uint32 ab 65 537 Knoten, WebGL2-Kern). */
   private indexBuf: WebGLBuffer | null = null;
@@ -482,6 +489,8 @@ export class RainLayer implements CustomLayerInterface {
     this.uploaded = frame.stable ? frame.values : null;
     this.texW = frame.width;
     this.texH = frame.height;
+    const [nw, , , sw] = frame.corners;
+    this.cellM = (111_320 * Math.hypot(nw[1] - sw[1], (nw[0] - sw[0]) * Math.cos(((nw[1] + sw[1]) * Math.PI) / 360))) / frame.height;
     if (!this.valueTex) this.valueTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.valueTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -550,6 +559,8 @@ export class RainLayer implements CustomLayerInterface {
     gl.uniform1f(p.u_mask_on as WebGLUniformLocation, maskOn ? 1 : 0);
     gl.uniform1i(p.u_filter as WebGLUniformLocation, RAIN_FILTER_CODE[this.filter]);
     gl.uniform1i(p.u_edge as WebGLUniformLocation, RAIN_EDGE_CODE[this.edge]);
+    const pixelM = this.map ? metersPerCssPixel(this.map.getCenter().lat, this.map.getZoom()) / this.map.getPixelRatio() : this.cellM;
+    gl.uniform1f(p.u_aa as WebGLUniformLocation, Math.max(0.02, Math.min(1, pixelM / this.cellM)));
     // HD-4: Einheiten 3/4 tragen Frame B und den Fluss — ohne Morph die Werte-Textur (nie eine unvollständige Textur).
     const morphOn = !!(this.morph && this.valueTexB && this.flowTex && this.morphRefs.b === this.morph.b);
     bindTexture(gl, morphOn ? this.valueTexB! : this.valueTex, 3);
