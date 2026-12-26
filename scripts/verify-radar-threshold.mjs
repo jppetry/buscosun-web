@@ -156,7 +156,7 @@ add('A2 ?rmin= grammar: default, 0, 0.12, 0,2 (comma), junk, negative, store',
     && /displayMin: RADAR_DISPLAY_MIN_MMH/.test(derive) && /units: 'native'/.test(derive));
   add('G2 workflow template carries RADAR_LOG_NATIVE: \'1\' (copy into the data repo = Jan)', /RADAR_LOG_NATIVE: '1'/.test(read('scripts/radar-mirror/workflow-radar.yml')));
   const mv = read('src/MapView.tsx');
-  add('G3 MapView: pre-pass on the log plane and the 250-m tiles, status names the threshold', /withDisplayMin\(f\.values2\)/.test(mv) && /withDisplayMin\(A\.values\)/.test(mv) && /rminText/.test(mv) && /radarDisplayMinFrom\(\)/.test(mv));
+  add('G3 MapView: pre-pass on the log plane and the 250-m tiles, status names the threshold', /withDisplayMin\(f\.values2\)/.test(mv) && /withDisplayMin\(s\.values\)/.test(mv) && /rminText/.test(mv) && /radarDisplayMinFrom\(\)/.test(mv));
   add('G4 npm script + CI step', /"verify:radar-threshold"/.test(read('package.json')) && /verify:radar-threshold/.test(read('.github/workflows/ci.yml')));
   add('G5 RainLayer shader untouched by RG (no new uniform named for the threshold)', !/u_rmin|u_displayMin/.test(read('src/scalar/RainLayer.ts')));
 }
