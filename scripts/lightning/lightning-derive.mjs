@@ -63,6 +63,7 @@ const out = { done: [], rejected: [], failed: [], caps: {} };
 async function autoJobs(nowMs) {
   const list = [];
   for (const spec of Object.values(LIGHTNING_SOURCES)) {
+    if (spec.id === 'mtg' && process.env.LIGHTNING_MTG === '0') continue;   // EUMETSAT took the raster (WCS) off the net on 13.10.2026
     let end;
     try { end = capsTimeEnd(await fetchText(spec.capsUrl, CAPS_TIMEOUT_MS)); } catch (e) { out.failed.push({ id: spec.id, timeIso: null, error: `Capabilities: ${e.message}` }); continue; }
     if (!end) { out.failed.push({ id: spec.id, timeIso: null, error: 'Capabilities ohne lesbare TIME-Dimension' }); continue; }

@@ -249,6 +249,7 @@ function imgCopyFilter(src) {
   if (name.includes('.tmp-')) return false;
   if (name === 'rv-past' && !PAST_ON) return false;
   if (LIGHTNING_DIRS.includes(name) && !LIGHTNING_ON) return false;
+  if (name === 'lightning-mtg' && process.env.LIGHTNING_MTG === '0') return false;   // source gone: no fetch, old slots leave with the next push
   return true;
 }
 
