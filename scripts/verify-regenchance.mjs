@@ -19,6 +19,7 @@
  * L (--live) am jüngsten echten t1-Feld (raw.githubusercontent): Geometrie gegen die Zellwerte.
  */
 import { readFileSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -269,7 +270,7 @@ console.log('\n== G Verdrahtung ==');
 // ─── L live ───────────────────────────────────────────────────────────────────────────────────
 if (args.has('--live')) {
   console.log('\n== L am jüngsten echten t1-Feld ==');
-  const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/field/v1';
+  const RAW = dataUrl('point/field/v1');
   try {
     const idx = await (await fetch(`${RAW}/index.json`)).json();
     const run = idx.latestByTier.t1.run;

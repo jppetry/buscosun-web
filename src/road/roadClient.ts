@@ -3,13 +3,14 @@
  * raw.githubusercontent as hedge (pattern `fetchImgRes`, NL-2 / V-FI-5), every file through the contract's client
  * checks. No mutable manifest is read (`status.json` is for the external watch only).
  */
+import { ROAD_CDN_BASE, ROAD_RAW_BASE, ROAD_FC_CDN_BASE, ROAD_FC_RAW_BASE } from './roadBases';
 import {
-  ROAD_CDN_BASE, ROAD_RAW_BASE, ROAD_MAX_STEP_BACK, ROAD_SLOT_MS, ROAD_CORRIDORS_PATH,
+  ROAD_MAX_STEP_BACK, ROAD_SLOT_MS, ROAD_CORRIDORS_PATH,
   parseRoadObs, parseRoadH24, roadExpectedSlot, roadH24Path, roadObsPath, roadStamp,
   type RoadH24File, type RoadObsFile,
 } from './roadContract';
 import {
-  ROAD_FC_CDN_BASE, ROAD_FC_RAW_BASE, ROAD_FC_INDEX_PATH, parseRoadFcFile, parseRoadFcIndex, parseRoadFcWhere, roadFcCorridorPath, roadFcPickRun, roadFcStatePath,
+  ROAD_FC_INDEX_PATH, parseRoadFcFile, parseRoadFcIndex, parseRoadFcWhere, roadFcCorridorPath, roadFcPickRun, roadFcStatePath,
   roadFcWhereFile, roadFcWherePath,
   type RoadFcFile, type RoadFcIndex, type RoadFcPoint, type RoadFcRunEntry, type RoadFcWhere,
 } from './roadFc';
@@ -51,6 +52,8 @@ export async function roadRetry<T>(read: () => Promise<T>, signal?: AbortSignal)
 export function fetchRoadJson(path: string, signal?: AbortSignal, bases: { cdn: string; raw: string } = { cdn: ROAD_CDN_BASE, raw: ROAD_RAW_BASE }): Promise<unknown> {
   const cdn = `${bases.cdn}/${path}`;
   const raw = `${bases.raw}/${path}`;
+  // Phase R2 (`audit/data-r2.md`): both bases are R2 ⇒ ONE way — no hedge timer, no second request for the same URL.
+  const oneWay = cdn === raw;
   const acC = new AbortController();
   const acR = new AbortController();
   return new Promise((resolve, reject) => {
@@ -86,7 +89,7 @@ export function fetchRoadJson(path: string, signal?: AbortSignal, bases: { cdn: 
       res.json().then((j) => finish(() => resolve(j)), (e) => finish(() => reject(e)));
     };
     const startRaw = () => {
-      if (rawStarted || settled) return;
+      if (rawStarted || settled || oneWay) return;
       rawStarted = true;
       fetch(raw, { signal: acR.signal }).then(
         (res) => {
@@ -102,7 +105,7 @@ export function fetchRoadJson(path: string, signal?: AbortSignal, bases: { cdn: 
       if (signal.aborted) { onAbort(); return; }
       signal.addEventListener('abort', onAbort, { once: true });
     }
-    timer = setTimeout(() => { timer = null; startRaw(); }, ROAD_RAW_HEDGE_MS);
+    if (!oneWay) timer = setTimeout(() => { timer = null; startRaw(); }, ROAD_RAW_HEDGE_MS);
     fetch(cdn, { signal: acC.signal }).then(
       (res) => {
         if (settled) return;

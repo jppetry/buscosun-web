@@ -20,7 +20,7 @@
  *   (c) die beiden Trockenheits-Layer dürfen sich keine Rampe teilen: Luft und
  *       Boden nebeneinander müssen unterscheidbar bleiben,
  *   (d) die wertgleichen Bodenebenen 243/729 werden nicht als Auswahl angeboten,
- *   (e) Bodendateien laufen über den durable gecachten `/_dwd_grib`-Pfad.
+ *   (e) die Bodenbilder kommen aus dem Datenbaum (R2), nie vom DWD.
  *
  * Netzfrei, dependency-frei.
  */
@@ -78,14 +78,15 @@ add('Ausgang liegt IMMER in [0,1] — auch bei Unendlich und NaN', imBereich);
 
 // --- (3) Quell-Sonden --------------------------------------------------------
 const smiSrc = readFileSync(join(ROOT, 'src', 'sources', 'iconD2Smi.ts'), 'utf8');
+const packSrc = readFileSync(join(ROOT, 'scripts', 'repack-icon-d2.mjs'), 'utf8');
 const mapSrc = readFileSync(join(ROOT, 'src', 'fire', 'FireMap.tsx'), 'utf8');
 const pageSrc = readFileSync(join(ROOT, 'src', 'fire', 'FirePage.tsx'), 'utf8');
 
 // (a) Die Bodenmaske. Der Test, der die Nordsee trocken werden ließe.
 add('(a) der Bildbau prüft die Bodenart, bevor er eine Zelle einfärbt',
-  /isWaterHoldingSoil\(soiltyp\.values\[k\]\)/.test(smiSrc));
+  /isWaterHoldingSoil\(/.test(packSrc));
 add('(a) `soiltyp` wird tatsächlich geladen (nicht nur der Typ importiert)',
-  /fetchInvariantField\(\s*runStr,\s*'soiltyp'/.test(smiSrc));
+  /mask: 'soiltyp'/.test(readFileSync(join(ROOT, 'scripts', 'lib', 'repackManifest.mjs'), 'utf8')));
 add('(a) Wasser/Fels/Eis fallen aus der Maske — geprüft am Rand des Bereichs',
   !isWaterHoldingSoil(2) && isWaterHoldingSoil(3)
     && isWaterHoldingSoil(8) && !isWaterHoldingSoil(9));
@@ -116,10 +117,10 @@ add('(d) keine der angebotenen Tiefen ist eine der wertgleichen Ebenen 243/729',
 add('(d) der Befund steht im Modul, damit ihn niemand erneut ausprobieren muss',
   /243 und 729/.test(smiSrc) || /243\/729/.test(smiSrc));
 
-// (e) Transport: Bodendateien über den durable gecachten Edge-Pfad.
-add('(e) Bodenfelder laufen über D2_GRIB_PROXY_BASE (durable Cache)',
-  /fetchSoilStepField\([\s\S]{0,200}D2_GRIB_PROXY_BASE/.test(smiSrc));
-add('(e) kein direkter opendata.dwd.de-Fetch im Quellmodul (Proxy-Pflicht)',
+// (e) Transport: fertige Bilder aus dem Datenbaum.
+add('(e) Bodenfelder kommen über loadExtraFamily aus dem Datenbaum',
+  /loadExtraFamily\(family/.test(smiSrc) && !/_dwd_/.test(smiSrc));
+add('(e) kein direkter opendata.dwd.de-Fetch im Quellmodul',
   !/https:\/\/opendata\.dwd\.de/.test(smiSrc.replace(/dwd\.de\/DE\/leistungen/g, '')));
 
 // --- (4) Verdrahtung: der Layer muss auch wirklich ankommen ------------------

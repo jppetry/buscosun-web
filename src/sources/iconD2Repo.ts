@@ -10,49 +10,21 @@
  * times with the pauses of `D2_REPO_RETRY_MS`. After that a named error (`IconD2NotInRepo`); the map asks again a minute
  * later (`MapView`).
  *
- * Named fallback (Rule 2): `?d2dwd=1` / `localStorage.d2dwd = '1'` is the chain as before (precipitation: `?precipdwd=1`).
- * The switches that take the repo's index away (`?repack=0`, `?repackidx=0`, `?repackrun=0`) keep meaning that chain too.
- * What it costs, named: the run is the newest REPACKED one, and with both hosts down the layer has no data until a later
- * attempt succeeds.
+ * There is no DWD way behind it any more: the old directories answer 404 since December 2026. What it costs, named: the run
+ * is the newest REPACKED one, and with the data tree down the layer has no data until a later attempt succeeds.
  */
 
 import {
-  repackEnabled, repackIndexEnabled, repackRunEnabled, repackStatus, retryRepackNow, preconnectDataCdn,
-  resolveRunFromRepackIndex, resolveRepackSection,
-  type RepackFamily, type RepackIndexRun, type RepackSection,
+  repackStatus, retryRepackNow, preconnectDataCdn,
+  resolveRunFromRepackIndex, resolveRepackSection, readExtraEntry, REPACK_CONCURRENCY,
+  type RepackExtraEntry, type RepackExtraFamily, type RepackFamily, type RepackIndexRun, type RepackSection,
 } from './repackSource';
-
-/** Default of both switches (`d2dwd`, `precipdwd`): the DWD way is off. */
-export const D2_DWD_DEFAULT = false;
-
-/** The explicit switch alone: `?<key>=0|1` beats `localStorage.<key>` (D-31); without a vote `D2_DWD_DEFAULT`. */
-export function dwdFlagFrom(key: string, search: string, stored: string | null): boolean {
-  let q: string | null = null;
-  try { q = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get(key); } catch { /* kaputte Query = kein Votum */ }
-  if (q === '1') return true;
-  if (q === '0') return false;
-  return stored === '1' ? true : stored === '0' ? false : D2_DWD_DEFAULT;
-}
-
-/**
- * May a reader ask the DWD? With its switch, without a browser (Node, verifiers), or when the repo's index way is switched
- * off. `key` = `d2dwd` (the layers of RN-3) or `precipdwd` (RN-2).
- */
-export function dwdDirect(key: string): boolean {
-  if (typeof window === 'undefined') return true;
-  let stored: string | null = null;
-  try { stored = window.localStorage?.getItem(key) ?? null; } catch { /* wie repackEnabled */ }
-  let flag = D2_DWD_DEFAULT;
-  try { flag = dwdFlagFrom(key, window.location.search, stored); } catch { /* Vorgabe */ }
-  return flag || !repackEnabled() || !repackIndexEnabled() || !repackRunEnabled();
-}
-export function d2DwdDirect(): boolean { return dwdDirect('d2dwd'); }
 
 /** Attempts of one lookup or one image on the repo way, and the pauses between them. set. */
 export const D2_REPO_TRIES = 3;
 export const D2_REPO_RETRY_MS: readonly number[] = [3_000, 8_000];
 
-/** The layer is not readable from the data repo right now (after all attempts). Never thrown with the DWD way on. */
+/** The layer is not readable from the data repo right now (after all attempts). */
 export class IconD2NotInRepo extends Error {}
 
 const abortErr = (signal?: AbortSignal): unknown => signal?.reason ?? new DOMException('Aborted', 'AbortError');
@@ -140,4 +112,35 @@ export async function pumpSteps(
     retryRepackNow();
     todo = missing.sort((a, b) => a - b);
   }
+}
+
+/**
+ * An extra family (clouds, upper wind, soil and air humidity): newest entry of the index, then the pictures of the steps
+ * `pick` chooses — with the attempts and pauses of the other repo readers. `loadOne` returns true when its frame is in.
+ * Throws `IconD2NotInRepo` when the field is not in the index, no longer reaches „now", or brought no picture at all.
+ */
+export async function loadExtraFamily(
+  family: RepackExtraFamily,
+  label: string,
+  pick: (steps: number[], runAt: Date) => number[],
+  loadOne: (entry: RepackExtraEntry, step: number) => Promise<boolean>,
+  signal?: AbortSignal,
+): Promise<RepackExtraEntry> {
+  preconnectDataCdn();
+  let entry: RepackExtraEntry | null | undefined;
+  for (let i = 0; i < D2_REPO_TRIES && entry === undefined; i++) {
+    if (i > 0) await pause(D2_REPO_RETRY_MS[Math.min(i - 1, D2_REPO_RETRY_MS.length - 1)], signal);
+    if (i > 0 || repackStatus().broken) retryRepackNow();
+    entry = await readExtraEntry(family);
+    if (signal?.aborted) throw abortErr(signal);
+  }
+  if (!entry) throw new IconD2NotInRepo(`${label}: ${entry === null ? 'nicht im Index' : 'Index nicht lesbar'}`);
+  const { runAt, steps } = entry;
+  if (runAt.getTime() + steps[steps.length - 1].step * 3_600_000 < Date.now()) throw new IconD2NotInRepo(`${label}: der Lauf deckt „jetzt" nicht mehr`);
+  const wanted = pick(steps.map((s) => s.step), runAt);
+  const found = entry;
+  const missing = await pumpSteps(wanted, (step) => loadOne(found, step), REPACK_CONCURRENCY, signal, label);
+  if (signal?.aborted) throw abortErr(signal);
+  if (missing.length >= wanted.length) throw new IconD2NotInRepo(`${label}: kein Bild lesbar`);
+  return entry;
 }

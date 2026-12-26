@@ -13,7 +13,8 @@ import {
   bindAttribute,
   bindTexture,
   createBuffer,
-  createProgram,
+  acquireProgram,
+  releaseProgram,
   createTexture,
   getColorRamp,
   type ProgramWrapper,
@@ -135,7 +136,8 @@ export class ScalarLayer implements CustomLayerInterface {
   private colorRampStops: Record<number, string>;
   private map: MapLibreMap | null = null;
   private gl: WebGLRenderingContext | null = null;
-  private program!: ProgramWrapper;
+  private program: ProgramWrapper | null = null;
+  private programFailed = false;
   /** Footprint-Mesh über die Daten-uvBounds (`equiFootprintMesh`, ≤ 1 m Mercator-
    *  Rest) — gebaut in `setData`, neu nur bei geänderten Bounds. */
   private mesh: WebGLBuffer | null = null;
@@ -162,7 +164,6 @@ export class ScalarLayer implements CustomLayerInterface {
   onAdd(map: MapLibreMap, gl: WebGLRenderingContext) {
     this.map = map;
     this.gl = gl;
-    this.program = createProgram(gl, meshVert, meshFrag);
     this.colorRampTexture = createTexture(gl, gl.LINEAR, getColorRamp(this.colorRampStops), 16, 16);
     if (this._pending) {
       const { image, meta } = this._pending;
@@ -177,7 +178,8 @@ export class ScalarLayer implements CustomLayerInterface {
   }
 
   onRemove(_map: MapLibreMap, gl: WebGLRenderingContext) {
-    gl.deleteProgram(this.program.program);
+    if (this.program) releaseProgram(gl, this.program);
+    this.program = null; this.programFailed = false;
     if (this.mesh) gl.deleteBuffer(this.mesh);
     if (this.mercBuf) gl.deleteBuffer(this.mercBuf);
     this.mesh = null; this.mercBuf = null; this.meshKey = '';
@@ -206,9 +208,21 @@ export class ScalarLayer implements CustomLayerInterface {
     this.meshKey = key;
   }
 
+  /** The program comes with the first data (compiling costs up to 0,7 s, most layers never get one); shared per GL context. */
+  private ensureProgram(gl: WebGLRenderingContext): boolean {
+    if (this.program) return true;
+    if (this.programFailed || gl.isContextLost()) return false;
+    try { this.program = acquireProgram(gl, meshVert, meshFrag); } catch (err) {
+      this.programFailed = true;   // the layer stays empty; the caller (a React effect) must not break
+      console.error(`[${this.id}] shader:`, err);
+      return false;
+    }
+    return true;
+  }
+
   setData(image: HTMLImageElement | HTMLCanvasElement, meta: ScalarMeta) {
     const gl = this.gl;
-    if (!gl) {
+    if (!gl || !this.ensureProgram(gl)) {
       this._pending = { image, meta };
       return;
     }
@@ -245,7 +259,8 @@ export class ScalarLayer implements CustomLayerInterface {
   }
 
   render(gl: WebGLRenderingContext, args: CustomRenderMethodInput | number[] | Float32Array) {
-    if (!this.data || !this.valueTexture || !this.mesh || !this.mercBuf) return;
+    const p = this.program;
+    if (!p || !this.data || !this.valueTexture || !this.mesh || !this.mercBuf) return;
     let matrix: Float32List;
     if (Array.isArray(args) || args instanceof Float32Array) {
       matrix = args as Float32List;
@@ -270,7 +285,6 @@ export class ScalarLayer implements CustomLayerInterface {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    const p = this.program;
     gl.useProgram(p.program);
     bindAttribute(gl, this.mesh, p.a_lnglat as number, 2);
     bindAttribute(gl, this.mercBuf, p.a_merc as number, 2);

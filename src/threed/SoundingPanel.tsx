@@ -1,15 +1,14 @@
 /**
  * Sounding-Panel (Modal) — Hybrid aus 3D-Atmosphärensäule + echtem Skew-T.
  *
- * Holt das Profil am Punkt aus dem Höhen-Cube `atmo/v1` (ICON-D2-Modellflächen;
- * Rückfall ICON-EU, `?snd=eu`), berechnet
+ * Holt das Profil am Punkt aus dem Höhen-Cube `atmo/v1` (ICON-D2-Modellflächen), berechnet
  * Parcel-Größen (soundingMath) und zeigt links eine perspektivische
  * Atmosphärensäule (T-Farbe + Wind mit Höhe + Marker) und rechts das klassische
  * Skew-T mit CAPE/CIN-Flächen — plus Indizes + Klartext-Einschätzung.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { ICON_EU_SOUNDING_ATTRIBUTION, type SoundingProfile } from '../sources/iconEuSounding';
+import type { SoundingProfile } from '../sources/iconEuSounding';
 import { fetchProfileAtPoint } from '../atmosphere/atmoSounding';
 import { ATMO_ATTRIBUTION } from '../atmosphere/atmoContract';
 import { computeSounding, type SoundingDerived } from './soundingMath';
@@ -86,8 +85,8 @@ export default function SoundingPanel({ lat, lon, surfaceM = 0, name, onClose }:
               <Indices profile={state.profile} derived={state.derived} />
             </div>
             <p className="td-snd-source">
-              {state.profile.source?.label === 'ICON-EU' || !state.profile.source ? ICON_EU_SOUNDING_ATTRIBUTION.replace(/<[^>]+>/g, '') : ATMO_ATTRIBUTION} · Lauf {fmtUTC(state.profile.runAt)} · gültig {fmtUTC(state.profile.validAt)} ·
-              <strong> Richtwert</strong> ({state.profile.source?.detail ?? 'ICON-EU ~7 km, Standard-Druckflächen'}) — keine Radiosonde.
+              {ATMO_ATTRIBUTION} · Lauf {fmtUTC(state.profile.runAt)} · gültig {fmtUTC(state.profile.validAt)} ·
+              <strong> Richtwert</strong> ({state.profile.source?.detail ?? 'ICON-D2 · Höhen-Cube'}) — keine Radiosonde.
             </p>
           </>
         )}

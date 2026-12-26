@@ -15,6 +15,7 @@
  *     --cache=<outline cache> --cat=<dir with spots-lakes.json> --cap=<dir with the three example XML>
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { dataUrl } from '../../lib/dataBase.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -67,7 +68,7 @@ const catFile = join(resolve(String(args.cat)), 'spots-lakes.json');
 const cat = readFileSync(catFile);
 put('spots-lakes.json', cat, { kind: 'copied', from: 'scripts/sea/build-lake-spots.mjs --out', note: 'der Katalog, wie er gebaut und ins Daten-Repo gelegt wurde' });
 
-const latestUrl = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1/latest.json';
+const latestUrl = dataUrl('obs/v1/latest.json');
 const latestBuf = await get(latestUrl), latest = JSON.parse(latestBuf.toString('utf8'));
 const ids = [...new Set(JSON.parse(cat.toString('utf8')).spots.map((s) => s.lake.stations.wind?.id).filter(Boolean))].sort();
 const excerpt = { schema: latest.schema, kind: latest.kind, builtAt: latest.builtAt, count: ids.length, stations: Object.fromEntries(ids.map((id) => [id, latest.stations[id]]).filter(([, e]) => e)) };

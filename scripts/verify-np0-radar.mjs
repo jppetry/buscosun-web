@@ -16,6 +16,8 @@
  * E (optional, --live) Daten-Repo nach dem Push.
  */
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync, existsSync, utimesSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
+import { dataManifest, namesUnder } from './lib/dataList.mjs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -373,19 +375,9 @@ if (args['derive-head']) {
 // ─── E Live ───────────────────────────────────────────────────────────────────────────────────
 if (args.live) {
   console.log('\n== E Live (Daten-Repo nach Jans Push) ==');
-  const api = async (u) => { const r = await fetch(u, { headers: { 'user-agent': 'buscosun-verify-np0', accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(`${u}: ${r.status}`); return r.json(); };
-  const ref = await api('https://api.github.com/repos/jppetry/buscosun-data/commits/main');
-  const treeOf = async (path) => {
-    let sha = ref.commit.tree.sha;
-    for (const seg of path.split('/')) {
-      const t = await api(`https://api.github.com/repos/jppetry/buscosun-data/git/trees/${sha}`);
-      const e = t.tree.find((x) => x.path === seg);
-      if (!e) return [];
-      sha = e.sha;
-    }
-    return (await api(`https://api.github.com/repos/jppetry/buscosun-data/git/trees/${sha}`)).tree.map((x) => x.path).filter((p) => !p.includes('.tmp-')).sort();
-  };
-  const status = await (await fetch(`https://raw.githubusercontent.com/jppetry/buscosun-data/${ref.sha}/radar/status.json`)).json();
+  const { files } = await dataManifest('radar');
+  const treeOf = async (path) => namesUnder(files, path).filter((p) => !p.includes('.tmp-'));
+  const status = await (await fetch(dataUrl('radar/status.json'))).json();
   add('E1 status.json Schema 3, Rückblick an (pastKeep 24), Blitz-Haken an', status.schema === 3 && status.pastKeep === 24 && !!status.lightning?.enabled,
     `schema ${status.schema}, Blitz-Läufe ${status.lightning?.runs}, geschrieben ${status.lightning?.written}, Fehler ${status.lightning?.failed}`);
   for (const [dir, min] of [['rv-past', 22], ['rzc', 20], ['konrad3d', 20], ['lightning-de', 20], ['lightning-mtg', 20]]) {
@@ -395,7 +387,7 @@ if (args.live) {
       const id = dir === 'lightning-de' ? 'de' : 'mtg';
       const last = slots.at(-1);
       if (last) {
-        const base = `https://raw.githubusercontent.com/jppetry/buscosun-data/${ref.sha}/radar/img/v1/${dir}/${last}`;
+        const base = dataUrl(`radar/img/v1/${dir}/${last}`);
         const meta = parseLightningMeta(await (await fetch(`${base}/meta.json`)).json());
         const png = decodePng(Buffer.from(await (await fetch(`${base}/frame.png`)).arrayBuffer()));
         add(`E ${dir} jüngster Slot: Meta besteht den Prüfer, Bild ${LIGHTNING_GRID.width}×${LIGHTNING_GRID.height}, Alter des Fensterendes`,

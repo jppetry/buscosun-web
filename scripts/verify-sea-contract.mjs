@@ -15,11 +15,13 @@ import { decompressBz2 } from './lib/bz2.mjs';
 import {
   SEA_MODELS, SEA_PARAMS, SEA_PARAMS_READ, SEA_PARAMS_NEVER, SEA_F_STEPS, SEA_C_STEPS, SEA_SPOT_STEPS, SEA_RETENTION,
   seaRunStamp, seaRunMs, seaRunOf, seaExpectedRun, seaFreshness, seaFieldStepAt, seaCompStepAt, seaFieldPath, seaCompPath,
-  seaRunJsonPath, seaSpotsPath, seaTextPath, seaMaskHashPath, seaGribUrl, SEA_CDN_BASE, SEA_RAW_BASE, SEA_REPO_DIR,
+  seaRunJsonPath, seaSpotsPath, seaTextPath, seaMaskHashPath, seaGribUrl, SEA_REPO_DIR,
   newCounts, cleanHs, cleanDir, cleanPeriod, cleanPeakWindSea, invalidShareOk, validateSeaRun, packMask,
   encodeSpotValue, decodeSpotValue, spotSeriesProblems, sanitizeGust, spotCatalogProblems, SEA_SPOT_VARS, SEA_SPOT_ORIGIN, seaFlagFrom, SEA_LIVE,
   SEA_STALE_MS, SEA_DEAD_MS, SEA_RUN_GATE_MS,
 } from '../src/sea/seaContract.ts';
+import { SEA_CDN_BASE, SEA_RAW_BASE } from '../src/sea/seaBases.ts';
+import { DATA_BASE } from './lib/dataBase.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = join(HERE, 'lib', 'fixtures', 'sea', 'cwam-2026100700');
@@ -29,7 +31,7 @@ const T = (iso) => Date.parse(iso);
 
 // --- P: paths and stamps -----------------------------------------------------------------------------
 add('P1 Pfade versioniert unter sea/v1, Lauf-/Ausgabedateien unveränderlich je Pfad',
-  SEA_REPO_DIR === 'sea/v1' && SEA_CDN_BASE.endsWith('@main/sea/v1') && SEA_RAW_BASE.endsWith('/main/sea/v1')
+  SEA_REPO_DIR === 'sea/v1' && SEA_CDN_BASE === `${DATA_BASE}/sea/v1` && SEA_RAW_BASE === SEA_CDN_BASE
   && seaFieldPath('cwam', '2026100700', 7) === 'run/cwam/2026100700/f/007.png' && seaCompPath('cwam', '2026100712', 78) === 'run/cwam/2026100712/c/078.png'
   && seaRunJsonPath('cwam', '2026100700') === 'run/cwam/2026100700/run.json' && seaSpotsPath('2026100700') === 'spots/2026100700.json'
   && seaTextPath('WODL45', '2610071200') === 'text/WODL45/2610071200.json' && seaMaskHashPath('cwam') === 'static/mask-cwam.hash',

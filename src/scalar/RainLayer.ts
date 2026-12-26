@@ -16,15 +16,17 @@
 
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from 'maplibre-gl';
 import {
+  acquireProgram,
   bindAttribute,
   bindTexture,
   createBuffer,
   createIndexBuffer,
-  createProgram,
   getColorRamp,
+  releaseProgram,
   type ProgramWrapper,
 } from '../wind/glUtil';
 import { warpMeshGeometry, mercatorOf } from './quadWarpMesh';
+import { metersPerCssPixel } from './radarHd250';
 import { RAIN_EDGE_CODE, RAIN_FILTER_CODE, RADAR_MORPH_MAX_TEXELS, type RainEdge, type RainFilter } from './radarHd';
 
 // KL9/V-KL-3 (2026-08-27, Jans Go): die Knoten kommen als fertige Mercator-
@@ -154,6 +156,7 @@ float sampleAny(sampler2D sm, vec2 uv) {
 // neighbourhood take the wet fill (bilinear mean of the wet inner texels) before the filter; Catmull-Rom is clamped to the
 // range of the WET inner texels. Returns 0 when no inner texel is wet.
 uniform int u_edge;               // 0 = off (path before RS) · 1 = round · 2 = nearest
+uniform float u_aa;               // texels per device pixel (u_edge 1): the rain edge fades over one pixel around ind = 0.5
 const float WET = 0.5 / 255.0;
 float sampleWet(sampler2D sm, vec2 uv, out float ind) {
   vec2 coord = uv * u_texsize - 0.5;
@@ -192,19 +195,22 @@ void main() {
   float mw = 1.0;
   if (u_mask_on > 0.5) { mw = texture2D(u_mask, (floor(v_uv * u_texsize) + 0.5) / u_texsize).r; if (mw < 0.002) discard; }
   float t;
+  float cover = 1.0;   // only the alpha: the colour stays the one of the wet texels, so the soft edge has no light ring
   if (u_edge != 0) {
-    float ia, ib;
+    float ia, ib, ind;
     if (u_morph_on > 0.5) {
       // the contour moves continuously from A to B (mixed wet share); a side that is dry here never enters the value
       vec2 d = (texture2D(u_flow, v_uv).rg * 2.0 - 1.0) * u_flow_scale / u_texsize;
       float ta = sampleWet(u_value, v_uv - u_frac * d, ia);
       float tb = sampleWet(u_value_b, v_uv + (1.0 - u_frac) * d, ib);
-      if (mix(ia, ib, u_frac) < 0.5) discard;
+      ind = mix(ia, ib, u_frac);
       t = ta > 0.0 && tb > 0.0 ? mix(ta, tb, u_frac) : max(ta, tb);
     } else {
       t = sampleWet(u_value, v_uv, ia);
-      if (ia < 0.5) discard;
+      ind = ia;
     }
+    cover = u_edge == 1 ? clamp((ind - 0.5) / u_aa + 0.5, 0.0, 1.0) : step(0.5, ind);
+    if (cover <= 0.0) discard;
   } else if (u_morph_on > 0.5) {
     // HD-4: Verschiebung (Texel) aus dem Bewegungsfeld an dieser Stelle; A um −frac, B um +(1 − frac) versetzt lesen.
     vec2 d = (texture2D(u_flow, v_uv).rg * 2.0 - 1.0) * u_flow_scale / u_texsize;
@@ -217,7 +223,7 @@ void main() {
   if (t < 0.002) discard; // 0 = trocken oder außerhalb der Abdeckung
   vec2 rp = vec2(fract(16.0 * t), floor(16.0 * t) / 16.0);
   vec4 c = texture2D(u_color_ramp, rp);
-  gl_FragColor = vec4(c.rgb, c.a * u_opacity * mw);
+  gl_FragColor = vec4(c.rgb, c.a * u_opacity * mw * cover);
 }
 `;
 
@@ -250,6 +256,9 @@ export interface RainFrameData {
    * verwerfen (`radarCountryMask.ts`). Wird nur bei neuer Referenz hochgeladen; ohne Maske zeichnet der Layer alles.
    */
   mask?: Uint8Array | null;
+  /** `values` is a decoded picture whose bytes never change: the same reference is not uploaded twice. Never set it for a
+   *  buffer that is written again (mix buffers of the morph). */
+  stable?: boolean;
 }
 
 export interface RainLayerOptions {
@@ -280,10 +289,15 @@ export class RainLayer implements CustomLayerInterface {
   filter: RainFilter;
   /** Phase RS: active edge rule (`setEdge`). */
   edge: RainEdge;
+  /** Called at the end of every draw with a frame (load-time line of the map); null = nobody listens. */
+  onDraw: (() => void) | null = null;
+  /** The stable values on the GPU (`RainFrameData.stable`); null = upload the next frame whatever it is. */
+  private uploaded: Uint8Array | null = null;
   private colorRampStops: Record<number, string>;
   private map: MapLibreMap | null = null;
   private gl: WebGLRenderingContext | null = null;
-  private program!: ProgramWrapper;
+  private program: ProgramWrapper | null = null;
+  private programFailed = false;
   /** Knoten als Mercator-Paare (`mercatorOf`), Attribut a_merc. */
   private mercBuf: WebGLBuffer | null = null;
   private uvBuf: WebGLBuffer | null = null;
@@ -302,6 +316,8 @@ export class RainLayer implements CustomLayerInterface {
   /** Dimensionen der aktuellen Werte-Textur (für die bikubische Abtastung). */
   private texW = 1;
   private texH = 1;
+  /** Edge length of a texel on the ground (m), from the frame's western edge. */
+  private cellM = 1000;
   /** Index-Puffer (Dreiecksliste über die Knoten — 6 Indizes für das Quad,
    *  nx·ny·6 für das Warp-Mesh; Uint32 ab 65 537 Knoten, WebGL2-Kern). */
   private indexBuf: WebGLBuffer | null = null;
@@ -333,7 +349,6 @@ export class RainLayer implements CustomLayerInterface {
   onAdd(map: MapLibreMap, gl: WebGLRenderingContext) {
     this.map = map;
     this.gl = gl;
-    this.program = createProgram(gl, vert, frag);
     // Geometrie (merc + uv + Indizes) wird in setFrame gebaut — Quad oder Warp-Mesh.
     const ramp = getColorRamp(this.colorRampStops);
     this.colorRampTex = gl.createTexture()!;
@@ -348,7 +363,9 @@ export class RainLayer implements CustomLayerInterface {
   }
 
   onRemove(_map: MapLibreMap, gl: WebGLRenderingContext) {
-    gl.deleteProgram(this.program.program);
+    this.uploaded = null;
+    if (this.program) releaseProgram(gl, this.program);
+    this.program = null; this.programFailed = false;
     if (this.mercBuf) gl.deleteBuffer(this.mercBuf);
     if (this.uvBuf) gl.deleteBuffer(this.uvBuf);
     if (this.indexBuf) gl.deleteBuffer(this.indexBuf);
@@ -416,10 +433,22 @@ export class RainLayer implements CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  /** The program comes with the first frame (compiling costs up to 0,7 s, most layers never get one); shared per GL context. */
+  private ensureProgram(gl: WebGLRenderingContext): boolean {
+    if (this.program) return true;
+    if (this.programFailed || gl.isContextLost()) return false;
+    try { this.program = acquireProgram(gl, vert, frag); } catch (err) {
+      this.programFailed = true;   // the layer stays empty; the caller (a React effect) must not break
+      console.error(`[${this.id}] shader:`, err);
+      return false;
+    }
+    return true;
+  }
+
   /** Tauscht den angezeigten Frame: lädt die Werte-Textur hoch + setzt die Ecken. */
   setFrame(frame: RainFrameData) {
     const gl = this.gl;
-    if (!gl || !this.ready) { this._pending = frame; return; }
+    if (!gl || !this.ready || !this.ensureProgram(gl)) { this._pending = frame; return; }
 
     // --- Geometrie: feines Warp-Mesh (projektionskorrekt) ODER 4-Eck-Quad ---
     // Nur neu bauen, wenn sich das Gitter ändert (Mesh-/Ecken-Referenz); reine
@@ -456,8 +485,12 @@ export class RainLayer implements CustomLayerInterface {
 
     // 1-kanalige Werte-Textur (LUMINANCE). UNPACK_ALIGNMENT=1, da Zeilenbreite
     // (z.B. 1215) kein Vielfaches von 4 ist.
+    const onGpu = !!frame.stable && this.uploaded === frame.values && this.texW === frame.width && this.texH === frame.height;
+    this.uploaded = frame.stable ? frame.values : null;
     this.texW = frame.width;
     this.texH = frame.height;
+    const [nw, , , sw] = frame.corners;
+    this.cellM = (111_320 * Math.hypot(nw[1] - sw[1], (nw[0] - sw[0]) * Math.cos(((nw[1] + sw[1]) * Math.PI) / 360))) / frame.height;
     if (!this.valueTex) this.valueTex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.valueTex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -465,7 +498,7 @@ export class RainLayer implements CustomLayerInterface {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(
+    if (!onGpu) gl.texImage2D(
       gl.TEXTURE_2D, 0, gl.LUMINANCE, frame.width, frame.height, 0,
       gl.LUMINANCE, gl.UNSIGNED_BYTE, frame.values,
     );
@@ -492,7 +525,8 @@ export class RainLayer implements CustomLayerInterface {
   }
 
   render(gl: WebGLRenderingContext, args: CustomRenderMethodInput | number[] | Float32Array) {
-    if (!this.mercBuf || !this.uvBuf || !this.valueTex) return;
+    const p = this.program;
+    if (!p || !this.mercBuf || !this.uvBuf || !this.valueTex) return;
     const matrix: Float32List = Array.isArray(args) || args instanceof Float32Array
       ? (args as Float32List)
       : (args.defaultProjectionData.mainMatrix as unknown as Float32List);
@@ -511,7 +545,6 @@ export class RainLayer implements CustomLayerInterface {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
-    const p = this.program;
     gl.useProgram(p.program);
     bindAttribute(gl, this.mercBuf, p.a_merc as number, 2);
     bindAttribute(gl, this.uvBuf, p.a_uv as number, 2);
@@ -526,6 +559,8 @@ export class RainLayer implements CustomLayerInterface {
     gl.uniform1f(p.u_mask_on as WebGLUniformLocation, maskOn ? 1 : 0);
     gl.uniform1i(p.u_filter as WebGLUniformLocation, RAIN_FILTER_CODE[this.filter]);
     gl.uniform1i(p.u_edge as WebGLUniformLocation, RAIN_EDGE_CODE[this.edge]);
+    const pixelM = this.map ? metersPerCssPixel(this.map.getCenter().lat, this.map.getZoom()) / this.map.getPixelRatio() : this.cellM;
+    gl.uniform1f(p.u_aa as WebGLUniformLocation, Math.max(0.02, Math.min(1, pixelM / this.cellM)));
     // HD-4: Einheiten 3/4 tragen Frame B und den Fluss — ohne Morph die Werte-Textur (nie eine unvollständige Textur).
     const morphOn = !!(this.morph && this.valueTexB && this.flowTex && this.morphRefs.b === this.morph.b);
     bindTexture(gl, morphOn ? this.valueTexB! : this.valueTex, 3);
@@ -547,6 +582,7 @@ export class RainLayer implements CustomLayerInterface {
     if (!prevBlend) gl.disable(gl.BLEND);
     gl.depthMask(prevDepthMask);
     if (!prevDepth) gl.disable(gl.DEPTH_TEST);
+    if (this.opacity > 0) this.onDraw?.();
   }
 }
 

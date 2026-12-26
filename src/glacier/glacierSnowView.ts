@@ -52,6 +52,11 @@ export const SNOW_VIEW_TEXT = Object.freeze({
   slMeaning: 'Darüber fällt Niederschlag laut Modell als Schnee.',
   slGaps: 'Lücken in der Linie: dort nennt buscosun Fusion keine Schneefallgrenze; nichts ist aufgefüllt.',
   spread: 'Spanne = 8 von 10 Szenarien je Tag. Für mehrere Tage zusammen gibt es keine Spanne. Der erwartete Wert kann außerhalb liegen (ein Tag, der in den meisten Szenarien trocken bleibt).',
+  /** NS5: what the comparison with the SLF manual sites showed (`audit/neuschnee-slf/tables5.md`); replaces „im Hochgebirge noch nicht nachgemessen“. */
+  measured: 'Nachgemessen an 102 Messfeldern in der Schweiz über drei Winter, im kürzesten Vorlauf: Mengen ab 5 mm trafen im Mittel, auf der Alpensüdseite fiel rund ein Drittel mehr. Kleine Mengen bleiben oft ohne Neuschnee: bei 1 bis 2 mm schneit es an etwa jedem vierten solchen Tag, darunter seltener. Die folgenden Tage (Vorlauf 1 bis 3 Tage) sind noch nicht nachgemessen.',
+  trace: 'Spuren möglich',
+  /** W1 (V-GV-8): the measured fact for glaciers of the south-alpine class; the numbers hang on SNOW_SOUTH_MORE. No value of the ladder is corrected. */
+  south: 'An 11 Messfeldern des SLF auf der Alpensüdseite der Schweiz fiel bei deutlichem Schneefall (Vorhersage ab 5 mm, kürzester Vorlauf) über drei Winter 26 bis 41 % mehr als vorhergesagt; die Zahlen dieser Leiter sind nicht korrigiert.',
   unit: 'Neuschnee als Wasserwert in mm, ohne Umrechnung in cm: die Dichte frischen Schnees ist nicht bekannt.',
   ladder: 'Nach Höhe geordnet, nicht maßstäblich.',
 });
@@ -243,4 +248,75 @@ export const onIce = (zz: number, range: readonly [number, number, number]): boo
 
 /** Short texts for the screen reader and the verifier. */
 export const mm = (v: number): string => `${fmt1(v)} mm`;
-export const spreadText = (q: readonly [number, number], unit: string): string => `in 8 von 10 Szenarien ${unit === 'km/h' ? fmt0(q[0]) : fmt1(q[0])}–${unit === 'km/h' ? fmt0(q[1]) : fmt1(q[1])} ${unit}`;
+/** Below this a value shows as 0,0 (one decimal) — set by the rounding of the page. */
+export const SNOW_SHOWN_MIN_MM = 0.05;
+/**
+ * The spread of one day. A new-snow spread whose p90 shows as 0,0 says „ohne Neuschnee“ in words (NS5): „in 8 von 10 Szenarien
+ * 0,0–0,0 mm“ next to an expected value above 0 read as a contradiction.
+ */
+export const spreadText = (q: readonly [number, number], unit: string): string => (unit === 'mm' && q[1] < SNOW_SHOWN_MIN_MM
+  ? 'in 8 von 10 Szenarien ohne Neuschnee'
+  : `in 8 von 10 Szenarien ${unit === 'km/h' ? fmt0(q[0]) : fmt1(q[0])}–${unit === 'km/h' ? fmt0(q[1]) : fmt1(q[1])} ${unit}`);
+
+// --- trace days (NS5) ----------------------------------------------------------------------------------------------------------
+
+/**
+ * measured (NS5, frozen rule `audit/neuschnee-slf/freeze5.json` sha256 49458638…, table `tables5.md`): buscosun Fusion 15 new snow of the
+ * shortest lead against 102 SLF manual sites, winters 2023/24–2025/26 (54 693 days). Below this expected value every bin had snow on less
+ * than half of its days; the rule picked 2 mm. Messdaten: WSL-Institut für Schnee- und Lawinenforschung SLF (CC BY 4.0).
+ */
+export const SNOW_TRACE_BELOW_MM = 2;
+/** Attribution of the measurements behind SNOW_VIEW_TEXT.measured and the trace words (CC BY 4.0). */
+export const SNOW_MEASURED_SOURCE = Object.freeze({
+  label: 'WSL-Institut für Schnee- und Lawinenforschung SLF', url: 'https://www.slf.ch', licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/deed.de',
+});
+/**
+ * measured (NS5): share of days with measured new snow (≥ 1 cm) per bin of the expected value, and the words of the frozen rule
+ * (n = round(1 / share); 2…10 → „an etwa jedem n-ten solchen Tag“, > 10 → „an weniger als jedem zehnten“). The rule names no words
+ * for n = 1 (share ≥ 0,67); those bins say „an den meisten solchen Tagen“ — they are reached only by a day whose p90 shows 0,0 while
+ * its expected value is 5 mm or more.
+ */
+export const SNOW_TRACE_BINS: ReadonlyArray<{ from: number; below: number | null; share: number; words: string }> = Object.freeze([
+  { from: 0, below: 0.5, share: 0.01, words: 'an weniger als jedem zehnten solchen Tag schneit es' },
+  { from: 0.5, below: 1, share: 0.10, words: 'an etwa jedem zehnten solchen Tag schneit es' },
+  { from: 1, below: 2, share: 0.26, words: 'an etwa jedem vierten solchen Tag schneit es' },
+  { from: 2, below: 5, share: 0.57, words: 'an etwa jedem zweiten solchen Tag schneit es' },
+  { from: 5, below: 10, share: 0.84, words: 'an den meisten solchen Tagen schneit es' },
+  { from: 10, below: null, share: 0.94, words: 'an den meisten solchen Tagen schneit es' },
+]);
+/**
+ * measured (NS5, `audit/neuschnee-slf/report5.json` `southGap`): at the 11 south-alpine SLF sites (Ticino, Misox, Bernina/Poschiavo; all Swiss)
+ * mean measured / mean forecast was 1,406 in the bin 5–10 mm and 1,264 above 10 mm, i.e. 26–41 % more than forecast.
+ */
+export const SNOW_SOUTH_MORE = Object.freeze({ sites: 11, fromMm: 5, lowPct: 26, highPct: 41 });
+/**
+ * set: the south line of the alpine split of the measurement (`audit/neuschnee-slf/ns-lib.mjs` `ALPINE.lineSouth`, from phase PG), copied so
+ * that the page uses the class of the measurement; `[lon, lat]`, linear between the points.
+ */
+export const SNOW_SOUTH_LINE: ReadonlyArray<readonly [number, number]> = Object.freeze([[7.17, 45.87], [7.66, 45.98], [7.87, 45.94], [8.11, 46.25], [8.39, 46.48], [8.57, 46.56], [8.80, 46.56], [9.17, 46.50], [9.33, 46.51], [9.70, 46.40], [10.02, 46.41], [10.45, 46.53], [10.51, 46.83], [11.10, 46.90], [11.51, 47.00], [12.20, 47.08], [12.70, 47.08], [13.25, 47.05], [13.60, 47.06], [14.40, 47.05], [15.00, 47.00], [16.00, 47.20]] as const);
+/** South-alpine class of the measurement: inside 6,8–16,3 °E and south of SNOW_SOUTH_LINE (= `alpineOf(lat, lon) === 'south-alpine'`). */
+export function snowSouthAlpine(lat: number, lon: number): boolean {
+  if (lon < 6.8 || lon > 16.3) return false;
+  const L = SNOW_SOUTH_LINE;
+  let s = L[L.length - 1][1];
+  if (lon <= L[0][0]) s = L[0][1];
+  else for (let i = 1; i < L.length; i++) if (lon <= L[i][0]) { const [x0, y0] = L[i - 1], [x1, y1] = L[i]; s = y0 + ((y1 - y0) * (lon - x0)) / (x1 - x0); break; }
+  return lat < s;
+}
+/**
+ * The glacier gets the south sentence when it lies in the south-alpine class AND in Switzerland: all 11 measured south-alpine sites are Swiss
+ * (8,5–10,1 °E); south of the line in Austria nothing is measured, and the line is coarse there (V-GV-12).
+ */
+export const snowSouthNote = (g: { lat: number; lon: number; country: string }): string | null =>
+  (g.country === 'CH' && snowSouthAlpine(g.lat, g.lon) ? SNOW_VIEW_TEXT.south : null);
+/**
+ * A trace day: the expected value shows above 0,0 but lies below SNOW_TRACE_BELOW_MM, or the p90 of the day shows 0,0. The page then says
+ * „Spuren möglich“ and the measured frequency instead of a bare number; the expected value and the spread stay in the line below.
+ * `null` = the day keeps its number.
+ */
+export function snowTraceOf(sn: number, q: readonly [number, number]): { words: string; share: number } | null {
+  if (!(sn >= SNOW_SHOWN_MIN_MM)) return null;
+  if (!(sn < SNOW_TRACE_BELOW_MM || q[1] < SNOW_SHOWN_MIN_MM)) return null;
+  const b = SNOW_TRACE_BINS.find((x) => sn >= x.from && (x.below == null || sn < x.below))!;
+  return { words: b.words, share: b.share };
+}

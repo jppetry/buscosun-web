@@ -194,7 +194,8 @@ const suite = (label, r) => { for (const c of r.checks) add(`(${label}) ${c.name
     add('(6) eigene Concurrency-Gruppe (nicht `point`, nicht `repack-build`, nicht `radar-mirror`), kein cancel-in-progress',
       /concurrency:\s*[\s\S]*?group:\s*punktarchiv/.test(wf) && !/group:\s*point\s*$/m.test(wf) && /cancel-in-progress:\s*false/.test(wf));
     const wfCode = wf.replace(/#[^\n]*/g, '');   // Kommentare raus — dort darf „PAT" als Wort stehen
-    add('(6) kein Force-Push, Push mit Wiederholung (pull --rebase) und Standard-Token (kein secrets.*)', !/push[^\n]*--force/.test(wfCode) && /pull --rebase/.test(wfCode) && !/secrets\./.test(wfCode));
+    // Phase RP: the only secret is the read token for the private buscosun-web clone; the push uses the standard token
+    add('(6) kein Force-Push, Push mit Wiederholung (pull --rebase) und Standard-Token (kein secrets.* außer dem Lese-Token WEB_READ_TOKEN)', !/push[^\n]*--force/.test(wfCode) && /pull --rebase/.test(wfCode) && !/secrets\./.test(wfCode.replace(/^.*WEB_READ_TOKEN.*$/gm, '')));
     add('(6) der Job klont buscosun-web sparse inkl. public/climaGrid.json (buscosun Fusion verweigert ohne Klimatologie)', /sparse-checkout set --no-cone[^\n]*public\/climaGrid\.json/.test(wf));
     add('(6) der Job ruft collect.mjs mit POINTARCHIVE_OUT auf das Archiv-Repo und nie auf buscosun-data', /POINTARCHIVE_OUT/.test(wf) && /scripts\/punktarchiv\/collect\.mjs/.test(wf) && !/buscosun-data/.test(wf.replace(/#[^\n]*/g, '')));
     add('(6) timeout-minutes gesetzt und ≤ 120', (() => { const m = /timeout-minutes:\s*(\d+)/.exec(wf); return !!m && Number(m[1]) <= 120; })());
@@ -212,7 +213,9 @@ const suite = (label, r) => { for (const c of r.checks) add(`(${label}) ${c.name
     ? { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(url).buffer }
     : { ok: false, status: status(url), arrayBuffer: async () => new ArrayBuffer(0) });
   const cdn403 = echo((u) => (u.startsWith('https://cdn.jsdelivr.net/') ? 403 : 200));
-  const s = withRawSameRef(httpStore({ fetchImpl: cdn403, retries: 0 }));
+  // Phase R2 (audit/data-r2.md): the collector reads R2 by default — the same-ref rule stays for a jsDelivr base and is tested on one
+  const JSD = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main';
+  const s = withRawSameRef(httpStore({ base: JSD, fetchImpl: cdn403, retries: 0 }));
   const b = text(await s.bytes('point/2026091615/t1/07_06.bin'));
   add('(7) @main antwortet 403 ⇒ derselbe Pfad von raw.githubusercontent/main, als Ausweichweg gezählt',
     b === 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/2026091615/t1/07_06.bin' && s.stats.fallbacks === 1, b);
@@ -223,6 +226,12 @@ const suite = (label, r) => { for (const c of r.checks) add(`(${label}) ${c.name
   const seen = [];
   const s404 = withRawSameRef(httpStore({ fetchImpl: async (u) => { seen.push(u); return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }; }, retries: 0 }));
   add('(7) Negativkontrolle: 404 ist eine Antwort ⇒ null, kein Ausweichweg', (await s404.bytes('point/x.bin')) === null && seen.length === 1 && s404.stats.fallbacks === 0);
+  const { POINT_CDN_BASE } = await import('../src/point/client/store.ts');
+  const r2seen = [];
+  const r2 = httpStore({ fetchImpl: async (u) => { r2seen.push(u); return { ok: false, status: 403, arrayBuffer: async () => new ArrayBuffer(0) }; }, retries: 0 });
+  let r2err = null; try { await withRawSameRef(r2).bytes('point/x.bin'); } catch (e) { r2err = e; }
+  add('(7) Phase R2: die Voreinstellung ist R2 — kein Ausweichweg (withRawSameRef gibt den Store unverändert zurück), ein 403 ist ein Fehler nach EINEM Abruf, nie raw',
+    !POINT_CDN_BASE.includes('jsdelivr') && withRawSameRef(r2) === r2 && r2err !== null && r2seen.length === 1 && r2seen[0] === `${POINT_CDN_BASE}/point/x.bin`, r2seen.join(' '));
   add('(7) rawRefOf: nur jsDelivr-gh-Basen, sonst null', rawRefOf('https://cdn.jsdelivr.net/gh/o/r@main') === 'https://raw.githubusercontent.com/o/r/main' && rawRefOf('https://raw.githubusercontent.com/o/r/main') === null);
   const csrc = readFileSync(join(ROOT, 'scripts/punktarchiv/collect.mjs'), 'utf8');
   add('(7) collect.mjs liest über den Ausweichweg (außer mit --raw) und schreibt die Zahl der Ausweichwege in den Slot', /withRawSameRef\(httpStore\(\{\}\)\)/.test(csrc) && /fallbacks: store\.stats\.fallbacks/.test(csrc));

@@ -22,8 +22,8 @@ import type { RoadSurfaceEngine } from './roadSurface';
 
 export const ROAD_FC_VERSION = 'v1';
 export const ROAD_FC_REPO_DIR = `road/fc/${ROAD_FC_VERSION}`;
-export const ROAD_FC_CDN_BASE = `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/${ROAD_FC_REPO_DIR}`;
-export const ROAD_FC_RAW_BASE = `https://raw.githubusercontent.com/jppetry/buscosun-data/main/${ROAD_FC_REPO_DIR}`;
+// Phase R2 (`audit/data-r2.md`): the read bases (`ROAD_FC_CDN_BASE`, `ROAD_FC_RAW_BASE`) live in `roadBases.ts` — the
+// archiver loads this file in a sparse checkout without `src/sources/`.
 
 export const ROAD_FC_INDEX_PATH = 'index.json';
 export const ROAD_FC_POINTS_PATH = 'static/points.json';

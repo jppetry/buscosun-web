@@ -24,6 +24,7 @@ import { defaultCachePolicy, idbBackend, type CacheBackend } from './cache';
 import { resolveRoutePlace } from '../../share/placeTable';
 import type { Country, Location } from '../../types';
 import { POINT_CDN_BASE, POINT_INDEX_URL, peekWarmPoint, warmPointFile, warmPointIndex } from './warmPoint';
+import { DATA_ORIGIN } from '../../sources/dataBase.ts';
 
 const COUNTRIES: readonly Country[] = ['DE', 'AT', 'CH'];
 
@@ -51,8 +52,8 @@ const FIXED_FILES: ReadonlyArray<{ path: string; priority: 'high' | 'low' }> = [
   { path: POINT_CLIMA_PATH, priority: 'low' },
   { path: STATION_CATALOG_PATH, priority: 'high' },
 ];
-/** Foreign origins of the reader besides the CDN: terrain tiles (`terrain.ts`) and the raw path (RUC pointer, fallback). */
-const PRECONNECT = ['https://s3.amazonaws.com', 'https://raw.githubusercontent.com'];
+/** Origins of the reader: terrain tiles (`terrain.ts`) and the data host (Phase R2: R2, `dataBase.ts`). */
+const PRECONNECT = ['https://s3.amazonaws.com', DATA_ORIGIN];
 
 let backend: CacheBackend | null | undefined;
 /** Does the reader's cache hold the file and still accept it? Same rule as `cachedStore` (`defaultCachePolicy`). */

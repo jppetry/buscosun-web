@@ -272,20 +272,20 @@ export function verifyModelSource(): { checks: string[]; passed: number; failed:
     if (cond) passed++; else failed++;
   };
   const mk = (p: Partial<ModelSourceState> = {}): ModelSourceState => ({
-    country: 'DE', perCountry: {}, global: 'icon-eu', overrides: {}, radar: true, point: 'fusion', ...p,
+    country: 'DE', perCountry: {}, global: 'gfs', overrides: {}, radar: true, point: 'fusion', ...p,
   });
 
   const base = mk();
 
   // (c) Native-by-design ist unverlierbar: nicht-fähige Layer bleiben IMMER native.
   for (const l of ['gust', 'sat', 'lightning', 'stations', 'confidence', 'snowline', 'flownowcast', 'poprob']) {
-    ok(resolveModelSource(l, base) === 'native', `nicht-fähiger Layer "${l}" bleibt native bei global=icon-eu`);
-    ok(resolveModel(l, setLayerOverride(base, l, 'icon-eu')) === 'native', `Override auf "${l}" wird ignoriert (native-by-design)`);
+    ok(resolveModelSource(l, base) === 'native', `nicht-fähiger Layer "${l}" bleibt native bei global=gfs`);
+    ok(resolveModel(l, setLayerOverride(base, l, 'gfs')) === 'native', `Override auf "${l}" wird ignoriert (native-by-design)`);
   }
 
   // Umschaltbare Layer folgen dem globalen Default.
   for (const l of FUSION_CAPABLE_LAYERS) {
-    ok(resolveModelSource(l, base) === 'icon-eu', `fähiger Layer "${l}" folgt global=icon-eu`);
+    ok(resolveModelSource(l, base) === 'gfs', `fähiger Layer "${l}" folgt global=gfs`);
     ok(resolveModelSource(l, mk({ global: 'native' })) === 'native', `fähiger Layer "${l}" folgt global=native`);
   }
 
@@ -309,14 +309,14 @@ export function verifyModelSource(): { checks: string[]; passed: number; failed:
   ok(resolveModel('temp', mk({ country: 'DE', global: 'inca' })) === 'native', '(e) INCA in DE (AT-only) → native');
   ok(resolveModel('temp', mk({ global: 'mosmix' })) === 'native', '(f) MOSMIX (Punkt) auf Raster → native');
   ok(resolveModel('temp', mk({ global: 'graphcast' })) === 'native', '(f) GraphCast nicht ingestiert → native');
-  ok(resolveModel('temp', mk({ global: 'icon-eu' })) === 'icon-eu', '(f) ICON-EU ingestiert → rastert');
+  ok(resolveModel('temp', mk({ global: 'gfs' })) === 'gfs', '(f) GFS ingestiert → rastert');
   const fb = resolveModelWithFallback('temp', mk({ global: 'mosmix' }));
   ok(fb.fellBack && fb.requested === 'mosmix' && fb.id === 'native', '(e) Fallback meldet requested=mosmix→native');
   ok(!resolveModelWithFallback('temp', mk({ global: 'icon-d2' })).fellBack, '(e) ICON-D2 kein Fallback (voll)');
 
   // (e) Per-Layer schlägt Land/global — in beide Richtungen.
-  ok(resolveModelSource('wind', mk({ global: 'native', overrides: { wind: 'icon-eu' } })) === 'icon-eu', 'Override Modell schlägt global=native');
-  ok(resolveModelSource('temp', mk({ global: 'icon-eu', overrides: { temp: 'native' } })) === 'native', 'Override native schlägt global=icon-eu');
+  ok(resolveModelSource('wind', mk({ global: 'native', overrides: { wind: 'gfs' } })) === 'gfs', 'Override Modell schlägt global=native');
+  ok(resolveModelSource('temp', mk({ global: 'gfs', overrides: { temp: 'native' } })) === 'native', 'Override native schlägt global=gfs');
   ok(resolveModel('wind', mk({ country: 'DE', global: 'native', overrides: { wind: 'icon-d2' } })) === 'icon-d2', 'Override konkretes Modell greift');
 
   // (h) Whitelist-Gate: keine Nicht-Katalog-ID gelangt in den State.

@@ -577,7 +577,7 @@ add('K5 CI V-AM-12: `verify:sea-trip` läuft im Workflow, genau einmal, hinter d
   acLeg.abort();
   const mapImg = await mapWaits;
   await legGone;
-  // (d) negative control: a file that is not there is „keine Daten“ after ONE read per way, not a loop
+  // (d) negative control: a file that is not there is „keine Daten“ after ONE read (Phase R2: one way, R2), not a loop
   dead = true;
   const n0 = served.length, none = await hourOf('2026111804', new AbortController().signal), asked = served.length - n0;
   // (e) negative control: an abort that IS the leg's own ends the asking
@@ -595,10 +595,10 @@ add('K5 CI V-AM-12: `verify:sea-trip` läuft im Workflow, genau einmal, hinter d
   const alone = await aloneP;
   await tick();
   const tripSrc = src('src/sea/seaTripData.ts');
-  add('K6 V-AM-16 (seit V-AM-18 an der Wurzel in `seaClient.ts`, ohne Nachfragen in der Etappe): ein fremder Abbruch ist für die Etappe keine Antwort — (a) ihr eigener erster Durchlauf wird abgebrochen, der zweite hat Welle UND Strom, jede Datei EINMAL geholt; (b) die Karte bricht denselben Abruf ab, die Etappe bekommt ihr Bild aus demselben Abruf; (c) die Etappe hört auf zu fragen, die Karte bekommt ihr Bild trotzdem; (d) eine fehlende Datei bleibt „keine Daten“ nach je einem Abruf je Weg; (e) nach dem eigenen Abbruch hat sie keinen Wert und fragt nicht weiter; (f) hört sie allein auf, enden ihre zwei Abrufe',
+  add('K6 V-AM-16 (seit V-AM-18 an der Wurzel in `seaClient.ts`, ohne Nachfragen in der Etappe): ein fremder Abbruch ist für die Etappe keine Antwort — (a) ihr eigener erster Durchlauf wird abgebrochen, der zweite hat Welle UND Strom, jede Datei EINMAL geholt; (b) die Karte bricht denselben Abruf ab, die Etappe bekommt ihr Bild aus demselben Abruf; (c) die Etappe hört auf zu fragen, die Karte bekommt ihr Bild trotzdem; (d) eine fehlende Datei bleibt „keine Daten“ nach EINEM Abruf je Datei (Phase R2: ein Weg); (e) nach dem eigenen Abbruch hat sie keinen Wert und fragt nicht weiter; (f) hört sie allein auf, enden ihre zwei Abrufe',
     JSON.stringify(D.waveAt(second.wave, posK)) === want && want.includes('"hs"') && second.uv != null && D.currentAt(second.uv, posK) != null && askedOf('2026111801') === 2 && cutOf('2026111801') === 0
     && JSON.stringify(D.waveAt(leg.wave, posK)) === want && mapEnd === 'AbortError' && askedOf('2026111802') === 2 && cutOf('2026111802') === 0 && mapImg != null && mapImg.width === 630
-    && none.wave === null && none.uv === null && asked === 4 && own.wave === null && own.uv === null && ownAsked === 0 && ownCut === 2
+    && none.wave === null && none.uv === null && asked === 2 && own.wave === null && own.uv === null && ownAsked === 0 && ownCut === 2
     && alone.wave === null && alone.uv === null && askedOf('2026111806') === 2 && cutOf('2026111806') === 2
     && !/SEA_TRIP_SHARED_TRIES|sharedLoad/.test(tripSrc) && cnt(tripSrc, /, x\.signal\)\.catch\(\(\) => null\)/g) === 2,
     JSON.stringify({ a: [D.waveAt(second.wave, posK), second.uv != null, askedOf('2026111801'), cutOf('2026111801')], b: [D.waveAt(leg.wave, posK), mapEnd, askedOf('2026111802')], c: mapImg?.width ?? null, d: [none.wave, none.uv, asked], e: [own.wave, ownAsked, ownCut], f: [alone.wave, alone.uv, askedOf('2026111806'), cutOf('2026111806')] }));
@@ -637,6 +637,7 @@ add('K5 CI V-AM-12: `verify:sea-trip` läuft im Workflow, genau einmal, hinter d
   const eArr = await loadCurrentField('2026111815', 7, new AbortController().signal).catch((x) => x?.name);
   const e = [await eOld, eUv != null && typeof eUv === 'object', await eOld2, eArr?.length ?? eArr, askedOf('2026111815'), cutOf('2026111815')];
   // (f) negative controls: a signal that is already aborted asks nothing; a read that failed is not remembered, one that answered is
+  //     (Phase R2: the failed read is ONE request — one way — so the file is asked twice in all, not three times)
   const f0 = new AbortController();
   f0.abort();
   const fDead = await name(loadField('2026111816', 'f', 19, f0.signal)), fAsked = askedOf('2026111816');
@@ -658,7 +659,7 @@ add('K5 CI V-AM-12: `verify:sea-trip` läuft im Workflow, genau einmal, hinter d
   const client = src('src/sea/seaClient.ts');
   add('K7 V-AM-18: ein geteilter Abruf gehört allen, die auf ihn warten — (a) Ebenenwechsel auf derselben Datei, während sie lädt (Abbruch und neue Frage im selben Durchlauf): der alte Frager endet mit Abbruch, der neue hat sein Bild aus demselben EINEN Abruf; (b) geht der einzige Frager, endet der Abruf (keine Bandbreite beim Ziehen der Zeit) und eine spätere Frage lädt neu; (c) von zwei Fragern geht einer: der andere hat sein Bild, ein Abruf, keiner beendet; (d) ein Frager ohne Signal hält den Abruf, die Antwort bleibt im Speicher; (e) dasselbe wie (a) am u/v-Feld und am Pfeilfeld der Strömung; (f) Gegenproben: ein schon abgebrochenes Signal fragt nichts, ein gescheiterter Abruf wird nicht gemerkt, ein beantworteter schon; (g) wer genau zwischen dem Ende eines verlassenen Abrufs und dessen Abschluss fragt, bekommt einen eigenen Abruf und nicht den beendeten; kein Versprechen bleibt ohne Abnehmer',
     JSON.stringify(a) === '["AbortError",630,1,0]' && JSON.stringify(b) === '["AbortError",1,630,2]' && JSON.stringify(c) === '["AbortError",630,1,0]' && JSON.stringify(d) === '["AbortError",true,true,1,0]'
-    && JSON.stringify(e) === `["AbortError",true,"AbortError",${SEA_CURRENT_FIELD.nx * SEA_CURRENT_FIELD.ny * 4},2,0]` && JSON.stringify(f) === '["AbortError",0,null,630,true,3]' && JSON.stringify(g) === '["AbortError",630,2,1]' && lost.length === 0
+    && JSON.stringify(e) === `["AbortError",true,"AbortError",${SEA_CURRENT_FIELD.nx * SEA_CURRENT_FIELD.ny * 4},2,0]` && JSON.stringify(f) === '["AbortError",0,null,630,true,2]' && JSON.stringify(g) === '["AbortError",630,2,1]' && lost.length === 0
     // wiring: all three loaders read through the shared entry with ITS signal — none hands the caller's signal to the store
     && cnt(client, /= sharedRead\(/g) === 3 && cnt(client, /fetchSea\(path, 'bytes', own\)/g) === 3 && !/fetchSea\(path, 'bytes', signal\)/.test(client),
     JSON.stringify({ a, b, c, d, e, f, g, lost }));

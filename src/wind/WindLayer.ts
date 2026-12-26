@@ -4,7 +4,6 @@ import {
   bindFramebuffer,
   bindTexture,
   createBuffer,
-  createDataTexture,
   createIndexBuffer,
   createProgram,
   createTexture,
@@ -18,7 +17,7 @@ import {
 import { equiFootprintMesh, mercatorOf, mercYTable, MERC_TABLE_DIM } from '../scalar/quadWarpMesh';
 import { drawFrag, drawVert, drawVertProjected, heatmapFrag, heatmapVert, heatmapVertProjected, quadVert, screenFrag, segDrawFrag, segDrawVert, segDrawVertProjected, updateFrag } from './shaders';
 import { FrameGovernor, readDeviceCaps, initialTier, tierToLevelIndex, type DeviceCaps } from './perfGovernor';
-import { refineNormalizedUV } from './windRefine';
+import { packRefined, refineNormalizedUV, type RefinedUV } from './windRefine';
 import { lookupZoomTable, makeSegmentPreset, type SegmentPreset, type WindParticleStyle } from './particlePreset';
 import {
   advectionStepScale,
@@ -272,6 +271,9 @@ const defaultColorRamp: Record<number, string> = {
 // iPhone 12 Pro) never reach idx 0, so they stay sharp.
 const MOBILE_FPS_LADDER = [20, 20, 24, 30];
 const MOBILE_TRAIL_LADDER = [0.5, 1.0, 1.0, 1.0];
+/** `watchFrameRate`: mean frame time over this window above which a desktop goes on the ladder. set. */
+const SLOW_WINDOW_MS = 2000;
+const SLOW_FRAME_MS = 24;
 
 export class WindLayer implements CustomLayerInterface {
   readonly id: string;
@@ -542,6 +544,12 @@ export class WindLayer implements CustomLayerInterface {
   private _offscreen = false;
   /** Phase DB (E-DB-5): von außen angehalten, solange die Karte hinter dem Dashboard liegt (`setSuspended`). */
   private _suspended = false;
+  /** `holdParticles`: the particles wait (heatmap unaffected) until `releaseParticles` or this timer. */
+  private _holdTimer: number | null = null;
+  /** `watchFrameRate`: sum and number of the frame times of the running window; null = not watching. */
+  private _frameWatch: { ms: number; n: number } | null = null;
+  /** Called after every frame that drew wind (load-time line of the map); null = nobody listens. */
+  onDraw: (() => void) | null = null;
   private _intersectionObserver: IntersectionObserver | null = null;
   private onVisibilityChange = () => {
     this._docHidden = typeof document !== 'undefined' && document.hidden;
@@ -652,6 +660,48 @@ export class WindLayer implements CustomLayerInterface {
     if (this._suspended === on) return;
     this._suspended = on;
     this.updatePausedState();
+  }
+
+  /** Keep the particles back while the first weather picture loads, at most `maxMs`; the wind colours are drawn at once. */
+  holdParticles(maxMs: number): void {
+    if (this._holdTimer != null) clearTimeout(this._holdTimer);
+    this._holdTimer = window.setTimeout(() => this.releaseParticles(), maxMs);
+  }
+  releaseParticles(): void {
+    if (this._holdTimer == null) return;
+    clearTimeout(this._holdTimer);
+    this._holdTimer = null;
+    this.clearOnNextFrame = true;
+    this.map?.triggerRepaint();
+  }
+
+  /**
+   * Desktop (no FPS cap): from now on the frame times are averaged over windows of `SLOW_WINDOW_MS`; a window above
+   * `SLOW_FRAME_MS` puts the layer on the FPS ladder of the capped devices (30/24/20) for good. A smooth device stays as it is,
+   * the particle count is never touched. Called once the page has loaded.
+   */
+  watchFrameRate(): void {
+    if (this.governor && !this.governorDrivesFps && !this.globeMode) this._frameWatch = { ms: 0, n: 0 };
+  }
+  private noteFrameTime(dtMs: number): void {
+    const w = this._frameWatch;
+    if (!w) return;
+    w.ms += Math.min(dtMs, 250); w.n++;   // a single stall (tab hidden, map covered, one long task) must not tip the window
+    if (w.ms < SLOW_WINDOW_MS) return;
+    if (w.ms / w.n > SLOW_FRAME_MS) {
+      this._frameWatch = null;
+      this.driveFps();
+    } else { w.ms = 0; w.n = 0; }
+  }
+  /** The governor regulates the FPS target from its top rung (30 → 24 → 20). */
+  private driveFps(): void {
+    this.governorDrivesFps = true;
+    this.governor = new FrameGovernor({
+      fpsLadder: MOBILE_FPS_LADDER,
+      trailLadder: MOBILE_TRAIL_LADDER,
+      startLevelIndex: MOBILE_FPS_LADDER.length - 1,
+    });
+    this.maxParticleFps = this.governor.targetFps;
   }
 
   /** Partikel-Animation an/aus (Heatmap bleibt sichtbar). UI „Aus". */
@@ -1326,6 +1376,8 @@ export class WindLayer implements CustomLayerInterface {
     if (this.particleStyle === 'segments') map.off('zoomend', this.onZoomEnd);
     map.off('zoomend', this.onZoomSettle);
     if (this.repaintCapTimer != null) { clearTimeout(this.repaintCapTimer); this.repaintCapTimer = null; }
+    if (this._holdTimer != null) { clearTimeout(this._holdTimer); this._holdTimer = null; }
+    this._frameWatch = null;
 
     // Phase P3 — Listener/Observer sauber abmelden (keine Leaks) und den Pause-
     // Zustand zurücksetzen, falls der Layer später erneut hinzugefügt wird.
@@ -1402,8 +1454,10 @@ export class WindLayer implements CustomLayerInterface {
     // CPU und laden es als HALF_FLOAT hoch — das entfernt die blockigen
     // 1°-Stufen und gibt der Strömung den weichen nullschool-Charakter. Fällt bei
     // fehlender Float-Extension automatisch auf 8-bit zurück.
-    const { rgba, width, height } = this.decodeAndRefine(image, meta);
-    this.windTexture = createDataTexture(gl, gl.LINEAR, rgba, width, height, this._windTexFormat);
+    const refined = this.decodeAndRefine(image, meta);
+    const { width, height } = refined;
+    this._windTexFormat.kind = pickWindTextureKind(gl, true);
+    this.windTexture = uploadPackedTexture(gl, gl.LINEAR, packRefined(refined, this._windTexFormat.kind), width, height);
 
     this.windData = {
       ...meta,
@@ -1480,7 +1534,7 @@ export class WindLayer implements CustomLayerInterface {
   private decodeAndRefine(
     image: HTMLImageElement | HTMLCanvasElement,
     meta: WindMeta,
-  ): { rgba: Float32Array; width: number; height: number } {
+  ): RefinedUV {
     const sw = meta.width;
     const sh = meta.height;
     const cv = document.createElement('canvas');
@@ -1905,7 +1959,9 @@ export class WindLayer implements CustomLayerInterface {
     // Nur auswerten, wenn der Trail-Pass gleich auch WIRKLICH läuft; sonst
     // bleibt `cameraMoved` stehen und wird im nächsten gezeichneten Bild gegen
     // den dann noch gültigen (älteren) Bezug abgearbeitet.
-    const willDrawTrail = this.showParticles && !skipParticlesDuringMove;
+    const particles = this.showParticles && this._holdTimer == null;
+    if (particles) this.noteFrameTime(dtMs);
+    const willDrawTrail = particles && !skipParticlesDuringMove;
     this.trailUvScale = null;
     if (willDrawTrail && this.cameraMoved) {
       this.cameraMoved = false;
@@ -1961,7 +2017,7 @@ export class WindLayer implements CustomLayerInterface {
     // Particle passes (two full-viewport trail composites + the advection update).
     // Skipped only for a floor-tier device mid-pan (see skipParticlesDuringMove) —
     // capable devices keep particles visible while panning instead of blacking out.
-    if (this.showParticles && !skipParticlesDuringMove) {
+    if (willDrawTrail) {
       this.drawScreen(matrix, prevFB, prevViewport);
       this.updateParticles();
     }
@@ -1971,7 +2027,7 @@ export class WindLayer implements CustomLayerInterface {
     // globe mode (full density there). In FPS-target mode this steps the FPS cap
     // (30→24→20); the particle count is never touched. Then apply the current
     // target to the repaint gate so the cap follows the governor dynamically.
-    if (this.governor && !this.globeMode && !skipParticlesDuringMove) {
+    if (this.governor && !this.globeMode && !skipParticlesDuringMove && this._holdTimer == null) {
       this.governor.feed(performance.now() - renderStart);
       if (this.governorDrivesFps) {
         this.maxParticleFps = this.governor.targetFps;
@@ -1989,12 +2045,13 @@ export class WindLayer implements CustomLayerInterface {
     gl.depthMask(prevDepthMask);
     if (!prevDepth) gl.disable(gl.DEPTH_TEST);
     if (prevStencil) gl.enable(gl.STENCIL_TEST);
+    if (this.showHeatmap || willDrawTrail) this.onDraw?.();
 
     // Nur weiter animieren, solange Partikel sichtbar sind. Bei reiner Heatmap
     // („Aus") rendert MapLibre ohnehin bei jeder Karten-/Slider-Bewegung neu —
     // ein Dauer-Repaint wäre reine Akku-Verschwendung. Optional auf maxParticleFps
     // gedeckelt (mobil) — s. scheduleParticleRepaint.
-    if (this.showParticles) this.scheduleParticleRepaint();
+    if (particles) this.scheduleParticleRepaint();
   }
 
   /** Fordert den nächsten Wind-Frame an. Bei `maxParticleFps` > 0 über ein Frame-

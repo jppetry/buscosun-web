@@ -33,9 +33,8 @@ import { lakeBlockProblems, type SeaSpotLake } from './seaLakes';
 // --- Paths -------------------------------------------------------------------------------------
 
 export const SEA_VERSION = 'v1';
-export const SEA_CDN_BASE = `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/sea/${SEA_VERSION}`;
-/** Same files on raw.githubusercontent (CORS *): hedge when jsDelivr hangs or answers 403 (pattern NL-2/V-FI-5). */
-export const SEA_RAW_BASE = `https://raw.githubusercontent.com/jppetry/buscosun-data/main/sea/${SEA_VERSION}`;
+// Phase R2 (`audit/data-r2.md`): the read bases (`SEA_CDN_BASE`, `SEA_RAW_BASE`) live in `seaBases.ts` — `sea-archive.mjs`
+// loads this contract in a sparse checkout without `src/sources/`.
 /** Repo-relative directory of the line (producer side). */
 export const SEA_REPO_DIR = `sea/${SEA_VERSION}`;
 

@@ -133,8 +133,10 @@ const fmt = (m) => `Saum ${m.haloPct.toFixed(2)} % (${Math.round(m.haloKm2)} km�
 const rain = readFileSync('src/scalar/RainLayer.ts', 'utf8');
 const fragSrc = rain.slice(rain.indexOf('const frag = `'), rain.indexOf('`;', rain.indexOf('const frag = `')));
 add('D1 shader declares `u_edge` and `sampleWet`, wet threshold ½ byte', /uniform int u_edge;/.test(fragSrc) && /float sampleWet\(sampler2D sm, vec2 uv, out float ind\)/.test(fragSrc) && /const float WET = 0\.5 \/ 255\.0;/.test(fragSrc));
-add('D2 edge branch: discard on the wet share (frame and morph), dry side never enters the morph value',
-  /if \(u_edge != 0\) \{/.test(fragSrc) && /if \(ia < 0\.5\) discard;/.test(fragSrc) && /if \(mix\(ia, ib, u_frac\) < 0\.5\) discard;/.test(fragSrc)
+add('D2 edge branch: coverage from the wet share (frame and morph), half at 0.5, alpha only; dry side never enters the morph value',
+  /if \(u_edge != 0\) \{/.test(fragSrc) && /ind = ia;/.test(fragSrc) && /ind = mix\(ia, ib, u_frac\);/.test(fragSrc)
+  && /cover = u_edge == 1 \? clamp\(\(ind - 0\.5\) \/ u_aa \+ 0\.5, 0\.0, 1\.0\) : step\(0\.5, ind\);\s+if \(cover <= 0\.0\) discard;/.test(fragSrc)
+  && /vec4\(c\.rgb, c\.a \* u_opacity \* mw \* cover\)/.test(fragSrc)
   && /t = ta > 0\.0 && tb > 0\.0 \? mix\(ta, tb, u_frac\) : max\(ta, tb\);/.test(fragSrc));
 add('D3 old branch unchanged (`else if` morph mix, single frame, discard < 0.002)', /\} else if \(u_morph_on > 0\.5\) \{/.test(fragSrc) && /t = mix\(ta, tb, u_frac\);/.test(fragSrc)
   && /t = sampleAny\(u_value, v_uv\);/.test(fragSrc) && /if \(t < 0\.002\) discard;/.test(fragSrc));
@@ -150,7 +152,7 @@ add('E1 RainLayer default edge `off`', /this\.edge = options\.edge \?\? 'off';/.
 add('E2 MapView: switch read once, passed to the three HD layers and the 250-m tiles',
   /const hdEdgeRef = useRef\(radarEdgeFlagFrom\(\)\);/.test(mv) && (mv.match(/filter: hd\.filter, edge: hdEdgeRef\.current \}/g) ?? []).length === 4);
 add('E3 HD mixes use `mixHd` (= `lerpValuesWet` with the switch), the composite mix stays `lerpValues`',
-  /const mixHd = hdEdgeRef\.current === 'off' \? lerpValues : lerpValuesWet;/.test(mv) && (mv.match(/mixHd\(/g) ?? []).length === 7
+  /const mixHd = hdEdgeRef\.current === 'off' \? lerpValues : lerpValuesWet;/.test(mv) && (mv.match(/mixHd\(/g) ?? []).length === 6
   && /shown = \{ \.\.\.a, values: lerpValues\(a\.values, b\.values, q, buf\) \};/.test(mv) && (mv.match(/lerpValues\(/g) ?? []).length === 1);
 
 // ── F: real frames ───────────────────────────────────────────────────────────

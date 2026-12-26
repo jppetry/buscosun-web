@@ -216,24 +216,95 @@ add('Flags: beyond_horizon / fusion_failed / radar_override in Worten', flagNote
   add('Register: Teil „route" ist an und nimmt den Cube-Pfad', route?.on === true && fusionPathFor('route', '') === 'cube');
   add('Register: ?pf=live zwingt den Live-Pfad (Schalter bleibt)', fusionPathFor('route', '?pf=live') === 'live');
   const st = fusionStage();
-  add(`Register: aktueller Stand = ${fusionName(FUSION_CURRENT)} und = 14`, st.version === FUSION_CURRENT && FUSION_CURRENT === 14 && st.label === 'buscosun Fusion 14', st.label);
+  // the current stand is read from the register (V-TE-11): no fixed number here, so a new stand of buscosun Fusion does not turn these checks red
+  const CUR = FUSION_CURRENT, curName = fusionName(CUR);
+  add(`Register: aktueller Stand = ${curName} (aus dem Register gelesen, über dem RUC-Stand 13)`, st.version === CUR && st.label === curName && curName === `buscosun Fusion ${CUR}` && CUR > 13, st.label);
   const ruc = FUSION_RELEASES.find((r) => r.io?.key === 'rucMember');
   const off = fusionStage((r) => r === ruc);
   add('Gegenprobe ?rucm=0: Schalter liest aus, Stufe = 13', pfRucMemberFrom('?rucm=0') === false && pfRucMemberFrom('') === true && off.version === 13 && off.label.startsWith('buscosun Fusion 13'), off.label);
-  const fc14 = { cube: { notes: [fusionStageNote(st, ', Stationswert')] } };
+  const fcCur = { cube: { notes: [fusionStageNote(st, ', Stationswert')] } };
   const fc13 = { cube: { v2: { provenance: { notes: [fusionStageNote(off, '')] } } } };
-  add('Stand aus der Notiz: 14 (cube.notes) und 13 (v2.provenance.notes), live → null', fusionVersionOfForecast(fc14) === 14 && fusionVersionOfForecast(fc13) === 13 && fusionVersionOfForecast({}) === null && fusionVersionOfForecast(null) === null);
-  const t14 = tourStand({ clusterFusion: [14, 14, 14], pointSource: 'fusion' });
-  add('Anzeige: alle Abschnitte 14 → „buscosun Fusion 14", kein Rückfall', t14.text === fusionName(FUSION_CURRENT) && t14.fallback === null, t14.text);
+  add(`Stand aus der Notiz: ${CUR} (cube.notes) und 13 (v2.provenance.notes), live → null`, fusionVersionOfForecast(fcCur) === CUR && fusionVersionOfForecast(fc13) === 13 && fusionVersionOfForecast({}) === null && fusionVersionOfForecast(null) === null);
+  const tCur = tourStand({ clusterFusion: [CUR, CUR, CUR], pointSource: 'fusion' });
+  add(`Anzeige: alle Abschnitte ${CUR} → „${curName}", kein Rückfall`, tCur.text === curName && tCur.fallback === null, tCur.text);
   const t13 = tourStand({ clusterFusion: [13, 13], pointSource: 'fusion' });
   add('Anzeige mit ?rucm=0: „buscosun Fusion 13" + Rückfall-Hinweis', t13.text === 'buscosun Fusion 13' && /Rückfall/.test(t13.fallback ?? ''), `${t13.text} | ${t13.fallback}`);
-  const tmix = tourStand({ clusterFusion: [14, null], pointSource: 'mixed' });
-  add('Anzeige gemischt: Live-Abschnitte werden benannt', tmix.text === 'buscosun Fusion 14' && /1 von 2/.test(tmix.fallback ?? ''), tmix.fallback);
+  const tmix = tourStand({ clusterFusion: [CUR, null], pointSource: 'mixed' });
+  add('Anzeige gemischt: Live-Abschnitte werden benannt', tmix.text === curName && /1 von 2/.test(tmix.fallback ?? ''), tmix.fallback);
   const tlive = tourStand({ clusterFusion: [null], pointSource: 'live' });
   add('Anzeige ?pf=live: Live-Punktvorhersage mit Rückfall', tlive.text === 'Live-Punktvorhersage' && !!tlive.fallback);
   const w = { ...blank(), cellId: 1 };
-  add('Je Wert: Stand des eigenen Clusters', sampleStand({ weather: w }, { clusterFusion: [14, 13] }).text === 'buscosun Fusion 13' && !!sampleStand({ weather: w }, { clusterFusion: [14, 13] }).fallback);
-  add('Je Wert: fusion_failed wird als Rückfall genannt', /Rückfall/.test(sampleStand({ weather: { ...w, validityFlags: ['fusion_failed'] } }, { clusterFusion: [14, 14] }).fallback ?? ''));
+  add('Je Wert: Stand des eigenen Clusters', sampleStand({ weather: w }, { clusterFusion: [CUR, 13] }).text === 'buscosun Fusion 13' && !!sampleStand({ weather: w }, { clusterFusion: [CUR, 13] }).fallback);
+  add('Je Wert: fusion_failed wird als Rückfall genannt', /Rückfall/.test(sampleStand({ weather: { ...w, validityFlags: ['fusion_failed'] } }, { clusterFusion: [CUR, CUR] }).fallback ?? ''));
+  add('Gegenprobe zum gelesenen Stand: ein fremder Stand (aktueller − 1) ist NICHT der aktuelle Name und trägt einen Rückfall-Hinweis', tourStand({ clusterFusion: [CUR - 1, CUR - 1], pointSource: 'fusion' }).text !== curName && !!tourStand({ clusterFusion: [CUR - 1, CUR - 1], pointSource: 'fusion' }).fallback);
+}
+
+/* ============================ daylight (TE §5) ============================ */
+{
+  const { daylightCheck, lightAt, sunsetNear, sunriseNear, DAYLIGHT_RESERVE_MIN, SUN_HORIZON_DEG, SUN_CIVIL_DEG } = await import('../src/route/daylight.ts');
+  const { computeLightWindows } = await import('../src/photo/sun.ts');
+  const STG = { lat: 48.78, lon: 9.18 };
+  const MIN = 60_000;
+  add('Tageslicht: Schwellen wie seaTrip.ts (−0,833° / −6°), Reserve 60 min', SUN_HORIZON_DEG === -0.833 && SUN_CIVIL_DEG === -6 && DAYLIGHT_RESERVE_MIN === 60);
+
+  const decNoon = Date.UTC(2026, 11, 21, 11, 0), junNoon = Date.UTC(2026, 5, 21, 11, 0);
+  const ssDec = sunsetNear(decNoon, STG.lat, STG.lon), ssJun = sunsetNear(junNoon, STG.lat, STG.lon);
+  const tod = (ms) => { const d = new Date(ms); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+  add('Stuttgart: Sonnenuntergang 21.12. mehr als 4 h früher (Tageszeit) als 21.06.', ssDec != null && ssJun != null && tod(ssJun) - tod(ssDec) > 240, `Dez ${new Date(ssDec).toISOString()} Jun ${new Date(ssJun).toISOString()}`);
+  // independent reference: computeLightWindows (crossing of the same horizon in photo/sun.ts)
+  const refDec = computeLightWindows('2026-12-21', STG.lat, STG.lon).sunset?.getTime();
+  add('Sonnenuntergang = Referenz computeLightWindows ±2 min', refDec != null && near(ssDec, refDec, 2 * MIN), `${new Date(ssDec).toISOString()} vs ${refDec && new Date(refDec).toISOString()}`);
+  add('Sonnenaufgang davor liegt am Vormittag, Stuttgart 21.12. (Gegenprobe Richtung)', (() => { const r = sunriseNear(decNoon, STG.lat, STG.lon); return r != null && r < decNoon && tod(r) > 6 * 60 && tod(r) < 8 * 60; })());
+  add('Licht: Mittag hell, 10 min nach Untergang Dämmerung, 2 h danach dunkel', lightAt(decNoon, STG.lat, STG.lon) === 'hell' && lightAt(ssDec + 10 * MIN, STG.lat, STG.lon) === 'daemmerung' && lightAt(ssDec + 120 * MIN, STG.lat, STG.lon) === 'dunkel');
+
+  // synthetic two-point tour in Stuttgart, 2 h, arrival relative to the December sunset
+  const tour = (arrivalMs, totalSec = 7200) => daylightCheck({ arrivalMs, totalSec }, [
+    { dist: 0, lat: STG.lat, lon: STG.lon, etaMs: arrivalMs - totalSec * 1000 },
+    { dist: 10_000, lat: STG.lat, lon: STG.lon, etaMs: arrivalMs },
+  ]);
+  const k30 = tour(ssDec - 30 * MIN), d10 = tour(ssDec + 10 * MIN), d60 = tour(ssDec + 60 * MIN), ok90 = tour(ssDec - 90 * MIN);
+  add('Ankunft 30 min vor Untergang → knapp, Reserve +30', k30.status === 'knapp' && near(k30.reserveMin, 30, 1.01), `${k30.status} ${k30.reserveMin}`);
+  add('Ankunft 10 min nach Untergang → daemmerung, Reserve −10', d10.status === 'daemmerung' && near(d10.reserveMin, -10, 1.01), `${d10.status} ${d10.reserveMin}`);
+  add('Ankunft 60 min nach Untergang → dunkel', d60.status === 'dunkel', d60.status);
+  add('Ankunft 90 min vor Untergang → ok (Gegenprobe)', ok90.status === 'ok' && near(ok90.sunsetMs, ssDec, MIN), ok90.status);
+  add('Spätester Start + Dauer = Untergang am Ziel ±2 min, Reserve 1 h davor', [k30, d10, d60, ok90].every((c) => c.latestStartMs != null && near(c.latestStartMs + 7200_000, ssDec, 2 * MIN) && c.latestStartReserveMs === c.latestStartMs - 60 * MIN));
+  // daylight span on 21.12. ≈ 8 h 20 min: 10 h does not fit, 8 h does
+  const span = ssDec - sunriseNear(decNoon, STG.lat, STG.lon);
+  const long = tour(ssDec - 60 * MIN, 10 * 3600), fits = tour(ssDec - 60 * MIN, 8 * 3600);
+  add('Tour länger als das Tageslicht → kein spätester Start + Flag', long.latestStartMs === null && long.latestStartReserveMs === null && long.flag === 'nicht_an_einem_tag', `span ${(span / 3_600_000).toFixed(2)} h`);
+  add('8 h an demselben Tag passen → spätester Start, kein Flag (Gegenprobe)', fits.latestStartMs != null && fits.flag === null);
+  const alpine = tour(Date.UTC(2026, 11, 21, 9, 0), 4 * 3600);
+  add('Start 06:00 MEZ vor Sonnenaufgang → startDark mit Aufgangszeit, kein firstDark', alpine.startDark && near(alpine.startDark.sunriseMs, sunriseNear(decNoon, STG.lat, STG.lon), MIN) && alpine.firstDark === null && alpine.status === 'ok');
+
+  // firstDark on a REAL route: shift its fixed timing so the sunset at the 75 % sample falls 1 min before its ETA
+  const r = runs.reduce((a, x) => (x.timing.totalSec > a.timing.totalSec ? x : a));
+  const total = r.samples[r.samples.length - 1].dist - r.samples[0].dist;
+  const k = r.samples.findIndex((s) => s.dist - r.samples[0].dist >= total * 0.75);
+  const ref = r.samples[k];
+  const dayOf = Date.UTC(new Date(ref.etaMs).getUTCFullYear(), new Date(ref.etaMs).getUTCMonth(), new Date(ref.etaMs).getUTCDate(), 11, 0);
+  const ssK = sunsetNear(dayOf, ref.lat, ref.lon);
+  const shift = ssK + MIN - ref.etaMs;
+  const shifted = r.samples.map((s) => ({ ...s, etaMs: s.etaMs + shift }));
+  const fd = daylightCheck({ arrivalMs: r.timing.arrivalMs + shift, totalSec: r.timing.totalSec }, shifted);
+  const frac = fd.firstDark ? (fd.firstDark.dist - r.samples[0].dist) / total : null;
+  add(`firstDark (echte Route ${r.route}/${r.id}, ${(r.timing.totalSec / 3600).toFixed(1)} h): km liegt im letzten Drittel`, frac != null && frac >= 2 / 3 && frac <= 0.8 && fd.firstDark.light !== 'hell' && fd.status !== 'ok', `frac ${frac?.toFixed(3)} km ${fd.firstDark?.km.toFixed(2)} status ${fd.status}`);
+  const sh = runs.reduce((a, x) => (x.timing.totalSec < a.timing.totalSec ? x : a));
+  const noonShift = Date.UTC(2026, 10, 12, 10, 0) - sh.samples[0].etaMs; // 11:00 MEZ
+  const noon = daylightCheck({ arrivalMs: sh.timing.arrivalMs + noonShift, totalSec: sh.timing.totalSec }, sh.samples.map((s) => ({ ...s, etaMs: s.etaMs + noonShift })));
+  add(`firstDark Gegenprobe: kurze Tour (${(sh.timing.totalSec / 3600).toFixed(1)} h) am Mittag → null, ok`, sh.timing.totalSec < 4 * 3600 && noon.firstDark === null && noon.startDark === null && noon.status === 'ok', `${noon.status}`);
+
+  // V-TE-10: the phone has no head `te-sum`, so the start card names the sunset — shown by CSS at ≤ 767 px only, hidden everywhere else
+  const { readFileSync } = await import('node:fs');
+  const tsx = readFileSync(new URL('../src/route/TourResultV2.tsx', import.meta.url), 'utf8'), tcss = readFileSync(new URL('../src/route/tourResult.css', import.meta.url), 'utf8');
+  const block = /function DaylightBlock\([\s\S]*?\r?\n}\r?\n/.exec(tsx)?.[0] ?? '';
+  const shows = [...tcss.matchAll(/@media ([^{]+)\{([^@]*?\.te-dl-sunset[^@]*?)\}\s*\}/g)].map((m) => [m[1].trim(), m[2]]);
+  const mqRule = (css) => [...css.matchAll(/@media ([^{]+)\{[^@]*?\.te-dl-sunset \{ display: block; \}/g)].map((m) => m[1].trim());
+  add('Sonnenuntergang mobil: Zeile „Sonnenuntergang HH:MM" im Tageslicht-Block der Startkarte (nur mit Untergangszeit), ab Werk verborgen und allein unter @media (max-width: 767px) sichtbar; der Desktop-Kopf nennt die Zeit weiter',
+    /\{d\.sunsetMs != null && <p className="te-lead te-dl-sunset">Sonnenuntergang <b>\{clock\(d\.sunsetMs\)\}<\/b><\/p>\}/.test(block)
+    && /^\.te-dl \.te-dl-sunset \{ display: none; \}\r?$/m.test(tcss) && mqRule(tcss).join('|') === '(max-width: 767px)' && (tcss.match(/te-dl-sunset/g) ?? []).length === 2
+    && /daylight\.sunsetMs != null && <span>Sonnenuntergang <b>\{clock\(daylight\.sunsetMs\)\}<\/b><\/span>/.test(tsx)
+    && mqRule('@media (max-width: 1439px) { .te-dl .te-dl-sunset { display: block; } }').join('|') !== '(max-width: 767px)',
+    `${mqRule(tcss).join('|')} ${shows.length}`);
 }
 
 /* ============================ report ============================ */

@@ -36,9 +36,12 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Checkout archiver (buscosun-web, public, sparse)
+      - name: Checkout archiver (buscosun-web, WEB_READ_TOKEN, sparse)
         id: app
+        env:
+          WEB_READ_TOKEN: ${{ secrets.WEB_READ_TOKEN }}
         run: |
+          if [ -n "${WEB_READ_TOKEN:-}" ]; then git config --global url."https://x-access-token:${WEB_READ_TOKEN}@github.com/jppetry/buscosun-web".insteadOf "https://github.com/jppetry/buscosun-web"; fi  # buscosun-web is private
           git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-web.git app
           cd app
           git sparse-checkout set --no-cone scripts/sea scripts/lib src/sea package.json
@@ -59,13 +62,31 @@ jobs:
           sparse-checkout: sea
           sparse-checkout-cone-mode: true
 
-      - name: Checkout sea store (buscosun-data, public, sparse)
+      - name: Checkout sea store (R2 or buscosun-data, ARCHIVE_SOURCE)
         if: steps.app.outputs.ready == '1'
+        env:
+          ARCHIVE_SOURCE: ${{ vars.ARCHIVE_SOURCE || 'git' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'buscosun-data' }}
         run: |
-          git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
-          cd data
-          git sparse-checkout set --no-cone sea/v1
-          git checkout --quiet
+          # Phase RP: ARCHIVE_SOURCE=r2 reads the same paths from R2 (read-only key); git = the old data repo (being retired).
+          r2() { aws s3 "$@" --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --only-show-errors; }
+          echo "Datenquelle: ${ARCHIVE_SOURCE}"
+          if [ "$ARCHIVE_SOURCE" = r2 ]; then
+            if [ -z "${R2_ACCOUNT_ID:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then echo "ARCHIVE_SOURCE=r2, aber die R2-Secrets fehlen"; exit 1; fi
+            r2 sync "s3://$R2_BUCKET/sea/v1/" "data/sea/v1/"; echo "sea/v1: $(find "data/sea/v1" -type f 2>/dev/null | wc -l) Dateien von R2"
+            cd data
+          else
+            git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
+            cd data
+            git sparse-checkout set --no-cone sea/v1
+            git checkout --quiet
+          fi
           test -f sea/v1/status.json || { echo "sea/v1/status.json fehlt im Daten-Repo"; exit 1; }
 
       - name: Archive

@@ -1,0 +1,400 @@
+{
+ "test": "GM-T2",
+ "freeze2Sha256": "48115f53f6c4a214da7dee4f960913b686ccd2f768c75141e8800b66acbfcebf",
+ "pairsBuiltAt": "2026-11-29T17:44:23.929Z",
+ "scoredAt": "2026-11-29T17:44:52.640Z",
+ "cells": [
+  {
+   "cell": "snowpack · all",
+   "subset": "all",
+   "measure": "snowpack",
+   "own": false,
+   "pairs": 1844,
+   "stationWindows": 364,
+   "stations": 92,
+   "events": 70,
+   "eventStations": 67,
+   "a": {
+    "events": 70,
+    "within": 24,
+    "share": 0.34285714285714286,
+    "medianRatio": 1.689092261904762,
+    "over": 43,
+    "under": 3,
+    "verdict": "fail"
+   },
+   "b": {
+    "stationDays": 186,
+    "same": 174,
+    "share": 0.9354838709677419,
+    "medianModel": -3.225,
+    "medianStation": -3.4,
+    "verdict": "pass"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 28,
+      "within": 1,
+      "sumModel": 938.7649999999999,
+      "sumStation": 438.0000000000001,
+      "bias": 1.14329908675799,
+      "medianRatio": 2.0761244749904546,
+      "enough": true
+     },
+     "CH": {
+      "events": 42,
+      "within": 23,
+      "sumModel": 622.2200000000001,
+      "sumStation": 474.3999999999999,
+      "bias": 0.31159359190556546,
+      "medianRatio": 1.4022935451552885,
+      "enough": true
+     }
+    },
+    "thin": [],
+    "verdict": "fail"
+   }
+  },
+  {
+   "cell": "snowpack · S1",
+   "subset": "S1",
+   "measure": "snowpack",
+   "own": false,
+   "pairs": 476,
+   "stationWindows": 164,
+   "stations": 41,
+   "events": 26,
+   "eventStations": 26,
+   "a": {
+    "events": 26,
+    "within": 11,
+    "share": 0.4230769230769231,
+    "medianRatio": 1.5582804013624227,
+    "over": 14,
+    "under": 1,
+    "verdict": "fail"
+   },
+   "b": {
+    "stationDays": 84,
+    "same": 78,
+    "share": 0.9285714285714286,
+    "medianModel": -3.2,
+    "medianStation": -3.3499999999999996,
+    "verdict": "pass"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 8,
+      "within": 0,
+      "sumModel": 301.185,
+      "sumStation": 129.4,
+      "bias": 1.327550231839258,
+      "medianRatio": 2.2003637425658455,
+      "enough": false
+     },
+     "CH": {
+      "events": 18,
+      "within": 11,
+      "sumModel": 276.03499999999997,
+      "sumStation": 220.5,
+      "bias": 0.2518594104308389,
+      "medianRatio": 1.311455463728191,
+      "enough": true
+     }
+    },
+    "thin": [
+     "AT"
+    ],
+    "verdict": "pass"
+   }
+  },
+  {
+   "cell": "snowpack · S2",
+   "subset": "S2",
+   "measure": "snowpack",
+   "own": false,
+   "pairs": 1512,
+   "stationWindows": 280,
+   "stations": 70,
+   "events": 50,
+   "eventStations": 47,
+   "a": {
+    "events": 50,
+    "within": 17,
+    "share": 0.34,
+    "medianRatio": 1.7316563644688645,
+    "over": 30,
+    "under": 3,
+    "verdict": "fail"
+   },
+   "b": {
+    "stationDays": 138,
+    "same": 130,
+    "share": 0.9420289855072463,
+    "medianModel": -3.1,
+    "medianStation": -3.3,
+    "verdict": "pass"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 19,
+      "within": 1,
+      "sumModel": 645.2149999999999,
+      "sumStation": 301.5,
+      "bias": 1.1400165837479266,
+      "medianRatio": 2.13298969072165,
+      "enough": true
+     },
+     "CH": {
+      "events": 31,
+      "within": 16,
+      "sumModel": 482.11999999999995,
+      "sumStation": 357.0999999999999,
+      "bias": 0.35009801176141164,
+      "medianRatio": 1.4217105263157894,
+      "enough": true
+     }
+    },
+    "thin": [],
+    "verdict": "fail"
+   }
+  },
+  {
+   "cell": "snowpack · S1∩S2",
+   "subset": "S1∩S2",
+   "measure": "snowpack",
+   "own": false,
+   "pairs": 436,
+   "stationWindows": 136,
+   "stations": 34,
+   "events": 20,
+   "eventStations": 20,
+   "a": {
+    "events": 20,
+    "within": 7,
+    "share": 0.35,
+    "medianRatio": 1.6441424486461251,
+    "over": 12,
+    "under": 1,
+    "verdict": "fail"
+   },
+   "b": {
+    "stationDays": 68,
+    "same": 65,
+    "share": 0.9558823529411765,
+    "medianModel": -3.1,
+    "medianStation": -3.3499999999999996,
+    "verdict": "pass"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 6,
+      "within": 0,
+      "sumModel": 232.98999999999998,
+      "sumStation": 103.4,
+      "bias": 1.253288201160541,
+      "medianRatio": 2.2003637425658455,
+      "enough": false
+     },
+     "CH": {
+      "events": 14,
+      "within": 7,
+      "sumModel": 225.99500000000003,
+      "sumStation": 172.99999999999997,
+      "bias": 0.30632947976878655,
+      "medianRatio": 1.4167376160990712,
+      "enough": true
+     }
+    },
+    "thin": [
+     "AT"
+    ],
+    "verdict": "fail"
+   }
+  },
+  {
+   "cell": "snowpack · all · own",
+   "subset": "all",
+   "measure": "snowpack",
+   "own": true,
+   "pairs": 1088,
+   "stationWindows": 296,
+   "stations": 75,
+   "events": 54,
+   "eventStations": 52,
+   "a": {
+    "events": 54,
+    "within": 19,
+    "share": 0.35185185185185186,
+    "medianRatio": 1.6591666666666667,
+    "over": 32,
+    "under": 3,
+    "verdict": "fail"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 23,
+      "within": 0,
+      "sumModel": 793.1599999999999,
+      "sumStation": 368.1000000000001,
+      "bias": 1.1547405596305342,
+      "medianRatio": 2.0809815950920245,
+      "enough": true
+     },
+     "CH": {
+      "events": 31,
+      "within": 19,
+      "sumModel": 426.25000000000006,
+      "sumStation": 355.29999999999995,
+      "bias": 0.1996904024767805,
+      "medianRatio": 1.17,
+      "enough": true
+     }
+    },
+    "thin": [],
+    "verdict": "fail"
+   }
+  },
+  {
+   "cell": "C · all",
+   "subset": "all",
+   "measure": "C",
+   "own": true,
+   "pairs": 1088,
+   "stationWindows": 296,
+   "stations": 75,
+   "events": 54,
+   "eventStations": 52,
+   "a": {
+    "events": 54,
+    "within": 33,
+    "share": 0.6111111111111112,
+    "medianRatio": 0.8065340909090908,
+    "over": 3,
+    "under": 18,
+    "verdict": "fail"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 23,
+      "within": 18,
+      "sumModel": 341.0000000000001,
+      "sumStation": 368.1000000000001,
+      "bias": -0.07362129856017374,
+      "medianRatio": 0.8944785276073619,
+      "enough": true
+     },
+     "CH": {
+      "events": 31,
+      "within": 15,
+      "sumModel": 237.75500000000002,
+      "sumStation": 355.29999999999995,
+      "bias": -0.330833098789755,
+      "medianRatio": 0.6533333333333333,
+      "enough": true
+     }
+    },
+    "thin": [],
+    "verdict": "fail"
+   }
+  },
+  {
+   "cell": "snowpack · S1 · own",
+   "subset": "S1",
+   "measure": "snowpack",
+   "own": true,
+   "pairs": 368,
+   "stationWindows": 140,
+   "stations": 35,
+   "events": 21,
+   "eventStations": 21,
+   "a": {
+    "events": 21,
+    "within": 9,
+    "share": 0.42857142857142855,
+    "medianRatio": 1.5394366197183098,
+    "over": 11,
+    "under": 1,
+    "verdict": "fail"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 8,
+      "within": 0,
+      "sumModel": 300.22999999999996,
+      "sumStation": 129.4,
+      "bias": 1.32017001545595,
+      "medianRatio": 2.2003637425658455,
+      "enough": false
+     },
+     "CH": {
+      "events": 13,
+      "within": 9,
+      "sumModel": 194.005,
+      "sumStation": 167.4,
+      "bias": 0.15893070489844674,
+      "medianRatio": 1.165934065934066,
+      "enough": true
+     }
+    },
+    "thin": [
+     "AT"
+    ],
+    "verdict": "pass"
+   }
+  },
+  {
+   "cell": "C · S1",
+   "subset": "S1",
+   "measure": "C",
+   "own": true,
+   "pairs": 368,
+   "stationWindows": 140,
+   "stations": 35,
+   "events": 21,
+   "eventStations": 21,
+   "a": {
+    "events": 21,
+    "within": 13,
+    "share": 0.6190476190476191,
+    "medianRatio": 0.7959595959595959,
+    "over": 1,
+    "under": 7,
+    "verdict": "fail"
+   },
+   "c": {
+    "byCountry": {
+     "AT": {
+      "events": 8,
+      "within": 7,
+      "sumModel": 129.085,
+      "sumStation": 129.4,
+      "bias": -0.0024343122102009618,
+      "medianRatio": 0.9459165250637214,
+      "enough": false
+     },
+     "CH": {
+      "events": 13,
+      "within": 6,
+      "sumModel": 108.185,
+      "sumStation": 167.4,
+      "bias": -0.35373357228195934,
+      "medianRatio": 0.6505494505494506,
+      "enough": true
+     }
+    },
+    "thin": [
+     "AT"
+    ],
+    "verdict": "fail"
+   }
+  }
+ ]
+}

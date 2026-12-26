@@ -2667,6 +2667,318 @@ Neuer Modus `GLACIER_SUN=winter`, **ab Werk an** (`SUN_MODE_DEFAULT`): der verö
 
 Belege: `verify:glacier-melt` 85/85 (der Prüfer kennt den neuen Weg noch nicht: seine Gletscher stehen nicht in der Tabelle); Selbsttest 4/4 — Bandweg mit flacher Strahlung gleicht dem alten Weg auf 10⁻¹², November Gelände, Juli `null` (exakt wie bisher), Lauf über den 1. Juni: Mai Gelände, Juni flach. Kein voller Lauf gegen echte Daten.
 
+## 3s. GM-T — Test der Schatten-Schneedecke an den letzten Tagen (29.11., nur gelesen)
+
+Auftrag Jan 29.11.: die Schatten-Schneedecke gegen die letzten Tage testen, schnell, nur lesend. **Ein Test, keine Eichung:** aus diesen Zahlen wird kein Faktor, keine Dichte und keine Schwelle geändert, gefittet oder vorgeschlagen; am Modell und an seinen Schaltern ändert sich nichts. buscosun Fusion nur gelesen; nichts in `buscosun-data` oder `buscosun-archiv`.
+
+**Eingefroren vor dem ersten Wert:** `audit/gletscher-schneemodell/gmt/freeze.json`, sha256 (LF) **`1df9b53a4bffcd11ac974d02e9ff4223dac85b5834f19a4950f0b04d5a13a48f`** (`freeze.sha256`), 29.11. 17:30 UTC; Urteile gerechnet 17:31 UTC. Darin: Zeitraum, die 94 Stationen mit Netz, Höhe, Land und Gletschern, die Messgrößen, die Ereignisregel und die Kriterien (a)–(c) mit ihren Mindestzahlen. Das Skript, das die Urteile rechnet, prüft den Hash vor dem ersten Wert. Nicht blind: das Fenster 24.→25.11. war schon in §3p und §3q zu sehen.
+
+**Daten.** Paare `glacier/v1/<Tag>/pairs-<lauf>.json.gz` aus `buscosun-archiv` an `b7054bea`; Antrieb (`p`, `sn`) `glacier/v1/melt/wx/<lauf>/` und Zeilen `snowpack/<lauf>.json` aus `buscosun-data` an `355f3ee7`; jede Datei gegen den Blob-Hash geprüft. Zeilen der Läufe 2417/2517 aus dem Zwischenspeicher von GM-11. Alle Läufe rechnen mit buscosun Fusion 14, Dichte 96 kg/m³, Faktor CH 1,793 / AT 2,326. Skripte (nicht im Repo): `fetch.mjs`, `freeze.mjs`, `score.mjs` im Scratchpad der Sitzung, Bericht `report.json` ebenda.
+
+**Regel in Kürze.** Vier 24-h-Fenster von 17 UTC bis 17 UTC (24.→25., 25.→26., 26.→27., 27.→28.11.). Die zwölf Stunden 28.11. 17 UTC → 29.11. 05 UTC (neuester Lauf im Archiv) bilden kein ganzes Fenster und zählen nicht. Einheit: Station × Fenster. Die Modellwerte sind der Median über die Gletscher der Station. Gemessen: Δv = v(B) − v(A) der Paare, sonst `hsd.h24` (einmal gebraucht). Modell-Neuschnee: F × Σ `sn` × 100 / 96 in Stationshöhe, frisch gebucht, ungesetzt; daneben `hn24` der Paare (gesetzt). P = Σ `p` von buscosun Fusion ohne Faktor, am Gletscherpunkt des Antriebs. Ereignis: Δv ≥ +5 cm. Trockener Tag: Δv < +0,5 cm und P < 1 mm. Vorzeichen mit Totband ±0,5 cm.
+
+**Zählung.** 364 Station-Fenster an 94 Stationen (92 / 92 / 90 / 90 je Fenster):
+
+| | Fenster 24.→25. | 25.→26. | 26.→27. | 27.→28. | zusammen |
+|---|---|---|---|---|---|
+| Schneefall-Ereignisse | 9 | **60** | 1 | 0 | **70** (67 Stationen) |
+| trockene Station-Tage | 31 | 0 | 67 | 88 | **186** |
+| weder noch | | | | | 108 (44 mit +0,5 … +5 cm, 64 ohne Anstieg mit P ≥ 1 mm) |
+
+**Die 70 Ereignisse sind nicht unabhängig.** 60 von ihnen stammen aus einem einzigen Schneefall (25.→26.11.). Die Mindestzahl von fünf ist formal erreicht, getestet ist aber im Kern ein Schneefall mit zwei Nebentagen. Gegenprobe der Messung: an 91 Tiroler Station-Fenstern liegt Δv aus den Paaren im Median 0,1 cm neben dem gelieferten `hsd.h24`. Gegenprobe des Modells: Fenster 1, 17 Stationen mit Δv ≥ 3 cm: 8,5 cm frisch gebucht; §3p hatte 8,8 cm, paargewichtet.
+
+**Urteile (vom Skript gerechnet):**
+
+| Kriterium | Ergebnis | Urteil |
+|---|---|---|
+| (a) Modell-Neuschnee in Stationshöhe innerhalb Faktor 1,5 der Messung, in ≥ 2 von 3 Ereignissen | 24 von 70 (34 %); Median Modell / Messung 1,69 (Quartile 1,17 / 2,14); 43 über 1,5, 3 unter 1/1,5. Je Fenster: 0,80 (9 Ereignisse), 1,79 (60), 0,56 (1) | **nicht bestanden** |
+| (b) trockene Tage: Modelländerung und gemessene Änderung mit gleichem Vorzeichen auf ≥ 70 % | 174 von 186 (94 %); Median Modell −3,2 cm, Station −3,4 cm; daneben 11-mal Modell − / Station 0 und 1-mal Modell 0 / Station − | **bestanden** |
+| (c) kein Länder-Bias über ±30 % auf den Ereignissummen | AT **+114 %** (28 Ereignisse, Median 2,08), CH **+31 %** (42 Ereignisse, Median 1,40) | **nicht bestanden** |
+
+**Ereignisse aufgeteilt** (Mediane je Station-Fenster; „Summen-Bias“ = Σ Modell / Σ Messung − 1):
+
+| Gruppe | Ereignisse | gemessen Δv cm | Modell frisch cm | `hn24` cm | P Fusion mm (ohne F) | Modell / Messung | Summen-Bias | Modell Δm cm |
+|---|---|---|---|---|---|---|---|---|
+| AT | 28 | 15,2 | 32,4 | 29,8 | 13,4 | 2,08 | +114 % | +17,8 |
+| CH | 42 | 10,1 | 13,5 | 13,1 | 7,2 | 1,40 | +31 % | +3,8 |
+| 1 500–2 000 m | 3 | 10,1 | 15,8 | 15,1 | 8,5 | 1,57 | +52 % | +3,8 |
+| 2 000–2 500 m | 40 | 10,2 | 15,2 | 14,8 | 8,2 | 1,62 | +67 % | +5,0 |
+| 2 500–3 000 m | 25 | 15,2 | 26,0 | 24,0 | 13,1 | 1,78 | +73 % | +17,7 |
+| 3 000–3 500 m | 2 | 13,7 | 33,1 | 30,1 | 13,9 | 3,68 | +142 % | +18,2 |
+| Netz IMIS | 41 | 10,1 | 13,8 | 13,4 | 7,4 | 1,42 | +35 % | +3,8 |
+| Netz Tirol | 23 | 14,1 | 32,0 | 29,5 | 13,3 | 2,02 | +109 % | +17,3 |
+| Netze TAWES / Südtirol / SwissMetNet | 2 / 2 / 2 | 13,0 / 14,4 / 10,5 | 34,4 / 33,2 / 11,0 | | | 3,8 / 3,1 / 1,0 | | |
+
+**Trockene Tage aufgeteilt:** AT 61 Station-Tage, gleiches Vorzeichen 87 % (Station −2,3, Modell −3,1 cm); CH 125, 97 % (−3,9 / −3,4). Nach Höhe: 1 500 m 6 (100 %), 2 000 m 103 (96 %), 2 500 m 72 (93 %), 3 000 m 5 (40 %).
+
+**Lesart, ohne Eichung.** An den trockenen Tagen setzt sich die Decke im Modell in der richtigen Richtung und in der gemessenen Größe. Beim Schneefall bucht das Modell in Stationshöhe mehr Neuschnee, als die Station netto steigt: in Österreich rund doppelt so viel, in der Schweiz ein Drittel mehr. Mit dem gesetzten `hn24` statt des frisch gebuchten Schnees fallen 30 statt 24 der 70 Ereignisse in den Faktor 1,5, das Bild bleibt also gleich. Die gemessene Zunahme ist netto, die Setzung der älteren Decke an der Station steckt darin; die Station trennt Neuschnee und Setzung nicht (wie in §3p). Woher der Überschuss kommt (Niederschlag, Faktor, Dichte, Verfrachtung an der Station), beantwortet dieser Test nicht und soll er nicht beantworten.
+
+**Für die Anzeige der Schneehöhe auf dem Gletscher:** Auf dem Eis lässt sich die Schneehöhe nicht messen. Keine Station steht auf dem Gletscher, die Stationen stehen auf Fels oder Grat daneben, zwei Drittel der Paare unter der Zunge, fast keine über 3 000 m. Dieser Test prüft das Modell nur in Stationshöhe neben dem Eis, und dort ist der Neuschnee im Zeitraum zu hoch (AT × 2, CH × 1,3); nur die Setzung trifft die Richtung. Eine Schneehöhe auf dem Gletscher bleibt deshalb ein berechneter, nicht nachgemessener Wert. Aus diesem Test lässt sich keine Anzeige als verlässliche Zahl ableiten.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-187 | 60 der 70 Ereignisse stammen aus einem Schneefall (25.→26.11.); die Mindestzahl „fünf Ereignisse“ zählt Station-Fenster, nicht Schneefälle | ein Urteil (a)/(c), das nicht an einem Tag hängt · denselben eingefrorenen Test (neuer Hash, gleiche Regel) wiederholen, wenn die Ablage mindestens fünf getrennte Schneefalltage mit Ereignissen trägt, und die Ereignisse dann je Schneefalltag mit zählen |
+| V-GM-188 | Die Paare und die Fenster stehen an den Läufen 17 UTC; die letzten zwölf Stunden bis zum neuesten Lauf (28.11. 17 → 29.11. 05 UTC) und jeder Schneefall, der über die 17-UTC-Grenze fällt, werden geteilt | kein Ereignis fällt durch die Fenstergrenze · die Stationsslots `stn-<stunde>` der Ablage für die Messseite stündlich lesen (gleitendes 24-h-Maximum), das Modell bleibt an den Läufen; erst in einem neuen, vorher eingefrorenen Test |
+
+### 3s.1 GM-T2 — zweiter Blick: Teilmengen und die Neuschnee-Anzeige von heute (29.11., nur gelesen)
+
+Auftrag Jan 29.11.: derselbe Test für zwei Teilmengen und dazu ein neuer Vergleich. **Ein Test, keine Eichung:** kein Faktor, keine Dichte und keine Schwelle wird geändert, gefittet oder vorgeschlagen; Modell und Schalter bleiben unverändert.
+
+**Dateien in `audit/gletscher-schneemodell/gmt/`.** Von GM-T unverändert kopiert und committet (`ef502fd2`): `fetch.mjs`, `freeze.mjs`, `score.mjs`, `report.json`. Neu:
+- `freeze2.mjs` → `freeze2.json`, sha256 (LF) **`48115f53f6c4a214da7dee4f960913b686ccd2f768c75141e8800b66acbfcebf`**, eingefroren 29.11. 17:43 UTC vor jedem Wert der Teilmengen.
+- `extract2.mjs` → `pairs2.json`: 1 844 Paar-Fenster mit allen Eingängen der Rechnung; aus den Dateien, die `fetch.mjs` an festen Commits geholt hat.
+- `score2.mjs` → `report2.json`.
+
+Die Urteile lassen sich aus dem Repo allein neu rechnen: `node audit/gletscher-schneemodell/gmt/score2.mjs audit/gletscher-schneemodell/gmt`. Die Skripte `freeze.mjs` und `freeze2.mjs` nicht erneut laufen lassen, sonst ändern sich Zeitstempel und Hash.
+
+**Was eingefroren ist (Kurzfassung von `freeze2.json`):**
+- Zeitraum, Ereignisse und trockene Tage wie in GM-T. Die Einstufung der Station-Fenster ist als Liste aus `report.json` übernommen (70 Ereignisse, 186 trockene Tage). Eine Teilmenge nimmt nur Paare weg; ein Station-Fenster ohne Paar in der Teilmenge fällt heraus.
+- **S1:** nur Paare mit `at = inside`, also Station zwischen Zunge und Oberkante.
+- **S2:** nur Stationen mit `pos500` < +30 m, die Regel von F1 (`audit/fusion-15.md` A.2). Quelle ist `station-terrain.json` (GLO-30, Build `20261120-1`, 28.11.; Hash in `freeze2.json`). Ergebnis: 71 von 94 Stationen. Draußen bleiben 19 als Grat/Gipfel und 4 ohne Gelände.
+- **C:** der Neuschnee, den die Seite heute zeigt. Das ist Σ `sn` aus `melt/wx` in mm Wasserwert, ohne Länderfaktor, mit derselben Kette der Läufe, denselben Höhen und denselben Antriebs-Besitzern wie die Schneedecke. Er wird linear zwischen den Höhen auf Stationshöhe gebracht (geklemmt) und mit 96 kg/m³ in cm umgerechnet. Die Seite zeigt für Gletscher ohne eigenen Antrieb keinen Neuschnee (`glacierSnowView.ts`: `f ≠ own` ⇒ „neighbour“). Deshalb rechnen die C-Zellen nur mit Paaren mit `f = own`, und die Schneedecke steht dort auf denselben Paaren daneben. Kriterium (b) gilt für C nicht, denn C setzt sich nicht.
+- Kriterien (a)–(c) wie in GM-T. Die Mindestzahl ist hier **10 Ereignisse je Zelle und je Land**; darunter heißt die Zelle „zu dünn“ und bekommt kein Urteil.
+
+**Gegenprobe:** die Zelle „Schneedecke · alle“ ergibt genau die Zahlen von GM-T: 24/70 · 174/186 · AT +114 % · CH +31 %.
+
+**Zellen (Urteile vom Skript):**
+
+| Zelle | Paare | Station-Fenster | Ereignisse (Stationen; davon 25.→26.11.) | (a) innerhalb × 1,5 · Median Modell / Messung · über / unter | (b) gleiches Vorzeichen | (c) AT Σ-Bias | (c) CH Σ-Bias | (a) · (b) · (c) |
+|---|---|---|---|---|---|---|---|---|
+| Schneedecke · alle | 1 844 | 364 | 70 (67; 60) | 24/70 = 34 % · 1,69 · 43 / 3 | 174/186 = 94 % | +114 % (28) | +31 % (42) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · S1 | 476 | 164 | 26 (26; 23) | 11/26 = 42 % · 1,56 · 14 / 1 | 78/84 = 93 % | +133 % (8, **zu dünn**) | +25 % (18) | nicht bestanden · bestanden · bestanden, nur CH |
+| Schneedecke · S2 | 1 512 | 280 | 50 (47; 41) | 17/50 = 34 % · 1,73 · 30 / 3 | 130/138 = 94 % | +114 % (19) | +35 % (31) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · S1∩S2 | 436 | 136 | 20 (20; 17) | 7/20 = 35 % · 1,64 · 12 / 1 | 65/68 = 96 % | +125 % (6, **zu dünn**) | +31 % (14) | nicht bestanden · bestanden · nicht bestanden |
+| Schneedecke · alle · eigener Antrieb | 1 088 | 296 | 54 (52; 45) | 19/54 = 35 % · 1,66 · 32 / 3 | – | +115 % (23) | +20 % (31) | nicht bestanden · – · nicht bestanden |
+| **C · alle** | 1 088 | 296 | 54 (52; 45) | 33/54 = 61 % · 0,81 · 3 / 18 | – | **−7 %** (23) | **−33 %** (31) | nicht bestanden · – · nicht bestanden |
+| Schneedecke · S1 · eigener Antrieb | 368 | 140 | 21 (21; 19) | 9/21 = 43 % · 1,54 · 11 / 1 | – | +132 % (8, **zu dünn**) | +16 % (13) | nicht bestanden · – · bestanden, nur CH |
+| **C · S1** | 368 | 140 | 21 (21; 19) | 13/21 = 62 % · 0,80 · 1 / 7 | – | 0 % (8, **zu dünn**) | −35 % (13) | nicht bestanden · – · nicht bestanden |
+
+**Zu dünn:** Keine Zelle hat insgesamt weniger als 10 Ereignisse; die kleinste ist S1∩S2 mit 20. Zu dünn ist Österreich in S1 (8), in S1∩S2 (6) und in beiden S1-Zellen mit eigenem Antrieb (je 8). Das „bestanden“ für (c) in S1 trägt deshalb allein die Schweiz. Jede Zelle erbt die Schwäche von GM-T: 77–89 % ihrer Ereignisse stammen aus dem einen Schneefall vom 25.→26.11. (V-GM-187).
+
+**Treffer je Land, auf denselben Paaren (eigener Antrieb, alle):**
+- Österreich: Schneedecke 0 von 23 innerhalb × 1,5, C 18 von 23.
+- Schweiz: Schneedecke 19 von 31, C 15 von 31.
+
+**Antworten.**
+- **Überschuss in der Höhenspanne (S1):** Er wird kleiner, aber nur wenig. Der Median sinkt von 1,69 auf 1,56, der Anteil innerhalb × 1,5 steigt von 34 auf 42 %, der Schweizer Σ-Bias sinkt von +31 auf +25 %. Österreich bleibt bei +133 % und ist zu dünn. Ohne Gratstationen (S2) ändert sich nichts (1,73), S1∩S2 liegt bei 1,64. (a) besteht in keiner Teilmenge.
+- **C gegen die Schneedecke:** Im Ganzen liegt C näher. Der Median ist 0,81 statt 1,66, also 19 statt 66 % neben 1; innerhalb × 1,5 liegen 61 statt 35 %. Nach Ländern ist das Bild geteilt:
+  - Österreich: C liegt viel näher, −7 % statt +115 %; der Betrag des Bias sinkt um 108 Prozentpunkte.
+  - Schweiz: C liegt weiter weg, −33 % statt +20 %, also 13 Punkte mehr Betrag. C bleibt dort unter der Messung.
+  - In S1 dasselbe: Schweiz −35 % gegen +16 %; Österreich zu dünn (0 % gegen +132 %).
+
+**Was das nicht sagt:** Woher der Unterschied kommt, sagt dieser Test nicht. Die Messung ist netto; Setzung, Verfrachtung und Dichte an der Station sind darin nicht getrennt. Daraus wird nichts geändert und nichts vorgeschlagen.
+
+**Abweichung von der Seite:** Die Seite zeigt Tagessummen aus einem einzigen Lauf. C kettet die Stunden so, wie die Schneedecke sie nachspielt. Der Unterschied ist nicht gemessen.
+
+### 3s.2 GM-T3 — dritter Blick nach zehn Tagen Ablage: Schneedecke und Temperatur von buscosun Fusion 15 (04.12., nur gelesen)
+
+Frage Jan 04.12.: wie gut buscosun Fusion 15 am Gletscher-Monitor und das Schneemodell sind, nachdem die Ablage einige Tage mehr trägt. **Ein Test, keine Eichung:** nichts wird geändert, gefittet oder vorgeschlagen.
+
+**Eingefroren vor dem ersten Wert:** `audit/gletscher-schneemodell/gmt3/freeze3.json`, sha256 (LF) **`2cedc07fed146258dd8d4628aa3ff14496f1eee5094b27fff921848bc6214f86`**. Urteile rechnet `score3.mjs` (prüft den Hash), Bericht `report3.json`. Daten: `buscosun-archiv` `16f5a47a` (30 Paarläufe, 258 Stationsstunden), `buscosun-data` `acf2970a` (34 Wetterläufe ab 24.11. 17 UTC, Zeilen `snowpack/2026120117.json`); jede Datei gegen den Blob-Hash geprüft, Holer `fetch.mjs` im Scratchpad der Sitzung (Listen aus den lokalen Klonen, die API war am Stundenlimit).
+
+**Was im veröffentlichten Gletscherlauf galt** (gelesen aus `engine` und `call` von `melt/wx/<lauf>.json`):
+
+| Läufe | Stand |
+|---|---|
+| bis 29.11. 05 UTC | buscosun Fusion 14, Stationsmember ohne Höhenprüfung, ohne Messungen |
+| 29.11. 17 UTC | Fusion 15, noch ohne Höhenprüfung (kein Paarlauf) |
+| 29.11. 23 UTC – 30.11. 11 UTC | Fusion 15, Höhenprüfung, ohne Messungen (kein Paarlauf) |
+| ab 30.11. 16 UTC | **Fusion 15, Höhenprüfung, Messungen `obs/v1` + `obs/v1m`** (GW2, §138) |
+
+**Teil S — Schneedecke (Regel von GM-T unverändert, mehr Fenster).** Fenster: gierige Kette von 24-h-Fenstern zwischen zwei Paarläufen im Abstand von genau 24 h. Das sind die vier von GM-T und neu 30.11. 23 → 01.12. 23, 02.12. 11 → 03.12. 11, 03.12. 11 → 04.12. 11 UTC. Die Lücken (28.11. 17 → 30.11. 23, 01.12. 23 → 02.12. 11) haben keinen Paarlauf im Abstand von 24 h. Gegenprobe: Die Stationsslots zeigen dort an keiner der 92 Stationen einen Anstieg ≥ 5 cm. **Gegenprobe der Zeilen:** die vier GM-T-Fenster mit den Zeilen vom 01.12. ergeben genau GM-T (24/70 · 174/186 · AT +114 % · CH +31 %).
+
+| Zelle | Station-Fenster | Ereignisse (Schneefalltage) | (a) | (b) trockene Tage | (c) |
+|---|---|---|---|---|---|
+| alle | 634 | 71 (2) | 24/71 = 34 %, Median 1,69 — nicht bestanden | 354/418 = 85 % — bestanden | AT +114 % (28), CH +29 % (43) — nicht bestanden |
+| GM-T-Fenster | 364 | 70 (2) | wie GM-T | 174/186 = 94 % | wie GM-T |
+| **neue Fenster** | 270 | **1** (0) | zu dünn | **180/232 = 78 %** — bestanden | zu dünn |
+| C · neue Fenster · eigener Antrieb | 221 | 0 | zu dünn | – | zu dünn |
+
+**Seit dem 28.11. hat es an den Stationen nicht geschneit.** Über den Neuschnee lernt dieser Blick nichts Neues: V-GM-187 bleibt offen, die Ablage trägt weiterhin zwei Schneefalltage, und 85 % der Ereignisse stammen aus dem 25.→26.11. Neu ist nur die Setzung in einer langen trockenen Kaltphase. Das Vorzeichen stimmt weiter (78 %). Die 52 Abweichungen sind alle „Modell setzt sich, Station bleibt gleich“. Im Median setzt sich das Modell um −2,3 cm je Tag, die Station um −1,3 cm (GM-T: −3,2 / −3,4).
+
+**Teil T — Temperatur von buscosun Fusion an den Schneestationen neben dem Gletscher.** Paare mit `ta` (Station innerhalb der Höhensäule ihres Gletschers; 61–62 Stationen, davon 41 IMIS, 16 Tirol), Prognose = veröffentlichte Wetterzeile in Stationshöhe, Wahrheit = Stationsslot zur Gültigkeitsstunde, Vergleich = Persistenz (Messung zur Laufstunde, gleiche Tageszeit). +0 h ist im neuen Stand nicht unabhängig (Anker), es wird nur berichtet.
+
+| Stand | Vorlauf | Einheiten | MAE Fusion | Bias Fusion | MAE Persistenz | ΔMAE (90 %) | Urteil |
+|---|---|---|---|---|---|---|---|
+| Fusion 14, ungeprüft (26.–29.11.) | +0 h | 611 | 4,52 | −4,09 | – | – | – |
+| | +24 h | 607 | 4,85 | −4,53 | 3,95 | +0,91 (+0,23 … +1,57) | schlechter als Persistenz |
+| | +48 h | 605 | 5,47 | −5,27 | 4,76 | +0,71 (−0,04 … +1,44) | nicht unterscheidbar |
+| **Fusion 15, geprüft + Messungen (30.11.–04.12.)** | +0 h | 721 | 1,41 | −0,51 | – | – | – (Anker) |
+| | +24 h | 593 | **1,94** | −1,13 | 1,94 | +0,00 (−0,16 … +0,17) | nicht unterscheidbar |
+| | +48 h | 475 | **3,91** | **−3,87** | 2,43 | +1,48 (+1,22 … +1,72) | **schlechter als Persistenz** |
+
+Die beiden Zeiträume haben verschiedenes Wetter. Der Sprung von 4,85 auf 1,94 K bei +24 h ist deshalb kein sauberer A/B-Vergleich. Er passt aber zu GW (§9: −1,64 K allein aus der Höhenprüfung, +24 h 1,98 K).
+
+**Beschreibend, nach dem Urteil** (`lead3.mjs`, dieselben Paare; die eigene Interpolation trifft `ta.f` bei +24 h an 3 138 Werten auf ≤ 0,1 K):
+
+| Vorlauf | 0–5 | 6–11 | 12–17 | 18–23 | 24–29 | 30–35 | 36–41 | 42–47 h |
+|---|---|---|---|---|---|---|---|---|
+| Fusion 15 · Bias K | −0,65 | −1,20 | −1,48 | −1,52 | −1,58 | −1,70 | −1,68 | **−2,50** |
+| Fusion 15 · MAE K | 1,65 | 2,03 | 2,20 | 2,17 | 2,18 | 2,27 | 2,25 | 2,83 |
+| Fusion 14 · Bias K | −4,46 | −4,63 | −4,70 | −4,71 | −5,10 | −5,07 | −4,68 | −4,76 |
+
+Einzelstunden bei Fusion 15: 44 h −1,7, 45 h −2,1, 46 h −3,1, 47 h −3,5, 48 h (Paare) −3,9 K. Der Kältefehler wächst in den ersten Stunden auf −1,5 K und bleibt dort bis 41 h. In den letzten sechs Stunden der veröffentlichten 48 h springt er dann. AT und CH sind gleich (+48 h −4,0 / −3,8 K); Tirol −4,4, IMIS −3,8 K; 2 000–2 500 m −4,2, 2 500–3 000 m −3,6 K. Ein Zeitraum, eine Lage (trocken, stabil, ab 02.12. Persistenz 0,8–1,3 K): wie viel davon die Lage ist, sagt dieser Blick nicht. GW hatte mit einem einzigen Start dasselbe Bild (+48 h 3,7–4,4 K zu kalt).
+
+Die Säulen-Varianten des Schattens `GLACIER_COLUMN` (beschreibend, Fusion 15, +24 h): `fr` −0,12 K (−0,24 … +0,02), `g` +0,23 K (−0,01 … +0,47) gegen die veröffentlichte Zeile — keine trägt.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-189 | Die Temperatur von buscosun Fusion 15 an den Stationen neben dem Gletscher wird zum Ende der 48 veröffentlichten Stunden plötzlich kälter (Bias −1,7 K bis 41 h, −3,5 K bei 47 h, −3,9 K bei 48 h); bei +48 h ist sie schlechter als die Persistenz | „Wetter am Gletscher“ Tag 2 und alles, was dahinter liegt (Schmelzindex, 0-°C-Grenze, Schneefallgrenze), wäre sonst zu kalt · die Stunden 36–60 je Quelle/Stufe des Cubes zerlegen (wo endet ICON-D2 relativ zur Laufstunde, welche Stufe übernimmt) und gegen die Stationen derselben Läufe stellen; nur messen, buscosun Fusion nicht ändern |
+| V-GM-190 | In der trockenen Kaltphase 30.11.–04.12. setzt sich die Modelldecke an 52 von 232 Station-Tagen, an denen die Station gleich bleibt; Median −2,3 gegen −1,3 cm je Tag | die angezeigte Schneehöhe sinkt in langen Hochdrucklagen schneller als gemessen · über mehr trockene Tage zählen, ob es an Höhe, Alter der Decke oder Temperatur hängt; erst danach über die Setzung reden |
+| V-GM-191 | Der Neuschnee ist seit GM-T nicht neu geprüft: seit dem 28.11. schneite es an keiner der Stationen ≥ 5 cm | V-GM-187 bleibt offen · denselben eingefrorenen Test nach den nächsten Schneefällen wiederholen (`gmt3/freeze3.mjs` mit neuem Hash, `score3.mjs`) |
+
+### 3s.3 GM-T4 — die Schatten-Schneedecke ohne Faktor gegen die Stationen (05.12., nur gelesen)
+
+Auftrag Jan 05.12.: „Modell ohne Faktor sieht eigentlich sehr gut aus — eine Prüfung, was vorhergesagt wurde am Modell ohne Faktor und was eingetroffen ist.“ Ein Test, keine Eichung: kein Faktor, keine Dichte, kein Schalter wird geändert oder vorgeschlagen; buscosun Fusion und der Producer werden nur gelesen. Regel vor der Wertung eingefroren: `gmt4/freeze4.json`, sha256 `6ab7443e6817c7220497161a40231b4d4a2b78e53aabce6696d720cb283132f4`; Verdikte aus `gmt4/score4.mjs`, Bericht `gmt4/report4.json`.
+
+**Aufbau.** Die Schneedecke wird nachgerechnet (`gmt4/replay4.mjs`): derselbe Kern (`stepLevel`, `normalizeLevel` am HEAD), dieselbe Stundenfolge wie im Producer (jede Stunde aus dem jüngsten Wetterlauf davor, höchstens 18 h, sonst Lücke), Antrieb aus den veröffentlichten Wetterzeilen `melt/wx/<lauf>/<region>.json` (Temperatur und fester Niederschlag je Höhe, Strahlung = klarer Himmel × Wolkenfaktor). Der Faktor ist der einzige Schalter. 957 Gletscher mit eigenem Antrieb in allen 39 Läufen 23.11. 23 UTC … 05.12. 05 UTC.
+- **Probe vor dem Einfrieren:** derselbe Nachbau mit dem Faktor des Betriebs, vom echten Startzustand (Daten-Repo `4ae73e46`), trifft die veröffentlichten Zeilen (31 581 Werte, 11 Läufe) und die Paarwerte `m` / `fm` (9 029 / 8 750) **zu 100 % auf 1 cm** (p1 −0,2, p99 +0,1 cm).
+- **Falle (im Nachbau, nicht im Betrieb):** seit GW-2/3 liegen in einzelnen Laufordnern Variantendateien `var-<region>.json` (29.11. 23 UTC, 30.11. 11 UTC). Wer alle Dateien eines Laufordners liest, überschreibt die veröffentlichte Antwort mit der Schattenvariante — im ersten Nachbau +19 cm an jedem Gletscher. Nur `at-*`, `ch-*`, `de*.json` lesen.
+- **Startzustände:** A (Faktor des Betriebs) und B (Faktor 1, Tabellenkopie mit F = 1, Dichte 96 kg/m³ unverändert) beide neu gebaut mit `snowpack-seed.mjs` aus dem Cache vom 23.11. (`gm3c-snowpack\seed`), Wetterläufe für die Höhenverschiebung aus dem Git-Verlauf des Daten-Repos, Katalog und Hypsometrie `20261120-1` von R2. Der neu gebaute A weicht vom echten Startzustand im Median um −1 cm ab (p1 −11, p99 +2,5 cm; das Schweizer Tagesgitter im Cache wurde am 25.11. neu geschrieben). A und B unterscheiden sich nur im Faktor.
+
+**Ergebnis** (77 Stationen, 2 382 Einheiten Station × Paarlauf, 32 Paarläufe 24.11. 17 UTC … 05.12. 05 UTC; Modell auf Stationshöhe wie in den Paaren; Fehler = Modell − Station):
+
+| Zelle | Station (Median) | A mit Faktor | B ohne Faktor | MAE A / B | ΔMAE B − A [90 %] | Verdikt |
+|---|---|---|---|---|---|---|
+| L Schneehöhe · alle | 45 cm | 98 cm (Bias +54) | 53 cm (Bias +5) | 54,8 / 18,0 cm | −36,8 [−41,7, −32,1] | ohne Faktor näher |
+| L · Österreich (25 Stationen) | 43 cm | 105 cm | 48 cm | 63,6 / 18,3 | −45,3 [−54,1, −35,9] | ohne Faktor näher |
+| L · Schweiz (52) | 47 cm | 95 cm | 56 cm | 50,7 / 17,8 | −32,9 [−38,1, −27,6] | ohne Faktor näher |
+| D Änderung seit dem ersten Lauf der Station · alle | −1,2 cm | −0,7 | −0,7 | 6,3 / 5,9 | −0,4 [−0,8, 0,0] | nicht unterscheidbar |
+| D · Österreich | +6,9 cm | +8,3 | +4,2 | 5,6 / 5,4 | −0,1 [−1,1, 0,7] | nicht unterscheidbar |
+| D · Schweiz | −4,2 cm | −3,0 | −2,7 | 6,7 / 6,2 | −0,5 [−0,8, −0,1] | ohne Faktor näher |
+| F vorhergesagte Änderung +24 h · alle | −0,5 cm | −1,1 | −1,0 | 2,3 / 2,2 (Persistenz 3,3) | −0,1 [−0,2, 0,0] | nicht unterscheidbar; beide schlagen die Persistenz |
+| F +48 h · alle | −1,6 cm | −2,1 | −1,9 | 3,0 / 3,0 (Persistenz 4,8) | −0,0 [−0,2, 0,1] | nicht unterscheidbar; beide schlagen die Persistenz |
+
+Je Land bei +24 und +48 h dasselbe Bild (alle „nicht unterscheidbar“, alle schlagen die Persistenz). Beschreibend: nur die 18 Stationen innerhalb der Höhenspanne ihres Gletschers (`at = inside`) — B Bias +0,2 cm, A +50,5 cm; nach Band 2 000–2 500 m Station 40 / B 55 / A 96 cm, 2 500–3 000 m 51 / 50 / 99 cm, über 3 000 m (3 Stationen, dünn) 38 / 69 / 143 cm. Der Abstand bleibt über den ganzen Zeitraum gleich (Bias B +2,5 … +6,4 cm je Lauf, A +49 … +57 cm). SNOWGRID an 337 österreichischen Gletschern (Medianhöhe, Lauf 05 UTC, Analyse, kein Messwert): B 55–65 cm gegen SNOWGRID 46–70 cm (MAE 10–18 cm), A 115–133 cm (MAE 48–74 cm).
+
+Befunde:
+- **Die Höhe der Schneedecke trifft ohne Faktor die Stationen** (+5 cm, mit Faktor +54 cm) — in beiden Ländern, an jedem Tag, und SNOWGRID ebenso. Der Abstand stammt fast ganz aus dem Startzustand: die Analysen seit 1.10. × Faktor (M-4, §3f: ohne Faktor −3 cm an 223 Stationen).
+- **Was danach geschah, unterscheiden die Stationen nicht:** Änderung seit 24.11. und die vorhergesagte Änderung über 24 und 48 h sind mit und ohne Faktor gleich gut, und beide besser als „bleibt, wie es ist“. Der Zeitraum ist fast ganz trocken; der eine Schneefall (25./26.11.) hebt in Österreich die Stationen um 6,9 cm, A um 8,3, B um 4,2 cm. Der Neuschnee selbst steht in GM-T3 (Maß C ohne Faktor: Österreich 0,89-fach, Schweiz 0,65-fach der Station, ein Schneefalltag).
+- **Über das Eis sagt der Test nichts:** die Stationen stehen auf Fels oder Grat. Der Faktor steht für die Winterbilanz auf dem Gletscher (mit Verwehung und Lawinen), geeicht an 44 Gletschern; dass er an Stationen doppelt so viel Schnee gibt, war gewollt (§3f, V-GM-33). Dieser Test zeigt, dass der Faktor ab dem ersten Tag auf jeden Schneefall angewandt die Decke dort verdoppelt, wo gemessen wird.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-192 | Ohne Faktor trifft die Schatten-Schneedecke die Stationen (Bias +5 cm, MAE 18 cm) und SNOWGRID; mit Faktor liegt sie doppelt so hoch (+54 cm) | eine Schneehöhe, die man an jeder Station und an SNOWGRID nachprüfen kann · die Rechnung ohne Faktor als zweite Spalte im Schattenprodukt mitschreiben (nur auf Jans Wort), den Faktor nur dort, wo eine Winterbilanz auf dem Eis gemeint ist |
+| V-GM-193 | Die Änderung der Decke und ihre Vorhersage über 24/48 h sind mit und ohne Faktor gleich gut und schlagen die Persistenz — in einer fast trockenen Zeit | der Faktor entscheidet über die Höhe, nicht über den Verlauf · denselben eingefrorenen Test nach den nächsten Schneefällen wiederholen, dann trägt die Änderung (`freeze4.mjs` mit neuem Hash) |
+| V-GM-194 | Der Nachbau `gmt4/replay4.mjs` rechnet die veröffentlichte Kette auf 1 cm nach; ein Laufordner trägt seit GW-2/3 Variantendateien `var-*.json`, die ein Leser des Ordners nicht greifen darf | jede Variante der Schneedecke (Faktor, Dichte, Setzung) lässt sich nachträglich an denselben Läufen messen, ohne den Runner · in ein Werkzeug unter `scripts/glacier/` heben, mit der Regionsliste aus dem Tagesdokument statt aus dem Ordner |
+
+### 3s.4 GM-T5 — Wind, Böen, Niederschlag und Schneefallgrenze am Gletscher gegen die Stationen (05.12., nur gelesen)
+
+Auftrag Jan 05.12.: „Könnten wir das nachmessen? Wind, Böen, Niederschlag und Schneefallgrenze am Gletscher“ — „ja starte“. Ein Test, keine Eichung; buscosun Fusion und der Producer werden nur gelesen. Regel vor der Wertung eingefroren: `gmt5/freeze5.json`, sha256 `9f62ba2dc7d0aa3d6778b0f50c6d989e50534cd819f570ff88f699793bffedb0`; Verdikte aus `gmt5/score5.mjs`, Bericht `gmt5/report5.json`.
+
+**Aufbau.** Vorhersage: die veröffentlichten Wetterzeilen `melt/wx/<lauf>/<region>.json` (nur Regionsdateien), 36 Läufe 24.11. 17 UTC … 05.12. 05 UTC — Wind `w` und Böe `g` in km/h, je Stunde EIN Wert (Wind der freien Höhe in der Medianhöhe, Regel `free-height`), Schneefallgrenze `slo` bzw. `sl`. Messung: die Stationen der Zuordnung `stn/map/20261120-1.81.json` (Blob `987b8b74…`) je Größe, Stundendateien `stn-<stunde>.json.gz` (247 Stunden), Wind `ff` und Böe `fx` von m/s in km/h. Einheit Station × Lauf × Vorlauf, Vorhersage = Median über die Gletscher der Station. Gewertet: buscosun Fusion 15 mit Höhenprüfung und Messungen (Läufe ab 30.11. 16 UTC), +24 und +47 h (die Dateien tragen 48 Stunden) gegen die Persistenz.
+
+**Wind** (112 Stationen; gemessen im Mittel 6 km/h — eine ruhige Hochdruckzeit, nur 2 Stunden ≥ 50 km/h):
+
+| Vorlauf | Einheiten | Fehler Fusion | Abweichung | Persistenz | ΔMAE [90 %] | Urteil |
+|---|---|---|---|---|---|---|
+| +0 h (nur Tirol, Südtirol, IMIS) | 1 308 | 5,0 km/h | +2,5 | – | – | nicht gewertet |
+| +24 h | 1 190 | 5,3 km/h | +2,8 | 4,7 | +0,6 [+0,1, +1,1] | **schlechter als die Persistenz** |
+| · Österreich (30) / Schweiz (76) | 311 / 815 | 5,7 / 5,1 | +3,7 / +2,4 | 5,7 / 4,1 | +0,1 / +0,9 | nicht unterscheidbar / schlechter |
+| +47 h | 855 | 5,2 km/h | +2,3 | 4,8 | +0,4 [−0,0, +0,9] | nicht unterscheidbar |
+
+**Böen** (dieselben Stationen; gemessen im Mittel 10–11 km/h, keine Stunde ≥ 80 km/h):
+
+| Vorlauf | Einheiten | Fehler Fusion | Abweichung | Persistenz | ΔMAE [90 %] | Urteil |
+|---|---|---|---|---|---|---|
+| +24 h | 1 190 | 5,8 km/h | +3,0 | 6,0 | −0,2 [−0,7, +0,3] | nicht unterscheidbar |
+| · Österreich / Schweiz | 311 / 815 | 5,3 / 5,9 | +2,0 / +3,2 | 7,4 / 5,3 | −2,1 [−3,1, −1,2] / +0,5 | **schlägt die Persistenz** / nicht unterscheidbar |
+| +47 h | 854 | 9,1 km/h | +7,8 | 6,1 | +3,0 [+2,2, +3,7] | **schlechter als die Persistenz** |
+
+Beschreibend: Netze mit freier Lage (TAWES, SwissMetNet) messen mehr als das Modell (Abweichung −2,9 / −1,6 km/h), IMIS und Tirol weniger (+2,5 / +3,3). **Die letzte Stunde der Datei springt:** Wind +36 h Fehler 4,8 / Abweichung +1,5, +47 h 5,2 / +2,3; Böe +36 h 7,1 / +5,3, +47 h 9,1 / +7,8; unter buscosun Fusion 14 (bis 29.11.) Wind +36 h −0,3, +47 h **+12,1 km/h**. Dasselbe Muster wie bei der Temperatur (V-GM-189). Fusion 14 vorher (+24 h): Wind 6,7, Böe 9,8 km/h — anderer Zeitraum, nicht vergleichbar.
+
+**Niederschlag — nicht gewertet.** ~~Die Zuordnung nennt für 104 Gletscher eine Niederschlagsstation (27 Stationen); in den 108 Stundendateien 01.–05.12. trägt keine dieser Stationen einen Niederschlagswert.~~ **Berichtigung 05.12. (am selben Tag, nur gelesen): falsch — ein Fehler meiner Zählung, nicht des Producers.** Die Summen stehen im Slot-Eintrag neben `v` als eigene Felder (`rr1h`, `rr6h`, `rr24h` je `{ mm, n, of, complete }`, Vertrag `glacierStationContract.ts` Z. 146/241, Producer `stations.mjs` Z. 160–172 für Südtirol, TAWES/SwissMetNet über `obs/v1`); gesucht hatte ich unter `v`. An den 27 zugeordneten Stationen stehen in 87 Stundendateien 01.–05.12. 1 894 Werte `rr1h`, 1 660 `rr24h`, 435 `rr6h`. Der Satz `P` in `freeze5.json` beruht auf demselben Fehler; Niederschlag ist in GM-T5 nicht gewertet und braucht eine eigene eingefrorene Regel.
+
+**Ursache des Sprungs in der letzten Stunde (V-GM-196), beschreibend nach den Verdikten** (`gmt5/seam5.mjs`). Jeder Gletscherlauf nimmt den t1-Cube von 2 h vor der Laufstunde (10 der 15 Läufe ab 30.11.; 1 mit 4 h, 4 mit 5 h — Feld `cube.t1` im Tagesdokument). Die Stufe t1 reicht stündlich bis +48 h IHRES Laufs (`src/point/cubeFormat.ts`, `TIER_BANDS`), endet also bei Gletscherstunde 46 (bzw. 43/44). Die Stufe t2 beginnt bei +51 h, dreistündlich, 0,10°, ohne ICON-D2 (ICON-EU, ICON-EU-EPS, ICON-CH2-EPS, MOSMIX-L); die Naht wird nie geglättet (`cubeSource.ts`), die Gletscherreihe füllt die Stunden dazwischen linear auf den ersten t2-Schritt (`fillShortGaps`). Ausgerichtet auf den letzten t1-Schritt (0 = letzte t1-Stunde) — Abweichung Vorhersage − Station:
+
+| | t1, Stunden −10 … −1 (ohne die Dreierstunden) | Dreierstunden −3/−6/−9 in t1 | 0 (letzte t1-Stunde, Dreierstunde) | +1 | +2 … +4 |
+|---|---|---|---|---|---|
+| Temperatur, Fusion 15 | −1,1 … −1,4 K | −2,5 … −2,6 K | −2,9 | −3,3 | −3,5 … −4,6 K |
+| Temperatur, Fusion 14 | −2,7 … −3,1 K | −3,7 … −3,9 K | −3,9 | −4,2 | −4,0 … −5,5 K |
+| Wind, Fusion 15 | +1,1 … +2,5 km/h | wie die übrigen | +0,9 | +1,8 | +3,8 … +4,5 |
+| Wind, Fusion 14 | +0,1 … +0,8 km/h | wie die übrigen | +0,2 | **+8,3** | +2 … +11 (springt) |
+| Böe, Fusion 15 | +4,6 … +5,7 km/h | +6,8 … +7,3 | +6,8 | +7,7 | +5,8 … +6,6 |
+
+Befund: **Der Fehler ändert sich genau an der Naht t1 → t2, nicht an einer festen Gletscherstunde.** Nach dem letzten t1-Schritt ist die Temperatur 2–3 K kälter, der Wind 2–3 km/h stärker; bei Fusion 15 und 14 gleich. Dass die letzte Stunde der Datei springt, liegt daran, dass der t1-Cube älter ist als der Gletscherlauf: die 48 Stunden reichen 1–4 Stunden über t1 hinaus. Daneben, unabhängig davon, der Dreistundenzahn in t1 (Temperatur −1,2 K an Stunden, deren t1-Vorlauf durch 3 teilbar ist; die Böe +1,5 … +2 km/h) — dieselbe Erscheinung wie der Zahn nach Tageszeit (§3s.2), vermutlich die dreistündlichen Diversitätsquellen IFS/AIFS. Nicht gemessen: ob t2 an diesen Stationen auch über +51 h hinaus so kalt bleibt (die Dateien enden bei 48 h).
+
+**Schneefallgrenze** (Teil S, dick genug nach der Regel: 19 nasse Region-Fenster an 3 Tagen 24.–26.11., 115 Einheiten, 71 Stationen): richtig 66 % [60, 72] gegen die häufigere Klasse 66 % → **nicht unterscheidbar**. Die Tafel zeigt, warum: Treffer 76, verpasst 0, „Schnee“ vorhergesagt ohne Anstieg 39, richtig „kein Schnee“ 0. Die vorhergesagte Grenze lag im Median bei 1 250 / 1 145 / 655 m, die Stationen bei rund 2 450 m — das Modell sagte an jeder Station Schnee, und das ist bei dieser Lage richtig. Die 39 Fälle ohne Anstieg sind Stationen ohne Niederschlag, nicht Regen. **Der Test prüft die Grenze nur, wenn sie in der Höhe der Stationen liegt**; die eingefrorene Regel verlangt das nicht. Nicht nachträglich geändert.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-195 | Wind und Böen von buscosun Fusion 15 am Gletscher sind nach 24 h nicht besser als „wie jetzt“ (Wind +24 h schlechter, Böe Österreich besser); das Modell liegt 2–3 km/h über den Stationen; geprüft nur in ruhigem Wetter (keine Stunde mit Sturm) | ehrlicher Satz an Wind und Böe in der Gletscher-Anzeige statt eines stillen Werts · denselben eingefrorenen Test nach einer Föhn- oder Sturmlage wiederholen (`freeze5.mjs` mit neuem Hash) und dann Starkwind als eigene Zelle werten |
+| V-GM-196 | Die letzten 1–4 Stunden der Wetterzeile liegen hinter dem Ende von t1 und laufen auf die Stufe t2 zu: Temperatur 2–3 K kälter, Wind 2–3 km/h stärker (Fusion 14: Wind +8 km/h in der ersten Stunde danach); Ursache von V-GM-189 | der Tag 2 der Gletscher-Anzeige endet mit Werten einer anderen, gröberen Stufe · Möglichkeiten, keine gebaut: (a) im Gletscher-Producer die Stunden nach dem letzten t1-Schritt als „Naht“ kennzeichnen oder nicht zeigen, (b) den Gletscherlauf an den t1-Cube binden (Lauf erst, wenn der Cube derselben Stunde da ist), (c) messen, warum t2 an Bergstationen so viel kälter ist (Stufe t2 und ihre Höhe der Modellfläche); (b) und (c) berühren buscosun Fusion bzw. die Cron-Zeiten — nur mit Jans Wort |
+| V-GM-197 | ~~Die Stundendateien tragen keinen Niederschlagswert~~ **zurückgenommen 05.12.:** ein Fehler meiner Zählung (gesucht unter `v`, die Summen stehen daneben als `rr1h`/`rr6h`/`rr24h`); 1 894 Stundensummen an 27 Stationen 01.–05.12. | Niederschlag am Gletscher ist nachmessbar · eigener Test mit eigener eingefrorener Regel (Ereignis-Summen 24 h gegen die Station, Persistenz/Klimatologie als Bezug, Unterfang der Messer im Wind beschreibend) |
+| V-GM-198 | Der Test der Schneefallgrenze an den Stationen trennt nur, wenn die Grenze in deren Höhe liegt; im November lag sie 1 200–1 800 m darunter | sonst bleibt jede Wertung „nicht unterscheidbar“ · neue Regel (neuer Hash) nur mit Einheiten, deren Grenze innerhalb ±300 m der Station liegt; frühestens bei einer warmen Front oder im Frühjahr dick genug |
+
+### 3s.5 GM-T6 — warum die Stufen t2/t3 an Bergstationen kalt sind (05.12., nur gelesen)
+
+Auftrag Jan 05.12. („ja mache erst c“). Diagnose an buscosun Fusion, nur gelesen. Regel vor der Wertung eingefroren: `gmt6/freeze6.json`, sha256 `a4e68f6b13f1c4663e54348afc1afeb5f2c3945b5ac09a6e7d9e945d930d90a0`; Rechnung `gmt6/score6.mjs`, Bericht `gmt6/report6.json`. Quelle: Punktarchiv `buscosun-archiv`, 34 Tagesschnappschüsse 01.11.–04.12. (je 23:16 UTC: Cube t1/t2/t3 je Punkt, Messung der letzten 25 h); 62 Bergstationen ≥ 1 500 m (SwissMetNet, TAWES), 261 Talstationen < 800 m in AT/CH als Gegenprobe; 1,03 Mio. Paare mit Messung. Gerechnet am rohen Cube: (A) die Höhenkorrektur des Motors (`verticalCorrection`, Profil wie `cubeSampleOf`), (B) Standard-Abnahme 6,5 K/km erzwungen, (C) freie Atmosphäre aus den Druckflächen 925/850/700 hPa des Cubes. Ohne Anker, Stationswert, Geländeterme und Lernstufe — die Tabelle sagt, wo die Kälte entsteht, nicht wie groß sie im Produkt ist.
+
+**Befund 1 — die Ursache ist die Höhenkorrektur ohne Profil, nicht die Stufe.** Nur t1 trägt das Inversionsprofil aus ICON-D2 (`gammaEff`, `zBase`, `zInv`, `dTInv`); t2 und t3 tragen es nie (`cubeSampleOf`: Profil `null`), dort rechnet `verticalCorrection` mit 6,5 K/km vom Modellboden bis zur Station. Am selben Gültigkeitstermin desselben Schnappschusses ist t2 nicht kälter als t1 (Q1: Δ −0,07 K [−0,27, +0,12], nicht unterscheidbar; beide −1,2 K) — an diesen Stunden (t1 45–48 h) hatte t1 meist selbst kein Profil mehr (Anteil 39 %; im 18-UTC-Lauf vom 28.11. endete es bei +39 h). Erzwingt man in t1 die Standard-Abnahme, wird t1 schlechter (Q3: ΔMAE +0,48 K [+0,36, +0,62], „das t1-Profil hilft“).
+
+**Befund 2 — die Kälte wächst mit der Höhe über dem Modellboden, und der Modellboden sinkt mit der Stufe.** Ab 2 500 m liegt die Station im Mittel 716 m (t1), 865 m (t2) und 916–947 m (t3) über dem Modellboden; im November, einer Zeit mit Inversionen, nimmt die Temperatur dort weniger ab als 6,5 K/km. Abweichung Vorhersage − Messung (K), Fehler in Klammern:
+
+| Stationen | t1 0–35 h (A) | t1 0–35 h, 6,5 K/km (B) | t2 51–120 h | t3 126–336 h | freie Atmosphäre (C), t2 |
+|---|---|---|---|---|---|
+| 1 500–2 000 m (35) | −0,3 … +0,1 | 0,0 … +0,2 | −0,5 … −0,6 (2,3–2,5) | −0,8 … −1,2 (2,6–3,7) | **+1,6 … +1,9 (2,4–2,5)** |
+| 2 000–2 500 m (12) | −0,2 … −0,8 | −1,1 … −1,9 | −2,3 … −2,4 (2,7–3,0) | −2,5 … −2,9 (3,2–3,9) | +0,5 … +0,8 (1,4–1,5) |
+| ab 2 500 m (15) | −0,8 … −1,0 | −1,7 … −2,3 | **−2,7 … −2,8 (2,9–3,2)** | **−3,4 … −3,9 (3,8–4,7)** | **+0,1 … +0,3 (1,1–1,5)** |
+| Tal < 800 m AT/CH (261) | −0,3 … +0,3 | +0,7 … +0,8 | +1,0 … +1,1 (1,8–2,1) | +1,1 … +2,5 (2,3–4,0) | +2,5 … +2,8 (2,9–3,2) |
+
+Das ist der Sprung der Gletscherzeile (V-GM-196) und der kalte Tag 2 (V-GM-189): die Gletscher liegen bei 2 500–3 500 m, weit über dem Modellboden; nach dem Ende von t1 (oder des Profils) gilt die Standard-Abnahme über rund 1 000 m.
+
+**Befund 3 — die Druckflächen träfen die Höhe, aber nicht das Tal.** Die freie Atmosphäre aus 925/850/700 hPa, schon im Cube, ist an Bergstationen besser als der Motor: t2 ΔMAE −0,66 K [−0,98, −0,35] (Q2), t3 −0,51 K [−0,79, −0,25] (Q2b); ab 2 500 m fast ohne Abweichung. In t1 ist sie schlechter als das Profil (Q2c +0,23 K [+0,01, +0,45]), unter 2 000 m und im Tal deutlich zu warm (Q4: Tal t2 +0,79 K [+0,67, +0,90], „schlechter“) — dort liegt die Kaltluft im Tal, die die Druckfläche nicht sieht. Eine Regel müsste also nach Lage unterscheiden (Station weit über dem Modellboden ⇒ Druckflächen, sonst wie bisher); sie ist ein Eingriff in buscosun Fusion und hier weder gebaut noch eingefroren.
+
+Grenzen: nur November/Anfang Dezember (Inversionszeit; im Sommer kann die Standard-Abnahme stimmen); roher Cube; Bergstationen stehen auf Gipfeln und Graten, nicht auf dem Eis; 15 Stationen ab 2 500 m.
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-199 | buscosun Fusion rechnet in t2/t3 (ab ≈ 48 h) die Temperatur mit 6,5 K/km vom Modellboden zur Zielhöhe; ab 2 500 m ist das im November 2,7–3,9 K zu kalt (t1 mit Profil −0,8 … −1,3 K). Trifft jeden Ort hoch über dem Modellboden ab Tag 3: Gletscher, Gipfel, Hütten, Skigebiete | der größte bekannte Temperaturfehler in der Höhe · Kandidat (neue Nummer, nur mit Jans Wort, Prüfstand): oberhalb des Modellbodens um mehr als X m (Vorschlag aus den Daten: 300–500 m) die Temperatur der freien Atmosphäre aus 925/850/700 hPa statt 6,5 K/km; unter dem Modellboden und im Tal unverändert. Vorher an einem Sommer- und einem Wintermonat aus dem Archiv messen (Schwellenhöhe eingefroren) |
+| V-GM-200 | Das Inversionsprofil von t1 endet nicht immer bei +48 h (18-UTC-Lauf 28.11.: bei +39 h); im Archiv tragen t1-Stunden 36–48 nur zu 60 % ein Profil. Die aktuellen Läufe 03/06 UTC nennen 49 Schritte | Teil des Sprungs kommt schon vor dem Ende von t1 · im Archiv je Lauf (`cube.t1`, Profilfeld `steps`) zählen, welche Läufe kurz sind, und im Producer `scripts/point/profile.mjs` lesen, warum |
+| V-GM-201 | Die Gletscherzeile (`melt/wx`) erbt die Kälte zweimal: buscosun Fusion rechnet am Gletscherpunkt mit der Standard-Abnahme, die Zeile setzt die drei Höhen mit eigener Abnahme vom Median aus fort | bis V-GM-199 entschieden ist, kann der Gletscher-Producer die Stunden ohne Profil kennzeichnen (Vorschlag (a) aus §3s.4, ändert buscosun Fusion nicht) · Feld „Stunde ab der ohne Profil gerechnet wird“ je Lauf in der Wetterzeile, Anzeige „ab HH Uhr gröber gerechnet, in der Höhe eher zu kalt“ |
+
+### 3s.6 GM-T7 — Messung der Höhenregel (05.12., nur gelesen, nichts gebaut)
+
+Auftrag Jan 05.12. („ja messe erstmal nur“). Regel vor der Wertung eingefroren: `gmt7/freeze7.json`, sha256 `b8139edab71f05364d1abd74c0fafd0c4e9138f91803dec4ac49863ab12d118e`; Rechnung `gmt7/score7.mjs`, Bericht `gmt7/report7.json`. **Die Regel:** dh = Stationshöhe − Modellboden (`hModEff`); Gewicht w = 0 bis dh 100 m, linear auf 1 bei 500 m; T = (1 − w) · Motor + w · freie Atmosphäre (Druckflächen 925/850/700 hPa des Cubes, wie GM-T6 C; ohne Wert der Motor). Unter und knapp über dem Modellboden ändert sich nichts. **Ehrlichkeit:** Regel und Schwellen sind nach GM-T6 (November) gewählt; geurteilt wird deshalb nur über den UNGESEHENEN Zeitraum 14.09.–31.10. (48 Schnappschüsse), der November (34) ist nur berichtet. Alle Punkte des Archivs (647 Stationen mit Messung, DE/AT/CH), roher Cube ohne Anker, Stationswert und Lernstufe. Der Hindcast trägt keine 700-hPa-Fläche ⇒ kein Sommer.
+
+**Urteile im ungesehenen Zeitraum** (ΔMAE = Regel − Motor in K, 90 %-Intervall über Stationen; alle „Regel besser“):
+
+| Frage | Stufe | Stationen | Fehler Motor → Regel | ΔMAE [90 %] |
+|---|---|---|---|---|
+| G1 Regel greift (dh > 100 m) | t2 · t3 | 94 · 104 | 1,77 → 1,30 · 3,03 → 2,60 | −0,47 [−0,56, −0,38] · −0,42 [−0,51, −0,34] |
+| G1n nur Nacht (dort scheiterte AP15) | t2 · t3 | 94 · 104 | 2,01 → 1,32 · 3,22 → 2,63 | −0,69 [−0,82, −0,56] · −0,59 [−0,71, −0,47] |
+| G1hi Stationen ab 2 000 m | t2 · t3 | 26 · 26 | 2,12 → 1,25 · 3,74 → 2,80 | −0,87 [−1,04, −0,69] · −0,95 [−1,11, −0,77] |
+| G3 Hügel unter 1 500 m (Stoppzeichen, falls schlechter) | t2 · t3 | 54 · 65 | 1,55 → 1,34 · 2,60 → 2,47 | −0,21 [−0,28, −0,14] · −0,13 [−0,18, −0,08] |
+| G1 je Land DE · AT · CH | t2 | 23 · 37 · 31 | — | −0,18 · −0,47 · −0,75 |
+| G2 t1 (auch wo das Profil da ist) | t1 | 101 | 1,28 → 1,09 | −0,19 [−0,23, −0,15] |
+| G2 t1 nur ohne Profil | t1 | 101 | 1,28 → 1,24 | −0,03 [−0,04, −0,02] |
+| G4 ganzes Gebiet, jede Stunde | t1 · t2 · t3 | 647 | 1,26 → 1,23 · 1,54 → 1,48 · 2,52 → 2,46 | −0,02 · −0,06 · −0,06 |
+
+Im gesehenen November dieselbe Richtung, oben stärker (t2 ab 2 000 m 3,08 → 1,30 K); einzig t3 unter 1 500 m dort nicht unterscheidbar (+0,01 [−0,03, +0,06]).
+
+**Abweichung beschreibend** (ungesehen, Motor → Regel, K): t2 ab 2 000 m −1,10 → +0,18; t3 ab 2 000 m −2,18 → +0,41; t3 bei dh > 600 m −2,23 → **+0,89** (die Regel schießt in t3 über, im November ebenso +1,02); t1 ab 2 000 m −0,63 → +0,19. Die Schwellen (0/300 m, 200/800 m) unterscheiden sich um höchstens 0,1 K — die Wahl der Rampe ist nicht entscheidend.
+
+**Was das heißt.** Die Regel trägt: in jeder Stufe, nachts, über alle drei Länder, und sie schadet den Hügeln unter 1 500 m nicht. Am meisten gewinnt sie dort, wo die Gletscher liegen. Sie wirkt auch in t1 trotz Profil — das ICON-D2-Profil reicht hoch über dem Modellboden offenbar nicht weit genug. **Offen:** der Sommer (keine Daten mit 700 hPa vor dem 14.09.), der Überschuss in t3 bei großem dh, und die Wirkung im Produkt (Anker und Bergmessungen von Fusion 15 decken die ersten Stunden schon ab; der Gewinn liegt ab dem Ende des Ankers, also vor allem Tag 2–14).
+
+| V-… | Befund | Mehrwert · Skizze |
+|---|---|---|
+| V-GM-202 | Die Höhenregel (Druckflächen über dem Modellboden ab 100 m, voll ab 500 m) schlägt die heutige Höhenkorrektur im ungesehenen Herbst in t1, t2 und t3, nachts, in DE/AT/CH und an Hügeln unter 1 500 m; ab 2 000 m −0,9 K mittlerer Fehler | der Kern von V-GM-199 ist belegt · Kandidat als neuer Stand von buscosun Fusion (nächste freie Nummer, Schalter, Rückweg = heutiger Stand), dann Prüfstand mit `/pruefe-fusion` (Protokoll P1, Gates G1–G4) — **nur auf Jans Wort**; vorher Sommer messen (V-GM-203) |
+| V-GM-203 | Der Sommer ist mit dieser Regel nicht messbar: der Hindcast trägt keine 700-hPa-Fläche, das Punktarchiv beginnt am 14.09. | ohne Sommer bleibt offen, ob die Regel bei labiler Schichtung zu warm wird · entweder 700 hPa in den Hindcast nachziehen (Quelle und Bytes prüfen) oder den Kandidaten bis Juni im Schatten mitlaufen lassen und dann werten |
+| V-GM-204 | In t3 schießt die Regel bei dh > 600 m über (+0,9 K ungesehen, +1,0 K November), in t2 kaum (+0,4) | bei langen Vorläufen die Rampe nicht ganz auf 1 legen · im Kandidaten je Stufe ein Höchstgewicht (z. B. t3 0,7) vorsehen, die Zahl erst mit eingefrorener Regel an neuen Daten setzen |
+
+### 3s.7 Kandidat buscosun Fusion 16 — Höhenregel gebaut (05.12., Wert aus)
+
+Auftrag Jan 05.12.: „baue alles fertig im automode … wenn er besser performt wird er sofort eingeschaltet“. **Gebaut (uncommittet):**
+- `src/pointForecast/fusion/heightRule.ts` (neu, rein): `freeAtmosphereT` (= Variante C von GM-T6/GM-T7), `heightRuleWeight` (Rampe 100 → 500 m, Kappe t1/t2 1, **t3 0,7 — gesetzt**, V-GM-204), `heightRuleT`, Selbsttest.
+- `cubeSource.ts`: Option `FuseCubeOptions.freeAtmT` (0/ohne = Fusion 15), wirkt in `applyVertical` auf den PAP-4-Wert (der Anker sieht denselben Wert); Notiz je Stufe; `CubeIo.freeAtmT` mit `?hr=1` (Test) / `?hr=0` (Rückfall), eigener Cache-Anhang; die Erstantwort des Browsers liest t850/t700 nur, wenn die Regel aktiv ist (`CUBE_ANSWER_PLANES_HEIGHT`, `heightRuleActive`). Taupunkt unverändert (gemessen ist nur T).
+- `fusionRelease.ts`: Eintrag **n 16** „Temperatur in der Höhe“, Option `freeAtmT`, Wert `FUSION16_HEIGHT_RULE = 0`. Der Straßenwetter-Kandidat rückt von 16 auf **17** (`FUSION17_OBS_ROAD`; nie ein Stand) — der Register schaltet einen Stand nur ein, wenn jede Nummer darunter an ist (`FUSION_CURRENT`, Prüfung A1/A2).
+- Optionsname `freeAtmT` statt `heightRule`: der erste Name stand schon als Textschlüssel in `scripts/point/staticClimaGrid.mjs` (Prüfung B3 von `verify:fusion-release`).
+- `scripts/verify-height-rule.mjs` (`npm run verify:height-rule`) gegen den jüngsten Archivschnappschuss.
+
+**Belege:** typecheck grün · `verify:fusion-release` 33/33 · `verify:height-rule` 9/9 (Negativkontrolle: Option 0 = ohne Option Byte für Byte am Säntis, Gegenprobe sieht die Regel; flacher Punkt Helgoland mit Option Byte für Byte gleich; am Säntis im Schnappschuss 04.12. Member im Mittel +4,2 K über 90 Stunden) · build grün · budget eingehalten (totalJs 2 124,9 / 2 128 KB) · `verify:pv-cube` 447/453 bzw. 449/453: rot nur Laufzeit- und Zeitprüfungen (8) PAP 4 ≤ 5 ms, (9) PAP 3, (12) Gnadenfrist, (16) SWR — unter Last (Hintergrundlauf der Messdateien), ohne Option rechnet derselbe Weg; am Ende ohne Last neu zu prüfen.
+
+**Prüfstand: nicht gelaufen.** Der lokale Commit wurde von der Auto-Mode-Prüfung abgelehnt; der Prüfstand rechnet jede Version aus einem Commit (`engineRoot`) und registriert nur bei sauberem `src/`. Vorbereitet: Archiv-Klon auf `e77b819b` (05.12.), dichte Messdateien 22.10.–04.12. im Bau (`build-dense-obs.mjs`). Plan nach dem Commit: `--registriere=fusion-15 --freeze=2026-11-28` (Tag der Messungen E1/E2 von Fusion 15) am Commit, Kandidat `fusion-16` per `writeRegister` = Optionen von fusion-15 + `freeAtmT: 1`, Freeze 2026-12-04 (GM-T7 sah bis dahin), dann `run.mjs --kandidat=fusion-16 --modus=voll`; Einschalten (`FUSION16_HEIGHT_RULE = 1`) nur bei nachweisbar besserer Temperatur ohne rotes G4.
+
 ## 4. Quellenliste (zur Prüfung durch Jan)
 
 Spalte „Stand“: **da** = schon im Betrieb, **neu** = käme mit dieser Phase dazu. Spalte „Lizenz“: **belegt** = am 22.11. an der Quelle gelesen; **wie bisher** = unverändert aus der bestehenden Linie; **offen** = von mir nicht geprüft.

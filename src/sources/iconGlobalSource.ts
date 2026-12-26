@@ -1,36 +1,19 @@
 /**
- * DWD ICON global (single-level) — 2D-Raster (Temperatur, Wind, Wolken, Nieder-
- * schlag) als coarse `ForecastGrid` für den Per-Land-Modell-Switcher (Phase 4.9).
+ * DWD ICON global — nur noch der Nearest-Cell-Index des icosahedralen Gitters (~2,95 M Zellen), den `aiconSource` sich
+ * leiht (AICON nutzt dasselbe Gitter und dieselbe Zellordnung, publiziert aber keine eigenen Koordinaten). ICON global
+ * selbst steht seit Dezember 2026 nicht mehr in der Modellwahl.
  *
- * ICON global liegt auf opendata.dwd.de NUR **icosahedral** vor (GDT 101,
- * ~2,95 M Zellen), ein Feld je Datei (deterministisch, kein Ensemble). Der
- * erweiterte `gribDecode` liest es; die Zellkoordinaten kommen aus den zeit-
- * invarianten CLAT/CLON-Feldern (analog ICON-D2-EPS). Da das Gitter GLOBAL ist,
- * wird der Nearest-Cell-Index über einen **DACH-bbox-Vorfilter** gebaut (nur
- * Zellen nahe DACH statt aller 2,9 M), sonst wäre der Scan unnötig teuer.
- *
- * Pipeline: clat/clon einmal (gecacht) → bbox-Kandidaten → Nearest je Ausgabe-
- * punkt → je (Variable, Step) EINE bz2-Datei → `fetchDecompressedCached` →
- * `decodeGrib2` → abtasten. Der FusionEngine interpoliert per IDW (Engine-Badge).
+ * Da das Gitter GLOBAL ist, wird der Index über einen **DACH-bbox-Vorfilter** gebaut (nur Zellen nahe DACH statt aller
+ * 2,9 M), sonst wäre der Scan unnötig teuer.
  */
 
 import { fetchDecompressedCached } from './iconD2Precip';
 import { decodeGrib2, type GribField } from './gribDecode';
-import { correctCloudBias } from './cloudBias';
-import type { ForecastBounds, ForecastGrid, ForecastHourPoint } from './openMeteoForecast';
+import type { ForecastBounds } from './openMeteoForecast';
 
 const EU_BASE = '/_dwd_opendata/weather/nwp/icon/grib';
-const KELVIN = 273.15;
-const MAX_STEP_DEFAULT = 6;
 
 const EU_BOUNDS: ForecastBounds = { lngMin: 5.5, lngMax: 17.5, latMin: 45.5, latMax: 55.5 };
-
-export interface IconGlobalOptions {
-  cols?: number;
-  rows?: number;
-  hours?: number;
-  signal?: AbortSignal;
-}
 
 function pad2(n: number) { return String(n).padStart(2, '0'); }
 function pad3(n: number) { return String(n).padStart(3, '0'); }
@@ -134,72 +117,4 @@ export async function iconGlobalNearestIndex(lats: number[], lngs: number[], sig
   const { run } = await resolveRun(signal);
   const coords = await getCellCoords(run, signal);
   return nearestIndex(coords, lats, lngs);
-}
-
-async function fieldAtPoints(run: string, step: number, param: string, idx: Int32Array, signal?: AbortSignal): Promise<Float32Array> {
-  const raw = await fetchDecompressedCached(singleUrl(run, step, param), signal);
-  const f = decodeGrib2(raw);
-  const out = new Float32Array(idx.length);
-  for (let p = 0; p < idx.length; p++) { const v = f.values[idx[p]]; out[p] = Number.isFinite(v) ? v : NaN; }
-  return out;
-}
-
-/** Lädt ICON global als coarse `ForecastGrid` (Temperatur/Wind/Wolken/Niederschlag). */
-export async function fetchIconGlobalGrid(options: IconGlobalOptions = {}): Promise<ForecastGrid> {
-  const cols = options.cols ?? 24;
-  const rows = options.rows ?? 20;
-  const total = cols * rows;
-  const cap = Math.min(options.hours ?? MAX_STEP_DEFAULT, MAX_STEP_DEFAULT);
-  const steps: number[] = [];
-  for (let s = 0; s <= cap; s += 3) steps.push(s);
-
-  const { run, runAt } = await resolveRun(options.signal);
-
-  const lats = new Array<number>(total), lngs = new Array<number>(total);
-  for (let j = 0; j < rows; j++) {
-    const lat = EU_BOUNDS.latMin + (j / Math.max(1, rows - 1)) * (EU_BOUNDS.latMax - EU_BOUNDS.latMin);
-    for (let i = 0; i < cols; i++) {
-      const lng = EU_BOUNDS.lngMin + (i / Math.max(1, cols - 1)) * (EU_BOUNDS.lngMax - EU_BOUNDS.lngMin);
-      lats[j * cols + i] = lat; lngs[j * cols + i] = lng;
-    }
-  }
-
-  const coords = await getCellCoords(run, options.signal);
-  const idx = nearestIndex(coords, lats, lngs);
-
-  const VARS = ['T_2M', 'U_10M', 'V_10M', 'CLCT', 'TOT_PREC'] as const;
-  const data: Record<string, Float32Array[]> = {};
-  await Promise.all(VARS.map(async (v) => {
-    data[v] = await Promise.all(steps.map((s) =>
-      fieldAtPoints(run, s, v, idx, options.signal).catch(() => new Float32Array(total).fill(NaN))));
-  }));
-
-  const times: Date[] = [];
-  const points: ForecastHourPoint[][] = [];
-  for (let h = 0; h < steps.length; h++) {
-    times.push(new Date(runAt.getTime() + steps[h] * 3600_000));
-    const arr: ForecastHourPoint[] = new Array(total);
-    for (let k = 0; k < total; k++) {
-      const tK = data.T_2M[h][k];
-      const t = Number.isFinite(tK) ? tK - KELVIN : null;
-      const u = Number.isFinite(data.U_10M[h][k]) ? data.U_10M[h][k] : null;
-      const v = Number.isFinite(data.V_10M[h][k]) ? data.V_10M[h][k] : null;
-      const clRaw = data.CLCT[h][k];
-      const total100 = correctCloudBias(Number.isFinite(clRaw) ? clRaw : null);
-      const accNow = data.TOT_PREC[h][k];
-      const accPrev = h > 0 ? data.TOT_PREC[h - 1][k] : 0;
-      const precip = Number.isFinite(accNow) && Number.isFinite(accPrev) ? Math.max(0, accNow - accPrev) : null;
-      arr[k] = {
-        temperature: t, u, v,
-        cloudLow: total100 != null ? total100 * 0.55 : null,
-        cloudMid: total100 != null ? total100 * 0.30 : null,
-        cloudHigh: total100 != null ? total100 * 0.15 : null,
-        precipitation: precip,
-        model: 'icon_global',
-      };
-    }
-    points.push(arr);
-  }
-
-  return { cols, rows, bounds: EU_BOUNDS, times, points, fetchedAt: Date.now() };
 }

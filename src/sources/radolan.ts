@@ -239,51 +239,68 @@ async function fetchRvBytesCached(ts: string, signal?: AbortSignal, priority: Re
 
 // ---------------------------------------------------------------------------
 // Frame-PNG-Dekode-Pool (RD3): die 25 Graustufen-PNGs eines Laufs (33 MPixel) werden off-main im
-// radolanWorker dekodiert — vorher ein einziger unyielded Main-Thread-Loop (gemessen ~2-3 s blockiert,
+// radolanWorker dekodiert, ein Auftrag je Bild nach Rangfolge (`RadarDecodeRank`) — vorher ein einziger unyielded Main-Thread-Loop (gemessen ~2-3 s blockiert,
 // 4×-Throttle). Fällt transparent auf denselben Main-Thread-Code zurück, wenn der Worker nicht verfügbar
 // ist (gleiches Muster wie decompress.ts/windFrameWorker). Der Tar-Weg (RADOLAN-Binär) lief hier bis
 // E-HDR-7; das HDF5-Tar dekodiert `hdf5OffMain`.
 // ---------------------------------------------------------------------------
 interface RwMsg {
   id: number; ok: boolean; error?: string;
-  runAtMs?: number;
   /** HD-3: `values2Buf` = Log-Ebene eines Dual-PNGs. */
-  frames?: { leadMinutes: number; validAtMs: number; width: number; height: number; valuesBuf: ArrayBuffer; values2Buf?: ArrayBuffer }[];
+  frames?: { width: number; height: number; valuesBuf: ArrayBuffer; values2Buf?: ArrayBuffer }[];
 }
-let rwWorker: Worker | null = null;
+/** Order of decoding (small first): the pictures for now, the fine tiles, the own country's forecast, the neighbours' forecast, the look-back. */
+export type RadarDecodeRank = 0 | 1 | 2 | 3 | 4 | 5;
+/** `priority: 'low'` marks the neighbour countries (the map's `prioFor`). */
+export function radarDecodeRank(what: 'now' | 'fine' | 'forecast' | 'past', priority?: RequestPriority): RadarDecodeRank {
+  const neighbour = priority === 'low';
+  return what === 'past' ? 5 : what === 'fine' ? 2 : what === 'now' ? (neighbour ? 1 : 0) : neighbour ? 4 : 3;
+}
+interface DecodedPng { width: number; height: number; values: Uint8Array; values2?: Uint8Array }
+interface RwJob { id: number; rank: RadarDecodeRank; buf: ArrayBuffer; dual: boolean; resolve: (r: DecodedPng) => void; reject: (e: Error) => void }
+/** Two from four cores on, else one; each works on one picture at a time, the next is the best rank waiting. */
+const RW_POOL_SIZE = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency || 0) >= 4 ? 2 : 1;
+let rwIdle: Worker[] = [];
 let rwUsable = true, rwInited = false, rwNextId = 1;
-const rwPending = new Map<number, { resolve: (r: { runAtMs: number; frames: DecodedRvFrame[] }) => void; reject: (e: Error) => void }>();
+const rwQueue: RwJob[] = [];
+const rwRunning = new Map<number, RwJob>();
 
 function rwInit(): void {
   if (rwInited) return;
   rwInited = true;
   try {
-    const w = new Worker(new URL('./radolanWorker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<RwMsg>) => {
-      const d = e.data;
-      const p = rwPending.get(d.id);
-      if (!p) return;
-      rwPending.delete(d.id);
-      if (d.ok && d.frames) {
-        p.resolve({
-          runAtMs: d.runAtMs!,
-          frames: d.frames.map((f) => ({
-            leadMinutes: f.leadMinutes, validAtMs: f.validAtMs,
-            width: f.width, height: f.height, values: new Uint8Array(f.valuesBuf),
-            ...(f.values2Buf ? { values2: new Uint8Array(f.values2Buf) } : {}),
-          })),
-        });
-      } else {
-        p.reject(new Error(d.error || 'radolan worker error'));
-      }
-    };
-    w.onerror = () => {
-      rwUsable = false;
-      for (const [id, p] of rwPending) { rwPending.delete(id); p.reject(new Error('radolan worker crashed')); }
-    };
-    rwWorker = w;
+    for (let i = 0; i < RW_POOL_SIZE; i++) {
+      const w = new Worker(new URL('./radolanWorker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent<RwMsg>) => {
+        const d = e.data, job = rwRunning.get(d.id), f = d.frames?.[0];
+        rwRunning.delete(d.id);
+        rwIdle.push(w);
+        if (d.ok && f) job?.resolve({ width: f.width, height: f.height, values: new Uint8Array(f.valuesBuf), ...(f.values2Buf ? { values2: new Uint8Array(f.values2Buf) } : {}) });
+        else job?.reject(new Error(d.error || 'radolan worker error'));
+        rwPump();
+      };
+      w.onerror = () => {
+        rwUsable = false;
+        const lost = [...rwRunning.values(), ...rwQueue.splice(0)];
+        rwRunning.clear();
+        for (const j of lost) j.reject(new Error('radolan worker crashed'));
+      };
+      rwIdle.push(w);
+    }
   } catch {
-    rwUsable = false;
+    if (!rwIdle.length) rwUsable = false;
+  }
+}
+
+function rwPump(): void {
+  while (rwUsable && rwIdle.length && rwQueue.length) {
+    let k = 0;
+    for (let i = 1; i < rwQueue.length; i++) if (rwQueue[i].rank < rwQueue[k].rank) k = i;   // same rank: first come, first served
+    const [job] = rwQueue.splice(k, 1), w = rwIdle.pop()!, id = job.id;
+    rwRunning.set(id, job);
+    const copy = job.buf.slice(0);   // the worker gets a copy — after a worker error the main-thread way stays possible
+    const pngs = [{ leadMinutes: 0, validAtMs: 0, buf: copy, dual: job.dual }];
+    w.postMessage({ id, pngs }, [copy]);
   }
 }
 
@@ -338,61 +355,43 @@ async function fetchRvFromImg(ts: string, signal?: AbortSignal, priority?: Reque
     const meta = parseRvImgMeta(await metaRes.json());
     if (!meta || meta.stamp !== ts) return null; // Drift/fremder Slot ⇒ benannter Rohweg
     dl.touch();   // Phase PF (M8): progress — the deadline measures a hanging CDN, not a slow slot
-    // Erst alle Bytes holen (das Netz ist der schnelle Teil: 26 Dateien ≈ 1,4 s
-    // gemessen), dann in EINEM Zug off-main dekodieren — 33 MPixel gehören nicht
-    // auf den Hauptthread (§14.7). Ohne Worker läuft derselbe Code hier.
     // HD-3: mit `?hdv2=1` das Dual-PNG je Frame (beide Ebenen in einem Abruf); fehlt es (404), das `f`-Bild wie bisher.
     const dualFile = radarDualFlagFrom() && meta.dual ? new Map(meta.dual.frames.map((d) => [d.lead, d.file])) : null;
-    const frameBytes = async (f: (typeof meta.frames)[number], prio: RequestPriority | undefined) => {
-      const validAtMs = f.validAtMs ?? meta.runAtMs + f.lead * 60_000;
-      const g = dualFile?.get(f.lead);
-      if (g) {
-        try {
-          return { leadMinutes: f.lead, validAtMs, buf: await (await imgRes(`${dir}/${g}`, dl.signal, prio)).arrayBuffer(), dual: true };
-        } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
-      }
-      return { leadMinutes: f.lead, validAtMs, buf: await (await imgRes(`${dir}/${f.file}`, dl.signal, prio)).arrayBuffer(), dual: false };
-    };
-    const toFrame = (f: DecodedRvFrame): RvFrame => ({
-      leadMinutes: f.leadMinutes,
-      validAt: new Date(f.validAtMs),
-      values: f.values,
-      ...(f.values2 ? { values2: f.values2 } : {}),
-      width: f.width,
-      height: f.height,
-    });
     // Phase PF (audit/performance-2026-10-10.md, M1): the ANALYSIS frame (lead 0) goes first — its own fetch at high priority
-    // before the 24 forecast frames start, decoded alone off-main and published to `onRvAnalysisEarly` listeners (the map
-    // draws it while the rest of the slot is still on the wire; measured before: the first picture waited for the last of
-    // 25 files, 5–12 s). The forecast frames then load and decode in one batch as before; the decoded analysis is reused
-    // (same decoder, same bytes) so the resulting stack is byte-identical to the all-at-once path, in meta order.
+    // before the 24 forecast frames start, decoded with the first rank and published to `onRvAnalysisEarly` listeners (the map
+    // draws it while the rest of the slot is still on the wire). The stack is in meta order.
     // M8: six frames on the wire — unless the CDN is hedging (hangs/refuses): then every file waits for the raw way and a pool would
     // multiply that wait, so the limit is lifted as soon as one hedge fired during this slot (verify:radar-fallback B1–B3).
     const hedges0 = radarRawHedgeCount();
     const poolLimit = () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize());   // ND-3: pool per line
+    const load = async (list: typeof meta.frames, prio: RequestPriority | undefined): Promise<RvFrame[]> => {
+      const planes = await loadRadarFrames(list, poolLimit,
+        (f) => ({ dual: dualFile?.get(f.lead), plain: f.file, rank: radarDecodeRank(f.lead === 0 ? 'now' : 'forecast', priority) }),
+        (file) => imgRes(`${dir}/${file}`, dl.signal, prio), meta.width, meta.height, dl.touch);
+      return list.map((f, i) => ({ leadMinutes: f.lead, validAt: new Date(f.validAtMs ?? meta.runAtMs + f.lead * 60_000), ...planes[i], width: meta.width, height: meta.height }));
+    };
     const f0 = meta.frames.find((f) => f.lead === 0);
-    let early: DecodedRvFrame | null = null;
-    let rest = meta.frames;
-    let bytesP: Promise<Awaited<ReturnType<typeof frameBytes>>[]>;
+    let frames: RvFrame[];
     if (f0) {
-      const b0 = await frameBytes(f0, 'high');
-      dl.touch();
-      // the forecast frames start as soon as the analysis BYTES are in (the line stays busy while the worker decodes it);
-      // M8: at most `radarImgPoolSize()` on the wire (6, broadband 12 — ND-3), every arrival restarts the deadline (D-PF-13/14)
-      rest = meta.frames.filter((f) => f !== f0);
-      bytesP = pooledAll(rest, poolLimit, (f) => frameBytes(f, priority), dl.touch);
-      bytesP.catch(() => { /* awaited below */ });
-      const [d0] = await decodeGrayPngsOffMain([b0], meta.width, meta.height);
-      early = d0 ?? null;
-      if (early) publishRvAnalysisEarly({ ts, runAt: new Date(meta.runAtMs), frame: toFrame(early), corners: DE1200_CORNERS });
-      else rest = meta.frames;   // unexpected: no decoded analysis ⇒ the batch below reads the whole slot as before
+      // the forecast frames start as soon as the analysis BYTES are in (the line stays busy while the worker decodes it)
+      const rest = meta.frames.filter((f) => f !== f0);
+      let bytesIn: () => void = () => {};
+      const inP = new Promise<void>((r) => { bytesIn = r; });
+      const f0File = dualFile?.get(0);
+      const nowP = (async (): Promise<RvFrame> => {
+        const [p] = await loadRadarFrames([f0], poolLimit, () => ({ dual: f0File, plain: f0.file, rank: radarDecodeRank('now', priority) }),
+          (file) => imgRes(`${dir}/${file}`, dl.signal, 'high'), meta.width, meta.height, () => { dl.touch(); bytesIn(); });
+        return { leadMinutes: 0, validAt: new Date(f0.validAtMs ?? meta.runAtMs), ...p, width: meta.width, height: meta.height };
+      })();
+      const restP = inP.then(() => load(rest, priority));
+      restP.catch(() => { /* awaited below */ });
+      const now = await nowP;
+      publishRvAnalysisEarly({ ts, runAt: new Date(meta.runAtMs), frame: now, corners: DE1200_CORNERS });
+      const later = await restP;
+      frames = meta.frames.map((f) => (f === f0 ? now : later[rest.indexOf(f)]));
     } else {
-      bytesP = pooledAll(rest, poolLimit, (f) => frameBytes(f, priority), dl.touch);
+      frames = await load(meta.frames, priority);
     }
-    const bytes = early ? await bytesP : await pooledAll(rest, poolLimit, (f) => frameBytes(f, priority), dl.touch);
-    const decodedRest = await decodeGrayPngsOffMain(bytes, meta.width, meta.height);
-    const decoded = early ? meta.frames.map((f) => (f === f0 ? early! : decodedRest[rest.indexOf(f)])) : decodedRest;
-    const frames: RvFrame[] = decoded.map(toFrame);
     // Phase SE (E-SE-3): the filter's footprint rides along when the dual frames were read (channel 2 = the filtered plane).
     const cl = dualFile ? meta.dual?.clutter : undefined;
     return { runAt: new Date(meta.runAtMs), frames, corners: DE1200_CORNERS, ...(cl ? { clutter: { cells: cl.cells, wet: cl.wet } } : {}) };
@@ -413,7 +412,7 @@ async function fetchRvFromImg(ts: string, signal?: AbortSignal, priority?: Reque
  * then the look-back slot (`rv-past/<ts>/`, 24 slots, carries `g000` since the mirror of 13.10.); the caller keeps the
  * tar as the last way. A hard CDN error (not a 404) ends the attempt like before.
  */
-async function fetchRvAnalysisFromImg(ts: string, signal?: AbortSignal): Promise<RvAnalysisFrame | null> {
+async function fetchRvAnalysisFromImg(ts: string, signal?: AbortSignal, rank: RadarDecodeRank = radarDecodeRank('past')): Promise<RvAnalysisFrame | null> {
   const dirs = [...(rvImgEligible(ts) ? [rvImgDir(ts)] : []), ...(rvPastEligible(ts) ? [rvPastDir(ts)] : [])];
   if (!dirs.length) return null;
   // RN: eligible although the latch is closed = repo only — jsDelivr just failed twice, these slots read raw first.
@@ -425,13 +424,13 @@ async function fetchRvAnalysisFromImg(ts: string, signal?: AbortSignal): Promise
     for (const dir of dirs) {
       if (dual) {
         try {
-          const g = await loadRadarGrayAlphaPngOffMain(await imgRes(`${dir}/g000.png`, dl.signal), 1100, 1200);
+          const g = await decodeRadarPng(await (await imgRes(`${dir}/g000.png`, dl.signal)).arrayBuffer(), true, 1100, 1200, rank);
           return { validAt, values: g.values, values2: g.values2, width: 1100, height: 1200 };
         } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
         dl.touch();
       }
       try {
-        const values = await loadRadarGrayPngOffMain(await imgRes(`${dir}/f000.png`, dl.signal), 1100, 1200);   // Phase PF (M4): off-main
+        const { values } = await decodeRadarPng(await (await imgRes(`${dir}/f000.png`, dl.signal)).arrayBuffer(), false, 1100, 1200, rank);
         return { validAt, values, width: 1100, height: 1200 };
       } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
       dl.touch();
@@ -445,112 +444,61 @@ async function fetchRvAnalysisFromImg(ts: string, signal?: AbortSignal): Promise
 }
 
 /**
- * Frame-PNGs → Werte-Grids, off-main im radolanWorker; bei Worker-Problemen derselbe Code auf dem Hauptthread.
- */
-async function decodeGrayPngsOffMain(
-  pngs: { leadMinutes: number; validAtMs: number; buf: ArrayBuffer; dual?: boolean }[], width: number, height: number,
-): Promise<DecodedRvFrame[]> {
-  const onMain = async (): Promise<DecodedRvFrame[]> => {
-    const out: DecodedRvFrame[] = [];
-    for (const p of pngs) {
-      if (p.dual) {   // HD-3: Dual-PNG → beide Ebenen
-        const g = await decodeGrayAlphaPng(new Uint8Array(p.buf));
-        if (g.width !== width || g.height !== height) throw new Error(`PNG-Maße ${g.width}×${g.height} statt ${width}×${height}`);
-        out.push({ leadMinutes: p.leadMinutes, validAtMs: p.validAtMs, width: g.width, height: g.height, values: g.values, values2: g.values2 });
-        continue;
-      }
-      const g = await decodeGrayPng(new Uint8Array(p.buf));
-      if (g.width !== width || g.height !== height) throw new Error(`PNG-Maße ${g.width}×${g.height} statt ${width}×${height}`);
-      out.push({ leadMinutes: p.leadMinutes, validAtMs: p.validAtMs, width: g.width, height: g.height, values: g.values });
-    }
-    return out;
-  };
-  rwInit();
-  if (!rwUsable || !rwWorker) return onMain();
-  const w = rwWorker;
-  const id = rwNextId++;
-  try {
-    const res = await new Promise<{ runAtMs: number; frames: DecodedRvFrame[] }>((resolve, reject) => {
-      rwPending.set(id, { resolve, reject });
-      w.postMessage({ id, pngs }, pngs.map((p) => p.buf));
-    });
-    for (const f of res.frames) {
-      if (f.width !== width || f.height !== height) throw new Error(`PNG-Maße ${f.width}×${f.height} statt ${width}×${height}`);
-    }
-    return res.frames;
-  } catch (err) {
-    rwPending.delete(id);
-    if (pngs.length && pngs[0].buf.byteLength === 0) throw err;   // nach echtem Transfer kein Rückfall
-    return onMain();
-  }
-}
-
-/**
- * Phase R250: EIN Graustufen-PNG (z. B. eine 250-m-Kachel) off-main über denselben Worker — Form wird nicht geprüft,
+ * Phase R250: EIN Graustufen-PNG (z. B. eine 250-m-Kachel) off-main über dieselben Worker — Form wird nicht geprüft,
  * das tut der Aufrufer (`radarHd250Read.ts`).
  */
 export async function decodeGrayPngOffMain(buf: ArrayBuffer): Promise<{ width: number; height: number; values: Uint8Array }> {
-  const onMain = async () => { const g = await decodeGrayPng(new Uint8Array(buf)); return { width: g.width, height: g.height, values: g.values }; };
-  rwInit();
-  if (!rwUsable || !rwWorker) return onMain();
-  const w = rwWorker;
-  const id = rwNextId++;
-  const copy = buf.slice(0);   // der Worker bekommt eine Kopie — bei einem Worker-Fehler bleibt der Hauptthread-Weg möglich
-  try {
-    const res = await new Promise<{ runAtMs: number; frames: DecodedRvFrame[] }>((resolve, reject) => {
-      rwPending.set(id, { resolve, reject });
-      w.postMessage({ id, pngs: [{ leadMinutes: 0, validAtMs: 0, buf: copy }] }, [copy]);
-    });
-    const f = res.frames[0];
-    if (!f) throw new Error('hd250: Worker ohne Frame');
-    return { width: f.width, height: f.height, values: f.values };
-  } catch {
-    rwPending.delete(id);
-    return onMain();
-  }
+  return decodePngOffMain(buf, false, radarDecodeRank('fine'));
 }
 
 /**
  * Phase PF (M4, audit/performance-2026-10-10.md): ONE radar PNG (grey, or grey + alpha = the mirror's dual frame) decoded off-main
- * over the RV worker — the SAME decoder (`grayPng.ts`) the main thread would run, so the bytes are identical; the main thread
- * is the fallback. Measured before: INCA (16 frames 701 × 431 × 2) and rzc were un-filtered on the main thread while the map
- * was drawing (`B radarImg` up to 1,8 s self time per load).
+ * — the SAME decoder (`grayPng.ts`) the main thread would run, so the bytes are identical; the main thread is the fallback.
  */
-async function decodeRadarPngOffMain(buf: ArrayBuffer, dual: boolean): Promise<{ width: number; height: number; values: Uint8Array; values2?: Uint8Array }> {
-  const onMain = async () => {
-    if (dual) { const g = await decodeGrayAlphaPng(new Uint8Array(buf)); return { width: g.width, height: g.height, values: g.values, values2: g.values2 }; }
-    const g = await decodeGrayPng(new Uint8Array(buf)); return { width: g.width, height: g.height, values: g.values };
-  };
+async function decodePngOffMain(buf: ArrayBuffer, dual: boolean, rank: RadarDecodeRank): Promise<DecodedPng> {
+  const onMain = async (): Promise<DecodedPng> => (dual ? decodeGrayAlphaPng(new Uint8Array(buf)) : decodeGrayPng(new Uint8Array(buf)));
   rwInit();
-  if (!rwUsable || !rwWorker) return onMain();
-  const w = rwWorker;
-  const id = rwNextId++;
-  const copy = buf.slice(0);   // the worker gets a copy — after a worker error the main-thread way stays possible
+  if (!rwUsable) return onMain();
   try {
-    const res = await new Promise<{ runAtMs: number; frames: DecodedRvFrame[] }>((resolve, reject) => {
-      rwPending.set(id, { resolve, reject });
-      w.postMessage({ id, pngs: [{ leadMinutes: 0, validAtMs: 0, buf: copy, dual }] }, [copy]);
+    const g = await new Promise<DecodedPng>((resolve, reject) => {
+      rwQueue.push({ id: rwNextId++, rank, buf, dual, resolve, reject });
+      rwPump();
     });
-    const f = res.frames[0];
-    if (!f || (dual && !f.values2)) throw new Error('radar png: Worker ohne Frame');
-    return { width: f.width, height: f.height, values: f.values, ...(f.values2 ? { values2: f.values2 } : {}) };
+    if (dual && !g.values2) throw new Error('radar png: Worker ohne zweite Ebene');
+    return g;
   } catch {
-    rwPending.delete(id);
     return onMain();
   }
 }
-/** `loadRadarGrayPng` of `radarImg.ts`, decoded off-main (Rule 2: on a worker error the same main-thread decoder runs). */
-export async function loadRadarGrayPngOffMain(res: Response, width: number, height: number): Promise<Uint8Array> {
-  const g = await decodeRadarPngOffMain(await res.arrayBuffer(), false);
+/** The bytes of one radar PNG → its plane(s), checked against the size the slot's meta names. Callers keep the network and the
+ *  decoding apart (a picture may wait here for better ranks, which is no hanging CDN). */
+export async function decodeRadarPng(buf: ArrayBuffer, dual: boolean, width: number, height: number, rank: RadarDecodeRank): Promise<{ values: Uint8Array; values2?: Uint8Array }> {
+  const g = await decodePngOffMain(buf, dual, rank);
   if (g.width !== width || g.height !== height) throw new Error(`PNG-Maße ${g.width}×${g.height} statt ${width}×${height}`);
-  return g.values;
+  if (dual && !g.values2) throw new Error('Dual-PNG ohne zweite Ebene');
+  return { values: g.values, ...(g.values2 ? { values2: g.values2 } : {}) };
 }
-/** `loadRadarGrayAlphaPng` of `radarImg.ts`, decoded off-main; an unreadable dual frame stays a hard error (the caller takes the `f` image). */
-export async function loadRadarGrayAlphaPngOffMain(res: Response, width: number, height: number): Promise<{ values: Uint8Array; values2: Uint8Array }> {
-  const g = await decodeRadarPngOffMain(await res.arrayBuffer(), true);
-  if (g.width !== width || g.height !== height) throw new Error(`PNG-Maße ${g.width}×${g.height} statt ${width}×${height}`);
-  if (!g.values2) throw new Error('Dual-PNG ohne zweite Ebene');
-  return { values: g.values, values2: g.values2 };
+/**
+ * The frames of one mirrored slot: at most `limit` files on the wire, each handed to the decoder as soon as its bytes are in.
+ * `onBytes` = progress of the network. A missing dual file (404) falls back to the plain one.
+ */
+export async function loadRadarFrames<T>(
+  items: readonly T[], limit: () => number,
+  files: (x: T) => { dual?: string; plain: string; rank: RadarDecodeRank },
+  read: (file: string) => Promise<Response>, width: number, height: number, onBytes?: () => void,
+): Promise<{ values: Uint8Array; values2?: Uint8Array }[]> {
+  const planes: Promise<{ values: Uint8Array; values2?: Uint8Array }>[] = new Array(items.length);
+  await pooledAll(items.map((_, i) => i), limit, async (i) => {
+    const f = files(items[i]);
+    let buf: ArrayBuffer | null = null, dual = false;
+    if (f.dual) {
+      try { buf = await (await read(f.dual)).arrayBuffer(); dual = true; } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
+    }
+    buf ??= await (await read(f.plain)).arrayBuffer();
+    planes[i] = decodeRadarPng(buf, dual, width, height, f.rank);
+    planes[i].catch(() => { /* awaited below */ });
+  }, onBytes);
+  return Promise.all(planes);
 }
 
 /** Rohbytes eines Laufs → Frames. Nur das HDF5-Tar wird gelesen (am Inhalt erkannt, nicht am Namen); alles
@@ -575,12 +523,9 @@ async function fetchRvTar(ts: string, signal?: AbortSignal, priority?: RequestPr
     const dir = rvImgDir(ts);
     const rawFromStart = rvImgRawFirst(ts) || radarRawFirst(`${dir}/meta.json`);
     let viaImg = await fetchRvFromImg(ts, signal, priority, why);
-    // Phase RN (audit §3.5): the slot failed HARD on the CDN-first way (a hanging body, a deadline — measured 18.11.: jsDelivr
-    // sent the headers of one frame and never its body) and there is no DWD way behind it any more ⇒ the same slot once
-    // more with raw.githubusercontent as the first way (the data repo's second host). Not for „not mirrored" (404 on both
-    // ways) and not when the slot read raw first from the start (then raw is what failed).
-    if (!viaImg && why.hard && !rawFromStart && !rvDwdDirect() && !signal?.aborted && radarRawUrl(dir)) {
-      radarMarkRawFirst(dir);
+    // Phase RN (audit §3.5): the slot failed HARD (a hanging body, a deadline) and there is no DWD way behind it any more ⇒
+    // the same slot once more. Phase R2: on the same R2 path — one host, no second way; not for „not mirrored" (404).
+    if (!viaImg && why.hard && !rawFromStart && !rvDwdDirect() && !signal?.aborted) {
       why.hard = false;
       viaImg = await fetchRvFromImg(ts, signal, priority, why);
     }
@@ -819,7 +764,7 @@ export const RADAR_PAST_CONCURRENCY = 4;
  */
 export async function fetchRvLatestAnalysis(signal?: AbortSignal): Promise<{ frame: RvAnalysisFrame; corners: QuadCorners } | null> {
   for (const ts of guessRvRuns(4).filter((t) => rvImgEligible(t))) {
-    const frame = await fetchRvAnalysisFromImg(ts, signal);
+    const frame = await fetchRvAnalysisFromImg(ts, signal, radarDecodeRank('now'));
     if (frame) return { frame, corners: DE1200_CORNERS };
   }
   return null;

@@ -21,6 +21,7 @@
  *     [--out=audit/seewetter-binnenseen/spike] [--cache=<outline cache>] [--cube=0] [--only=<lake id>]
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { dataUrl } from '../../lib/dataBase.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildLakeCatalog, loadOutline, readWarnCells, distKm, LAKE_CELLS_FILE } from '../build-lake-spots.mjs';
@@ -108,7 +109,7 @@ console.log(`Entwurf: ${draft.lakes.length} Seen, ${draft.spots.length} Spots`);
 
 // --- obs/v1: nearest delivering station per network ------------------------------------------------------------
 {
-  const base = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1';
+  const base = dataUrl('obs/v1');
   const cat = await get(`${base}/stations.json`), lat = await get(`${base}/latest.json`);
   if (!cat.ok || !lat.ok) throw new Error(`obs/v1 nicht lesbar (${cat.status}, ${lat.status})`);
   const stations = JSON.parse(cat.buf.toString('utf8')), latest = JSON.parse(lat.buf.toString('utf8'));

@@ -24,7 +24,7 @@ import { tempAt, main } from './glacier/melt.mjs';
 import { checkPackage } from './glacier/glacier-publish.mjs';
 import { fusionStageNote, fusionStage, fusionName, fusionVersionOfNotes, FUSION_CURRENT } from '../src/pointForecast/fusion/fusionRelease.ts';
 import {
-  GLACIER_WEATHER_DAYS, GLACIER_WEATHER_HOURS, GLACIER_WEATHER_NOTE, GLACIER_WEATHER_WIND_NOTE, GLACIER_WEATHER_OMIT_NEIGHBOUR, GLACIER_WEATHER_FRESH_MS,
+  GLACIER_WEATHER_DAYS, GLACIER_WEATHER_HOURS, GLACIER_WEATHER_NOTE, GLACIER_WEATHER_NOTE_NEW_SNOW, GLACIER_WEATHER_WIND_NOTE, GLACIER_WEATHER_OMIT_NEIGHBOUR, GLACIER_WEATHER_FRESH_MS,
   glacierWeatherRunPath, glacierWeatherHourlyPath, weatherProblems, weatherHourlyProblems,
   GLACIER_WEATHER_SNOWLINE_HOURS, GLACIER_WEATHER_PHASE_PATH, GLACIER_WEATHER_PHASE_LIMIT, GLACIER_WEATHER_PHASE_MIN_DAYS, GLACIER_WEATHER_PHASE_KEEP_DAYS,
   GLACIER_WEATHER_SPREAD_K, GLACIER_WEATHER_SPREAD_RHO, phaseVerdict, weatherSnowProblems, weatherHourlySnowProblems,
@@ -284,10 +284,10 @@ const by = Object.fromEntries((doc?.glaciers ?? []).map((r) => [r.id, r]));
     && 'why' in sk && /Höhenbänder/.test(sk.why) && 'why' in gone && /keine Zeile/.test(gone.why), JSON.stringify({ ok: 'row' in ok ? [ok.hour, ok.day] : ok, late, sk, gone }));
   const card = readFileSync(join(HERE, '..', 'src', 'glacier', 'GlacierWeatherCard.tsx'), 'utf8');
   const css = readFileSync(join(HERE, '..', 'src', 'glacier', 'glacierSheet.css'), 'utf8');
-  add('F2 Schalter und Wortlaut: an (`GLACIER_WEATHER_LIVE`), `?glw=0` schaltet ab, `?glw=1` an; die Karte setzt die festen Sätze des Vertrags, zeigt kein „typisch ±“ (keine gemessene Zahl für den aktuellen Stand), kein Wort zu Begehbarkeit, Sicherheit oder Gefahr; Aufklapper mit 44 px Tippfläche; Kompass aus Grad',
+  add('F2 Schalter und Wortlaut: an (`GLACIER_WEATHER_LIVE`), `?glw=0` schaltet ab, `?glw=1` an; die Karte setzt die festen Sätze des Vertrags, zeigt kein „typisch ±“ (keine gemessene Zahl für den aktuellen Stand), kein Wort zu Begehbarkeit, Sicherheit oder Gefahr; neben dem Neuschnee der Tagestabelle steht seit W1 das Gemessene (102 Messfelder, drei Winter, ab 5 mm im Mittel getroffen) statt „im Hochgebirge noch nicht nachgemessen“, der alte Vermerk nur noch für Temperatur, Wind und Niederschlag und am Nachbar-Antrieb; Aufklapper mit 44 px Tippfläche; Kompass aus Grad',
     GLACIER_WEATHER_LIVE === true && glacierWeatherFrom('') === true && glacierWeatherFrom('?glw=0') === false && glacierWeatherFrom('?glw=1', false) === true
     && GLACIER_WEATHER_NOTE === 'Modell, im Hochgebirge noch nicht nachgemessen' && GLACIER_WEATHER_WIND_NOTE === 'freie Höhe, nicht die Gletscherfläche'
-    && /GLACIER_WEATHER_NOTE/.test(card) && /GLACIER_WEATHER_WIND_NOTE/.test(card) && !/typisch/i.test(card) && !/begehbar|sicher|gefahr|gefährlich|warnung/i.test(card.replace(/^\s*(\/\/|\*|\/\*).*$/gm, ''))
+    && /GLACIER_WEATHER_NOTE/.test(card) && /Neuschnee: \$\{GLACIER_WEATHER_NOTE_NEW_SNOW\}\./.test(card) && !/Laufstunde\. \{GLACIER_WEATHER_NOTE\}\./.test(card) && /102 Messfeldern in der Schweiz bis 2 690 m über drei Winter nachgemessen \(kürzester Vorlauf\): Mengen ab 5 mm trafen im Mittel/.test(GLACIER_WEATHER_NOTE_NEW_SNOW) && !/[–—]| - /.test(GLACIER_WEATHER_NOTE_NEW_SNOW) && /GLACIER_WEATHER_WIND_NOTE/.test(card) && !/typisch/i.test(card) && !/begehbar|sicher|gefahr|gefährlich|warnung/i.test(card.replace(/^\s*(\/\/|\*|\/\*).*$/gm, ''))
     && /\.gl-wx-more > summary \{[^}]*min-height: 44px/.test(css) && compassOf(0) === 'N' && compassOf(225) === 'SW' && compassOf(359) === 'N' && compassOf(100) === 'O', '');
   const cells = (card.match(/data-origin="model"/g) ?? []).length, chips = (card.match(/<OriginChip origin="model"/g) ?? []).length;
   add('F3 Herkunft an jedem Wert: die Karte setzt data-origin="model" an Kennzahlen, Tabellenzellen und Zeilen und den Chip „Modell“ an Kopf, Kennzahlen und beiden Aufklappern', cells >= 6 && chips >= 4, `data-origin ${cells}, Chips ${chips}`);

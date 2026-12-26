@@ -11,12 +11,12 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), 'data', 'place-modules.json');
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data';
+import { DATA_BASE, DATA_BASE_GLACIER_STATIC } from '../lib/dataBase.mjs';   // Phase R2: R2 (one key space for both branches)
 const MIN_KM2 = 0.5; // MODULES.glacierMinKm2 (placeRules.mjs)
 
-const index = await (await fetch(`${RAW}/main/glacier/v1/index.json`)).json();
+const index = await (await fetch(`${DATA_BASE}/glacier/v1/index.json`)).json();
 const build = index.static.build;
-const res = await fetch(`${RAW}/glacier/glacier/v1/static/${build}/catalog.json`);
+const res = await fetch(`${DATA_BASE_GLACIER_STATIC}/glacier/v1/static/${build}/catalog.json`);
 if (!res.ok) throw new Error(`Katalog ${build}: HTTP ${res.status}`);
 const cat = await res.json();
 const rows = cat.glaciers ?? cat.items ?? cat;

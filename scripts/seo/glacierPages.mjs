@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { SITE, escapeHtml, headBlock, PAGE_CSS, entityScripts, SITE_ID, ORG_ID, DEFAULT_OG_IMAGE } from './content.mjs';
 import { PLACES_ALL } from './places.mjs';
 import { GLACIER_REGIONS } from '../../src/glacier/glacierContract.ts';
+import { R2_DATA_BASE } from '../../src/sources/dataBase.ts';
 import { ogCardPath } from '../../src/share/ogCard.ts';
 
 /** Ein Schalter für alle statischen Gletscherseiten (Rückfall: `false`, dann wie vor Phase GLS). */
@@ -453,7 +454,7 @@ export function renderAtlasHub() {
     spatialCoverage: { '@type': 'Place', name: 'Alpen in der Schweiz, in Österreich und in Deutschland', geo: { '@type': 'GeoShape', box: '45.8 5.9 47.9 16.2' } },
     variableMeasured: ['Gletscherfläche (km²)', 'Längenänderung der Zunge (m)', 'Jahresmassenbilanz (mm w.e.)', 'Gleichgewichtslinie (m)', 'Projiziertes Eisvolumen (Anteil von 2020)'],
     isBasedOn: (GLACIER_DATA.sources ?? []).map((s) => s.url).filter((u) => /^https:\/\//.test(u)),
-    distribution: [{ '@type': 'DataDownload', encodingFormat: 'application/json', contentUrl: `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@glacier/glacier/v1/static/${GLACIER_DATA.build}/catalog.json` }],
+    distribution: [{ '@type': 'DataDownload', encodingFormat: 'application/json', contentUrl: `${R2_DATA_BASE}/glacier/v1/static/${GLACIER_DATA.build}/catalog.json` }],
   };
   return atlasPage({
     path: ATLAS_PATH, updated: atlasUpdated(),

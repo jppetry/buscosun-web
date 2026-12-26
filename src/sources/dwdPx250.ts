@@ -21,13 +21,26 @@
 import { File as H5File } from 'jsfive';
 
 /** The 17 DWD radar sites of the precipitation scan (directory `sites/px250/`, 2026-10-09) with their WMO ids
- *  (part of the file name) — the `/what source` attribute of each file names the same pair. */
-export const PX250_SITES: readonly { id: string; wmo: number }[] = Object.freeze([
-  { id: 'asb', wmo: 10103 }, { id: 'boo', wmo: 10132 }, { id: 'drs', wmo: 10488 }, { id: 'eis', wmo: 10780 },
-  { id: 'ess', wmo: 10410 }, { id: 'fbg', wmo: 10908 }, { id: 'fld', wmo: 10440 }, { id: 'hnr', wmo: 10339 },
-  { id: 'isn', wmo: 10873 }, { id: 'mem', wmo: 10950 }, { id: 'neu', wmo: 10557 }, { id: 'nhb', wmo: 10605 },
-  { id: 'oft', wmo: 10629 }, { id: 'pro', wmo: 10392 }, { id: 'ros', wmo: 10169 }, { id: 'tur', wmo: 10832 },
-  { id: 'umd', wmo: 10356 },
+ *  (part of the file name) — the `/what source` attribute of each file names the same pair;
+ *  `lon`/`lat` = the radar position in the files (`audit/radar-250m/diag-sites.json`). */
+export const PX250_SITES: readonly { id: string; wmo: number; lon: number; lat: number }[] = Object.freeze([
+  { id: 'asb', wmo: 10103, lon: 6.748317, lat: 53.564129 },
+  { id: 'boo', wmo: 10132, lon: 10.046899, lat: 54.004381 },
+  { id: 'drs', wmo: 10488, lon: 13.768639, lat: 51.124639 },
+  { id: 'eis', wmo: 10780, lon: 12.402788, lat: 49.540667 },
+  { id: 'ess', wmo: 10410, lon: 6.967111, lat: 51.405649 },
+  { id: 'fbg', wmo: 10908, lon: 8.003611, lat: 47.873611 },
+  { id: 'fld', wmo: 10440, lon: 8.801998, lat: 51.311197 },
+  { id: 'hnr', wmo: 10339, lon: 9.694533, lat: 52.460083 },
+  { id: 'isn', wmo: 10873, lon: 12.101779, lat: 48.174705 },
+  { id: 'mem', wmo: 10950, lon: 10.219222, lat: 48.042145 },
+  { id: 'neu', wmo: 10557, lon: 11.135034, lat: 50.500114 },
+  { id: 'nhb', wmo: 10605, lon: 6.548328, lat: 50.109656 },
+  { id: 'oft', wmo: 10629, lon: 8.712933, lat: 49.984745 },
+  { id: 'pro', wmo: 10392, lon: 13.858212, lat: 52.648667 },
+  { id: 'ros', wmo: 10169, lon: 12.058076, lat: 54.17566 },
+  { id: 'tur', wmo: 10832, lon: 9.782675, lat: 48.585379 },
+  { id: 'umd', wmo: 10356, lon: 11.176091, lat: 52.160096 },
 ]);
 
 export const PX250_SIZE = 1600;

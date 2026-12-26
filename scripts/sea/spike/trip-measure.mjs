@@ -51,7 +51,7 @@ const RIP = await import('../../../src/sea/seaRipples.ts');
 const P = await import('../../../src/sea/seaPlanner.ts');
 
 const raw = async (path, kind = 'json') => {
-  const r = await fetch(`${C.SEA_RAW_BASE}/${path}`, { signal: AbortSignal.timeout(60_000) });
+  const r = await fetch(`${(await import('../../../src/sea/seaBases.ts')).SEA_RAW_BASE}/${path}`, { signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return kind === 'json' ? r.json() : new Uint8Array(await r.arrayBuffer());
 };

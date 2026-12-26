@@ -3,7 +3,7 @@
  * the raw hedge of the road client. The caller decides whether to show anything (`roadVsFlagFrom`, `ROAD_VS_LIVE = false`
  * until Gate G, E-VS-2); this file only reads and checks. Lazy chunk territory (`src/road/`), never imported eagerly.
  */
-import { ROAD_CDN_BASE, ROAD_RAW_BASE } from '../roadContract';
+import { ROAD_CDN_BASE, ROAD_RAW_BASE } from '../roadBases';
 import { fetchRoadJson, RoadNotThere } from '../roadClient';
 import { ROAD_VS_INDEX_PATH, roadVsCorridorPath, roadVsStatePath, parseRoadVsProduct, type RoadVsIndex, type RoadVsProductFile } from './roadVsProduct';
 import { ROAD_VS_REPO_DIR } from './roadVsForcing';

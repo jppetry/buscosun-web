@@ -22,7 +22,7 @@ import { ageText, type StnViewStation } from './glacierStationView';
 import { stnBest, stnMainValues } from './glacierStationMap';
 import {
   SNOW_ORIGIN_LABEL, SNOW_VIEW_ORIGIN, SNOW_VIEW_TEXT, LADDER_LEVEL_NAME, ladderRungs, onIce, snowAnalysisView, snowDayLong, snowDayShort,
-  snowModelView, snowViewDays, spreadText, mm, type SnowDayState, type SnowLine, type SnowModelDay, type LadderRung, type SnowModelView, type SnowAnalysisView,
+  snowModelView, snowViewDays, spreadText, snowTraceOf, snowSouthNote, SNOW_MEASURED_SOURCE, mm, type SnowDayState, type SnowLine, type SnowModelDay, type LadderRung, type SnowModelView, type SnowAnalysisView,
 } from './glacierSnowView';
 
 const H = 3_600_000;
@@ -38,7 +38,8 @@ function AnalysisChip() {
 function DayBars({ days, level, max, name }: { days: readonly SnowModelDay[]; level: 0 | 1 | 2; max: number; name: string }) {
   const W = 300, HH = 78, bw = W / Math.max(1, days.length);
   const y = (v: number) => 8 + (1 - Math.min(v, max) / max) * (HH - 26);
-  const label = `Neuschnee an der ${name} je Tag als Wasserwert: ${days.map((d) => `${dayLabel(d.startMs)} erwartet ${mm(d.sn[level])}, ${spreadText(d.snq[level], 'mm')}`).join('; ')}`;
+  // the measured frequency belongs to the shortest lead only (V-GV-9): the words stand at the first day, later trace days say „Spuren möglich“ alone
+  const label = `Neuschnee an der ${name} je Tag als Wasserwert: ${days.map((d, i) => { const tr = snowTraceOf(d.sn[level], d.snq[level]); return `${dayLabel(d.startMs)} ${tr ? `${SNOW_VIEW_TEXT.trace}, ${i === 0 ? `${tr.words}, ` : ''}` : ''}erwartet ${mm(d.sn[level])}, ${spreadText(d.snq[level], 'mm')}`; }).join('; ')}`;
   return (
     <svg className="gl-sv-bars" viewBox={`0 0 ${W} ${HH}`} role="img" aria-label={label}>
       {days.map((d, i) => {
@@ -49,7 +50,7 @@ function DayBars({ days, level, max, name }: { days: readonly SnowModelDay[]; le
             <line x1={cx - 5} x2={cx + 5} y1={y(q9)} y2={y(q9)} className="gl-sv-whisker" />
             <line x1={cx - 5} x2={cx + 5} y1={y(q1)} y2={y(q1)} className="gl-sv-whisker" />
             <rect x={cx - 9} y={y(v)} width="18" height={Math.max(1.5, HH - 18 - y(v))} rx="3" className={`gl-sv-bar${i === 0 ? ' is-now' : ''}`} />
-            <text x={cx} y={HH - 4} textAnchor="middle" className="gl-sv-tick">{dayShort(d.startMs)} {fmt1(v)}</text>
+            <text x={cx} y={HH - 4} textAnchor="middle" className="gl-sv-tick">{dayShort(d.startMs)} {snowTraceOf(v, d.snq[level]) ? 'Spur' : fmt1(v)}</text>
           </g>
         );
       })}
@@ -198,14 +199,24 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
 
   const iceBody = (r: Extract<LadderRung, { kind: 'ice' }>) => {
     if (!ok) return <div className="gl-sv-rhead"><b>{r.name}</b><OriginChip origin="model" /></div>;
-    const d0 = ok.days[0], lv = r.level;
+    const d0 = ok.days[0], lv = r.level, tr0 = snowTraceOf(d0.sn[lv], d0.snq[lv]);
     return (
       <>
         <div className="gl-sv-rhead"><b>{r.name}</b><OriginChip origin="model" /></div>
         <div className="gl-sv-fig">
           <div className="gl-sv-figtx">
-            <b className="gl-num" data-origin="model">{fmt1(d0.sn[lv])}<small>mm</small></b>
-            <span>Neuschnee {dayLabel(d0.startMs)} als Wasserwert, {spreadText(d0.snq[lv], 'mm')}</span>
+            {tr0 ? (
+              <>
+                <b className="gl-num is-trace" data-origin="model">{SNOW_VIEW_TEXT.trace}</b>
+                <span>Neuschnee {dayLabel(d0.startMs)}: {tr0.words} (gemessen an 102 Messfeldern)</span>
+                <span>erwartet {mm(d0.sn[lv])} als Wasserwert, {spreadText(d0.snq[lv], 'mm')}</span>
+              </>
+            ) : (
+              <>
+                <b className="gl-num" data-origin="model">{fmt1(d0.sn[lv])}<small>mm</small></b>
+                <span>Neuschnee {dayLabel(d0.startMs)} als Wasserwert, {spreadText(d0.snq[lv], 'mm')}</span>
+              </>
+            )}
             <span>{ok.days.length} Tage zusammen erwartet {mm(ok.sum[lv])}, ohne Spanne</span>
           </div>
           <DayBars days={ok.days} level={lv} max={max} name={LADDER_LEVEL_NAME[lv]} />
@@ -260,6 +271,7 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
   };
   // a snowfall line with no value "now" has no elevation: it stands under the ladder with its course
   const slApart = ok?.sl && ok.sl.now == null ? ok.sl : null;
+  const south = ok ? snowSouthNote(g) : null;
 
   return (
     <section className="gl-card gl-sv" aria-label="Am Gletscher, nach Höhe">
@@ -281,6 +293,7 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
           </li>
         ) : null}
       </ol>
+      {south ? <p className="gl-sv-south" data-origin="measured"><OriginChip origin="measured" /><span>{south}</span></p> : null}
 
       <div className="gl-sv-area" data-origin={SNOW_VIEW_ORIGIN} data-snow={snow.kind}>
         <div className="gl-sv-rhead"><b>Im Gebiet, ohne Höhe</b><AnalysisChip /></div>
@@ -314,8 +327,13 @@ export function SnowLadderBody({ g, model, snow, stations, nowMs }: { g: Glacier
 
       <p className="gl-fine">
         {SNOW_VIEW_TEXT.ladder} {SNOW_VIEW_TEXT.unit} {SNOW_VIEW_TEXT.spread}
-        {ok ? ` Ein Tag zählt 24 Stunden ab der Laufstunde (${new Date(ok.t0Ms).getHours()} Uhr). ${SNOW_VIEW_TEXT.slGaps} Modell: ${ok.engine}, Lauf ${ok.runAt.slice(11, 13)} UTC, im Hochgebirge noch nicht nachgemessen.` : ''}
+        {ok ? ` Ein Tag zählt 24 Stunden ab der Laufstunde (${new Date(ok.t0Ms).getHours()} Uhr). ${SNOW_VIEW_TEXT.slGaps} Modell: ${ok.engine}, Lauf ${ok.runAt.slice(11, 13)} UTC. ${SNOW_VIEW_TEXT.measured}` : ''}
       </p>
+      {ok ? (
+        <p className="gl-fine gl-sv-src">
+          Messdaten des Vergleichs: <a href={SNOW_MEASURED_SOURCE.url} target="_blank" rel="noopener noreferrer">{SNOW_MEASURED_SOURCE.label}</a>, <a href={SNOW_MEASURED_SOURCE.licenceUrl} target="_blank" rel="noopener noreferrer">{SNOW_MEASURED_SOURCE.licence}</a>.
+        </p>
+      ) : null}
     </section>
   );
 }

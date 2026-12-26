@@ -24,6 +24,7 @@
 // Call: npm run verify:radar-nc  (node … scripts/verify-radar-nc.mjs [--fixture <dir>] [--derived <dir>] [--offline])
 // ---------------------------------------------------------------------------
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
 import { join } from 'node:path';
 import { decodePng } from './lib/png.mjs';
 import {
@@ -289,7 +290,7 @@ async function loadSeries() {
     return { slots: slots.map((s) => readSlot(join(root, s), s)), source: `fixture ${root}` };
   }
   if (OFFLINE) return null;
-  const raw = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/radar/img/v1/rzc';
+  const raw = dataUrl('radar/img/v1/rzc');
   const newest = Math.floor((Date.now() - 8 * 60_000) / (5 * 60_000)) * 5 * 60_000;
   const slots = [];
   for (let k = 0; k < 10 && slots.length < RZC_NC_SERIES_MAX; k++) {
@@ -317,7 +318,7 @@ async function loadInca() {
     return slots.length ? readSlot(join(root, slots[slots.length - 1]), slots[slots.length - 1]) : null;
   }
   if (OFFLINE) return null;
-  const raw = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/radar/img/v1/inca';
+  const raw = dataUrl('radar/img/v1/inca');
   const newest = Math.floor((Date.now() - 28 * 60_000) / (15 * 60_000)) * 15 * 60_000;
   for (let k = 0; k < 3; k++) {
     const s = radarImgStamp(newest - k * 15 * 60_000);

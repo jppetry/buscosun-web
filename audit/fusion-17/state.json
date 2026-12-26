@@ -1,0 +1,80 @@
+{
+ "kind": "f17/state",
+ "steps": {
+  "0": {
+   "doneAt": "2026-12-01T20:15:28.264Z",
+   "freeze": "eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e",
+   "gates": {
+    "a": "archive yes (~0.3 GB, 5-10 min), cube has no wind aloft -> way B",
+    "b": "local for 19 near sites (IFS ENS, AIFS from 2024-04; ICON-EU from 2026-02-10), far sites ~100 GB"
+   }
+  },
+  "1": {
+   "doneAt": "2026-12-01T20:37:59.528Z",
+   "gates": "in freeze-f17.json gates.a/b; report section 2"
+  },
+  "2": {
+   "doneAt": "2026-12-01T21:27:18.303Z",
+   "replay": "replay-near/ replay-far/ 18 months each, 0 errors; f17-check: 55488 site-days = NS replay (max diff 0.00 mm)",
+   "features": "slf/f17/features.json",
+   "rows": 54693,
+   "usableSites": 102,
+   "inMaskSites": 100
+  },
+  "3": {
+   "doneAt": "2026-12-01T21:41:55.688Z",
+   "ns4": "report-f17.json ns4.train / ns4.all, tables-f17.md"
+  },
+  "4": {
+   "doneAt": "2026-12-01T21:29:35.287Z",
+   "fit": "audit/fusion-17/fit.json",
+   "trainRows": 27813,
+   "trainSites": 77,
+   "cutA": 0.3,
+   "cScored": true
+  },
+  "5": {
+   "doneAt": "2026-12-01T21:41:55.690Z",
+   "report": "report-f17.json, tables-f17.md",
+   "verdicts": {
+    "A": "not better",
+    "B": "partly better (4_season)",
+    "C": "partly better (3_far)"
+   },
+   "engineCandidate": "B"
+  },
+  "6": {
+   "doneAt": "2026-12-01T22:25:20.180Z",
+   "status": "open (wind aloft not in cube; script only)"
+  },
+  "7": {
+   "doneAt": "2026-12-01T22:21:47.338Z",
+   "identity": "audit/fusion-17/identity.json",
+   "commit": "b2139eb6"
+  },
+  "8": {
+   "doneAt": "2026-12-01T22:25:20.177Z",
+   "a": "exact by construction + consistency 0 mismatch in 41 windows",
+   "b": "outside mask byte-identical (identity); W1 inside OPEN: run.mjs --registriere refuses, foreign uncommitted src/route",
+   "c": "stage cannot act on t2/t3 (3-hourly): day 3 = Fusion 15",
+   "d": "estimate between 0 and day-0 effect"
+  },
+  "9": {
+   "doneAt": "2026-12-01T22:25:20.182Z",
+   "report": "audit/fusion-17.md",
+   "verdict": "not switchable"
+  },
+  "2-partial": {
+   "doneAt": "2026-12-01T20:37:59.531Z",
+   "done": [
+    "grad.json (f17-grad.py)",
+    "alpineSnowTable.ts (f17-table.mjs, gradient only)",
+    "alpineSnow.ts",
+    "f17-replay.mjs written"
+   ],
+   "notDone": "replay near/far not run",
+   "stoppedBy": "free memory 1.95-2.76 GB < 3 GB for 5 min (other sessions)",
+   "resumeWith": "f17-replay.mjs --set=near then --set=far month by month in the foreground"
+  }
+ }
+}

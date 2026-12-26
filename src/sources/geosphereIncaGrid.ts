@@ -22,8 +22,8 @@ import { parseIncaOffMain, warmHdf5Worker } from './hdf5OffMain';
 import { shareInFlight } from './shareInFlight';
 // RD3 (audit/radar-datenrepo.md §14): fertig aufbereitete Frames vom Daten-Repo-CDN
 import { radarCdnEnabled, radarCdnUsable, radarImgEnabled, noteRadarCdnFailure, radarCdnDeadline } from './radolanRuns';
-import { incaImgDir, parseIncaImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize, pooledAll } from './radarImg';
-import { loadRadarGrayPngOffMain, loadRadarGrayAlphaPngOffMain } from './radolan';   // Phase PF (M4)
+import { incaImgDir, parseIncaImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize } from './radarImg';
+import { loadRadarFrames, radarDecodeRank } from './radolan';   // Phase PF (M4)
 import { radarDualFlagFrom } from '../scalar/radarHd';
 // Phase RL (29.10.2026): the run's 12 frames are a subset of the refined product `inca-5m` (every third frame, `kind: 'inca'`,
 // byte-equal) — with Phase NC on, the grid is built from that product and the run slot is not downloaded a second time.
@@ -230,21 +230,11 @@ async function loadIncaSlot(stamp: string, signal: AbortSignal, priority?: Reque
   touch?.();
   // Phase PF (M8): at most `radarImgPoolSize()` frames on the wire (lifted once the CDN hedges; ND-3: 6, broadband 12), every arrival restarts the CDN deadline (D-PF-13/14)
   const hedges0 = radarRawHedgeCount();
-  const frames: IncaFrame[] = await pooledAll(meta.frames, () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize()), async (f) => {
-    const g = dualFile?.get(f.lead);
-    if (g) {
-      try {
-        const d = await loadRadarGrayAlphaPngOffMain(await fetchImgRes(`${dir}/${g}`, signal, priority), meta.width, meta.height);   // Phase PF (M4): off-main
-        return { leadHours: f.lead / 60, values: d.values, values2: d.values2, width: meta.width, height: meta.height };
-      } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
-    }
-    return {
-      leadHours: f.lead / 60,
-      values: await loadRadarGrayPngOffMain(await fetchImgRes(`${dir}/${f.file}`, signal, priority), meta.width, meta.height),   // Phase PF (M4): off-main
-      width: meta.width,
-      height: meta.height,
-    };
-  }, touch);
+  const first = meta.frames[0]?.lead;   // INCA has no analysis: its first frame stands for „jetzt"
+  const planes = await loadRadarFrames(meta.frames, () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize()),
+    (f) => ({ dual: dualFile?.get(f.lead), plain: f.file, rank: radarDecodeRank(f.lead === first ? 'now' : 'forecast', priority) }),
+    (file) => fetchImgRes(`${dir}/${file}`, signal, priority), meta.width, meta.height, touch);
+  const frames: IncaFrame[] = meta.frames.map((f, i) => ({ leadHours: f.lead / 60, ...planes[i], width: meta.width, height: meta.height }));
   return { frames, corners: meta.corners as QuadCorners, stamp };
 }
 

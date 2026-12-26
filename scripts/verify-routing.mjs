@@ -42,6 +42,7 @@ import { guessRvRuns as guessViaRadolan } from '../src/sources/radolan.ts';
 import { existsSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { isDashboardSearch } from '../src/dashboard/viewKey.ts';
+import { DATA_BASE } from './lib/dataBase.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const checks = [];
@@ -281,9 +282,11 @@ add('[warm] E-DB-20: /wetterkarte/niederschlag/<ort>?ansicht=dashboard startet n
     const url = warmRvTar(T);
     // RD3: bei T ist der jüngste Rat 5 min alt — über dem BILD-Gate (4:30) ⇒ der
     // Frühstart wärmt meta.json + g000.png (Phase PF, Dual-Analyse) + f000.png des Bild-Slots (3 Abrufe) statt des Tars.
-    // Phase ND (ND-7): jünger als RV_IMG_CDN_READY_MS (6 min) ⇒ auf raw.githubusercontent (jsDelivr löst `@main` noch nicht auf).
-    const rawDir = radarRawUrl(rvImgDir(ts0));
-    add('[warm] RV: bei T Bild-berechtigt und jung (ND-7) ⇒ meta.json + g000.png + f000.png auf raw vorgestartet, `priority: high`',
+    // Phase R2 (audit/data-r2.md): EIN Host — auch ein junger Slot wird am festen R2-Pfad vorgestartet (kein raw-first mehr, ND-7
+    // galt dem Hinterherhinken von jsDelivr `@main`). Gegenprobe: `radarRawUrl` liefert keinen zweiten Weg.
+    const rawDir = rvImgDir(ts0);
+    add('[warm] RV: bei T Bild-berechtigt und jung ⇒ meta.json + g000.png + f000.png am R2-Pfad vorgestartet (kein raw), `priority: high`',
+      radarRawUrl(`${rawDir}/meta.json`) === null && rawDir.startsWith(`${DATA_BASE}/radar/`) &&
       url === `${rawDir}/meta.json` && calls.length === 3
       && calls[0].url === `${rawDir}/meta.json` && calls[1].url === `${rawDir}/${radarImgDualFile(0)}` && calls[2].url === `${rawDir}/${radarImgFrameFile(0)}`
       && calls.every((c) => c.init?.priority === 'high'));
@@ -388,7 +391,7 @@ if (wkShell && rrShell) {
   if (wnShell) add('[shell] warnungen.html lädt Route-Chunk, MapView, maplibre und Karten-CSS fest vor (nur Karte), kein Ansichts-Skript',
     pre(wnShell, 'WarnungenRoute') && pre(wnShell, 'MapView') && pre(wnShell, 'maplibre') && /<link rel="preload" as="style" crossorigin href="\/assets\/maplibre-[\w-]+\.css" \/>/.test(wnShell) && !viewScript(wnShell));
   add('[shell] regenradar.html lädt NowcastRoute und maplibre vor, nicht MapView', pre(rrShell, 'NowcastRoute') && pre(rrShell, 'maplibre') && !pre(rrShell, 'MapView') && !viewScript(rrShell));
-  add('[shell] preconnect: Wetterkarte → openfreemap/jsDelivr/S3, Regenradar → GeoSphere + geo.admin', ['tiles.openfreemap.org', 'cdn.jsdelivr.net', 's3.amazonaws.com'].every((h) => wkShell.includes(`<link rel="preconnect" href="https://${h}" crossorigin />`)) && ['dataset.api.hub.geosphere.at', 'data.geo.admin.ch'].every((h) => rrShell.includes(`<link rel="preconnect" href="https://${h}" crossorigin />`)) && !rrShell.includes('s3.amazonaws.com'));
+  add('[shell] preconnect: Wetterkarte → openfreemap/R2/S3, Regenradar → GeoSphere + geo.admin + R2 (Phase R2: kein jsDelivr)', !wkShell.includes('cdn.jsdelivr.net') && !rrShell.includes('cdn.jsdelivr.net') && ['tiles.openfreemap.org', 'cdn.buscosun-data.com', 's3.amazonaws.com'].every((h) => wkShell.includes(`<link rel="preconnect" href="https://${h}" crossorigin />`)) && ['dataset.api.hub.geosphere.at', 'data.geo.admin.ch', 'cdn.buscosun-data.com'].every((h) => rrShell.includes(`<link rel="preconnect" href="https://${h}" crossorigin />`)) && !rrShell.includes('s3.amazonaws.com'));
   const dup = (s) => { const hs = [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]).filter((h) => h.startsWith('/assets/')); return hs.length !== new Set(hs).size; };
   const dupView = (s) => { const hs = [...s.matchAll(/href="([^"]+)"/g)].map((m) => m[1]); return [...(viewLinks(s, '') ?? []), ...(viewLinks(s, '?ansicht=dashboard') ?? [])].some((l) => hs.includes(l.href)); };
   add('[shell] kein Asset zweimal verlinkt (index.html-Preloads werden nicht wiederholt, das Ansichts-Skript wiederholt keinen festen Hinweis)', !dup(wkShell) && !dup(rrShell) && (!wnShell || !dup(wnShell)) && !dupView(wkShell));

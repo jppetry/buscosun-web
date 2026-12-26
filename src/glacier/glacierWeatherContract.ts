@@ -78,6 +78,12 @@ export const GLACIER_WEATHER_FRESH_MS = 18 * 3_600_000;
 /** Reason a row carries the temperature only. */
 export const GLACIER_WEATHER_OMIT_NEIGHBOUR = 'neighbour-forcing';
 export const GLACIER_WEATHER_NOTE = 'Modell, im Hochgebirge noch nicht nachgemessen';
+/**
+ * W1 (V-GV-10): what the weather card says next to its new-snow column since NS5 — measured (`audit/neuschnee-slf/tables5.md`, 102 SLF manual
+ * sites 230–2 690 m, winters 2023/24–2025/26, shortest lead). Display text only: the document keeps `verified.note` = GLACIER_WEATHER_NOTE,
+ * which still holds for temperature, wind and precipitation.
+ */
+export const GLACIER_WEATHER_NOTE_NEW_SNOW = 'an 102 Messfeldern in der Schweiz bis 2 690 m über drei Winter nachgemessen (kürzester Vorlauf): Mengen ab 5 mm trafen im Mittel, kleine Mengen bleiben oft ohne Neuschnee';
 export const GLACIER_WEATHER_WIND_NOTE = 'freie Höhe, nicht die Gletscherfläche';
 
 /** One series per elevation: [tongue, median, top]. */

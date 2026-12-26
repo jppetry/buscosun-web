@@ -39,7 +39,10 @@ jobs:
 
       - name: Checkout archiver (buscosun-web, GLACIER_PRODUCER_REF)
         id: app
+        env:
+          WEB_READ_TOKEN: ${{ secrets.WEB_READ_TOKEN }}
         run: |
+          if [ -n "${WEB_READ_TOKEN:-}" ]; then git config --global url."https://x-access-token:${WEB_READ_TOKEN}@github.com/jppetry/buscosun-web".insteadOf "https://github.com/jppetry/buscosun-web"; fi  # buscosun-web is private
           REF="${GLACIER_PRODUCER_REF:-main}"
           if ! git ls-remote --exit-code --heads https://github.com/jppetry/buscosun-web.git "$REF" >/dev/null 2>&1; then
             if [ "$REF" != "main" ] && git ls-remote --exit-code --heads https://github.com/jppetry/buscosun-web.git main >/dev/null 2>&1; then
@@ -71,14 +74,32 @@ jobs:
           sparse-checkout: glacier
           sparse-checkout-cone-mode: true
 
-      - name: Checkout station hours (buscosun-data main glacier/v1/stn)
+      - name: Checkout station hours (glacier/v1/stn from R2 or buscosun-data, ARCHIVE_SOURCE)
         id: data
         if: steps.app.outputs.ready == '1'
+        env:
+          ARCHIVE_SOURCE: ${{ vars.ARCHIVE_SOURCE || 'git' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'buscosun-data' }}
         run: |
-          git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
-          cd data
-          git sparse-checkout set --no-cone /glacier/v1/stn/
-          git checkout --quiet
+          # Phase RP: ARCHIVE_SOURCE=r2 reads the same paths from R2 (read-only key); git = the old data repo (being retired).
+          r2() { aws s3 "$@" --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com" --only-show-errors; }
+          echo "Datenquelle: ${ARCHIVE_SOURCE}"
+          if [ "$ARCHIVE_SOURCE" = r2 ]; then
+            if [ -z "${R2_ACCOUNT_ID:-}" ] || [ -z "${AWS_ACCESS_KEY_ID:-}" ]; then echo "ARCHIVE_SOURCE=r2, aber die R2-Secrets fehlen"; exit 1; fi
+            r2 sync "s3://$R2_BUCKET/glacier/v1/stn/" "data/glacier/v1/stn/"; echo "glacier/v1/stn: $(find "data/glacier/v1/stn" -type f 2>/dev/null | wc -l) Dateien von R2"
+            cd data
+          else
+            git clone --depth=1 --quiet --filter=blob:none --no-checkout https://github.com/jppetry/buscosun-data.git data
+            cd data
+            git sparse-checkout set --no-cone /glacier/v1/stn/
+            git checkout --quiet
+          fi
           if [ ! -d glacier/v1/stn/h ]; then
             echo "glacier/v1/stn/h fehlt im Daten-Repo — die Linie ist noch nicht eingespielt, Ende ohne Fehler."
             echo "ready=0" >> "$GITHUB_OUTPUT"; exit 0

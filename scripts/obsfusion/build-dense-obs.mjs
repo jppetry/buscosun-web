@@ -22,6 +22,7 @@
  * elev, country, cols: { t, td, rh, ff, dd, fx, rr } } } } — `null` = no value. Read by `scripts/pruefstand/lib/obsDense.mjs`.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dataUrl } from '../lib/dataBase.mjs';
 import { gzipSync } from 'node:zlib';
 import { PS_ROOT, H, TEN, cachedGet, mapLimit, p, parseArgs, readJson, sleep } from '../pruefstand/lib/common.mjs';
 import { archiveIssues } from '../pruefstand/lib/konserven.mjs';
@@ -40,7 +41,7 @@ const say = (...a) => console.log(`[dense-obs] ${new Date().toISOString().slice(
 const catPath = p(OUT, 'stations.json');
 if (args.catalog) { writeFileSync(catPath, readFileSync(String(args.catalog))); say(`Katalog kopiert aus ${args.catalog}`); }
 if (!existsSync(catPath)) {
-  const r = await fetch('https://raw.githubusercontent.com/jppetry/buscosun-data/main/obs/v1/stations.json', { cache: 'no-cache' });
+  const r = await fetch(dataUrl('obs/v1/stations.json'), { cache: 'no-cache' });
   if (!r.ok) throw new Error(`Katalog obs/v1/stations.json: HTTP ${r.status}`);
   writeFileSync(catPath, Buffer.from(await r.arrayBuffer()));
   say('Katalog obs/v1/stations.json geholt');

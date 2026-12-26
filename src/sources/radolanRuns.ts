@@ -19,8 +19,9 @@
  * Fehler des Frühstarts: der Leser sieht `!res.ok` und probiert wie bisher den
  * nächsten Kandidaten.
  */
+import { DATA_BASE } from './dataBase.ts';
 
-export const RV_DIR = '/_dwd_opendata/weather/radar/composite/rv/';
+export const RV_DIR ='/_dwd_opendata/weather/radar/composite/rv/';
 export const RV_STEP_MIN = 5;
 export const RV_PUBLISH_LAG_MIN = 3.3;
 /** Cache der KOMPRIMIERTEN Tars (Cache API, s. `radolan.ts`). */
@@ -45,7 +46,8 @@ export const RV_TAR_CACHE = 'radolan-rv-tar-v1';
 // Netzfehler des CDN innerhalb von fünf Minuten schalten den Weg für fünf
 // Minuten ab (ND-5; vorher bis zum Neuladen) — 404 zählt nicht („noch nicht
 // gespiegelt" ist eine Antwort).
-export const RADAR_CDN_BASE = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/radar';
+/** Phase R2 (`audit/data-r2.md`): der Radar-Spiegel auf R2, fester Pfad, Basis aus `dataBase.ts` (Name bleibt: Verträge, Verifier). */
+export const RADAR_CDN_BASE = `${DATA_BASE}/radar`;
 export const RV_CDN_GATE_MS = 240_000;              // Slot + 4:00 (gemessen §10.3/§8)
 export const RADAR_CDN_WINDOW_MS = 55 * 60_000;     // Retention 12 Läufe minus Reserve
 export const RADAR_CDN_FAIL_LATCH = 2;
@@ -230,26 +232,24 @@ export function rvImgDir(ts: string): string {
 
 // --- NL-2 / Phase ND: der Ausweichweg raw.githubusercontent (Basis und Schalter leben HIER, im Start-Chunk, weil der
 // Frühstart ihn seit ND-7 selbst nimmt; `radarImg.ts` re-exportiert sie als Vertragsadresse) ---------------------------------
-export const RADAR_RAW_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/radar';
-/** Kill-Switch des Ausweichwegs: `?radarraw=0|1` schlägt `localStorage.radarraw` (D-31). */
-export function radarRawFlagFrom(
-  search: string = typeof location !== 'undefined' ? location.search : '',
-  stored?: string | null,
-): boolean {
-  let q: string | null = null;
-  try { q = new URLSearchParams(search).get('radarraw'); } catch { /* kaputte Query = kein Votum */ }
-  if (q === '0') return false;
-  if (q === '1') return true;
-  let s = stored;
-  if (s === undefined) {
-    try { s = typeof localStorage !== 'undefined' ? localStorage.getItem('radarraw') : null; } catch { s = null; }
-  }
-  return s !== '0';
+// Phase R2 (`audit/data-r2.md`): R2 ist der EINE Host — kein Ausweichweg, kein raw-first, kein Hedge. Die Funktionen bleiben
+// (Aufrufer, Verifier) und sagen „kein zweiter Weg".
+/** Schalter des früheren Ausweichwegs (`?radarraw`) — auf R2 gibt es keinen ⇒ immer `false`. */
+export function radarRawFlagFrom(_search?: string, _stored?: string | null): boolean {
+  return false;
 }
-/** Dieselbe Datei auf raw.githubusercontent — `null` für jede andere Basis oder mit Schalter aus. */
-export function radarRawUrl(url: string): string | null {
-  if (!url.startsWith(`${RADAR_CDN_BASE}/`) || !radarRawFlagFrom()) return null;
-  return RADAR_RAW_BASE + url.slice(RADAR_CDN_BASE.length);
+/** Früher dieselbe Datei auf raw.githubusercontent; auf R2 gibt es keinen zweiten Host ⇒ immer `null`. */
+export function radarRawUrl(_url: string): string | null {
+  return null;
+}
+/**
+ * Ein Slot JÜNGER als sein Gate (rzc-Frischprobe, Hochrechnungs-Slots): auf jsDelivr ging er über raw.githubusercontent, weil
+ * `@main` dem Push bis ~3 min hinterherlief. R2 hat die Datei, sobald der Spiegel sie hochgeladen hat ⇒ derselbe Pfad. Die
+ * Leser fragen zuerst `meta.json` (Zeiger des Slots, nach den Bildern hochgeladen): einen zu frühen 404 hält der Edge 30 s
+ * (`max-age=30`, gemessen 03.12.); ein Bild wird erst nach gefundener `meta.json` gefragt (der 404 eines PNG hält ≥ 70 s).
+ */
+export function radarFreshUrl(url: string): string {
+  return url;
 }
 /**
  * Phase ND (`audit/niederschlag-laden-dach.md` §1.4, ND-7): jsDelivr löst `@main` erst 31–90 s nach dem Push auf den neuen
@@ -258,10 +258,9 @@ export function radarRawUrl(url: string): string | null {
  * bleibt sein Ausweichweg) — auch vom Frühstart. Ältere Slots lesen wie bisher das CDN zuerst. set.
  */
 export const RV_IMG_CDN_READY_MS = 360_000;
-export function rvImgRawFirst(ts: string, nowMs: number = Date.now()): boolean {
-  if (!rvImgEligible(ts, nowMs) || !radarRawFlagFrom()) return false;
-  // RN: eligible although the latch is closed = repo only — the CDN just failed twice, raw is the first way (the CDN its hedge).
-  return nowMs - rvStampToMs(ts) < RV_IMG_CDN_READY_MS || !radarCdnUsable();
+export function rvImgRawFirst(_ts: string, _nowMs: number = Date.now()): boolean {
+  // Phase R2: kein zweiter Host, also nie „raw zuerst" — R2 hinkt dem Spiegel nicht hinterher.
+  return false;
 }
 
 /** Darf DIESER Lauf jetzt als Bild-Slot angefragt werden? (Gate + Fenster + beide Schalter + Latch; RN: der Latch nur mit DWD-Weg) */
@@ -355,8 +354,8 @@ export function warmRvTar(nowMs: number = Date.now()): string | null {
   // meta.json + f000.png (Erstbild-Frame) statt des ganzen Tars — der Leser nimmt
   // beide über dieselben URL-Schlüssel entgegen.
   if (rvImgEligible(ts, nowMs)) {
-    // ND-7: a slot the CDN cannot have yet is warmed on raw.githubusercontent (keys = the raw URLs; the reader looks there first).
-    const dir = rvImgRawFirst(ts, nowMs) ? (radarRawUrl(rvImgDir(ts)) ?? rvImgDir(ts)) : rvImgDir(ts);
+    // Phase R2: one host — the warm-up reads the slot where the reader reads it.
+    const dir = rvImgDir(ts);
     // Phase PF (M1): the dual analysis frame (`g000.png`, log plane) is warmed as well — the reader takes it first and draws it
     // before the forecast frames; on a slot without dual frames it is a cheap 404 and the `f000.png` stays the first picture.
     for (const u of [`${dir}/meta.json`, `${dir}/${radarImgDualFile(0)}`, `${dir}/${radarImgFrameFile(0)}`]) {

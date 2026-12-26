@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "kind": "fusion",
+ "id": "fusion-16",
+ "name": "buscosun Fusion 16",
+ "order": 16,
+ "status": "kandidat",
+ "commit": "7fc1e5c66e4b797371b88f50486b6bc8d99106e0",
+ "commitDate": "2026-12-05T14:02:15+01:00",
+ "adapter": "cube-1",
+ "options": {
+  "learned": true,
+  "stationValue": true,
+  "anomalyInterp": true,
+  "learnedSpeed": true,
+  "learnedPrecip": true,
+  "learnedAtPoint": true,
+  "learnedClouds": true,
+  "priorShrink": false,
+  "anchorWindKm": 10,
+  "nowcastHourMean": true,
+  "anchorAtObsTime": true,
+  "longRange": 1,
+  "longRangeFix": 1,
+  "obsDense": 1,
+  "anchorSigma": 1,
+  "anchorBeforeAxis": true,
+  "sigmaScale": 6,
+  "rucMember": 2,
+  "valleyCaseA": true,
+  "freeAtmT": 1
+ },
+ "clima": "product",
+ "climaHeldOut": "loso",
+ "tables": {
+  "learned": {
+   "file": "0714300fe2a5-learned.json",
+   "sha256": "0714300fe2a56d839b5d84f2d2c7286a925ee8c0c8c011b7cac6c6fc7c2d62d1",
+   "from": "C:/dev/buscosun-pruefstand/tabellen/0714300fe2a5-learned.json"
+  },
+  "stack": {
+   "file": "9d22ff35986f-stack.json",
+   "sha256": "9d22ff35986f609278cd483f52105e19dcb6683d2c05dcce90852707da02dc2b",
+   "from": "C:/dev/buscosun-pruefstand/tabellen/9d22ff35986f-stack.json"
+  },
+  "clima": {
+   "file": "85d73cead2cb-clima.json",
+   "sha256": "85d73cead2cb9b0d83d1852701717d83c9b89008b611cba2bde8be9f46214ab7",
+   "from": "C:/dev/buscosun-pruefstand/tabellen/85d73cead2cb-clima.json"
+  },
+  "loso": {
+   "file": "a71e53c9de12-loso.json",
+   "sha256": "a71e53c9de1286f7cfc46dfe06c86c7b1460f0d6f332a9b346df1c86ea4458c1",
+   "from": "C:/dev/buscosun-pruefstand/tabellen/a71e53c9de12-loso.json"
+  }
+ },
+ "freeze": "2026-12-04",
+ "freezeNote": "von Jan bei der Registrierung genannt",
+ "fit": {
+  "learned": {
+   "source": "hindcast",
+   "from": "2025-09-01",
+   "to": "2026-09-21",
+   "what": "Lernstufe Fit 5e (40,8 Mio. Zeilen, 389 Punkte)"
+  },
+  "stack": {
+   "source": "archive",
+   "from": "2026-09-14",
+   "to": "2026-09-28",
+   "what": "Stationswert mit Landesparametern (14 Ausgabetage)"
+  }
+ },
+ "tresor": {
+  "contaminated": false,
+  "checkedAgainst": "2024-04-01 … 2025-08-31",
+  "note": "kein Fit am Hindcast hat Tage im Tresor gesehen"
+ },
+ "notes": [
+  "registriert am 2026-12-05 aus HEAD; Optionen = Stufe des Registers der Stände (fusionRelease.ts) plus die festen Optionen des Champions"
+ ],
+ "modelHash": "e8b59516c89eb73fc66e6e19414bebb8f3e9d974cfc73d15d54d69a19a1f0ac6"
+}

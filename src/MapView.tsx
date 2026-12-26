@@ -59,8 +59,8 @@ import { fetchIconD2Wind, windFrameAtValidTimeAsync, loadWindNowCache, saveWindN
 import { frameAtValidTime, bracketAtValidTime } from './sources/frameAtValidTime';
 import { sampleTempAt, sampleGustAt, sampleWindAt, sampleCloudsAt, sampleDemAt } from './qa/layerSampler';
 import { runLayerQA, runSnowlineQA, type SampleApi } from './qa/layerQA';
-import { fetchIconEuPressureWind, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconEuPressureWind';
-import { fetchIconD2Temp, fetchTempRunSpread, type IconD2Temp, type IconD2TempSpread } from './sources/iconD2TempSource';
+import { fetchIconD2PressureWind, WIND_PRESSURE_ALT, WIND_PRESSURE_LEVELS, type WindPressureLevel } from './wind/iconD2PressureWind';
+import { fetchIconD2Temp, type IconD2Temp } from './sources/iconD2TempSource';
 import { CITY_TEMPS_ON, CITY_TEMPS_REFRESH_MS, cityTempAt, cityTempsFresh, loadCityTemps, type CityTemps } from './sources/cityTemps';
 import { fetchIconD2Gust, type IconD2Gust } from './sources/iconD2GustSource';
 // Gewitterpotenzial (Feature F1): fusioniert cape_ml×cin_ml×lpi zu einem 0–100-
@@ -145,17 +145,41 @@ import { radarHdFlagFrom, radarMorphFlagFrom, radarEdgeFlagFrom, radarDisplayMin
 import { fetchRzcNowcast, fetchInca5m, type RzcNowcast, type Inca5mGrid } from './sources/radarNowcast';
 import { radarNcFlagFrom, RZC_NC_LABEL, INCA_5M_LABEL, RZC_NC_UNKNOWN_WORD } from './sources/radarNowcastImg';
 import { radarImgStamp as ncRadarImgStamp } from './sources/radarImg';
-// Phase R250 (`audit/radar-250m.md`): the RV analyses on 250-m tiles (DWD site radars) above the DE 1-km layer, `?hd250=0` = off.
-import { RADAR_HD250_OFFERED, radarHd250FlagFrom, HD250_TILE_LIST, hd250LayerId, hd250VisibleTiles, hd250TileMesh, hd250TileCorners, hd250TileMask, hd250TileFlow, HD250_TILE_WARP_N, RADAR_HD250_MIN_ZOOM, onRadarHd250Pref, publishRadarHd250Note, radarHd250NoteText, type RadarHd250Note } from './scalar/radarHd250';
+// Phase R250 (`audit/radar-250m.md`): the RV analyses on 250-m tiles (DWD HX) or their 500-m overview above the DE 1-km layer, `?hd250=0` = off.
+import { RADAR_HD250_OFFERED, radarHd250FlagFrom, HD500_TILE_LIST, hd250TileMesh, hd250TileCorners, hd250TileMask, radarTileWarpN, radarFineView, onRadarHd250Pref, publishRadarHd250Note, radarHd250NoteText, type RadarFineLevel, type RadarHd250Note, type RadarTile } from './scalar/radarHd250';
 import { hd250Store, type Hd250TileState } from './scalar/radarHd250Store';
-import { HD250_TILE_W, HD250_TILE_H, HD250_FACTOR } from './sources/radarHd250';
-/** Phase R250: a dry tile on one side of a mix (the slot has no file for it = every cell 0). */
-const HD250_ZERO = new Uint8Array(HD250_TILE_W * HD250_TILE_H);
+import { HD250_TILE_W, HD250_TILE_H } from './sources/radarHd250';
+/** The fine radar tiles come after this long on one measurement; level changes fade this long. set. */
+const FINE_SETTLE_MS = 300;
+const FINE_FADE_MS = 200;
+/** This long after a new RV slot, a change to its time counts as the slot change, not as a move of the time. set. */
+const FINE_SLOT_SWAP_MS = 20_000;
+const RADAR_OPACITY = 0.85;
+const prefersReducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** State of the fine radar picture (500 / 250 m) of one map. */
+const freshFine = () => ({
+  /** the DE 1-km picture has been drawn — no fine tile is asked for before that */
+  drawn: false,
+  /** the 1-km layer has a frame */
+  km: false,
+  /** level by the screen (hysteresis) and what is on screen: level, slot, view */
+  level: null as RadarFineLevel | null,
+  shown: { level: 1000 as RadarFineLevel, stamp: null as string | null, key: '' },
+  /** running cross-fade: from this level, 0 … 1 */
+  from: 1000 as RadarFineLevel, fade: 1, raf: 0,
+  /** shown time, slot of the last measurement, whether the time stands */
+  timeKey: null as string | null, stamp: null as string | null, settled: true, timer: 0,
+  /** newest RV slot, the one before, when it changed */
+  latest: null as string | null, prevLatest: null as string | null, latestAt: 0,
+  /** a fine picture is on its way (load-time line) */
+  expect: true, loadTimes: null as LoadTimes | null,
+});
 import { rvStamp } from './sources/radolanRuns';
-import type { RainFrameData, RainMorph, RainFlow } from './scalar/RainLayer';
+import type { RainFrameData, RainMorph } from './scalar/RainLayer';
 import { incaWarpMesh, INCA_WARP_N } from './sources/geosphereIncaGeo';
 import { rzcWarpMesh, RZC_WARP_N } from './sources/meteoSwissGeo';
 // Phase RR: Niederschlags-Profil des Regenradars (reine Tabelle + Zeit-/Komposit-Regeln, headless geprüft).
+import { LoadTimes, type LoadPart } from './map/loadTimes';
 import { RADAR_PROFILE, radarProfileComposite, profileHourOf, morphStep, lerpValues, lerpValuesWet, type MapProfile } from './map/mapProfile';
 import { precipCompositeReady, precipRadarHorizonHours, type PrecipAvailability } from './nowcast/precipSource';
 import {
@@ -655,10 +679,10 @@ const LAYER_OPTIONS: { key: LayerKey; label: string; title: string }[] = LAYER_O
 // Nur engine-gerasterte Modelle; alles andere fällt auf 'fusion' (nur Temp-Fallback,
 // nicht gerendert solange fusionFor=false) bzw. den nativen Pfad zurück.
 const MODEL_ID_TO_CHOICE: Partial<Record<ModelId, ModelChoice>> = {
-  'arome-at': 'arome', inca: 'inca', 'icon-d2-eps': 'icon-d2-eps',
+  'arome-at': 'arome', inca: 'inca',
   'icon-ch1-eps': 'icon-ch1-eps', 'icon-ch2-eps': 'icon-ch2-eps', 'arome-fr': 'arome-fr',
-  'icon-eu': 'icon-eu', gfs: 'gfs', ifs: 'ifs', aifs: 'aifs', 'aifs-ens': 'aifs-ens',
-  'icon-global': 'icon-global', aicon: 'aicon', arpege: 'arpege',
+  gfs: 'gfs', ifs: 'ifs', aifs: 'aifs', 'aifs-ens': 'aifs-ens',
+  aicon: 'aicon', arpege: 'arpege',
 };
 
 /** JS-Pendant zur Mobile-Media-Query in MapView.css — MUSS deckungsgleich
@@ -680,6 +704,12 @@ const SAT_PRODUCT_FULL_LABELS: Record<SatelliteProduct, string> = {
 // voller Titel. „Schneedecke" = aktuelle Höhe (h_snow, t+0), „Neuschnee" = Zuwachs
 // (snow_gsp akkumuliert, minStepHours=1).
 const SNOW_MODES: SnowMode[] = ['depth', 'fresh'];
+/** HD-4: two consecutive radar frames of one country whose motion field the morph needs. */
+interface FlowPair { a: Uint8Array; b: Uint8Array; w: number; h: number; c: 'DE' | 'AT' | 'CH'; aMs: number; bMs: number }
+/** Motion fields computed ahead while the time stands still. set. */
+const FLOW_IDLE_PAIRS = 6;
+/** The time counts as moving (playing, dragging) this long after its last change. set. */
+const FLOW_MOVING_MS = 1500;
 const SNOW_MODE_LABELS: Record<SnowMode, string> = {
   depth: 'Decke',
   fresh: 'Neuschnee',
@@ -751,6 +781,8 @@ export default function MapView({
   // außen meldet — sonst entstünde auf „Zurück" ein neuer History-Eintrag.
   const routeCbRef = useRef({ onLayersChange, onHourChange, onViewChange, onModelSourceChange });
   routeCbRef.current = { onLayersChange, onHourChange, onViewChange, onModelSourceChange };
+  const activeNowRef = useRef(active);
+  activeNowRef.current = active;
   const lastAddedRef = useRef<LayerKey | null>(null);
   const mirrorRef = useRef(false);
   // Hover/Fokus auf einer Dock-Zeile. Seit Phase KD-R (audit/karten-readout.md)
@@ -854,13 +886,22 @@ export default function MapView({
   const [windCfg] = useState<{ on: boolean; intensive: boolean; density: number }>(
     { on: true, intensive: false, density: WEATHER_WIND_DENSITY },
   );
-  // Wind-Höhe: 'surface' = natives ICON-D2 10-m-Gitter (2,2 km), sonst ICON-EU-
-  // Druckfläche (850/700/500 hPa, ~7 km). windLevelRef spiegelt den State für
+  // Wind-Höhe: 'surface' = natives ICON-D2 10-m-Gitter (2,2 km), sonst ICON-D2-
+  // Druckfläche (850/700/500 hPa). windLevelRef spiegelt den State für
   // die (ref-getriebenen) Slider-/Refresh-Effekte ohne Stale-Closure.
   const [windLevel, setWindLevel] = useState<'surface' | WindPressureLevel>('surface');
   const windLevelRef = useRef<'surface' | WindPressureLevel>('surface');
-  // Geladene ICON-EU-Höhenwinde, je Druckfläche gecacht (Frames + uvBounds).
-  const euWindRef = useRef<Record<number, IconD2Wind>>({});
+  // Geladene Höhenwinde, je Druckfläche gecacht (Frames + uvBounds).
+  const levelWindRef = useRef<Record<number, IconD2Wind>>({});
+  // Höhe, deren Bild im Wind-Layer liegt. Weicht sie von der gewählten ab (Feld fehlt oder lädt), ist der Layer
+  // unsichtbar — nie das Bild einer anderen Höhe unter dem Namen der gewählten.
+  const windDrawnRef = useRef<'surface' | WindPressureLevel | null>(null);
+  const windShows = () => windDrawnRef.current === null || windDrawnRef.current === windLevelRef.current;
+  /** Sichtbarkeit des Wind-Layers nach `windShows` (die Schalterlogik der übrigen Layer bleibt, wo sie ist). */
+  const showWindLayer = () => {
+    const map = mapRef.current;
+    if (map?.getLayer('wind')) map.setLayoutProperty('wind', 'visibility', active.has('wind') && windShows() ? 'visible' : 'none');
+  };
   // forecast cache + currently displayed hour (0 = "now", positive = hours into the future)
   const [forecast, setForecast] = useState<DwdForecastResult | null>(null);
   const [forecastHour, setForecastHour] = useState(() => (profile && timeMs != null ? profileHourOf(timeMs, Date.now()) : (initialHour ?? 0)));
@@ -904,6 +945,8 @@ export default function MapView({
   }, [active]);
   // Eingebettet: Play/Pause für den Tagesablauf (animiert den Slider über das Fenster).
   const [playing, setPlaying] = useState(false);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   // Fusion⇄Native/Per-Land-Modellquelle je Kartenlayer (docs/model-switcher-gate0.md).
   // Globaler Default (Start `native`), Per-Land-Wahl (`perCountry`) + Per-Layer-Override.
   const [modelSource, setModelSource] = useState<ModelSourceState>(() => applyModelSourceInit(initialModelSourceState(), initialModelSource));
@@ -1029,17 +1072,22 @@ export default function MapView({
     return o;
   };
   const [hdFlowTick, setHdFlowTick] = useState(0);
+  // HD-4 motion fields: which country radars are through (loaded or failed), the pairs in time order, what the last draw
+  // missed, the shown time with its direction of travel, one field at a time (`flowPumpRef`).
+  const radarSettledRef = useRef(new Set<'DE' | 'AT' | 'CH'>());
+  const flowPairsRef = useRef<FlowPair[]>([]);
+  const flowWantedRef = useRef<FlowPair[]>([]);
+  const flowMoveRef = useRef<{ atMs: number | null; dir: 1 | -1; movedAt: number }>({ atMs: null, dir: 1, movedAt: -Infinity });
+  const flowPumpRef = useRef<() => void>(() => {});
   const hdMaskRef = useRef<{ DE?: Uint8Array; AT?: Uint8Array; CH?: Uint8Array }>({});
   const hdFramesRef = useRef<Map<number, CompositePick>>(new Map());
   const hdMorphBufRef = useRef<{ DE?: Uint8Array; AT?: Uint8Array; CH?: Uint8Array }>({});
   const hdMorphBuf2Ref = useRef<{ DE?: Uint8Array; AT?: Uint8Array; CH?: Uint8Array }>({});
   /** HD-3: which ramp each HD layer currently carries (`linear` = `precipRainRamp`, `log` = `precipRainRampLog`). */
   const hdEncodingRef = useRef<Record<string, 'linear' | 'log' | 'linear-mch' | 'log-mch'>>({});
-  // Phase R250: 250-m tiles of the RV analyses (DE) — switch, the 16 tile layers, tick on tile arrival / view change,
-  // tile masks derived from the DE 1-km mask, mix buffers and the per-tile motion fields (all unused with the switch off).
-  // Phase RA-250 (`audit/radar-aufloesung.md` §6): the tiles are a SWITCH (off by default) — React state so the layer panel
-  // can flip it at run time; the ref mirrors it for the draw code. `hd250Note` = what the tile layer does for the drawn frame
-  // (status line, switch); `rvClutterCells` (Phase SE, E-SE-3) = cells the mirror's echo filter took out of the shown RV slot.
+  // Phase R250: 250-m and 500-m tiles of the RV analyses (DE) — switch, the tile layers on the map, tile masks derived from the
+  // DE 1-km mask, state of the fine picture (all unused with the switch off). `hd250Note` = the level on screen (status line);
+  // `rvClutterCells` (Phase SE, E-SE-3) = cells the mirror's echo filter took out of the shown RV slot.
   const [hd250On, setHd250On] = useState(() => hdRef.current.on && RADAR_HD250_OFFERED && radarHd250FlagFrom());
   const hd250Ref = useRef(hd250On);
   hd250Ref.current = hd250On;
@@ -1049,14 +1097,40 @@ export default function MapView({
   const [rvClutterCells, setRvClutterCells] = useState(0);
   const compositeStatusRef = useRef<(() => void) | null>(null);
   useEffect(() => { compositeStatusRef.current?.(); }, [hd250On, hd250Note]);
-  const hd250LayersRef = useRef<Map<string, RainLayer>>(new Map());
-  const [hd250Tick, setHd250Tick] = useState(0);
+  /** The tile layers that are on the map now — made when a tile is shown, removed (with their textures) when it is not. */
+  const hd250LayersRef = useRef<Map<string, { tile: RadarTile; layer: RainLayer }>>(new Map());
   const hd250MaskRef = useRef<{ src: Uint8Array | null; tiles: Map<string, Uint8Array> }>({ src: null, tiles: new Map() });
-  const hd250MixBufRef = useRef<Map<string, Uint8Array>>(new Map());
-  const hd250FlowRef = useRef<WeakMap<RainFlow, Map<string, RainFlow>>>(new WeakMap());
+  const fineRef = useRef(freshFine());
   /** R250: the tile sync of the last draw run and its arguments — a tile arrival or a map move re-runs ONLY it (not the
    *  whole draw effect with its texture uploads). */
-  const hd250SyncRef = useRef<{ run: (ra: CompositePick['rv'], rb: CompositePick['rv'], q: number) => void; args: [CompositePick['rv'], CompositePick['rv'], number] } | null>(null);
+  const hd250SyncRef = useRef<{ run: (p: CompositePick['rv'], timeKey: string) => void; args: [CompositePick['rv'], string] } | null>(null);
+  const runFine = useCallback(() => {
+    const s = hd250SyncRef.current;
+    if (s && mapRef.current && activeNowRef.current.has('nowcast')) s.run(...s.args);
+  }, []);
+  /** Opacities of the 1-km layer and the tile layers; in a cross-fade the two levels together stay as opaque as one. */
+  const paintFine = useCallback(() => {
+    const f = fineRef.current, up = RADAR_OPACITY * f.fade, down = (RADAR_OPACITY - up) / (1 - up);
+    const of = (level: RadarFineLevel) => (level === f.shown.level ? up : f.fade < 1 && level === f.from ? down : 0);
+    let changed = false;
+    const set = (l: RainLayer | undefined, o: number) => { if (l && l.opacity !== o) { l.opacity = o; changed = true; } };
+    set(layerRefs.current.hdDe, f.km ? of(1000) : 0);
+    for (const { tile, layer } of hd250LayersRef.current.values()) set(layer, of(tile.level));
+    if (changed) mapRef.current?.triggerRepaint();
+  }, []);
+  /** Takes tile layers off the map; `onRemove` frees their textures. */
+  const dropFine = useCallback((which: (t: RadarTile) => boolean) => {
+    for (const [id, { tile }] of [...hd250LayersRef.current]) {
+      if (!which(tile)) continue;
+      hd250LayersRef.current.delete(id);
+      hd250MaskRef.current.tiles.delete(id);
+      if (mapRef.current?.getLayer(id)) mapRef.current.removeLayer(id);
+    }
+  }, []);
+  const fineViewOf = useCallback((map: maplibregl.Map) => {
+    const b = map.getBounds();
+    return radarFineView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], map.getCenter().lat, map.getZoom(), map.getPixelRatio(), fineRef.current.level);
+  }, []);
   // Flow-Nowcast: geschätztes Bewegungsfeld + Basis-Frame (gröber) je RADOLAN-Lauf.
   const flowRef = useRef<{ key: string; base: Float32Array; flow: Flow; corners: QuadCorners; intervalMin: number } | null>(null);
   const popReadyRef = useRef(false);
@@ -1069,9 +1143,6 @@ export default function MapView({
   const climaFieldRef = useRef<ClimaField | null>(null);
   const climaFieldLoadingRef = useRef(false);
   const snowlineReadyRef = useRef(false);
-  // Zeitversetztes ICON-D2-Ensemble (Lauf-zu-Lauf-Spread) für den Temperatur-Schleier.
-  const tempSpreadRef = useRef<IconD2TempSpread | null>(null);
-  const tempSpreadLoadingRef = useRef(false);
   // RADOLAN-RV Nowcast: vorgerenderte 0..120-min-Frames. `nowcastTick` triggert
   // den Slider-Render-Effekt neu, sobald ein frischer Lauf geladen ist.
   const nowcastRef = useRef<RvNowcast | null>(null);
@@ -1149,7 +1220,32 @@ export default function MapView({
   // Aktivierung laden statt eager am Mount (Stationen ist kein Default-Layer).
   const installStationsRef = useRef<(() => void | Promise<void>) | null>(null);
   const stationsLoadedRef = useRef(false);
-  const [nowcastTick, setNowcastTick] = useState(0);
+  const [nowcastTick, setNowcastTickNow] = useState(0);
+  // Arrivals of the radar sources come in bursts: everything due within one frame is ONE render (tick and status line
+  // together). The timer runs beside the frame request — a hidden tab gets no frames.
+  const nowcastDueRef = useRef<{ tick: boolean; status: (() => void) | null; raf: number; timer: number }>({ tick: false, status: null, raf: 0, timer: 0 });
+  const scheduleNowcast = useCallback((tick: boolean, status: (() => void) | null) => {
+    const d = nowcastDueRef.current;
+    d.tick ||= tick;
+    d.status = status ?? d.status;
+    if (d.timer) return;
+    const run = () => {
+      cancelAnimationFrame(d.raf); window.clearTimeout(d.timer);
+      const { tick: t, status: s } = d;
+      d.tick = false; d.status = null; d.raf = 0; d.timer = 0;
+      if (t) setNowcastTickNow((n) => n + 1);
+      s?.();
+    };
+    d.timer = window.setTimeout(run, document.hidden ? 50 : 250);
+    d.raf = document.hidden ? 0 : requestAnimationFrame(run);
+  }, []);
+  useEffect(() => () => {
+    const d = nowcastDueRef.current;
+    cancelAnimationFrame(d.raf); window.clearTimeout(d.timer);
+    nowcastDueRef.current = { tick: false, status: null, raf: 0, timer: 0 };
+  }, []);
+  /** Every caller adds 1 — arrivals within one frame add 1 together. */
+  const setNowcastTick = useCallback((_plusOne: (t: number) => number) => scheduleNowcast(true, null), [scheduleNowcast]);
   // City temperatures from buscosun Fusion (`sources/cityTemps.ts`): one small file instead of the t_2m grid with its 90
   // height tiles. 'pending' until the file answered; null = not there, stale or `?ct=0` ⇒ the labels sample the grid as before.
   const cityTempsWanted = CITY_TEMPS_ON && (!profile || RADAR_PROFILE.tempLabels);
@@ -1226,7 +1322,7 @@ export default function MapView({
     setStatuses(prev => ({ ...prev, [key]: patch }));
   }
 
-  /** Referenzzeit eines Modelllaufs (ICON-D2/ICON-EU) für `updateStatus`. */
+  /** Referenzzeit eines Modelllaufs (ICON-D2) für `updateStatus`. */
   const runRef = (runAt: Date | undefined | null): DataRef | undefined =>
     runAt ? { atMs: runAt.getTime(), kind: 'run' } : undefined;
   /** Referenzzeit einer Messung (Radar, Satellit, Blitze). */
@@ -1368,8 +1464,12 @@ export default function MapView({
     map.on('moveend', () => {
       const c = map.getCenter();
       routeCbRef.current.onViewChange?.({ lat: c.lat, lon: c.lng, zoom: map.getZoom() });
-      // Phase R250: the set of visible 250-m tiles depends on the view — redraw the tile layers after every move.
-      if (hdRef.current.on) setHd250Tick((t) => t + 1);   // RA-250: also the availability probe with the switch off
+      runFine();   // Phase R250: level and visible tiles depend on the view
+    });
+    // While the map moves, what is loaded already follows the view (no request before the move ends).
+    map.on('move', () => {
+      const f = fineRef.current;
+      if (f.shown.level !== 1000 && fineViewOf(map).key !== f.shown.key) runFine();
     });
 
     // Startansicht: DACH exakt einpassen statt fester Zoomstufe (Jans Auftrag
@@ -1642,13 +1742,42 @@ export default function MapView({
     ] : [];
     layerRefs.current = { wind, temp: tempLayer, gust: gustLayer, clouds: cloudLayer, precip: precipLayer, rain: rainLayer, confidence: confidenceLayer, ki: kiLayer, pop: popLayer, thunder: thunderLayer, lightningfc: lightningFcLayer, snow: snowLayer, rotation: rotationLayer,
       ...(hd.on ? { hdDe: hdLayers[0], hdAt: hdLayers[1], hdCh: hdLayers[2], hdChUnknown: hdLayers[3] } : {}) };
-    // Phase R250: one RainLayer per 250-m tile (log ramp — the tiles carry the HD-3 log byte), invisible until a tile is set.
-    // Phase RA-250: created with HD whatever the switch says (a RainLayer without a frame draws nothing), so the switch can be
-    // flipped at run time; with the switch off no frame is ever set and no tile requested.
-    const hd250Layers = hd.on
-      ? HD250_TILE_LIST.map((t) => new RainLayer({ id: t.id, colorRamp: precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current }))
-      : [];
-    hd250LayersRef.current = new Map(hd250Layers.map((l) => [l.id, l]));
+    // Phase R250: the tile layers are made when a tile is shown (`showFine`) — a new map starts without any.
+    hd250LayersRef.current = new Map();
+    fineRef.current = freshFine();
+    // One console line with the load times of this map call (`map/loadTimes.ts`).
+    const loadTimes = new LoadTimes(() => {
+      const on = activeNowRef.current;
+      const parts: LoadPart[] = ['map'];
+      if (on.has('wind')) parts.push('wind');
+      if (on.has('nowcast')) parts.push('DE', 'AT', 'CH');
+      if (on.has('nowcast') && hd250Ref.current && fineRef.current.expect) parts.push('fine');
+      return parts;
+    }, () => wind.watchFrameRate());
+    fineRef.current.loadTimes = loadTimes;
+    // The particles start behind the first weather picture (wind colours or a country radar), 3 s at the latest.
+    wind.holdParticles(3000);
+    map.once('load', () => loadTimes.drawn('map'));
+    let onRadarDrawn: ((c: 'DE' | 'AT' | 'CH') => void) | null = null;   // `loadNowSource` waits for the own country's first picture
+    const radarDrawn = (c: 'DE' | 'AT' | 'CH') => { loadTimes.drawn(c); onRadarDrawn?.(c); wind.releaseParticles(); };
+    wind.onDraw = () => { loadTimes.drawn('wind'); wind.onDraw = null; wind.releaseParticles(); };
+    if (hd.on) {
+      (['DE', 'AT', 'CH'] as const).forEach((c, i) => {
+        const l = hdLayers[i];
+        l.onDraw = () => {
+          radarDrawn(c); l.onDraw = null;
+          if (c === 'DE') { fineRef.current.drawn = true; window.setTimeout(runFine, 0); }   // not inside the draw call
+        };
+      });
+    } else {
+      // The composite carries all three radars in one picture: a country counts once its source is there.
+      rainLayer.onDraw = () => {
+        if (nowcastRef.current || earlyRvRef.current) radarDrawn('DE');
+        if (incaGridRef.current) radarDrawn('AT');
+        if (meteoRadarRef.current) radarDrawn('CH');
+        if (loadTimes.done) rainLayer.onDraw = null;
+      };
+    }
     // Phase DB: entsteht die Karte, während das Dashboard schon wieder vorn liegt, startet der Wind-Loop angehalten.
     if (suspendedRef.current) wind.setSuspended(true);
     // Niederschlag schon aktiv (z. B. per Teilen-Link): keine Wind-Einfärbung von Anfang an.
@@ -1677,8 +1806,6 @@ export default function MapView({
       if (!map.getLayer(rainLayer.id)) map.addLayer(rainLayer, beforeId);
       // Phase HD-1: directly above the composite, under the Länder-Maske like it.
       for (const l of hdLayers) if (!map.getLayer(l.id)) map.addLayer(l, beforeId);
-      // Phase R250: the 250-m tiles directly above the DE 1-km layer (same place in the stack, under the Länder-Maske).
-      for (const l of hd250Layers) if (!map.getLayer(l.id)) map.addLayer(l, beforeId);
       if (!map.getLayer(kiLayer.id)) map.addLayer(kiLayer, beforeId);
       if (!map.getLayer(popLayer.id)) map.addLayer(popLayer, beforeId);
       if (!map.getLayer(cloudLayer.id)) map.addLayer(cloudLayer, beforeId);
@@ -1795,7 +1922,7 @@ export default function MapView({
     };
     const applyVisibility = () => {
       const set: Record<string, boolean> = {
-        wind: active.has('wind'),
+        wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
         temperature: active.has('temp'),
         gust: active.has('gust'),
@@ -1815,8 +1942,8 @@ export default function MapView({
           id, hdRef.current.on && active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
         ])),
         // Phase R250: the 250-m tiles follow the DE 1-km layer's rule (they exist only with the switch; opacity does the rest).
-        ...Object.fromEntries(HD250_TILE_LIST.map((t) => [
-          t.id, hd250Ref.current && active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
+        ...Object.fromEntries([...hd250LayersRef.current.keys()].map((id) => [
+          id, active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
         ])),
         // Fusion-/Modell-Niederschlag (`precip-forecast`) stillgelegt → nie sichtbar.
         'precip-forecast': false,
@@ -2223,6 +2350,12 @@ export default function MapView({
       if (!nowcastRef.current && !earlyRvRef.current && !incaGridRef.current && !meteoRadarRef.current) updateStatus('nowcast', { err: msg });
       else setCompositeStatus();
     };
+    // Loaded (with its derived product) or failed: the motion fields start once all three are through.
+    const radarSettled = (c: 'DE' | 'AT' | 'CH') => {
+      if (abort.signal.aborted) return;
+      radarSettledRef.current.add(c);
+      flowPumpRef.current();
+    };
     const loadRzc = async () => {
       try {
         meteoRadarRef.current = await fetchRzcLatest(abort.signal, prioFor('CH'));
@@ -2248,7 +2381,7 @@ export default function MapView({
         }
       } catch {
         if (!abort.signal.aborted) noteRadarFail('CH', 'MeteoSchweiz-Radar nicht erreichbar');
-      }
+      } finally { radarSettled('CH'); }
     };
     // DE-Nowcast: DWD RADOLAN-RV (0–2 h).
     // Phase PF (M1): the analysis frame arrives and is decoded before the 24 forecast frames (`fetchRvFromImg`); the map
@@ -2285,7 +2418,7 @@ export default function MapView({
         setCompositeStatus();
       } catch {
         if (!abort.signal.aborted) noteRadarFail('DE', 'RADOLAN-RV nicht erreichbar');
-      } finally { offEarly(); }
+      } finally { offEarly(); radarSettled('DE'); }
     };
     // AT-Nowcast: GeoSphere INCA-Grid (0–3 h, 15-min, 1 km).
     const loadInca = async () => {
@@ -2309,12 +2442,13 @@ export default function MapView({
         }
       } catch {
         if (!abort.signal.aborted) noteRadarFail('AT', 'GeoSphere INCA nicht erreichbar');
-      }
+      } finally { radarSettled('AT'); }
     };
     // ALLE drei Landesradare laden (nicht nur das des gesuchten Orts) — das
     // DACH-Komposit zeigt jedes über seinem Land, egal wo der Ort liegt.
     const loadNowSource = async () => {
-      if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
+      // With HD the composite is invisible: no compositor ⇒ no `prime…` below, the radar picture is drawn at once.
+      if (!hdRef.current.on && !compositorRef.current) compositorRef.current = new PrecipCompositor();
       // Phase PF (M10): the radar of the place FIRST, the two neighbours after it — on mobile 4G the three slots (RV 5,4 MB,
       // INCA 1,5 MB, rzc) shared one line and the own radar came last; `prioFor` alone (fetch priority) did not order the bytes.
       // The composite still shows every radar over its country, only the order of arrival changes.
@@ -2327,8 +2461,13 @@ export default function MapView({
       // ND-4: the small GeoSphere `/metadata` call (1,4 s TTFB measured) starts now, next to the own radar, instead of
       // serially after it — another host, no bytes on the CDN line; the AT reader consumes the running answer.
       if (own !== 'AT' && !incaGridRef.current) warmIncaMeta('low');
-      await Promise.allSettled([jobs[own]()].filter(Boolean) as Promise<void>[]);
-      await Promise.allSettled((Object.keys(jobs) as Array<keyof typeof jobs>).filter((c) => c !== own).map((c) => jobs[c]()).filter(Boolean) as Promise<void>[]);
+      // The neighbours start with the first own picture on the map (not after the whole own forecast); without one — the own
+      // radar failed, the layer is hidden, the tab is in the background — when the own load is through.
+      const drawn = new Promise<void>((resolve) => { onRadarDrawn = (c) => { if (c === own) resolve(); }; });
+      const ownJob = jobs[own]();
+      await Promise.race([Promise.resolve(ownJob), drawn]);
+      onRadarDrawn = null;
+      await Promise.allSettled((Object.keys(jobs) as Array<keyof typeof jobs>).filter((c) => c !== own).map((c) => jobs[c]()).concat(ownJob).filter(Boolean) as Promise<void>[]);
       setCompositeStatus();
     };
     // Refresh-Intervall: alle bereits geladenen Quellen erneuern.
@@ -2339,7 +2478,9 @@ export default function MapView({
     };
     // Gemeinsamer Status: welche Landesradare aktuell beitragen. Rein gemessenes
     // Radar/Nowcast (Jan 2026-07-24) — KEINE ICON-D2-Modellverlängerung mehr.
-    const setCompositeStatus = () => {
+    const setCompositeStatus = () => scheduleNowcast(false, writeCompositeStatus);
+    const writeCompositeStatus = () => {
+      if (abort.signal.aborted) return;
       const parts: string[] = [];
       if (nowcastRef.current ?? earlyRvRef.current) parts.push('DE RADOLAN');
       // Phase RA (`audit/radar-aufloesung.md` §2): what each radar can do on the time axis — INCA starts at +15 min and has
@@ -2352,23 +2493,20 @@ export default function MapView({
       } else if (incaGridRef.current) parts.push('AT INCA (ab +15 min, kein Rückblick)');
       if (rzcNcRef.current) parts.push(`CH ${rzcNcRef.current.label || RZC_NC_LABEL} (bis +2 h, ${RZC_NC_UNKNOWN_WORD})`);
       else if (meteoRadarRef.current) parts.push('CH rzc (nur Messung)');
-      // Phase R250: the DE analyses come on 250-m tiles from the site radars (from zoom 9; measured 250 m radial × 1° azimuth).
+      // Phase R250: the DE analyses come on fine tiles (250 m / 500 m by what the screen shows, `radarFineLevel`).
       // Phase RG: the status names the display threshold (measured, `RADAR_DISPLAY_MIN_MMH`); `?rmin=` shows the compared value.
       const rminText = hdRef.current.on ? ` · ab ${rminRef.current.toFixed(2).replace('.', ',')} mm/h` : '';
       // Phase SE (E-SE-3): the slot says whether the mirror's echo filter took echoes without precipitation out of the drawn plane
       // (channel 2 of the dual frames = what the HD layers draw; the composite `?hd=0` and `?hdv2=0` show every echo).
       const clutterCells = hdRef.current.on ? (nowcastRef.current?.clutter?.cells ?? 0) : 0;
       const clutterText = clutterCells > 0 ? ' · Echos ohne Niederschlag ausgeblendet' : '';
-      // Phase RA-250 (`audit/radar-aufloesung.md`): the grid is named — `?hd=0` is the lat/lon composite (600 × 512, 2,2 × 1,3–1,5 km),
-      // not a 1-km grid; the 250-m tiles only on request, with what they do for the drawn frame (tiles / forecast = 1 km / none / available).
-      const gridText = hdRef.current.on ? ' · 1-km-Gitter (HD)' : ' · Komposit 600 × 512 (≈ 2 km, kein 1-km-Gitter)';
-      const noteWords = radarHd250NoteText(hd250NoteRef.current, hd250Ref.current);
-      const hd250Text = !nowcastRef.current || !hdRef.current.on ? ''
-        : hd250Ref.current ? ` · DE 250 m (Standortradare, ab Zoom ${RADAR_HD250_MIN_ZOOM})${hd250NoteRef.current && noteWords ? ` · ${noteWords}` : ''}`
-        : hd250NoteRef.current === 'avail' && RADAR_HD250_OFFERED ? ` · ${noteWords} (DE)` : '';
+      // Phase RA-250 (`audit/radar-aufloesung.md`): the level on screen is named (250 m / 500 m / 1 km) — `?hd=0` is the lat/lon
+      // composite (600 × 512, 2,2 × 1,3–1,5 km), not a 1-km grid.
+      const noteWords = radarHd250NoteText(hd250NoteRef.current);
+      const gridText = !hdRef.current.on ? ' · Komposit 600 × 512 (≈ 2 km, kein 1-km-Gitter)' : ` · ${noteWords || '1-km-Gitter (HD)'}`;
       // ND-6: a country radar that failed is named — the empty area is „nicht erreichbar", not „trocken".
       const failText = (['DE', 'AT', 'CH'] as const).filter((c) => radarFailRef.current[c]).map((c) => `${c}: ${radarFailRef.current[c]}`).join(' · ');
-      const model = parts.length ? `DACH-Komposit · ${parts.join(' · ')}${gridText}${hd250Text}${rminText}${clutterText}${failText ? ` · ${failText}` : ''}` : '';
+      const model = parts.length ? `DACH-Komposit · ${parts.join(' · ')}${gridText}${rminText}${clutterText}${failText ? ` · ${failText}` : ''}` : '';
       setRvClutterCells(clutterCells);
       // V-19: Das Komposit ist so alt wie sein ÄLTESTER Teil (konservativ). DE
       // (RADOLAN-RV) und CH (rzc, ODIM-/what) weisen eine Messzeit aus; das
@@ -2414,8 +2552,10 @@ export default function MapView({
             // Index-Map off-main vorwärmen (s. PrecipCompositor.primeD2), dann
             // erst ticken — sonst holt build() den Newton-Solver synchron nach.
             void (async () => {
-              if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
-              await compositorRef.current.primeD2(partial);
+              if (!hdRef.current.on) {
+                if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
+                await compositorRef.current.primeD2(partial);
+              }
               setNowcastTick((t) => t + 1);
             })();
           }
@@ -2473,13 +2613,14 @@ export default function MapView({
         const cached = await loadWindNowCache();
         const windL = layerRefs.current.wind;
         // Nur malen, wenn Surface auch wirklich die aktive Höhe ist — sonst würde
-        // der verzögerte Sofort-Paint eine ICON-EU-Druckflächen-Ansicht übermalen.
+        // der verzögerte Sofort-Paint eine Druckflächen-Ansicht übermalen.
         if (cached && windL && !iconD2WindRef.current && !abort.signal.aborted && windLevelRef.current === 'surface') {
           windL.setWindData(cached.image, {
             width: cached.width, height: cached.height,
             uMin: cached.uMin, uMax: cached.uMax, vMin: cached.vMin, vMax: cached.vMax,
             uvBounds: cached.uvBounds, upsample: windUpsampleOf(cached),
           });
+          windDrawnRef.current = 'surface';
         }
       }
       try {
@@ -2507,11 +2648,11 @@ export default function MapView({
         iconD2WindRef.current = wd;
         setNowcastTick((t) => t + 1);
         if (wd.frames[0]) saveWindNowCache(wd.frames[0], wd.uvBounds, wd.hd === true); // für den nächsten Sofort-Start
-        updateStatus('wind', { ok: { model: windModelLabel(wd), fetchedAt: Date.now(), ref: runRef(wd.runAt) } });
+        if (windLevelRef.current === 'surface') updateStatus('wind', { ok: { model: windModelLabel(wd), fetchedAt: Date.now(), ref: runRef(wd.runAt) } });
       } catch (err) {
         // nicht fatal — beim nächsten Aufruf greift der Cache erneut. Ladezeit (10.11.): kein stiller Fehler mehr — der
         // Layer-Status sagt es (der Sofort-Platzhalter aus dem Cache bleibt sonst unkommentiert als „aktuell" stehen).
-        if (!abort.signal.aborted && !iconD2WindRef.current) updateStatus('wind', { err: 'ICON-D2 Wind nicht erreichbar' });
+        if (!abort.signal.aborted && !iconD2WindRef.current && windLevelRef.current === 'surface') updateStatus('wind', { err: 'ICON-D2 Wind nicht erreichbar' });
         retryNotInRepo('wind', err, () => { void installWindRef.current?.(); });
       }
       } finally {
@@ -2748,9 +2889,11 @@ export default function MapView({
     installStationsRef.current = installStationsLayer;
     // Niederschlag lazy: erst beim Aktivieren laden. Land-passende „jetzt"-
     // Quelle zuerst (schnell), ICON-D2-Forecast danach im Hintergrund.
+    // With HD the veil „Sicherheit" is the only reader of the ICON-D2 precipitation; switching it on runs this installer again.
+    const wantIconD2 = () => !hdRef.current.on || activeNowRef.current.has('confidence');
     installNowcastRef.current = async () => {
       await loadNowSource();
-      if (!iconD2Ref.current) void installIconD2();
+      if (!iconD2Ref.current && wantIconD2()) void installIconD2();
     };
     installCloudsRef.current = installClouds;
     // Testmodus: der ICON-D2-Niederschlag-Forecast allein (ohne Radar-Reload) —
@@ -2775,7 +2918,10 @@ export default function MapView({
     // beheben das und sind konsistent mit t10/t11 (die schon nur auf die Ref gaten).
     const refreshIconD2Layers = async () => {
       const jobs: Array<() => Promise<void>> = [];
-      if (iconD2Ref.current) jobs.push(installIconD2);
+      if (iconD2Ref.current) {
+        if (wantIconD2()) jobs.push(installIconD2);
+        else iconD2Ref.current = null;   // not refreshed while unread ⇒ loaded afresh when the veil comes back
+      }
       if (iconD2CloudsRef.current) jobs.push(installClouds);
       if (iconD2WindRef.current) jobs.push(installWind);
       if (iconD2TempRef.current) jobs.push(installTemp);
@@ -2809,6 +2955,9 @@ export default function MapView({
 
     return () => {
       abort.abort();
+      loadTimes.dispose();
+      window.clearTimeout(fineRef.current.timer);
+      window.cancelAnimationFrame(fineRef.current.raf);
       // Installer-Refs nullen: die Abort-Nachhol-Retries (installTemp/-Wind,
       // StrictMode-Race) dürfen nach echtem Unmount nichts mehr anstoßen. Beim
       // StrictMode-Remount weist der neue Effekt-Lauf sie sofort wieder zu.
@@ -3066,29 +3215,6 @@ export default function MapView({
       .catch(() => { climaFieldLoadingRef.current = false; updateStatus('confidence', { err: 'Klimatologie nicht ladbar' }); });
   }, [active]);
 
-  // Temperatur-Schleier: zeitversetztes ICON-D2-Ensemble (Lauf-zu-Lauf-Spread)
-  // lazy laden, wenn „Sicherheit" im Temperatur-Modus aktiv ist (nicht im PoP-
-  // Modus, der das Flow-Ensemble nutzt). Mehrkosten = ein Extra-Lauf an wenigen
-  // Stützstellen → bewusst opt-in. Schleier zeigt bis dahin nur die Klima-Anomalie.
-  useEffect(() => {
-    if (!active.has('confidence') || active.has('nowcast') || tempSpreadRef.current || tempSpreadLoadingRef.current) return;
-    tempSpreadLoadingRef.current = true;
-    fetchTempRunSpread()
-      .then((sp) => {
-        if (sp) {
-          tempSpreadRef.current = sp;
-          // keine Referenzzeit: der Schleier mischt die statische Klimatologie mit
-          // einem Lauf-zu-Lauf-Spread aus MEHREREN ICON-D2-Läufen (`IconD2TempSpread`
-          // führt bewusst keinen einzelnen Lauf) — ein Wert wäre eine Auswahl, keine Angabe.
-          updateStatus('confidence', { ok: { model: `KI · Klima-MOS + ICON-D2-Lauf-Ensemble (${sp.frames.length} Stützst.)`, fetchedAt: Date.now() } });
-          setNowcastTick((t) => t + 1);
-        } else {
-          tempSpreadLoadingRef.current = false; // kein Vorlauf → später erneut versuchbar
-        }
-      })
-      .catch(() => { tempSpreadLoadingRef.current = false; });
-  }, [active]);
-
   // Geteilte, gecachte Ensemble-PoP (siehe ensembleCacheRef). Liefert für (Fluss-
   // Lauf, Lead k) dasselbe prob-Feld an confidence-PoP UND poprob — eine Berechnung
   // statt zwei, und Re-Renders mit gleichem Lead treffen den Cache (LRU, 6 Einträge).
@@ -3138,15 +3264,12 @@ export default function MapView({
       }
     }
 
-    // Temperatur-Schleier (Default): Klima-Anomalie × Lauf-zu-Lauf-Übereinstimmung
-    // (zeitversetztes ICON-D2-Ensemble), falls vorhanden.
+    // Temperatur-Schleier (Default): Klima-Anomalie.
     const td = iconD2TempRef.current;
     if (!td || td.frames.length === 0) return;
     const targetMs = Date.now() + forecastHour * 3600_000;
     const frame = frameAtValidTime(td.frames, targetMs);
-    const sp = tempSpreadRef.current;
-    const spreadInput = sp ? { ...frameAtValidTime(sp.frames, targetMs), spreadMax: sp.spreadMax } : undefined;
-    const res = buildConfidenceImage(frame, td.uvBounds, leadDays, cf, spreadInput);
+    const res = buildConfidenceImage(frame, td.uvBounds, leadDays, cf);
     if (res) layer.setData(res.image, res.meta);
   }, [forecastHour, nowcastTick, active]);
 
@@ -3705,7 +3828,7 @@ export default function MapView({
     const { wind, temp, precip } = layerRefs.current;
 
     // WIND (Fusion-Quelle): nur wenn der Resolver Fusion wählt UND Surface aktiv ist
-    // (die Fusion hat keine Druckflächen — dort speist weiter nativ ICON-EU). Wind
+    // (die Fusion hat keine Druckflächen — dort speist weiter nativ ICON-D2). Wind
     // wird NICHT gelerpt (uMin/uMax variieren je Stunde) → nächstliegende Stunde.
     // Der native Wind-Slider-Effekt macht bei Fusion+Surface einen Early-Return.
     const lWind = (frac > 0.5 && lB.wind) ? lB.wind : lA.wind;
@@ -3715,6 +3838,8 @@ export default function MapView({
         uMin: lWind.uMin, uMax: lWind.uMax, vMin: lWind.vMin, vMax: lWind.vMax,
         uvBounds: lWind.uvBounds,
       });
+      windDrawnRef.current = 'surface';
+      showWindLayer();
       reportValidAt(A.timestamp.getTime());
     }
 
@@ -3777,67 +3902,98 @@ export default function MapView({
   const profileMeshRef = useRef<Float32Array | null>(null);
   useEffect(() => { profileFramesRef.current.clear(); hdFramesRef.current.clear(); }, [nowcastTick, radarPast]);
   // Phase HD-4: with the morph switch, the motion fields of the consecutive frame pairs are computed AHEAD of the
-  // playback (one worker job at a time, forward from „now" first, then the look-back) — at 2,5 frames/s a field
-  // requested only when its pair is shown would always arrive too late. Each pair is memoised (`flowOffMain`).
+  // playback, one at a time in their own worker — at 2,5 frames/s a field requested only when its pair is shown would
+  // always arrive too late. Not before all three radars are through. At rest only the next `FLOW_IDLE_PAIRS` pairs from the
+  // shown time; the others while the time moves (playing, dragging), the next pair in the direction of travel first.
+  // Each pair is memoised (`flowOffMain`); a missing field = the linear mix.
   useEffect(() => {
     if (!hdRef.current.on || !hdMorphRef.current || !profile) return;
-    let alive = true;
-    const pairs: [Uint8Array, Uint8Array, number, number, 'DE' | 'AT' | 'CH'][] = [];
-    const rv = nowcastRef.current;
-    if (rv) {
-      const fr = [...rv.frames].sort((a, b) => a.leadMinutes - b.leadMinutes);
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'DE']);
-      const past = [...(radarPast?.rv ?? [])].filter((p) => p.width === fr[0]?.width && p.height === fr[0]?.height).sort((a, b) => b.validAt.getTime() - a.validAt.getTime());
-      let next: { values: Uint8Array; width: number; height: number } | undefined = fr[0];
-      for (const p of past) { if (next) pairs.push([p.values, next.values, p.width, p.height, 'DE']); next = p; }
-    }
-    // Phase NC: the pairs of the derived products (5-min frames) where they are there, the run/analysis pairs otherwise.
-    const inca5 = inca5Ref.current;
-    const inca = incaGridRef.current;
-    if (inca5) {
-      const fr = inca5.frames;
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'AT']);
-    } else if (inca) {
-      const fr = [...inca.frames].sort((a, b) => a.leadHours - b.leadHours);
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'AT']);
-    }
-    const rzc = meteoRadarRef.current;
-    const rzcNc = rzcNcRef.current;
-    if (rzc && rzcNc) {
-      const fr = [rzc, ...rzcNc.frames];
-      for (let i = 0; i + 1 < fr.length; i++) pairs.push([fr[i].values, fr[i + 1].values, fr[i].width, fr[i].height, 'CH']);
-    }
-    if (rzc) {
-      const past = [...(radarPast?.rzc ?? [])].filter((p) => p.width === rzc.width && p.height === rzc.height).sort((a, b) => b.validAt.getTime() - a.validAt.getTime());
-      let next: { values: Uint8Array; width: number; height: number } = rzc;
-      for (const p of past) { if (p !== next) pairs.push([p.values, next.values, p.width, p.height, 'CH']); next = p; }
-    }
-    void (async () => {
-      let any = false;
-      for (const [a, b, w, h, c] of pairs) {
-        if (!alive) return;
-        if (flowCached(a, b)) continue;
-        await flowOffMain(a, b, w, h, RADAR_MORPH_FACTOR[c]).then(() => { any = true; }).catch(() => {});
+    let alive = true, busy = false;
+    const pairs: FlowPair[] = [];
+    const chain = (c: FlowPair['c'], fr: { values: Uint8Array; width: number; height: number; ms: number }[]) => {
+      fr.sort((x, y) => x.ms - y.ms);
+      for (let i = 0; i + 1 < fr.length; i++) {
+        const x = fr[i], y = fr[i + 1];
+        if (x.values !== y.values && x.width === y.width && x.height === y.height) pairs.push({ a: x.values, b: y.values, w: x.width, h: x.height, c, aMs: x.ms, bMs: y.ms });
       }
-      if (alive && any) setHdFlowTick((t) => t + 1);
-    })();
-    return () => { alive = false; };
+    };
+    const timed = <T extends { values: Uint8Array; width: number; height: number; validAt: Date }>(x: T) => ({ values: x.values, width: x.width, height: x.height, ms: x.validAt.getTime() });
+    // measured frames before the first one of the current picture, on the same grid
+    const before = (past: readonly { values: Uint8Array; width: number; height: number; validAt: Date }[] | null | undefined, first: { width: number; height: number; validAt: Date } | undefined) =>
+      (past ?? []).filter((p) => first && p.width === first.width && p.height === first.height && p.validAt.getTime() < first.validAt.getTime()).map(timed);
+    const rv = nowcastRef.current;
+    if (rv) chain('DE', [...before(radarPast?.rv, rv.frames[0]), ...rv.frames.map(timed)]);
+    // Phase NC: the pairs of the derived products (5-min frames) where they are there, the run/analysis pairs otherwise.
+    const inca5 = inca5Ref.current, inca = incaGridRef.current;
+    if (inca5) chain('AT', inca5.frames.map(timed));
+    else if (inca) { const now = Date.now(); chain('AT', inca.frames.map((x) => ({ values: x.values, width: x.width, height: x.height, ms: now + x.leadHours * 3600_000 }))); }
+    const rzc = meteoRadarRef.current;
+    if (rzc) chain('CH', [...before(radarPast?.rzc, rzc), timed(rzc), ...(rzcNcRef.current?.frames ?? []).map(timed)]);
+    flowPairsRef.current = pairs;
+
+    const next = (): FlowPair | null => {
+      const m = flowMoveRef.current, at = m.atMs ?? Date.now();
+      const moving = performance.now() - m.movedAt < FLOW_MOVING_MS, dir = moving ? m.dir : 1;
+      // distance in the direction of travel; the pair being shown is 0 (at speed only in its first half, later it comes too
+      // late); what lies behind comes last, from the far end (the playback starts over there)
+      const BEHIND = 1e10;
+      const rank = (p: FlowPair) => {
+        const ahead = dir > 0 ? p.aMs - at : at - p.bMs;
+        return ahead >= 0 ? ahead : -ahead < (p.bMs - p.aMs) * (moving ? 0.5 : 1) ? 0 : BEHIND + ahead;
+      };
+      const order = flowPairsRef.current.map((p) => ({ p, r: rank(p) })).sort((x, y) => x.r - y.r);
+      const todo = moving ? [...order.map((o) => o.p), ...flowWantedRef.current]
+        : [...flowWantedRef.current, ...order.filter((o) => o.r < BEHIND).slice(0, FLOW_IDLE_PAIRS).map((o) => o.p)];
+      return todo.find((p) => !flowCached(p.a, p.b)) ?? null;
+    };
+    const pump = async () => {
+      if (busy || radarSettledRef.current.size < 3) return;
+      busy = true;
+      try {
+        for (let p = next(); alive && p; p = next()) {
+          const { a, b } = p;
+          await flowOffMain(a, b, p.w, p.h, RADAR_MORPH_FACTOR[p.c]);
+          if (alive && flowWantedRef.current.some((x) => x.a === a && x.b === b)) setHdFlowTick((t) => t + 1);   // the picture shown waits for it
+        }
+      } catch { /* the pair keeps the linear mix; the next call tries again */ } finally { busy = false; }
+    };
+    flowPumpRef.current = () => { void pump(); };
+    flowPumpRef.current();
+    return () => { alive = false; flowPumpRef.current = () => {}; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nowcastTick, radarPast, profile]);
+  const flowAtMs = !profile ? null : timeBracket ? timeBracket.aMs + (timeBracket.bMs - timeBracket.aMs) * timeBracket.frac : timeMs ?? null;
+  useEffect(() => {
+    const m = flowMoveRef.current;
+    if (flowAtMs == null || flowAtMs === m.atMs) return;
+    if (m.atMs != null) {
+      const d = flowAtMs - m.atMs;
+      if (Math.abs(d) <= 30 * 60_000) m.dir = d > 0 ? 1 : -1;   // a bigger step is the start over at the end of the strip
+      m.movedAt = performance.now();
+    }
+    m.atMs = flowAtMs;
+    flowPumpRef.current();
+  }, [flowAtMs]);
   const profileMorphKey = profile && timeBracket
     ? `${timeBracket.aMs}|${timeBracket.bMs}|${morphStep(timeBracket.frac)}`
     : '';
 
   useEffect(() => {
     const rain = layerRefs.current.rain;
+    if (!active.has('nowcast')) {
+      const f = fineRef.current;
+      window.cancelAnimationFrame(f.raf);
+      dropFine(() => true);
+      f.shown = { level: 1000, stamp: null, key: '' };
+      f.fade = 1;
+    }
     if (!rain || !active.has('nowcast')) return;
     // „Niederschlag · jetzt–2 h" = rein gemessenes Radar/Nowcast (Jan 2026-07-24):
     // der RainLayer ist IMMER die Quelle (auch im Fusion-Modus) — die Modell-/
     // Fusionshälfte ist draußen, also KEIN Zurücktreten vor `precip-forecast` mehr.
-    if (!compositorRef.current) compositorRef.current = new PrecipCompositor();
     // Phase HD-1 (`audit/radar-hochaufloesung.md` §5): with the switch, the three native layers get the SAME frames the
     // composite picks (`pickCompositeFrames`), each on its own grid with its ownership mask; a missing source hides its
-    // layer. The composite below keeps running unchanged (it is the named fallback and feeds nothing else here).
+    // layer. The composite is built only without HD (`?hd=0`) — with HD its layer is invisible and nothing else reads it.
     const hd = hdRef.current;
     // Phase RS: with the edge rule, rain on one side only is not faded in through small bytes (= light-rain classes on the log plane).
     const mixHd = hdEdgeRef.current === 'off' ? lerpValues : lerpValuesWet;
@@ -3852,6 +4008,8 @@ export default function MapView({
       // HD-3: a frame with a log plane (`values2`, dual PNG of the mirror) is drawn from that plane with the log ramp;
       // the ramp is swapped only when the encoding of the layer's frame changes (16 × 16 upload).
       // HD-4: `morph` = frame B + flow + fraction for the in-between picture; null switches the morph off.
+      const mixBufs = new Set<Uint8Array | undefined>([...Object.values(hdMorphBufRef.current), ...Object.values(hdMorphBuf2Ref.current)]);
+      const decoded = (f: { values: Uint8Array; values2?: Uint8Array }) => !mixBufs.has(f.values2 ?? f.values);   // not a mix buffer (rewritten in place)
       const show = (layer: RainLayer | undefined, frame: RainFrameData | null, log: boolean, morph: RainMorph | null | undefined, mch = false) => {
         if (!layer) return;
         if (!frame) { if (layer.opacity !== 0) { layer.opacity = 0; mapRef.current?.triggerRepaint(); } return; }
@@ -3869,132 +4027,145 @@ export default function MapView({
       const rvSrc = nowcastRef.current ?? earlyRvRef.current, incaSrc = incaGridRef.current;
       const f0 = rvSrc?.frames[0];
       show(L.hdDe, pick?.rv && rvSrc && f0
-        ? { values: plane(pick.rv)!, width: f0.width, height: f0.height, corners: rvSrc.corners, warpLnglat: de1200WarpMesh(), warpN: DE1200_WARP_N, mask: masks.DE ?? null }
+        ? { values: plane(pick.rv)!, width: f0.width, height: f0.height, corners: rvSrc.corners, warpLnglat: de1200WarpMesh(), warpN: DE1200_WARP_N, mask: masks.DE ?? null, stable: decoded(pick.rv) }
         : null, !!pick?.rv?.values2, morphs.DE);
+      fineRef.current.km = (L.hdDe?.opacity ?? 0) > 0;
       show(L.hdAt, pick?.inca && incaSrc
-        ? { values: plane(pick.inca)!, width: pick.inca.width, height: pick.inca.height, corners: incaSrc.corners, warpLnglat: incaWarpMesh(incaSrc.corners), warpN: INCA_WARP_N, mask: masks.AT ?? null }
+        ? { values: plane(pick.inca)!, width: pick.inca.width, height: pick.inca.height, corners: incaSrc.corners, warpLnglat: incaWarpMesh(incaSrc.corners), warpN: INCA_WARP_N, mask: masks.AT ?? null, stable: decoded(pick.inca) }
         : null, !!pick?.inca?.values2, morphs.AT);
       const chLog = !!pick?.rzc?.values2;
       show(L.hdCh, pick?.rzc
-        ? { values: withChStyleMin(plane(pick.rzc)!, chLog), width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null }
+        ? { values: withChStyleMin(plane(pick.rzc)!, chLog), width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null, stable: decoded(pick.rzc) }
         : null, chLog, morphs.CH, chStyleRef.current === 'mch');
       // Phase NC: the unknown areas of the CH extrapolation frame as a grey veil (same grid, same zone mask); an analysis has none.
       const unk = L.hdChUnknown;
       if (unk) {
         const u = pick?.rzc?.unknown;
         if (u && pick?.rzc) {
-          unk.setFrame({ values: u, width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null });
+          unk.setFrame({ values: u, width: pick.rzc.width, height: pick.rzc.height, corners: pick.rzc.corners, warpLnglat: rzcWarpMesh(pick.rzc.corners), warpN: RZC_WARP_N, mask: masks.CH ?? null, stable: true });
           unk.setMorph(null);
           if (unk.opacity !== 1) { unk.opacity = 1; mapRef.current?.triggerRepaint(); }
         } else if (unk.opacity !== 0) { unk.opacity = 0; mapRef.current?.triggerRepaint(); }
       }
     };
-    // Phase R250 (`audit/radar-250m.md` §6): the 250-m tiles of the RV ANALYSES above the DE 1-km layer — only from zoom 9
-    // and only when every tile in view is resolved (decoded or dry) for the shown slot(s); until then, and between an
-    // analysis and a nowcast frame, the 1-km layer carries the picture exactly as before. `ra`/`rb` = the picked RV
-    // frames of the two bracket times, `q` their mix (0 = a, 1 = b). Between two analyses the tiles morph with the 1-km
-    // motion field (× 4) when it is there, else they mix linearly like the 1-km layer without a field.
+    // Phase R250 (`audit/radar-250m.md` §6): the fine tiles of the RV ANALYSES above the DE 1-km layer. The 1-km picture always
+    // comes first; the finest level whose tiles in view are all there (or dry) replaces it, 250 m → 500 m → 1 km. Only while
+    // the time stands on a measurement — while it moves, and for the extrapolation, the 1-km layer carries the picture and
+    // no tile is asked for. `p` = the picked RV frame, `timeKey` = the shown time ('between' = between two frames).
     type RvPick = CompositePick['rv'];
     const analysisStampOf = (p: RvPick): string | null => {
-      const src = nowcastRef.current;
+      const src = rvFor(true);
       if (!p || !src) return null;
       const f0 = src.frames.find((f) => f.leadMinutes === 0);
       if (f0 && (p === f0 || p.values === f0.values)) return rvStamp(src.runAt);
       const past = radarPast?.rv?.find((x) => x === p || x.values === p.values);
       return past ? rvStamp(past.validAt) : null;
     };
-    const syncHd250 = (ra: RvPick, rb: RvPick, q: number) => {
-      const layers = hd250LayersRef.current;
-      hd250SyncRef.current = { run: syncHd250, args: [ra, rb, q] };
-      const map = mapRef.current;
-      const L = layerRefs.current;
-      let changed = false;
-      const hideAll = () => { for (const l of layers.values()) if (l.opacity !== 0) { l.opacity = 0; changed = true; } };
-      // Phase RA-250: the note for the status line and the switch — set only on change (a state write per draw would re-render).
+    const syncHd250 = (p: RvPick, timeKey: string) => {
+      hd250SyncRef.current = { run: syncHd250, args: [p, timeKey] };
+      const map = mapRef.current, f = fineRef.current;
+      if (!map || !hd.on || !map.getLayer(RADAR_HD_LAYER_IDS.DE)) return;
       const note = (n: RadarHd250Note) => { if (hd250NoteRef.current !== n) { hd250NoteRef.current = n; setHd250Note(n); publishRadarHd250Note(n); } };
-      if (!map || !layers.size) { hideAll(); note(null); return; }
-      const zoom = map.getZoom();
-      const bb = map.getBounds();
-      const vis = hd250VisibleTiles([bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()], zoom);
-      const first = q >= 1 ? rb : ra;
-      const second = q > 0 && q < 1 && rb !== ra ? rb : null;
-      const sa = analysisStampOf(first);
-      const sb = second ? analysisStampOf(second) : null;
-      const notify = () => setHd250Tick((t) => t + 1);
-      if (!hd250Ref.current) {
-        // Switch OFF (the default): no tile layer, no tile request. In the tile zooms only the meta of the shown analysis
-        // (`hd250.json`, a few KB) is probed, so the map can say „250 m verfügbar" where tiles exist in view (E-RA-2).
-        hideAll();
-        let n: RadarHd250Note = null;
-        if (sa && vis.length) {
-          const m = hd250Store.probe(sa, notify);
-          if (m && m !== 'pending' && vis.some((t) => m.tiles.some((x) => x.tx === t.tx && x.ty === t.ty))) n = 'avail';
+      const stamp = analysisStampOf(p), sa = timeKey === 'between' ? null : stamp;
+      const coarse = () => {
+        showFine(null, 1000, [], '', true);
+        note(!p ? null : stamp ? 1000 : 'forecast');
+        f.expect = hd250Ref.current && !f.drawn;
+        f.loadTimes?.check();
+      };
+      if (!hd250Ref.current) { coarse(); return; }
+      // Has the time moved? A new slot that takes the place of the last one is no move: its old fine picture stays meanwhile.
+      const run = rvFor(true), latest = run ? rvStamp(run.runAt) : null, now = performance.now();
+      if (latest !== f.latest) { f.prevLatest = f.latest; f.latest = latest; f.latestAt = now; }
+      if (timeKey !== f.timeKey) {
+        const newSlot = f.settled && sa !== null && sa === latest && f.stamp !== null && f.stamp === f.prevLatest && now - f.latestAt < FINE_SLOT_SWAP_MS;
+        if (f.timeKey !== null && !newSlot) {
+          f.settled = false;
+          hd250Store.dropQueued();
+          window.clearTimeout(f.timer);
+          if (timeKey !== 'between') f.timer = window.setTimeout(() => { f.settled = true; runFine(); }, FINE_SETTLE_MS);
         }
-        note(n);
-        if (changed) map.triggerRepaint();
+        f.timeKey = timeKey;
+      }
+      if (sa) f.stamp = sa;
+      if (!f.drawn || !f.settled || playingRef.current) { coarse(); return; }
+      if (!sa) {
+        // same time, but its frame is just being swapped (new slot, look-back not there yet): what is on screen still holds
+        if (p && f.shown.level !== 1000 && latest !== null && now - f.latestAt < FINE_SLOT_SWAP_MS) paintFine();
+        else coarse();
         return;
       }
-      const resolved = (s: Hd250TileState) => s.kind === 'ready' || s.kind === 'dry';
-      const states = sa && (!second || sb)
-        ? vis.map((t) => ({ t, A: hd250Store.get(sa, t.tx, t.ty, notify), B: sb ? hd250Store.get(sb, t.tx, t.ty, notify) : null }))
-        : [];
-      if (!vis.length || !states.length || states.some((s) => !resolved(s.A) || (s.B && !resolved(s.B)))) {
-        hideAll();
-        // what the 1-km layer stands in for: the extrapolation (no 250-m product by design — V-R250-3), a slot without
-        // tiles, or tiles still on their way
-        const forecast = (!!first && !sa) || (!!second && !sb);
-        note(!vis.length || !first ? null : forecast ? 'forecast' : states.some((s) => s.A.kind === 'none' || s.B?.kind === 'none') ? 'none' : 'loading');
-        if (changed) map.triggerRepaint();
-        return;
+      const v = fineViewOf(map);
+      f.level = v.level;
+      if (v.level === 1000 || !v.overview.length) { showFine(sa, 1000, [], v.key, false); note(1000); f.expect = false; f.loadTimes?.check(); return; }
+      const fetchNow = !map.isMoving() && !suspendedRef.current;
+      const statesOf = (s: string, tiles: readonly RadarTile[], fetch: boolean) => tiles.map((t) => ({ t, s: hd250Store.get(s, t.tx, t.ty, runFine, t.level, fetch) }));
+      const best = (s: string, fetch: boolean) => {
+        // the whole overview first (panning then never falls back to 1 km), the 250-m tiles in view behind it
+        const all = statesOf(s, HD500_TILE_LIST, fetch), overview = all.filter((x) => v.overview.includes(x.t)), tiles = statesOf(s, v.tiles, fetch);
+        const there = (l: typeof all) => l.every((x) => x.s.kind === 'ready' || x.s.kind === 'dry');
+        const level: RadarFineLevel = v.level === 250 && there(tiles) ? 250 : there(overview) ? 500 : 1000;
+        return { level, use: level === 250 ? tiles : level === 500 ? overview : [], pending: [...overview, ...tiles].some((x) => x.s.kind === 'loading') };
+      };
+      const b = best(sa, fetchNow), open = b.level !== v.level && b.pending;
+      f.expect = b.pending || b.level !== 1000;
+      if (open && f.shown.level !== 1000 && f.shown.stamp && f.shown.stamp !== sa) {   // a new slot on its way: the old fine picture stays
+        if (f.shown.key === v.key) { paintFine(); return; }
+        const old = best(f.shown.stamp, false);
+        if (old.level !== 1000) { showFine(f.shown.stamp, old.level, old.use, v.key, false); note(old.level); return; }
       }
-      note('tiles');
-      const mask1km = hdMaskRef.current.DE ?? null;
-      const mk = hd250MaskRef.current;
+      showFine(sa, b.level, b.use, v.key, false);
+      note(b.level);
+      f.loadTimes?.check();
+    };
+    /** Puts a level on screen: its tile layers (made when needed), the level change as a cross-fade (`hard` = at once). */
+    const showFine = (stamp: string | null, level: RadarFineLevel, tiles: { t: RadarTile; s: Hd250TileState }[], key: string, hard: boolean) => {
+      const map = mapRef.current, f = fineRef.current, layers = hd250LayersRef.current;
+      if (!map) return;
+      const mask1km = hdMaskRef.current.DE ?? null, mk = hd250MaskRef.current;
       if (mk.src !== mask1km) { mk.src = mask1km; mk.tiles.clear(); }
-      const tileMask = (id: string, tx: number, ty: number): Uint8Array | null => {
-        if (!mask1km) return null;
-        let m = mk.tiles.get(id);
-        if (!m) { m = hd250TileMask(mask1km, tx, ty); mk.tiles.set(id, m); }
-        return m;
-      };
-      const flow1km = second && hdMorphRef.current && first && second ? flowCached(first.values, second.values) : null;
-      const tileFlow = (id: string, tx: number, ty: number): RainFlow | null => {
-        if (!flow1km) return null;
-        let per = hd250FlowRef.current.get(flow1km);
-        if (!per) { per = new Map(); hd250FlowRef.current.set(flow1km, per); }
-        let f = per.get(id);
-        if (!f) { f = hd250TileFlow(flow1km, tx, ty, HD250_FACTOR); per.set(id, f); }
-        return f;
-      };
-      const shown = new Set<string>();
-      for (const { t, A, B } of states) {
-        const id = hd250LayerId(t.tx, t.ty);
-        const layer = layers.get(id);
-        if (!layer) continue;
-        if (A.kind === 'dry' && (!B || B.kind === 'dry')) continue;   // dry on both sides: nothing to draw (RV is dry there too)
-        const va = A.kind === 'ready' ? withDisplayMin(A.values) : HD250_ZERO;
-        const vb = B ? (B.kind === 'ready' ? withDisplayMin(B.values) : HD250_ZERO) : null;
-        const frame: RainFrameData = {
-          values: va, width: HD250_TILE_W, height: HD250_TILE_H, corners: hd250TileCorners(t.tx, t.ty),
-          warpLnglat: hd250TileMesh(t.tx, t.ty), warpN: HD250_TILE_WARP_N, mask: tileMask(id, t.tx, t.ty),
-        };
-        if (vb) {
-          const fl = tileFlow(id, t.tx, t.ty);
-          if (fl) { layer.setFrame(frame); layer.setMorph({ b: vb, flow: fl, frac: q }); }
-          else {
-            let buf = hd250MixBufRef.current.get(id);
-            if (!buf || buf.length !== va.length) { buf = new Uint8Array(va.length); hd250MixBufRef.current.set(id, buf); }
-            layer.setFrame({ ...frame, values: mixHd(va, vb, q, buf) });
-            layer.setMorph(null);
-          }
-        } else { layer.setFrame(frame); layer.setMorph(null); }
-        if (layer.opacity !== 0.85) { layer.opacity = 0.85; changed = true; }
-        shown.add(id);
+      const above = layerRefs.current.ki?.id, wet = new Set<string>();
+      for (const { t, s } of tiles) {
+        if (s.kind !== 'ready') continue;   // dry: nothing to draw (RV is dry there too)
+        let e = layers.get(t.id);
+        if (!e) {
+          const layer = new RainLayer({ id: t.id, colorRamp: precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current });
+          layer.onDraw = () => { layer.onDraw = null; f.loadTimes?.drawn('fine'); };
+          e = { tile: t, layer };
+          layers.set(t.id, e);
+          // directly above the national radars, visible as the DE layer is
+          map.addLayer(layer, above && map.getLayer(above) ? above : undefined);
+          map.setLayoutProperty(t.id, 'visibility', map.getLayoutProperty(RADAR_HD_LAYER_IDS.DE, 'visibility') ?? 'visible');
+        }
+        let mask = mask1km ? mk.tiles.get(t.id) ?? null : null;
+        if (mask1km && !mask) { mask = hd250TileMask(mask1km, t.tx, t.ty, t.level); mk.tiles.set(t.id, mask); }
+        e.layer.setFrame({
+          values: withDisplayMin(s.values), width: HD250_TILE_W, height: HD250_TILE_H, corners: hd250TileCorners(t.tx, t.ty, t.level),
+          warpLnglat: hd250TileMesh(t.tx, t.ty, t.level), warpN: radarTileWarpN(t.level), mask, stable: true,
+        });
+        wet.add(t.id);
       }
-      for (const [id, l] of layers) if (!shown.has(id) && l.opacity !== 0) { l.opacity = 0; changed = true; }
-      // every tile in view is resolved ⇒ the 1-km DE layer steps back (its picture is the 1-km mean of what the tiles show)
-      if (L.hdDe && L.hdDe.opacity !== 0) { L.hdDe.opacity = 0; changed = true; }
-      if (changed) map.triggerRepaint();
+      if (level !== 1000 && !wet.size) f.loadTimes?.drawn('fine');   // no rain in view: nothing to wait for
+      const prev = f.shown.level;
+      f.shown = { level, stamp, key };
+      if (level !== prev || hard) {
+        window.cancelAnimationFrame(f.raf);
+        f.from = prev;
+        f.fade = hard || level === prev || prefersReducedMotion() ? 1 : 0;
+        if (f.fade < 1) {
+          const t0 = performance.now();
+          const step = () => {
+            if (mapRef.current !== map) return;
+            f.fade = Math.min(1, (performance.now() - t0) / FINE_FADE_MS);
+            if (f.fade < 1) f.raf = window.requestAnimationFrame(step);
+            else dropFine((t) => t.level !== f.shown.level);
+            paintFine();
+          };
+          f.raf = window.requestAnimationFrame(step);
+        }
+      }
+      dropFine((t) => (t.level === level ? !wet.has(t.id) : f.fade === 1 || t.level !== f.from));
+      paintFine();
     };
     // Phase RR (Profil): Komposit zur ABSOLUTEN Gültigkeitszeit — RV nach Gültigkeitszeit inkl. Rückblick (`rvPast`),
     // INCA nach Vorlauf wie oben, im Rückblick nur Messungen (`radarProfileComposite`). Zwischen zwei Radarzeiten
@@ -4006,39 +4177,41 @@ export default function MapView({
       (w.__pfDraw ??= []).push({ t: Math.round(performance.now()), profile: !!profile, timeMs: timeMs ?? null, tMs, rv: !!nowcastRef.current, early: !!earlyRvRef.current, tick: nowcastTick, active: [...active].join(',') });
     }
     if (profile && tMs != null) {
-      const compositor = compositorRef.current;
-      const cache = profileFramesRef.current;
-      const frameAt = (ms: number): CompositeFrame => {
-        const hit = cache.get(ms);
-        if (hit) return hit;
-        const now = Date.now();
-        const input = radarProfileComposite(ms, now, {
-          rv: rvFor(true), inca: incaGridRef.current, rzc: meteoRadarRef.current,
-          rvPast: radarPast?.rv ?? null, rzcPast: radarPast?.rzc ?? null,
-          rzcNc: rzcNcRef.current, inca5: inca5Ref.current,
-        });
-        const f = compositor.build(input.h, input.sources, now);
-        cache.set(ms, f);
-        while (cache.size > 6) { const oldest = cache.keys().next().value; if (oldest === undefined) break; cache.delete(oldest); }
-        return f;
-      };
       const tb = timeBracket;
       const q = tb ? morphStep(tb.frac) : 0;
-      let shown: CompositeFrame;
-      if (tb && tb.bMs !== tb.aMs && q > 0 && q < 1) {
-        const a = frameAt(tb.aMs), b = frameAt(tb.bMs);
-        let buf = profileMorphBufRef.current;
-        if (!buf || buf.length !== a.values.length) { buf = new Uint8Array(a.values.length); profileMorphBufRef.current = buf; }
-        shown = { ...a, values: lerpValues(a.values, b.values, q, buf) };
-      } else {
-        shown = frameAt(tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs);
+      if (!hd.on) {
+        const compositor = (compositorRef.current ??= new PrecipCompositor());
+        const cache = profileFramesRef.current;
+        const frameAt = (ms: number): CompositeFrame => {
+          const hit = cache.get(ms);
+          if (hit) return hit;
+          const now = Date.now();
+          const input = radarProfileComposite(ms, now, {
+            rv: rvFor(true), inca: incaGridRef.current, rzc: meteoRadarRef.current,
+            rvPast: radarPast?.rv ?? null, rzcPast: radarPast?.rzc ?? null,
+            rzcNc: rzcNcRef.current, inca5: inca5Ref.current,
+          });
+          const f = compositor.build(input.h, input.sources, now);
+          cache.set(ms, f);
+          while (cache.size > 6) { const oldest = cache.keys().next().value; if (oldest === undefined) break; cache.delete(oldest); }
+          return f;
+        };
+        let shown: CompositeFrame;
+        if (tb && tb.bMs !== tb.aMs && q > 0 && q < 1) {
+          const a = frameAt(tb.aMs), b = frameAt(tb.bMs);
+          let buf = profileMorphBufRef.current;
+          if (!buf || buf.length !== a.values.length) { buf = new Uint8Array(a.values.length); profileMorphBufRef.current = buf; }
+          shown = { ...a, values: lerpValues(a.values, b.values, q, buf) };
+        } else {
+          shown = frameAt(tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs);
+        }
+        // Ein Mesh für alle Profil-Frames: der RainLayer baut die Geometrie nur bei neuer Mesh-Referenz neu.
+        const mesh = (profileMeshRef.current ??= shown.warpLnglat);
+        rain.setFrame({
+          values: shown.values, width: shown.width, height: shown.height, corners: shown.corners,
+          warpLnglat: mesh, warpN: shown.warpN, warpRows: shown.warpRows,
+        });
       }
-      // Ein Mesh für alle Profil-Frames: der RainLayer baut die Geometrie nur bei neuer Mesh-Referenz neu.
-      const mesh = (profileMeshRef.current ??= shown.warpLnglat);
-      rain.setFrame({
-        values: shown.values, width: shown.width, height: shown.height, corners: shown.corners,
-        warpLnglat: mesh, warpN: shown.warpN, warpRows: shown.warpRows,
-      });
       // Phase HD-1: the same validity times on the native grids; the morph mixes per source (both frames present),
       // a source present on one side only is shown as it is (no fade against nothing).
       if (hd.on) {
@@ -4079,16 +4252,14 @@ export default function MapView({
           const a = pickAt(tb.aMs), b = pickAt(tb.bMs);
           const bufs = hdMorphBufRef.current, bufs2 = hdMorphBuf2Ref.current;
           // HD-4: with the morph switch, a source whose flow A → B is ready is drawn as frame A + morph (GPU); a flow not
-          // yet there is started in the worker (a tick redraws on arrival), the source meanwhile mixes linearly as before.
+          // yet there is asked for (`flowPumpRef`, a tick redraws on arrival), the source meanwhile mixes linearly as before.
           if (hdMorphRef.current) {
+            const missing: FlowPair[] = [];
             const morphOf = (x: { values: Uint8Array; values2?: Uint8Array; width?: number; height?: number } | null, y: typeof x, key: 'DE' | 'AT' | 'CH', w: number, h: number): RainMorph | null => {
               if (!x || !y || x === y || x.values.length !== y.values.length || x.values.length !== w * h) return null;
               if (!!x.values2 !== !!y.values2) return null;   // one side with a log plane only ⇒ linear mix (planes must match)
               const flow = flowCached(x.values, y.values);
-              if (!flow) {
-                void flowOffMain(x.values, y.values, w, h, RADAR_MORPH_FACTOR[key]).then(() => setHdFlowTick((t) => t + 1)).catch(() => {});
-                return null;
-              }
+              if (!flow) { missing.push({ a: x.values, b: y.values, w, h, c: key, aMs: tb.aMs, bMs: tb.bMs }); return null; }
               const pb = y.values2 && x.values2 ? y.values2 : y.values;
               return { b: pb, flow, frac: q };
             };
@@ -4099,6 +4270,8 @@ export default function MapView({
               AT: morphOf(a.inca, b.inca, 'AT', a.inca?.width ?? 0, a.inca?.height ?? 0),
               CH: morphOf(a.rzc, b.rzc, 'CH', a.rzc?.width ?? 0, a.rzc?.height ?? 0),
             };
+            flowWantedRef.current = missing;
+            if (missing.length) flowPumpRef.current();
             // frame A for the morphing sources, the linear mix for the others (mixedLinear below)
             const mixedOrA = <T extends { values: Uint8Array; values2?: Uint8Array }>(x: T | null, y: T | null, key: 'DE' | 'AT' | 'CH'): T | null => (morphs[key] ? x : mixed(x, y, key));
             const mixed = <T extends { values: Uint8Array; values2?: Uint8Array }>(x: T | null, y: T | null, key: 'DE' | 'AT' | 'CH'): T | null => {
@@ -4115,7 +4288,7 @@ export default function MapView({
               return { ...(rest as T), values: mixHd(x.values, y.values, q, buf) };
             };
             syncHd({ rv: mixedOrA(a.rv, b.rv, 'DE'), inca: mixedOrA(a.inca, b.inca, 'AT'), rzc: mixedOrA(a.rzc, b.rzc, 'CH'), d2: null }, morphs);
-            syncHd250(a.rv, b.rv, q);
+            syncHd250(b.rv, 'between');
             return;
           }
           const mixed = <T extends { values: Uint8Array; values2?: Uint8Array }>(x: T | null, y: T | null, key: 'DE' | 'AT' | 'CH'): T | null => {
@@ -4133,11 +4306,11 @@ export default function MapView({
             return { ...(rest as T), values: mixHd(x.values, y.values, q, buf) };
           };
           syncHd({ rv: mixed(a.rv, b.rv, 'DE'), inca: mixed(a.inca, b.inca, 'AT'), rzc: mixed(a.rzc, b.rzc, 'CH'), d2: null });
-          syncHd250(a.rv, b.rv, q);
+          syncHd250(b.rv, 'between');
         } else {
-          const pe = pickAt(tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs);
+          const atMs = tb ? (q >= 1 ? tb.bMs : tb.aMs) : tMs, pe = pickAt(atMs);
           syncHd(pe);
-          syncHd250(pe.rv, pe.rv, 0);
+          syncHd250(pe.rv, String(atMs));
         }
       }
       return;
@@ -4150,30 +4323,26 @@ export default function MapView({
     // lag bis 30 km zu weit nördlich (§14 `audit/karten-layer-verortung.md`).
     // Phase NC: AT/CH by validity time (now + h) from the derived products when they are there.
     const mapSources = { rv: rvFor(forecastHour === 0), inca: incaGridRef.current, rzc: meteoRadarRef.current, rzcNc: rzcNcRef.current, inca5: inca5Ref.current };
-    const frame = compositorRef.current.build(forecastHour, mapSources, Date.now());
-    rain.setFrame({
-      values: frame.values, width: frame.width, height: frame.height, corners: frame.corners,
-      warpLnglat: frame.warpLnglat, warpN: frame.warpN, warpRows: frame.warpRows,
-    });
-    if (hd.on) syncHd(pickCompositeFrames(forecastHour, mapSources, Date.now()));
-    // Phase R250: only the analysis (slider at „jetzt") is an RV analysis ⇒ tiles; every other hour stays 1 km.
     if (hd.on) {
       const pw = pickCompositeFrames(forecastHour, mapSources, Date.now());
-      syncHd250(pw.rv, pw.rv, 0);
+      syncHd(pw);
+      // Phase R250: only the analysis (slider at „jetzt") is an RV analysis ⇒ tiles; every other hour stays 1 km.
+      syncHd250(pw.rv, `h${forecastHour}`);
+    } else {
+      const frame = (compositorRef.current ??= new PrecipCompositor()).build(forecastHour, mapSources, Date.now());
+      rain.setFrame({
+        values: frame.values, width: frame.width, height: frame.height, corners: frame.corners,
+        warpLnglat: frame.warpLnglat, warpN: frame.warpN, warpRows: frame.warpRows,
+      });
     }
     // Phase RR: `timeMs`/`profileMorphKey`/`radarPast` ändern sich nur im Profil — ohne Profil keine zusätzlichen Läufe.
     // Phase HD-4: `hdFlowTick` tickt nur, wenn ein Bewegungsfeld fertig ist (nur mit `?hdmorph=1`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forecastHour, nowcastTick, active, modelSource, forecast, timeMs, profileMorphKey, radarPast, hdFlowTick, hd250On]);
 
-  // Phase R250: a tile arrival or a map move (`hd250Tick`) re-runs only the tile sync of the last draw run — the 1-km
-  // frames and the composite are untouched (no texture upload for them). Nothing happens without the switch.
-  useEffect(() => {
-    const s = hd250SyncRef.current;
-    if (!s || !hdRef.current.on || !active.has('nowcast')) return;
-    s.run(...s.args);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hd250Tick]);
+  // Playback stopped, or the map is back in front: the fine tiles may be asked for again (`runFine` = only the tile sync of
+  // the last draw run, the 1-km frames are untouched).
+  useEffect(() => { runFine(); }, [playing, suspended, runFine]);
 
   // Wolken-Layer (ICON-D2 CLCT): bei jeder Slider-Bewegung den Frame mit der
   // nächstgelegenen Gültigkeitszeit setzen. Deckt den ganzen ICON-D2-Horizont ab.
@@ -4208,24 +4377,27 @@ export default function MapView({
   // mit Niederschlag/Temperatur). Sobald geladen, ersetzt das die Fusion-Quelle.
   useEffect(() => {
     const wind = layerRefs.current.wind;
+    const myGen = ++windReqGenRef.current;   // zuerst: ein spätes Bild (vorige Höhe, Layer inzwischen aus) verfällt immer
     if (!wind || !active.has('wind')) return;
-    // Aktive Quelle je nach Höhe: Surface = ICON-D2, sonst ICON-EU-Druckfläche.
-    const lvl = windLevelRef.current;
+    // Aktive Quelle je nach Höhe: Surface = 10 m, sonst Druckfläche.
+    const lvl = windLevel;
+    windLevelRef.current = lvl;
+    showWindLayer();
     // Bei aktiver Fusion-Wind + Surface (gewählt UND Daten bereit) speist die gridded
     // Fusion (zentraler Fusion-Effekt); hier nativ zurücktreten. Fehlt/scheitert die
     // Fusion → nativ (ICON-D2) rendert weiter.
     if (lvl === 'surface' && fusionActiveFor('wind')) return;
-    const wd = lvl === 'surface' ? iconD2WindRef.current : euWindRef.current[lvl];
+    const wd = lvl === 'surface' ? iconD2WindRef.current : levelWindRef.current[lvl];
     if (!wd || wd.frames.length === 0) return;
     const targetMs = Date.now() + forecastHour * 3600_000;
     // Blend+Upsample+Pack laufen off-main (Worker, s. windFrameAtValidTimeAsync);
     // ein rascher weiterer Slider-Tick kann diese Anfrage überholen, bevor sie
     // zurück ist — Generation-Guard verhindert, dass ein verspätetes Ergebnis
     // den Wind kurz auf eine alte Slider-Position zurückspringen lässt.
-    const myGen = ++windReqGenRef.current;
     windFrameAtValidTimeAsync(wd, targetMs, windUpsampleOf(wd) ?? wind.upsampleFactor, wind.windTextureKind)
       .then((res) => {
         if (windReqGenRef.current !== myGen) return;
+        windDrawnRef.current = lvl;
         if (res.kind === 'image') {
           wind.setWindData(res.frame.image, {
             width: res.frame.width, height: res.frame.height,
@@ -4241,6 +4413,7 @@ export default function MapView({
           );
           reportValidAt(targetMs);
         }
+        showWindLayer();
       })
       .catch(() => {
         // Worker-Fehler o. Ä. (selten, s. windFrameAtValidTimeAsync) — dieser
@@ -4249,7 +4422,7 @@ export default function MapView({
   }, [forecastHour, nowcastTick, active, windLevel, modelSource, forecast, reportValidAt]);
 
   // Wind-Höhe (Druckfläche) laden + anwenden. Surface kommt aus installWind
-  // (ICON-D2); Druckflächen aus ICON-EU, je Level gecacht. Frame-Setzen läuft
+  // (ICON-D2); Druckflächen ebenso aus ICON-D2, je Level gecacht. Frame-Setzen läuft
   // über den Slider-Effekt oben (nowcastTick triggert ihn neu).
   useEffect(() => {
     windLevelRef.current = windLevel;
@@ -4258,31 +4431,31 @@ export default function MapView({
     let cancelled = false;
     void (async () => {
       if (windLevel === 'surface') {
-        if (!iconD2WindRef.current) await installWindRef.current?.();
-        if (!cancelled) {
+        if (!iconD2WindRef.current) { updateStatus('wind', {}); await installWindRef.current?.(); }
+        if (!cancelled && iconD2WindRef.current) {
           updateStatus('wind', { ok: { model: windModelLabel(iconD2WindRef.current), fetchedAt: Date.now(), ref: runRef(iconD2WindRef.current?.runAt) } });
           setNowcastTick((t) => t + 1);
         }
         return;
       }
-      // Druckfläche: ICON-EU (gecacht je Level).
-      if (!euWindRef.current[windLevel]) {
+      // Druckfläche (gecacht je Level).
+      if (!levelWindRef.current[windLevel]) {
         updateStatus('wind', {});
         try {
-          const wd = await fetchIconEuPressureWind(windLevel, undefined, (partial) => {
+          const wd = await fetchIconD2PressureWind(windLevel, undefined, (partial) => {
             if (cancelled || windLevelRef.current !== windLevel) return;
-            euWindRef.current[windLevel] = partial;
+            levelWindRef.current[windLevel] = partial;
             setNowcastTick((t) => t + 1);
           });
-          if (cancelled) return;
-          euWindRef.current[windLevel] = wd;
+          levelWindRef.current[windLevel] = wd;
+          if (cancelled) { if (windLevelRef.current === windLevel) setNowcastTick((t) => t + 1); return; }
         } catch {
-          if (!cancelled) updateStatus('wind', { err: `ICON-EU ${windLevel} hPa nicht erreichbar` });
+          if (!cancelled) updateStatus('wind', { err: `Höhenwind ${windLevel} hPa (DWD ICON-D2) nicht verfügbar` });
           return;
         }
       }
       if (cancelled || windLevelRef.current !== windLevel) return;
-      updateStatus('wind', { ok: { model: `DWD ICON-EU ${windLevel} hPa · 7 km`, fetchedAt: Date.now(), ref: runRef(euWindRef.current[windLevel]?.runAt) } });
+      updateStatus('wind', { ok: { model: `DWD ICON-D2 ${windLevel} hPa · 2,2 km`, fetchedAt: Date.now(), ref: runRef(levelWindRef.current[windLevel]?.runAt) } });
       setNowcastTick((t) => t + 1);
     })();
     return () => { cancelled = true; };
@@ -4703,7 +4876,7 @@ export default function MapView({
     if (!map) return;
     const apply = () => {
       const set: Record<string, boolean> = {
-        wind: active.has('wind'),
+        wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
         temperature: active.has('temp'),
         gust: active.has('gust'),
@@ -4723,8 +4896,8 @@ export default function MapView({
           id, hdRef.current.on && active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
         ])),
         // Phase R250: the 250-m tiles follow the DE 1-km layer's rule (they exist only with the switch; opacity does the rest).
-        ...Object.fromEntries(HD250_TILE_LIST.map((t) => [
-          t.id, hd250Ref.current && active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
+        ...Object.fromEntries([...hd250LayersRef.current.keys()].map((id) => [
+          id, active.has('nowcast') && precipFrameReady(forecastHour) && modelSourceRef.current.radar,
         ])),
         // Fusion-/Modell-Niederschlag (`precip-forecast`) stillgelegt → nie sichtbar.
         'precip-forecast': false,
@@ -4798,15 +4971,14 @@ export default function MapView({
   // V-20: Zustand des Schnellzugriffs (Index des Daten-Repos, ersatzweise
   // `latest-grib.json`; das Wind-Manifest ist seit BW-13 entfallen).
   // Die Loader melden ihn beim Auflösen; hier wird er nur gelesen. Fällt der
-  // Schnellzugriff aus, lädt die Karte weiter — nur langsamer, und genau das
-  // soll man sehen statt sich über plötzliche Wartezeiten zu wundern.
+  // Index aus, haben die ICON-D2-Layer keine Daten — das soll man sehen.
   const [manifestHealth, setManifestHealth] = useState<ManifestHealth>(() => getManifestHealth());
   useEffect(() => subscribeManifestHealth(setManifestHealth), []);
   const manifestNote = useMemo(() => {
     if (manifestHealth.state === 'absent') {
       return {
-        text: 'Schnellzugriff nicht aktuell — Daten kommen direkt von der Quelle.',
-        title: `Kein nutzbarer Schnellzugriff (${manifestHealth.sources.join(', ') || '—'}). Die Layer lösen den Lauf per Verzeichnis-Abfrage auf: gleiche Daten, längere Ladezeit.`,
+        text: 'Verzeichnis der Kartendaten nicht lesbar — betroffene Layer sind gerade nicht verfügbar.',
+        title: `Kein nutzbarer Schnellzugriff (${manifestHealth.sources.join(', ') || '—'}). Die Karte fragt von selbst noch einmal.`,
       };
     }
     if (manifestHealth.state === 'stale') {
@@ -4940,7 +5112,7 @@ export default function MapView({
     if (active.has('snow')) void installSnowRef.current?.();
     if (active.has('rotation')) void installRotationRef.current?.();
     if (active.has('clouds')) void installCloudsRef.current?.();
-    if (active.has('nowcast')) void installIconD2Ref.current?.();
+    if (active.has('nowcast') && (!hdRef.current.on || active.has('confidence'))) void installIconD2Ref.current?.();
   }, [forecastHour, active]);
 
   // Slider-Grenzen: eingebettet auf das Eventfenster des gewählten Tages begrenzt
@@ -5362,7 +5534,7 @@ export default function MapView({
           type="button"
           className={windLevel === lvl ? 'is-active' : ''}
           onClick={() => setWindLevel(lvl)}
-          title={`${lvl} hPa Höhenwind (ICON-EU, ~7 km)`}
+          title={`Höhenwind ${lvl} hPa · ${WIND_PRESSURE_ALT[lvl]} (ICON-D2, 2,2 km)`}
         >
           {lvl}
         </button>
@@ -5427,10 +5599,17 @@ export default function MapView({
    *  ihre Zusätze weiterhin im eigenen Markup — dort bleibt alles unverändert. */
   // Phase SE (E-SE-3): the nowcast card names the mirror's echo filter when the shown RV slot was filtered — and says what it
   // does NOT touch (V-SE-2: the computing paths read the official composite unchanged).
-  const layerNote = (key: LayerKey): React.ReactNode => (key === 'nowcast' && rvClutterCells > 0
-    ? 'Echos ohne Niederschlag ausgeblendet: der Radar-Spiegel nimmt Echos, deren ρHV in den DWD-Polarscans keinen Niederschlag zeigt (Vogelzug, Insekten), aus der Anzeige — Regenbeginn und buscosun Fusion rechnen weiter mit dem amtlichen Komposit.'
+  const layerNote = (key: LayerKey): React.ReactNode => (active.has(key) && statuses[key]?.err
+    ? `Keine aktuellen Daten: ${statuses[key].err}.`
+    : key === 'nowcast' && active.has(key)
+    ? [hd250Note && `Gezeigte Auflösung: ${radarHd250NoteText(hd250Note)}.`, rvClutterCells > 0 && 'Echos ohne Niederschlag ausgeblendet: der Radar-Spiegel nimmt Echos, deren ρHV in den DWD-Polarscans keinen Niederschlag zeigt (Vogelzug, Insekten), aus der Anzeige — Regenbeginn und buscosun Fusion rechnen weiter mit dem amtlichen Komposit.'].filter(Boolean).join(' ') || null
     : null);
+  /** Beschreibung der Infokarte, wenn der Wind auf einer Druckfläche steht (sonst gilt der feste Text „10 m"). */
+  const layerDesc = (key: LayerKey): string | undefined => (key === 'wind' && windLevel !== 'surface'
+    ? `Windrichtung und -geschwindigkeit auf der Druckfläche ${windLevel} hPa (${WIND_PRESSURE_ALT[windLevel]}) als animierte Partikel über einer Geschwindigkeits-Heatmap.`
+    : undefined);
   const layerTitleSuffix = (key: LayerKey): React.ReactNode => {
+    if (key === 'wind') return `· ${windLevel === 'surface' ? '10 m' : `${windLevel} hPa`}`;
     if (key === 'snow') return `· ${snowMode === 'depth' ? 'Schneedecke' : 'Neuschnee'}`;
     if (key === 'confidence') return `· ${active.has('nowcast') ? 'Regen' : 'Temperatur'}`;
     if (key === 'rotation') return '· Experten-Layer';
@@ -5549,7 +5728,7 @@ export default function MapView({
       case 'confidence':
         return active.has('nowcast')
           ? 'Dichtere Schraffur = unsicherere Regenvorhersage. Echter Ensemble-Spread (DE): 15 Member advehieren das Radar mit gestörten Bewegungsfeldern — wo sie uneins sind (Niederschlagskanten, ferne Lead-Zeiten), ist es unsicher.'
-          : 'Dichtere Schraffur = unsicherere Vorhersage. Abweichung von der DWD-Stationsklimatologie (30 J.) × Lauf-zu-Lauf-Übereinstimmung zweier ICON-D2-Läufe (echtes zeitversetztes Ensemble).';
+          : 'Dichtere Schraffur = unsicherere Vorhersage. Abweichung von der DWD-Stationsklimatologie (30 J.), mit der Vorhersagezeit zunehmend.';
       case 'snowline':
         return 'Linie = Übergang Regen↔Schnee; oberhalb fällt Niederschlag als Schnee. KI · ML #2: Physik-Anker + gelernte Orts-Korrektur (DWD-Stationen), dem Gelände folgend. Bei milder Luft existiert keine Linie (alles Regen).';
       case 'flownowcast':
@@ -5860,7 +6039,7 @@ export default function MapView({
     const extOpen = expandedLayerExt.has(k);
     return (
       <>
-        <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} />
+        <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} desc={layerDesc(k)} />
         {ext && (
           <div className="mdk-ro-lext">
             <button

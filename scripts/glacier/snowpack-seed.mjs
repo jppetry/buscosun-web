@@ -27,6 +27,8 @@
  * without forcing, never filled with a guess.
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { dataUrl } from '../lib/dataBase.mjs';
+import { listData } from '../lib/dataList.mjs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,8 +50,7 @@ export const SEED_FROM = '2026-10-01T00:00';
 export const SEED_SHIFT_MIN_H = 24;
 const GEOSPHERE = 'https://dataset.api.hub.geosphere.at/v1';
 const STAC = 'https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-surface-derived-grid/items';
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1';
-const API = 'https://api.github.com/repos/jppetry/buscosun-data/contents/glacier/v1';
+const RAW = dataUrl('glacier/v1');
 const solid = (T) => Math.min(1, Math.max(0, (MELT.fsWarm - T) / (MELT.fsWarm - MELT.fsCold)));
 const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
 
@@ -220,8 +221,8 @@ async function fusionTemps({ dataDir, cacheDir, fromMs, endMs, fetchWx }) {
   const read = new Map();
   if (fetchWx) {
     mkdirSync(join(cacheDir, 'wx'), { recursive: true });
-    const listing = JSON.parse(await getText(`${API}/melt/wx?ref=main`));
-    runs = [...new Set([...runs, ...listing.map((e) => e.name).filter((x) => /^\d{10}$/.test(x))])];
+    const listing = await listData('glacier-melt', 'glacier/v1/melt/wx');
+    runs = [...new Set([...runs, ...listing.filter((x) => /^\d{10}$/.test(x))])];
   }
   runs = runs.filter((r) => runMs(r) <= endMs && runMs(r) >= endMs - 10 * 24 * H).sort();
   for (let k = 0; k < runs.length; k++) {

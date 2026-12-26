@@ -9,8 +9,8 @@ import type { QuadCorners } from '../scalar/RainLayer';
 import { radarDualFlagFrom } from '../scalar/radarHd';
 import { shareInFlight } from './shareInFlight';
 import { radarCdnEnabled, radarCdnUsable, radarImgEnabled, noteRadarCdnFailure, radarCdnDeadline } from './radolanRuns';
-import { fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize, pooledAll, radarImgStamp, radarImgStampToMs, radarRawUrl } from './radarImg';
-import { loadRadarGrayPngOffMain, loadRadarGrayAlphaPngOffMain } from './radolan';
+import { fetchImgRes, RadarImg404, radarRawHedgeCount, radarImgPoolSize, radarImgStamp, radarImgStampToMs, radarFreshUrl } from './radarImg';
+import { loadRadarFrames, radarDecodeRank } from './radolan';
 import { RZC_IMG_GATE_MS } from './meteoSwissRadar';
 import {
   radarNcFlagFrom, rzcNcImgDir, inca5mImgDir, parseRzcNcImgMeta, parseInca5mImgMeta, NC_STEP_MIN, RZC_NC_GATE_EXTRA_MS,
@@ -36,7 +36,7 @@ export function _resetNcMemo(): void { _rzcNcLast = null; _inca5Last = null; }
 function slotDir(cdnDir: string, stamp: string, gateMs: number): string | null {
   const ms = radarImgStampToMs(stamp);
   if (!Number.isFinite(ms) || Date.now() - ms >= gateMs) return cdnDir;
-  return radarRawUrl(cdnDir);
+  return radarFreshUrl(cdnDir);
 }
 
 export interface RzcNcFrame {
@@ -92,20 +92,14 @@ async function metaJson(res: Response): Promise<unknown> {
 }
 
 /** One slot's frames: dual `g` when the slot carries it (and the switch allows), else `f`; unknown masks for rzc-nc. */
-async function readFrames(dir: string, meta: RzcNcImgMeta | Inca5mImgMeta, signal: AbortSignal, priority?: RequestPriority, touch?: () => void) {
+async function readFrames(dir: string, meta: RzcNcImgMeta | Inca5mImgMeta, signal: AbortSignal, priority?: RequestPriority, touch?: () => void, nowLead?: number) {
   const dualFile = radarDualFlagFrom() && meta.dual ? new Map(meta.dual.frames.map((d) => [d.lead, d.file])) : null;
   const hedges0 = radarRawHedgeCount();
   const limit = () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize());   // ND-3
-  return pooledAll(meta.frames, limit, async (f) => {
-    const g = dualFile?.get(f.lead);
-    if (g) {
-      try {
-        const d = await loadRadarGrayAlphaPngOffMain(await fetchImgRes(`${dir}/${g}`, signal, priority), meta.width, meta.height);
-        return { lead: f.lead, values: d.values, values2: d.values2 };
-      } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
-    }
-    return { lead: f.lead, values: await loadRadarGrayPngOffMain(await fetchImgRes(`${dir}/${f.file}`, signal, priority), meta.width, meta.height), values2: undefined };
-  }, touch);
+  const planes = await loadRadarFrames<{ lead: number; file: string }>(meta.frames, limit,
+    (f) => ({ dual: dualFile?.get(f.lead), plain: f.file, rank: radarDecodeRank(f.lead === nowLead ? 'now' : 'forecast', priority) }),
+    (file) => fetchImgRes(`${dir}/${file}`, signal, priority), meta.width, meta.height, touch);
+  return meta.frames.map((f, i) => ({ lead: f.lead, values: planes[i].values, values2: planes[i].values2 }));
 }
 
 async function loadRzcNcSlot(stamp: string, signal: AbortSignal, priority?: RequestPriority, touch?: () => void): Promise<RzcNowcast | null> {
@@ -116,11 +110,11 @@ async function loadRzcNcSlot(stamp: string, signal: AbortSignal, priority?: Requ
   touch?.();
   const planes = await readFrames(dir, meta, signal, priority, touch);
   const hedges0 = radarRawHedgeCount();
-  const unknown = await pooledAll(meta.unknown, () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize()),
-    async (u) => loadRadarGrayPngOffMain(await fetchImgRes(`${dir}/${u.file}`, signal, priority), meta.width, meta.height), touch);
+  const unknown = await loadRadarFrames(meta.unknown, () => (radarRawHedgeCount() > hedges0 ? Number.POSITIVE_INFINITY : radarImgPoolSize()),
+    (u) => ({ plain: u.file, rank: radarDecodeRank('forecast', priority) }), (file) => fetchImgRes(`${dir}/${file}`, signal, priority), meta.width, meta.height, touch);
   const frames: RzcNcFrame[] = meta.frames.map((f, i) => ({
     leadMinutes: f.lead, validAt: new Date(f.validAtMs ?? meta.analysisAtMs + f.lead * 60_000),
-    values: planes[i].values, ...(planes[i].values2 ? { values2: planes[i].values2 } : {}), unknown: unknown[i],
+    values: planes[i].values, ...(planes[i].values2 ? { values2: planes[i].values2 } : {}), unknown: unknown[i].values,
     width: meta.width, height: meta.height,
   }));
   return { stamp, analysisAt: new Date(meta.analysisAtMs), corners: meta.corners, frames, motion: meta.motion, series: meta.series, caveats: meta.caveats, label: meta.label };
@@ -160,7 +154,10 @@ async function loadInca5mSlot(stamp: string, signal: AbortSignal, priority?: Req
   const meta = parseInca5mImgMeta(await metaJson(await fetchImgRes(`${dir}/meta.json`, signal, priority)));
   if (!meta || meta.stamp !== stamp) return null;
   touch?.();
-  const planes = await readFrames(dir, meta, signal, priority, touch);
+  // the frame drawn for „jetzt" = the one valid nearest to now
+  const now = Date.now();
+  const nowLead = meta.frames.reduce((x, y) => (Math.abs(y.validAtMs - now) < Math.abs(x.validAtMs - now) ? y : x), meta.frames[0])?.lead;
+  const planes = await readFrames(dir, meta, signal, priority, touch, nowLead);
   const frames: Inca5mFrameData[] = meta.frames.map((f, i) => ({
     leadMinutes: f.lead, validAt: new Date(f.validAtMs), kind: f.kind,
     values: planes[i].values, ...(planes[i].values2 ? { values2: planes[i].values2 } : {}), width: meta.width, height: meta.height,

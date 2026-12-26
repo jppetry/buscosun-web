@@ -42,6 +42,7 @@ import { pfCacheKey, registerPointSource, type PointForecastOptions } from './po
 import { fuseHour, hourlyClimaTemp, windTerrainFactor, type ClimaRef, type FusedPoint, type FusedVariable, type FusionContext } from './fusion/fuse';
 import { stationValueOf, stationAtPoint, validateStackTable, STACK_VARS, type StackTable, type StackVar, type StackForm } from './fusion/stationValue';
 import { verticalCorrection, STANDARD_LAPSE_PER_M, DZ_SURFACE_M, type VerticalResult } from './fusion/vertical';
+import { heightRuleT, HEIGHT_RULE_SET, type PressureLevels } from './fusion/heightRule';
 import { gridToPoint, blockOffsets, GRID_SET, type GridCell, type GridResult } from './fusion/grid';
 import {
   memberSigma, confidenceOf, cloudMixSharpness, consistentCloudTotal, sigmaClimaFallback, C_SPREAD, SIGMA_SYS_FLOOR_A1, CONF_DISCOUNT,
@@ -572,6 +573,12 @@ export interface FuseCubeOptions {
    * difference (`VerticalInput.seatedCaseA`). A lifted inversion and every other case are unchanged. Without the option ⇒ byte-identical to Fusion 14.
    */
   valleyCaseA?: boolean;
+  /**
+   * buscosun Fusion 16 (register entry n 16, `fusion/heightRule.ts`; the stage sets it): above the model ground the cube temperature
+   * mixes in the free atmosphere from the pressure levels 925/850/700 hPa — weight 0 up to `HEIGHT_RULE_SET.d0M`, 1 from `d1M`, capped
+   * per tier; on or below the model ground and without a level value PAP 4 stays. 0 or absent ⇒ byte-identical to Fusion 15.
+   */
+  freeAtmT?: number;
   /** AP3: PAP 3 (Nachbargewichtung) anwenden, wenn die Reihe Nachbarn trägt (Voreinstellung ja). `false` = die nächste Zelle (N = 1). */
   grid?: boolean;
   /** AP6: PAP 6 — σ des Cube-Members aus dem Cube, Konsistenz-Ops, Konfidenz (Voreinstellung ja). `false` = Streuungs-Prior des Motors (AP3-Verhalten). */
@@ -1019,12 +1026,19 @@ export function z0ModelMix(
  * Motor überlassen (DEWPOINT_LAPSE_PER_M über `sourceElevation`), der Druck wird hier
  * hydrostatisch übertragen (der Motor kennt ihn nicht).
  */
-export function applyVertical(sample: PointSourceSample, hTrue: number, lapseEngine: number, seatedCaseA = false): VerticalResult | null {
+export function applyVertical(
+  sample: PointSourceSample, hTrue: number, lapseEngine: number, seatedCaseA = false,
+  height?: { tier: TierId; levels: PressureLevels },
+): (VerticalResult & { heightWeight?: number }) | null {
   if (sample.temperature == null || sample.hModEff == null || !Number.isFinite(sample.hModEff)) return null;
   const v = verticalCorrection({ tMean: sample.temperature, hModEff: sample.hModEff, hTrue, profile: sample.profile ?? null, ps: sample.pressure ?? null, ...(seatedCaseA ? { seatedCaseA: true } : {}) });
-  sample.temperature = v.t - lapseEngine * (sample.hModEff - hTrue);
+  // buscosun Fusion 16: the height rule on the PAP-4 value (cube t2m and ps at the model ground, before the hydrostatic transfer).
+  const hr = height ? heightRuleT(v.t, sample.temperature, sample.hModEff, hTrue, sample.pressure ?? null, height.levels, height.tier) : null;
+  const t = hr && hr.weight > 0 ? hr.t : v.t;
+  sample.temperature = t - lapseEngine * (sample.hModEff - hTrue);
   if (v.ps != null) sample.pressure = v.ps;
-  return v;
+  // weight 0 ⇒ the PAP-4 result unchanged, no extra field (byte-identical to Fusion 15 where the rule does not act)
+  return hr && hr.weight > 0 ? { ...v, t, deltaK: v.deltaK + (t - v.t), heightWeight: hr.weight } : v;
 }
 
 /** Tag des Jahres (1…366), UTC. */
@@ -1569,6 +1583,9 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
   const tierCount = () => ({ t1: 0, t2: 0, t3: 0 } as Record<TierId, number>);
   const lcCount = { kappa: tierCount(), kappaOne: tierCount(), z0Cell: tierCount(), z0Point: tierCount() };
   const z0mCount = { grib: tierCount(), approx: tierCount() };
+  // buscosun Fusion 16: how often the height rule acted (weight > 0) — named per tier, only with the option.
+  const useHeight = (opts.freeAtmT ?? 0) > 0;
+  const hrCount = { hit: tierCount(), miss: tierCount() };
   /** ln-Mittel der Blockzellen-z0 mit den PAP-3-Gewichten (ohne Block: die nächste Zelle); `null` ⇒ Box um den Punkt. */
   const z0CellOf = (a: AxisStep, grid: GridResult | null): number | null => {
     if (!lc || (a.tier !== 't1' && a.tier !== 't2')) return null;
@@ -1609,7 +1626,12 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
       : a.step;
     const cubeSample = cubeSampleOf(a.tier, stepForSample, a.series);
     // AP4: PAP 4 auf das Cube-Member, bevor es in den Motor geht (braucht h_true).
-    const vertical = useVertical && hTrue != null ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M, opts.valleyCaseA === true) : null;
+    const vertical = useVertical && hTrue != null
+      ? applyVertical(cubeSample, hTrue, STANDARD_LAPSE_PER_M, opts.valleyCaseA === true, useHeight
+        ? { tier: a.tier, levels: { t925: num(stepForSample.values.t925), t850: num(stepForSample.values.t850), t700: num(stepForSample.values.t700) } }
+        : undefined)
+      : null;
+    if (useHeight && vertical) ((vertical.heightWeight ?? 0) > 0 ? hrCount.hit : hrCount.miss)[a.tier]++;
     if (vertical) for (const f of vertical.flags) if (f !== 'gammaImplausible' && !flags.includes(f)) flags.push(f);
     if (useUnc) cubeSample.cloudTotal = consistentCloudTotal({ clct: cubeSample.cloudTotal, clcl: cubeSample.cloudLow, clcm: cubeSample.cloudMid, clch: cubeSample.cloudHigh });
     const v = a.step.values;
@@ -1710,6 +1732,9 @@ export function fuseCubePoint(input: CubeFusionInput, opts: FuseCubeOptions = {}
   // AP16: wie oft die Optionen wirklich griffen — je Stufe benannt (nur mit Option, sonst keine Notiz).
   const perTierText = (hit: Record<TierId, number>, miss: Record<TierId, number>) =>
     (['t1', 't2', 't3'] as const).filter((t) => hit[t] + miss[t] > 0).map((t) => `${t} ${hit[t]}/${hit[t] + miss[t]}`).join(' · ') || 'keine Schritte';
+  if (useHeight) {
+    notes.push(`freeAtmT: freie Atmosphäre aus 925/850/700 hPa über dem Modellboden (Gewicht ab ${HEIGHT_RULE_SET.d0M} m, voll ab ${HEIGHT_RULE_SET.d1M} m, t3 höchstens ${HEIGHT_RULE_SET.maxWeight.t3}) an ${perTierText(hrCount.hit, hrCount.miss)} Schritten; sonst PAP 4 wie in Fusion 15`);
+  }
   if (useKappa && lc) {
     notes.push(`kappa: κ je Zelle an ${perTierText(lcCount.kappa, lcCount.kappaOne)} Schritten mit Block; sonst κ = 1 (t3 immer; Punktkreis ${Math.round(lc.point.cov * 100)} % bekannt)`);
   }
@@ -2673,7 +2698,7 @@ export interface CubeIo {
    */
   obsMountain?: boolean;
   /**
-   * Candidate for buscosun Fusion 16 (register entry n 16, value 0 = not a stand; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
+   * Candidate for buscosun Fusion 17 (register entry n 17, n 16 until 05.12.; value 0 = not a stand; `?swis=1` for testing, `?swis=0` its fallback once on): for points treated
    * as DE inside `OBS_ROAD_BOX` the reader also loads the road file `obs/v1r` (SWIS air temperature, checked and offset-corrected) into
    * the same pool as the mountain measurements (`mountainObsOf`: up to `OBS_MTN_ADD` temperature-only measurements from the 40 nearest).
    */
@@ -2684,6 +2709,11 @@ export interface CubeIo {
    * `valleyCaseA` from the stage fs and leaves the mountain measurements as they are. Without the field the stage decides.
    */
   valleyCaseA?: boolean;
+  /**
+   * buscosun Fusion 16, the height rule (register entry n 16, `FuseCubeOptions.freeAtmT`): `true` turns the engine option on while
+   * the stand is off by value (`?hr=1`); `false` is its named fallback (`?hr=0`, the stand computes as Fusion 15). Without the field the stage decides.
+   */
+  freeAtmT?: boolean;
 }
 
 /** AP13: der Anteil der Io-Optionen am Cache-Schlüssel — leer ohne Optionen (byte-gleicher Schlüssel wie bisher). */
@@ -2718,10 +2748,12 @@ export function cubeIoVariantKey(io: CubeIo): string {
   const vca = io.valleyCaseA === true ? 'vca' : io.valleyCaseA === false ? 'vca0' : null;
   // Fusion 15 candidate, part 3: the road measurements, on or switched back — another product either way; no suffix without the field.
   const road = io.obsRoad === true ? 'road' : io.obsRoad === false ? 'road0' : null;
-  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road) return '';
+  // buscosun Fusion 16, the height rule: on for testing or switched back — another product either way; no suffix without the field.
+  const hrk = io.freeAtmT === true ? 'hr' : io.freeAtmT === false ? 'hr0' : null;
+  if (!fuse && !calib && !cross && !lcv && !zm && !learned && !climaS && !stackS && !pcS && !stage && !stS && !cg && !inca && !hm && !anc && !rucm && !ov && !ap && !mtn && !vca && !road && !hrk) return '';
   const stable = (o: Record<string, unknown>): string => JSON.stringify(Object.keys(o).sort().map((k) => [k, o[k]]));
   // Ohne `crossChunk` exakt der Schlüssel von AP13 (keine Verschiebung bestehender Einträge).
-  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}`;
+  return `|io:${fuse ? stable(fuse as Record<string, unknown>) : ''}|calib:${calib ?? ''}${cross ? `|${cross}` : ''}${lcv ? `|${lcv}` : ''}${zm ? `|${zm}` : ''}${learned ? `|${learned}` : ''}${climaS ? `|${climaS}` : ''}${stackS ? `|${stackS}` : ''}${pcS ? `|${pcS}` : ''}${stage ? `|${stage}` : ''}${stS ? `|${stS}` : ''}${cg ? `|${cg}` : ''}${inca ? `|${inca}` : ''}${hm ? `|${hm}` : ''}${anc ? `|${anc}` : ''}${rucm ? `|${rucm}` : ''}${ov ? `|${ov}` : ''}${ap ? `|${ap}` : ''}${mtn ? `|${mtn}` : ''}${vca ? `|${vca}` : ''}${road ? `|${road}` : ''}${hrk ? `|${hrk}` : ''}`;
 }
 
 /** V-FI-17: so lange (ab Start) wartet der nicht-progressive Modus höchstens auf z0 — nie länger als `OBS_GRACE_MS` nach dem Bündel (set). */
@@ -2745,6 +2777,11 @@ export const CUBE_ANSWER_PLANES: readonly string[] = Object.freeze(
   // AX-7: die Member-Mittel (`_ens`, Schema 6) gehören nicht in die Erstantwort — sie wirken nur mit `ensMember` und kommen mit dem Rest im Hintergrund
   CUBE_PLANES.filter((p) => p.kind !== 'q10' && p.kind !== 'q90' && p.kind !== 'ens' && !['t850', 't700', 'rh850', 'rh700'].includes(p.id)).map((p) => p.id),
 );
+/** buscosun Fusion 16: with the height rule the first answer also needs the temperature on 850 and 700 hPa (`fusion/heightRule.ts`). */
+export const CUBE_ANSWER_PLANES_HEIGHT: readonly string[] = Object.freeze([...CUBE_ANSWER_PLANES, 't850', 't700']);
+/** Does the stage of this `CubeIo` compute the height rule (the stand on and not switched back, or `?hr=1`)? */
+export const heightRuleActive = (io: CubeIo): boolean =>
+  io.freeAtmT === true || (io.stage === 'fs' && io.freeAtmT !== false && Number(fusionStage().options.freeAtmT ?? 0) > 0);
 
 /**
  * Frist des Messungs-Abrufs (Plan §3.1: 1,5 s ab Start, hart über `AbortSignal.timeout`). Die Antwort
@@ -3054,6 +3091,8 @@ export function defaultCubeIo(): CubeIo {
     ...(valleyFlag != null ? { valleyCaseA: valleyFlag } : {}),
     // Fusion 15 candidate, part 3: `?swis=1` / `?swis=0` (no entry otherwise, key unchanged).
     ...(roadFlag != null ? { obsRoad: roadFlag } : {}),
+    // buscosun Fusion 16, the height rule: `?hr=1` turns it on for testing while the stand is off, `?hr=0` is its fallback (no entry otherwise, key unchanged).
+    ...(heightFlag != null ? { freeAtmT: heightFlag } : {}),
     // AX-8: `?st=s` / `?st=fresh` schalten das Stationsprodukt um; ohne Schalter MOSMIX-L (kein Eintrag, Schlüssel unverändert).
     ...(stationSourceFlag !== 'mosmix_l' ? { stationSource: stationSourceFlag } : {}),
   };
@@ -3078,6 +3117,7 @@ const onOffFlag = (name: string): boolean | null => {
 const mountainFlag = onOffFlag('mtn');
 const valleyFlag = onOffFlag('valley');
 const roadFlag = onOffFlag('swis');
+const heightFlag = onOffFlag('hr');
 
 interface CubeCacheEntry { hours: number; forecast: PointForecast; ts: number; update?: Promise<PointForecast | null> }
 const CUBE_CACHE = new Map<string, CubeCacheEntry>();
@@ -3195,6 +3235,11 @@ function forecastFromBundle(
   if (io.valleyCaseA === true && stageFuse.valleyCaseA !== true) {
     stageFuse.valleyCaseA = true;
     input.notes.push('valleyCaseA: Talregel zum Testen an — unter der Basis einer aufsitzenden Inversion Fall A statt Fall C (Kandidat Fusion 15, kein Stand)');
+  }
+  // buscosun Fusion 16, the height rule: `?hr=1` for testing while the stand is not on (its fallback `false` acts through the register).
+  if (io.freeAtmT === true && !(Number(stageFuse.freeAtmT) > 0)) {
+    stageFuse.freeAtmT = 1;
+    input.notes.push('freeAtmT: Höhenregel zum Testen an — freie Atmosphäre aus den Druckflächen über dem Modellboden (Kandidat Fusion 16, kein Stand)');
   }
   // E-AX-16: der Leser hat die Stundenmittel des Spiegels geholt (wo der Slot sie führt) — der Motor muss sie als Stundenmittel lesen.
   if (io.nowcastHourMean) {
@@ -3463,7 +3508,7 @@ export async function getPointForecastFromCube(opts: PointForecastOptions, io: C
       ...(io.climaGrid ? { climaGrid: true } : {}),
       ...(io.nowcastHourMean ? { nowcastHourMean: true, ...(io.decodeRgbPng ? { decodeRgbPng: io.decodeRgbPng } : {}) } : {}),
       ...(progressive ? { progressive: true, onFirst, ...(io.indexSwrMs ? { indexSwrMs: io.indexSwrMs } : {}) } : {}),
-      ...(io.planeRanges ? { planeRanges: CUBE_ANSWER_PLANES } : {}),
+      ...(io.planeRanges ? { planeRanges: heightRuleActive(io) ? CUBE_ANSWER_PLANES_HEIGHT : CUBE_ANSWER_PLANES } : {}),
     },
   ).then((b) => { coreIn = true; return b; });
   const LATE = Symbol('late');

@@ -25,7 +25,7 @@ interface Props {
   onToggleCap: () => void;
   validAt: Date;
   runAt: Date;
-  /** Quellzeile aus dem Profil; fehlt sie, gilt ICON-EU. */
+  /** Quellzeile aus dem Profil; fehlt sie, gilt der Höhen-Cube (ICON-D2). */
   source?: string;
   /** Gemessener Aufstieg (Radiosonde) als eigene Linie — nie mit dem Modell verrechnet. */
   measured?: MeasuredSounding | null;
@@ -270,8 +270,8 @@ export default function VerticalProfile({ data, capM, expanded, onToggleCap, val
         <span className="atm-prof-hint">· über die Kurve fahren für Werte</span>
       </div>
       <p className="atm-prof-source">
-        {source ?? 'ICON-EU (~7 km, Druckflächen)'} · Lauf {fmtUTC(runAt)} · gültig {fmtUTC(validAt)} ·
-        <strong> Richtwert</strong>; Thermik: {data.thermalSource?.note ?? 'Schätzung aus dem Profil'}, kein Steigwert.{data.inversionNote ? ` ${data.inversionNote}.` : ''}
+        {source ?? 'ICON-D2 · Höhen-Cube'} · Lauf {fmtUTC(runAt)} · gültig {fmtUTC(validAt)} ·
+        <strong> Richtwert</strong>; Thermik: {data.thermalSource?.note ?? 'Schätzung aus dem Profil'}, kein Steigwert.
       </p>
       <p className="atm-prof-source">
         {measured?.hasTemp

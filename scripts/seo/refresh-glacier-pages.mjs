@@ -6,7 +6,7 @@
  * Quellen) und schreibt `scripts/seo/data/glacier-pages.json` — dieselbe Rolle wie `place-modules.json` für die Ortsseiten:
  * der Build rechnet offline und deterministisch, die Sitemap bekommt ein ehrliches lastmod je Gletscher.
  *
- *   node scripts/seo/refresh-glacier-pages.mjs                         # holt den Build über raw.githubusercontent (Zeiger index.json)
+ *   node scripts/seo/refresh-glacier-pages.mjs                         # holt den Build von R2 (Zeiger index.json)
  *   node scripts/seo/refresh-glacier-pages.mjs --glacier=../buscosun-data/glacier   # lokaler Klon (Ordner mit v1/static/<build>/)
  *   node scripts/seo/refresh-glacier-pages.mjs --build=20261012-1      # festen Build statt des Zeigers
  *
@@ -24,7 +24,7 @@ import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, 'data', 'glacier-pages.json');
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data';
+import { DATA_BASE, DATA_BASE_GLACIER_STATIC } from '../lib/dataBase.mjs';   // Phase R2: R2 (one key space for both branches)
 const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, v] = a.replace(/^--/, '').split('='); return [k, v ?? true]; }));
 
 // --- Quelle: lokaler Klon oder raw.githubusercontent ------------------------------------------------------------------
@@ -37,11 +37,11 @@ async function source() {
     if (!existsSync(base)) throw new Error(`Build ${build} fehlt unter ${base}`);
     return { build, read: async (f) => (existsSync(join(base, f)) ? JSON.parse(readFileSync(join(base, f), 'utf8')) : null) };
   }
-  const build = args.build || (await (await fetch(`${RAW}/main/glacier/v1/index.json`)).json()).static.build;
+  const build = args.build || (await (await fetch(`${DATA_BASE}/glacier/v1/index.json`)).json()).static.build;
   return {
     build,
     read: async (f) => {
-      const res = await fetch(`${RAW}/glacier/glacier/v1/static/${build}/${f}`);
+      const res = await fetch(`${DATA_BASE_GLACIER_STATIC}/glacier/v1/static/${build}/${f}`);
       if (res.status === 404) return null;
       if (!res.ok) throw new Error(`${f}: HTTP ${res.status}`);
       return res.json();

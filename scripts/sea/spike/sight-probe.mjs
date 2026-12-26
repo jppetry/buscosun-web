@@ -12,6 +12,7 @@
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/sea/spike/sight-probe.mjs --part=poi,dmi,repack --out=<dir>
  */
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { DATA_BASE } from '../../lib/dataBase.mjs';
 import { join, resolve } from 'node:path';
 import { decodePng } from '../../lib/png.mjs';
 import { quadCellIndex } from '../../../src/pointForecast/quadSampler.ts';
@@ -22,7 +23,7 @@ const args = Object.fromEntries(process.argv.slice(2).map((a) => { const m = /^-
 const parts = new Set(String(args.part ?? 'poi,dmi,repack').split(','));
 const OUT = resolve(String(args.out ?? 'audit/seewetter-sicht-konvektion/spike'));
 mkdirSync(OUT, { recursive: true });
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
+const RAW = DATA_BASE;
 const UA = { 'user-agent': 'buscosun-sea-probe (phase SG, one-off measurement)' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const getJson = async (u) => { const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(60_000) }); if (!r.ok) throw new Error(`${r.status} ${u}`); return r.json(); };

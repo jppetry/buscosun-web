@@ -24,6 +24,13 @@ export interface GrayAlphaPng { width: number; height: number; values: Uint8Arra
 
 const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
 
+/** PNG filter 4: of left, up and up-left the one nearest to left + up − up-left. */
+function paeth(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p;
+  return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+}
+
 /**
  * Phase HD-3: Dual-PNG (Farbtyp 4, 8 bit, 2 Byte je Pixel) → zwei Ebenen. Derselbe Weg wie `decodeGrayPng`
  * (Chunks, natives Deflate, Un-Filter je Zeile — hier mit 2 Byte je Pixel: der linke Nachbar liegt 2 Byte zurück).
@@ -31,32 +38,56 @@ const SIG = [137, 80, 78, 71, 13, 10, 26, 10];
  */
 export async function decodeGrayAlphaPng(bytes: Uint8Array): Promise<GrayAlphaPng> {
   const { width, height, raw } = await inflatePng(bytes, 4);
-  const bpp = 2, stride = width * bpp;
+  const stride = width * 2;
   if (raw.length < height * (stride + 1)) throw new GrayPngUnsupported('Datenstrom zu kurz');
-  const line = new Uint8Array(stride * height);
+  // One loop per row filter, straight into the two planes: the left neighbour of a byte is the same plane's previous pixel.
+  const values = new Uint8Array(width * height), values2 = new Uint8Array(width * height);
   let s = 0;
   for (let y = 0; y < height; y++) {
     const ft = raw[s++];
-    const row = y * stride, prev = row - stride;
-    for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? line[row + x - bpp] : 0;
-      const b = y > 0 ? line[prev + x] : 0;
-      const c = x >= bpp && y > 0 ? line[prev + x - bpp] : 0;
-      let pred = 0;
-      switch (ft) {
-        case 0: pred = 0; break;
-        case 1: pred = a; break;
-        case 2: pred = b; break;
-        case 3: pred = (a + b) >> 1; break;
-        case 4: { const p = a + b - c; const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); pred = (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c); break; }
-        default: throw new GrayPngUnsupported(`Filter ${ft}`);
+    const row = y * width, prev = row - width;
+    switch (ft) {
+      case 0:
+        for (let x = 0, i = s; x < width; x++, i += 2) { values[row + x] = raw[i]; values2[row + x] = raw[i + 1]; }
+        break;
+      case 1: {                                  // Sub
+        let a = 0, a2 = 0;
+        for (let x = 0, i = s; x < width; x++, i += 2) {
+          a = (raw[i] + a) & 255; values[row + x] = a;
+          a2 = (raw[i + 1] + a2) & 255; values2[row + x] = a2;
+        }
+        break;
       }
-      line[row + x] = (raw[s + x] + pred) & 255;
+      case 2:                                    // Up
+        if (y === 0) for (let x = 0, i = s; x < width; x++, i += 2) { values[x] = raw[i]; values2[x] = raw[i + 1]; }
+        else for (let x = 0, i = s; x < width; x++, i += 2) {
+          values[row + x] = (raw[i] + values[prev + x]) & 255;
+          values2[row + x] = (raw[i + 1] + values2[prev + x]) & 255;
+        }
+        break;
+      case 3: {                                  // Average
+        let a = 0, a2 = 0;
+        for (let x = 0, i = s; x < width; x++, i += 2) {
+          const b = y === 0 ? 0 : values[prev + x], b2 = y === 0 ? 0 : values2[prev + x];
+          a = (raw[i] + ((a + b) >> 1)) & 255; values[row + x] = a;
+          a2 = (raw[i + 1] + ((a2 + b2) >> 1)) & 255; values2[row + x] = a2;
+        }
+        break;
+      }
+      case 4: {                                  // Paeth
+        let a = 0, c = 0, a2 = 0, c2 = 0;
+        for (let x = 0, i = s; x < width; x++, i += 2) {
+          const b = y === 0 ? 0 : values[prev + x], b2 = y === 0 ? 0 : values2[prev + x];
+          a = (raw[i] + paeth(a, b, c)) & 255; c = b; values[row + x] = a;
+          a2 = (raw[i + 1] + paeth(a2, b2, c2)) & 255; c2 = b2; values2[row + x] = a2;
+        }
+        break;
+      }
+      default:
+        throw new GrayPngUnsupported(`Filter ${ft}`);
     }
     s += stride;
   }
-  const values = new Uint8Array(width * height), values2 = new Uint8Array(width * height);
-  for (let i = 0; i < values.length; i++) { values[i] = line[i * 2]; values2[i] = line[i * 2 + 1]; }
   return { width, height, values, values2 };
 }
 

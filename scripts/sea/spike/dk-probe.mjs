@@ -16,6 +16,7 @@
  *     [--out=audit/seewetter-daenemark/spike]
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { dataUrl } from '../../lib/dataBase.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeGrib2 } from '../../../src/sources/gribDecode.ts';
@@ -69,7 +70,7 @@ const src = JSON.parse(readFileSync(resolve(ROOT, 'scripts/sea/spots-src.json'),
 const spots = src.spots.filter((s) => s.country === 'DK');
 
 // --- catalogues --------------------------------------------------------------------------------------
-const gauges = (await get('https://raw.githubusercontent.com/jppetry/buscosun-data/main/sea/v1/static/gauges.json', null)).json?.gauges ?? [];
+const gauges = (await get(dataUrl('sea/v1/static/gauges.json'), null)).json?.gauges ?? [];
 const colls = (await get(`${DMI}/v1/forecastedr/collections`, 'collections.json')).json?.collections ?? [];
 const BOX = '7.5,54.3,12.6,56.4';
 const metSt = (await get(`${DMI}/v2/metObs/collections/station/items?bbox=${BOX}&status=Active&limit=1000`, 'metobs-stations.json')).json?.features ?? [];

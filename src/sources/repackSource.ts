@@ -80,6 +80,22 @@ export const REPACK_FAMILIES = {
   cape:        { channels: 1, vMin: 0,             vMax: CAPE_MAX,    fullRes: true },
 } as const;
 export type RepackFamily = keyof typeof REPACK_FAMILIES;
+/**
+ * The families of the second producer pass — mirror of `EXTRA_FAMILIES` in `scripts/lib/repackManifest.mjs`. Every picture
+ * has an alpha channel (0 = no value). They exist in `index.json` only (no GRIB way behind them). `vMin`/`vMax` as above:
+ * another scale in the index means producer and client drifted apart, and the entry is refused.
+ */
+export const REPACK_EXTRA_FAMILIES = {
+  clouds:  { channels: 4, vMin: 0,  vMax: 100 },
+  wind850: { channels: 4 },
+  wind700: { channels: 4 },
+  wind500: { channels: 4 },
+  smi9:    { channels: 2, vMin: -1, vMax: 1.55 },
+  smi81:   { channels: 2, vMin: -1, vMax: 1.55 },
+  /** ICON-EU (Europe): the entry names its own run. */
+  relhum:  { channels: 2, vMin: 0,  vMax: 100 },
+} as const;
+export type RepackExtraFamily = keyof typeof REPACK_EXTRA_FAMILIES;
 /** Die Ein-Kanal-Familien auf dem Anzeigeraster (Grau+Alpha, `ScalarLayer`). */
 export type RepackScalarFamily = 'gust' | 'thunder' | 'rotation' | 'lightningfc' | 'snowDepth' | 'snowFresh';
 
@@ -230,7 +246,9 @@ export function parseRepackSection(
 
   const out: RepackSection = {
     schema: REPACK_SCHEMA,
-    base: s.base,
+    // Phase R2: die Basis ist immer die eine Datenbasis (`dataBase.ts`) — ein `base` im Dokument (jsDelivr der alten Linie)
+    // wird nicht gelesen.
+    base: REPACK_CDN_BASE,
     commit: s.commit,
     run,
     runAt: typeof s.runAt === 'string' ? s.runAt : '',
@@ -397,33 +415,29 @@ export function sectionCovers(section: RepackSection | null, family: RepackFamil
 }
 
 /**
- * Die Ref in der Bild-URL. LZ1/M2 (audit/layer-ladezeit.md §4.2, V-LZ-3): der
- * Publisher force-pusht je Lauf eine neue Historie, und eine auf den Commit
- * gepinnte URL ist danach an JEDEM CDN-Knoten neu — auch für Dateien, deren
- * Inhalt sich nie ändert (`hsurf-v1.png`, die drei älteren Läufe). Die Pfade
- * unter `runs/<lauf>/` sind inhaltlich unveränderlich (der Producer schreibt
- * einen Schritt genau einmal, byte-gleich — `verify:repack`), deshalb ist die
- * Branch-Ref `@main` für sie sicher: der Edge hält sie 24 h, ein 15 min alter
- * Index löst weiter auf (`keep: 4` hält die Läufe 12 h). `?lz=0` pinnt wieder.
+ * Die Ref in der Bild-URL — Phase R2 (`audit/data-r2.md`): R2 kennt keine Refs und keine Commits. Die Bild-URL ist der
+ * schlichte Pfad unter `section.base` (= `DATA_BASE`). Konsistent, weil der Index (fester Pfad, `max-age=30`) nur Läufe
+ * nennt, deren Dateien unter `runs/<lauf>/` schon liegen (die Pipeline lädt Daten vor dem Zeiger hoch), und diese Dateien
+ * pfad-eindeutig und `immutable` sind; `hsurf-v1.png` ändert sich nie. `commit` im Index nennt auf R2 einen Commit des
+ * Wegwerf-Remotes der Pipeline (deviations.md) und wird nicht gelesen. Bleibt als Funktion für Verifier.
  */
-export function urlRef(section: RepackSection): string {
-  return lzEnabled() ? 'main' : section.commit;
+export function urlRef(_section: RepackSection): string {
+  return '';
 }
-/** URL einer Schritt-Datei. DIE Regel — Spiegel von `scripts/lib/repackManifest.mjs`. */
+/** URL einer Schritt-Datei. DIE Regel: `<base>/<path>/<file>`. */
 export function stepUrl(section: RepackSection, file: string): string {
-  return `${section.base}@${urlRef(section)}/${section.path}/${file}`;
+  return `${section.base}/${section.path}/${file}`;
 }
 /** URL einer lauf-unabhängigen Datei (`hsurf`): ohne Lauf-Pfad. */
 export function repoUrl(section: RepackSection, file: string): string {
-  return `${section.base}@${urlRef(section)}/${file}`;
+  return `${section.base}/${file}`;
 }
-/** Dieselben URLs, auf den Commit des Index gepinnt — der Rückfall, falls die
- *  Branch-Ref am CDN einen Pfad (noch) nicht kennt (404 direkt nach dem Push). */
+/** Früher die auf den Commit gepinnte URL; auf R2 gibt es keinen Commit ⇒ derselbe Pfad wie `stepUrl` (kein zweiter Abruf). */
 export function stepUrlPinned(section: RepackSection, file: string): string {
-  return `${section.base}@${section.commit}/${section.path}/${file}`;
+  return stepUrl(section, file);
 }
 export function repoUrlPinned(section: RepackSection, file: string): string {
-  return `${section.base}@${section.commit}/${file}`;
+  return repoUrl(section, file);
 }
 
 function lngToEquiX(lng: number): number { return (lng + 180) / 360; }
@@ -548,34 +562,28 @@ export function resetRepackState(): void {
 //   · „broken" is what both hosts say, and it expires after `REPACK_BROKEN_MS` — the next load tries the repo again instead of
 //     staying on GRIB for hours (the pattern of the radar latch since ND-5).
 // ---------------------------------------------------------------------------
-/** The data repo on raw.githubusercontent (CORS `*`; a 200 is held 5 min at its edge, a 404 ≈ 60 s — audit §1.3). */
-export const DATA_RAW_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data';
+// Phase R2 (`audit/data-r2.md`): the data lives on R2 — ONE host, plain paths. The second host (raw.githubusercontent) and its
+// switch `?repackraw` are gone; a failed file is asked once more on the SAME URL after `REPACK_RETRY_MS` (a retry against R2
+// itself), and only then the way counts as broken. There is no fallback to the old repo.
 /** How long a failed repo way stays closed before it is tried again. set (as `RADAR_CDN_LATCH_MS`). */
 export const REPACK_BROKEN_MS = 5 * 60_000;
+/** Pause before the one retry of a failed file on the same R2 path. set. */
+export const REPACK_RETRY_MS = 400;
 
-/** Switch of the second host: `?repackraw=0|1` beats `localStorage.repackraw` (D-31). Default on. */
-export function repackRawFlagFrom(search: string, stored: string | null): boolean {
-  const q = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get('repackraw');
-  if (q === '1') return true;
-  if (q === '0') return false;
-  return stored !== '0';
+/** Kept for callers and verifiers of the old line: there is no second host any more ⇒ always `false`. */
+export function repackRawFlagFrom(_search: string, _stored: string | null): boolean {
+  return false;
 }
-function repackRawEnabled(): boolean {
-  if (typeof window === 'undefined') return true;
-  let stored: string | null = null;
-  try { stored = window.localStorage?.getItem('repackraw') ?? null; } catch { /* wie repackEnabled */ }
-  try { return repackRawFlagFrom(window.location.search, stored); } catch { return true; }
+/** No second host on R2 ⇒ always `null` (the old line mapped `@<ref>` URLs to raw.githubusercontent here). */
+export function repackRawUrl(_url: string | undefined): string | null {
+  return null;
 }
-/**
- * The same file on raw.githubusercontent: `<cdn>@<ref>/<path>` → `<raw>/<ref>/<path>` (ref = branch or commit). `null` for
- * any other URL, without a ref, or with the switch off.
- */
-export function repackRawUrl(url: string | undefined): string | null {
-  if (!url || !url.startsWith(`${DATA_CDN_BASE}@`) || !repackRawEnabled()) return null;
-  const rest = url.slice(DATA_CDN_BASE.length + 1);
-  const cut = rest.indexOf('/');
-  return cut > 0 ? `${DATA_RAW_BASE}/${rest.slice(0, cut)}${rest.slice(cut)}` : null;
-}
+const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  if (signal?.aborted) { resolve(); return; }
+  const t = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+  const stop = () => { clearTimeout(t); resolve(); };
+  signal?.addEventListener('abort', stop, { once: true });
+});
 
 /** Is the repo way closed right now? Reopens after `REPACK_BROKEN_MS` (the first request then runs under the short deadline again). */
 function brokenNow(nowMs: number = Date.now()): boolean {
@@ -676,15 +684,15 @@ async function loadRgba(url: string, signal: AbortSignal | undefined, expect: Re
   const first = !state.firstDone;
   let got = await fetchImageBlob(url, signal, first ? FIRST_TIMEOUT_MS : STEP_TIMEOUT_MS, priority, fallbackUrl);
   state.firstDone = true;
-  // RN-2: jsDelivr did not deliver (deadline, network, status) ⇒ the same file ONCE more on raw.githubusercontent. Only when
-  // that fails too is the way broken. Abbruch DURCH DEN AUFRUFER (Layer abgewählt, Seite verlassen) ist kein Defekt des
-  // Wegs — sonst würde ein Layer-Wechsel die anderen Layer auf GRIB zwingen.
+  // Phase R2: R2 did not deliver (deadline, network, status) ⇒ the same file ONCE more on the same path after a short pause.
+  // Only when that fails too is the way broken. Abbruch DURCH DEN AUFRUFER (Layer abgewählt, Seite verlassen) ist kein Defekt
+  // des Wegs — sonst würde ein Layer-Wechsel die anderen Layer auf GRIB zwingen.
   if ('fail' in got && !signal?.aborted) {
-    const raw = repackRawUrl(url);
-    if (raw) {
-      const again = await fetchImageBlob(raw, signal, STEP_TIMEOUT_MS, priority, repackRawUrl(fallbackUrl));
+    await sleep(REPACK_RETRY_MS, signal);
+    if (!signal?.aborted) {
+      const again = await fetchImageBlob(url, signal, STEP_TIMEOUT_MS, priority, fallbackUrl);
       if ('blob' in again) { got = again; state.rawRescues++; }
-      else got = { fail: `${got.fail}; raw: ${again.fail}` };
+      else got = { fail: `${got.fail}; erneut: ${again.fail}` };
     }
   }
   if ('fail' in got) {
@@ -905,7 +913,7 @@ export async function loadGridStep(
 // nicht decken; im Normalfall (vollständiger Abschnitt) 0 CDN-Abrufe.
 // ---------------------------------------------------------------------------
 
-/** Spiegel von `CDN_BASE` in `scripts/lib/repackManifest.mjs` — `verify:repack` prüft die Gleichheit. Die Konstante wohnt in `liveManifest.ts` (Frühstart des Index im Router-Chunk). */
+/** Die Basis der Repack-Dateien (Phase R2: `DATA_BASE`, R2). Die Konstante wohnt in `liveManifest.ts` (Frühstart des Index im Router-Chunk). */
 export const REPACK_CDN_BASE = DATA_CDN_BASE;
 /** Spiegel von `INDEX_CDN_URL` dort. Branch-Ref, vom Publisher nach jedem Push gepurgt. */
 export const REPACK_INDEX_CDN_URL = DATA_INDEX_CDN_URL;
@@ -977,14 +985,12 @@ export function chooseSection(
 }
 
 /**
- * Zeiger je Lauf — Spiegel von `runPointerUrl` in `repackManifest.mjs`. Für einen
- * NEUEN Lauf ist das ein Pfad, den jsDelivr nie gesehen hat und deshalb frisch
- * holt (gemessen 35–57 s nach dem Push), während `@main/index.json` am
- * jsDelivr-Origin trotz Purge minutenlang alt bleiben kann (§28.9). Der Zeiger
- * hat dieselbe Form wie der Index (`commit` + `runs: [entry]`), also derselbe Leser.
+ * Zeiger je Lauf (`runs/<lauf>/index.json`, fester Pfad). Auf jsDelivr war er der Weg an einem hinkenden `@main/index.json`
+ * vorbei (§28.9); auf R2 (Phase R2) bleibt er der zweite Leser desselben Laufs. Er hat dieselbe Form wie der Index
+ * (`commit` + `runs: [entry]`), also derselbe Leser.
  */
 export function repackRunPointerUrl(run: string): string {
-  return `${REPACK_CDN_BASE}@main/runs/${run}/index.json`;
+  return `${REPACK_CDN_BASE}/runs/${run}/index.json`;
 }
 
 let pointerCache: { at: number; run: string; p: Promise<unknown>; failed?: boolean } | null = null;
@@ -1030,7 +1036,7 @@ async function fetchJsonOnce(url: string, ms: number): Promise<JsonTry> {
  * Ein JSON des Daten-Repos, `null` bei JEDEM Problem — und das ist kein Defekt des
  * Repack-Wegs (`markBroken` bleibt unberührt): die Bilder können trotzdem
  * liegen, der Manifest-Abschnitt sagt dann, wo. Frist wie der erste Bildabruf.
- * RN-2: scheitert jsDelivr (Frist, Netz, 403/5xx — nicht 404), EIN zweiter Versuch auf raw.githubusercontent.
+ * Phase R2: scheitert R2 (Frist, Netz, 403/5xx — nicht 404), EIN zweiter Versuch auf demselben Pfad nach kurzer Pause.
  */
 async function fetchCdnJson(url: string): Promise<unknown> {
   let first: JsonTry | null = null;
@@ -1048,9 +1054,8 @@ async function fetchCdnJson(url: string): Promise<unknown> {
   if (!first) first = await fetchJsonOnce(url, FIRST_TIMEOUT_MS);
   if (typeof first === 'object') return first.doc;
   if (first === 'absent') return null;
-  const raw = repackRawUrl(url);
-  if (!raw) return null;
-  const second = await fetchJsonOnce(raw, STEP_TIMEOUT_MS);
+  await sleep(REPACK_RETRY_MS);
+  const second = await fetchJsonOnce(url, STEP_TIMEOUT_MS);
   if (typeof second !== 'object') return null;
   state.rawRescues++;
   return second.doc;
@@ -1268,7 +1273,7 @@ export { repackRunFlagFrom, repackRunEnabled } from './liveManifest';
  */
 export function newestRunFromIndex(
   index: unknown,
-  family: RepackFamily,
+  family: RepackFamily | RepackExtraFamily,
   nowMs: number = Date.now(),
 ): RepackIndexRun | null {
   if (!index || typeof index !== 'object') return null;
@@ -1344,4 +1349,66 @@ export async function resolveRunFromRepackIndex(
     reportManifest(REPACK_INDEX_CDN_URL, stateFromUpdatedAt(atMs, Date.now()), atMs, true);
   }
   return run;
+}
+
+// ---------------------------------------------------------------------------
+// Extra families (`REPACK_EXTRA_FAMILIES`): run, grid and steps from `index.json`
+// ---------------------------------------------------------------------------
+
+export interface RepackExtraStep { step: number; file: string; uMin?: number; uMax?: number; vMin?: number; vMax?: number }
+export interface RepackExtraEntry {
+  /** The model run of the FIELD (for `relhum` the ICON-EU run, not the run of the folder). */
+  runAt: Date;
+  path: string;
+  grid: RepackGrid;
+  steps: RepackExtraStep[];
+}
+
+/** The newest entry of an extra family in the index, checked; `null` = not in the index (or not readable for this code). Pure. */
+export function extraEntryFromIndex(index: unknown, family: RepackExtraFamily, nowMs: number = Date.now()): RepackExtraEntry | null {
+  const run = newestRunFromIndex(index, family, nowMs);
+  if (!run) return null;
+  const entry = (index as { runs: Record<string, unknown>[] }).runs.find((r) => r?.run === run.runStr);
+  const fam = entry?.[family] as Record<string, unknown> | undefined;
+  const want = REPACK_EXTRA_FAMILIES[family] as { channels: number; vMin?: number; vMax?: number };
+  const grid = parseGrid(fam?.grid);
+  if (!entry || !fam || !grid || typeof entry.path !== 'string' || !PATH_RE.test(entry.path) || fam.channels !== want.channels) return null;
+  if (want.vMin !== undefined && (fam.vMin !== want.vMin || fam.vMax !== want.vMax)) return null;
+  const runAt = typeof fam.runAt === 'string' ? new Date(fam.runAt) : run.runAt;
+  if (Number.isNaN(runAt.getTime())) return null;
+  const steps = (fam.steps as RepackExtraStep[])
+    .filter((s) => Number.isInteger(s?.step) && typeof s.file === 'string' && FILE_RE.test(s.file))
+    .sort((a, b) => a.step - b.step);
+  return steps.length ? { runAt, path: entry.path, grid, steps } : null;
+}
+
+/** The entry from the shared index: `null` = the index was read and does not carry the field, `undefined` = no index (ask again). */
+export async function readExtraEntry(family: RepackExtraFamily): Promise<RepackExtraEntry | null | undefined> {
+  if (!repackUsable()) return undefined;
+  const index = await cdnIndex();
+  return index == null ? undefined : extraEntryFromIndex(index, family);
+}
+
+/** Picture of one step as RGBA (where alpha is 0 the whole pixel is 0). `null` = not loadable. */
+export async function loadExtraStep(entry: RepackExtraEntry, step: number, signal?: AbortSignal): Promise<{ rgba: Uint8ClampedArray; width: number; height: number; info: RepackExtraStep } | null> {
+  const info = entry.steps.find((s) => s.step === step);
+  if (brokenNow() || !info) return null;
+  const img = await loadRgba(`${REPACK_CDN_BASE}/${entry.path}/${info.file}`, signal, entry.grid);
+  return img && { rgba: img.data, width: img.width, height: img.height, info };
+}
+
+/** Grey picture → canvas for the `ScalarLayer`: R = `lut[grey]`, A = mask. */
+export function greyToCanvas(img: { rgba: Uint8ClampedArray; width: number; height: number }, lut: (grey: number) => number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = img.width; canvas.height = img.height;
+  const ctx = canvas.getContext('2d')!;
+  const out = ctx.createImageData(img.width, img.height);
+  const table = Uint8Array.from({ length: 256 }, (_, i) => lut(i));
+  for (let i = 0; i < img.rgba.length; i += 4) {
+    if (!img.rgba[i + 3]) continue;
+    out.data[i] = table[img.rgba[i]];
+    out.data[i + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+  return canvas;
 }

@@ -2062,7 +2062,7 @@ Skript und die Workflow-Zeile `RADAR_HD250: '1'` (s. 2.).
    laufen mit der rv-past-Altersregel (2 h) aus. Bitte den ersten Spiegel-Job nach dem Web-Push im Log ansehen: Zeile
    „Start · … · 250 m an" und je RV-Slot „hd250 … ms → n Kacheln … KB (17/17 Standorte)".
 3. **Ansehen nach dem ersten Slot mit Kacheln** (≈ 4 min nach einem RV-Slot): `/wetterkarte/niederschlag/<ort>` bei Zoom ≥ 9
-   über Regen — Status nennt „DE 250 m (Standortradare, ab Zoom 9)"; `/regenradar/<ort>` im Rückblick (nur Analysen tragen
+   über Regen — Status nennt „DE 250 m"; `/regenradar/<ort>` im Rückblick (nur Analysen tragen
    Kacheln, die Extrapolation +5 … +120 min bleibt 1 km — gewollt, Messung ≠ Vorhersage). `?hd250=0` = Stand vor R250.
    Live-Prüfung: `node scripts/radar-250m-probe.mjs --base=<vite preview> --dir=<Slot-Verzeichnis>` (die Sonde schiebt einen
    lokal abgeleiteten Slot unter; ohne `--dir` nur mit dem Live-Spiegel sinnvoll, sobald er Kacheln trägt).
@@ -5271,3 +5271,130 @@ Fusion 15 ist mit dem Push von `main` live. Die Bergmessungen wirken erst, wenn 
 2. **Rückweg**, falls etwas nicht stimmt: in `src/pointForecast/fusion/fusionRelease.ts` `FUSION15_VALLEY_CASE_A = false` setzen. Dann ist der Stand per Wert aus, `FUSION_CURRENT` = 14, und auch der Leser-Teil `obsMountain` fällt weg (er hängt am Stand). Danach `npm run verify:fusion-release`, `npm run build`, Push von `main`. Der Workflow `glacier-stations` darf weiterlaufen; `obs/v1m` liest dann niemand.
    - Nur die Bergmessungen aus: `FUSION15_OBS_MOUNTAIN = 0` (der Stand bleibt 15 mit Talregel).
 3. **Offen, dein Wort:** Spur-P-Abnahme von Fusion 15; ob Fusion 16 (Straßenwetter, `?swis=1`) nach dem Test aus §4 eingeschaltet wird; V-F15-1…4.
+
+## 138. Gletscher: Höhenprüfung des Stationsmembers und Messungen im veröffentlichten Lauf, GW/GW2 (`audit/gletscher-wetter-gelaende.md` §9), 2026-11-29
+
+Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Ab Werk gilt `GLACIER_MEMBER_ELEV=legacy` und `GLACIER_OBS=off`: Der veröffentlichte Lauf ist Byte für Byte der von vorher.
+
+1. **Push von `main`** auf dein Wort. Der Runner holt den Producer von `main` (`GLACIER_PRODUCER_REF`); vorher wirkt keiner der Schritte unten.
+2. **Checkout im Workflow:** In `workflow-glacier-melt.yml` (Vorlage `scripts/glacier/` bzw. `gen-workflows.py` und `.github/workflows/` im Daten-Repo) braucht der Schritt „Checkout cube“ die Messdateien:
+   - statt `git sparse-checkout set point ruc` die Zeile `git sparse-checkout set point ruc obs/v1 obs/v1m`
+   - Ohne die beiden Pfade rechnet der Lauf mit `GLACIER_OBS` ohne Messungen und schreibt das in die Statuszeile; es gibt keinen Fehler.
+3. **Erster Runner-Lauf: Höhenprüfung an, Messungen im Schatten.** Im `env:` des Jobs:
+   ```yaml
+   GLACIER_MEMBER_ELEV: check
+   GLACIER_OBS: shadow
+   ```
+   - Dann `workflow_dispatch`.
+   - In `glacier/v1/status.json` lesen:
+     - `lines.melt.seconds` und `lines.melt.mem` (rssMb, heapMb, heapLimitMb). Vorher: 165 s, 3 384 / 2 888 / 4 144 MB.
+     - `lines.melt.call` (`member` sollte nahe 0 sein, `unchecked` 0).
+     - `lines.weather.variant` (`applied.obs`, Alter von `obs/v1` und `obs/v1m`, `anchored`, `mountain`, `seconds`).
+   - Ab diesem Lauf ist die Höhenprüfung veröffentlicht; die Messungen stehen nur in `melt/wx/<lauf>/var-*.json`.
+4. **Zweiter Schritt: Messungen veröffentlichen.** `GLACIER_OBS: on` statt `shadow`. In `lines.melt.call` sollten `anchored` und `mountain` nahe `answers` liegen; Schmelz- und Wetterdokument tragen `call.obs: measurements`.
+5. **Sichtprüfung im Dossier:** Pasterze, Aletsch, Höllentalferner und ein kleiner Gletscher wie Garaneber Kees N, je „Wetter am Gletscher“ und Schmelzkarte. Erwartet ist, was §9 der Audit-Datei für die 20 Gletscher zeigt.
+6. **Rückweg:**
+   - `GLACIER_OBS: off` nimmt nur die Messungen zurück.
+   - `GLACIER_MEMBER_ELEV: legacy` nimmt die Höhenprüfung zurück. Ebenso wirkt es, die Zeile zu löschen; die Voreinstellung ist `legacy` bzw. `off`.
+   - Der nächste Lauf schreibt dann wieder Byte für Byte wie vor GW2 (beweisen 22/23 Dateien, anders nur Zeit und Speicher in der Statuszeile).
+   - Ein Tippfehler im Wert hält den Lauf mit Grund an (rot), er rechnet nie still etwas anderes.
+7. **Offen, dein Wort:** die Punktdatei und `GLACIER_TERRAIN: shadow` (Gelände allein trägt nicht, V-GW-3); mehr Starts mit +24/+48 h, bevor über `GLACIER_OBS: on` endgültig entschieden ist.
+
+## 139. Niederschlag mit der Höhe, PG — Ergebnis annehmen, Luv/Lee entscheiden (`audit/niederschlag-hoehe.md`), 2026-12-01
+
+Nur gemessen und geplant, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`).
+
+1. **E-PG-1 — Ergebnis A annehmen.** An den Regenmessern des Hindcast (389 Stationen, 68 694 Ereignisse) steigt gemessen / Modell mit der Höhe über der Modellfläche nicht nachweisbar: Alpen +0,6 % je 100 m (−0,0 … +1,3). Keine Höhenregel, weder je Gletscherregion (24 von 26 zu dünn) noch alpenweit. Die Faktoren 1,79 / 2,33 bleiben, was sie sind: am Gletscher gemessen (Linie GM), nicht aus Regenmessern ableitbar.
+2. **E-PG-2 — Luv/Lee (lineares Modell) als Schattenprodukt des Gletscher-Jobs bauen?** Machbar: Alpen auf 1 km kosten 3,7 s je Vorhersagestunde (3 min je 48-h-Lauf). Empfehlung: eigenes Produkt neben dem Gletscher-Job, nicht in buscosun Fusion. Ja / nein / später.
+3. **E-PG-3 — Anströmung archivieren (Voraussetzung für 2).** Je Gletscherregion und Stunde eine Säule aus `atmo/v1` nach `buscosun-archiv`. Ohne das gibt es in einigen Wochen keine Ereignisse mit Wind, an denen sich das Modell fitten ließe. Eingriff in einen Archiv-Workflow = dein Gate.
+4. **Zur Kenntnis (V-PG-2):** `buscosun-archiv` hält am 29. und 30.11. keinen 17-UTC-Lauf der Schattenpaare (nur 05 bzw. 16 UTC) — die 24-h-Fenster der Linie GM reißen dort.
+5. **Push** von `main` nach Belieben; die Commits tragen nur `audit/niederschlag-hoehe*`, `CLAUDE.md` und diese Datei.
+
+## 140. Neuschnee gegen die SLF-Messfelder, NS — Sammler einplanen, Nachziehen entscheiden (`audit/neuschnee-slf.md`), 2026-12-01
+
+Nur gemessen, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). Rohdaten des SLF liegen nur in `C:\dev\buscosun-glacier-cache\slf\`.
+
+1. **E-NS-1 — den täglichen Sammler einplanen (eilt: jeder Tag ohne ihn fehlt in der 14-Tage-Wertung).** Einmal als Administrator in PowerShell die vier Zeilen aus `audit/neuschnee-slf.md` §6 (`Register-ScheduledTask … buscosun-ns-collect`, täglich 06:40 Ortszeit, weckt den Rechner). Ein Lauf dauert rund 30 Sekunden und schreibt `slf\fc\<Datum>.json`. Probe von Hand: `node --experimental-strip-types --import ./scripts/lib/register-ts.mjs audit/neuschnee-slf/ns-collect.mjs` — zwischen 04:00 und 07:00 Ortszeit, sonst trägt die Datei `late` und Tag 1 zählt nicht.
+2. **Nach 14 gesammelten Tagen (frühestens 15.12.):** die zwei Historien-Dateien neu holen (Befehle in §6) und `node audit/neuschnee-slf/ns-score.mjs --source=live` starten — oder mir sagen, ich werte dann. Ergebnis `report-live.json`, getrennt vom Rückblick.
+3. **E-NS-2 — die 83 Messfelder ohne Hindcast-Punkt nachziehen?** Im Rückblick stehen nur 19 von 102 Messfeldern, ab 2 000 m nur das Weissfluhjoch. Tag 0 für die übrigen: ≈ 3,6 GB Transfer, ≈ 4 Stunden, eigener zweiter Hindcast-Ordner (der bestehende bleibt unberührt). Tag 3: ≈ 100 GB — nur mit deinem ausdrücklichen Go.
+4. **E-NS-3 / E-NS-4 — zur Bestätigung:** `GLACIER_WEATHER_PHASE` bleibt `temperature` (`psnow` trennt im mittleren Temperaturbereich nicht); kein Faktor auf den Neuschnee der Leiter (an Ereignistagen fehlt ein Drittel Wasser, die Saisonsumme liegt aber nicht zu niedrig).
+5. **Zur Kenntnis:** Fusion 15 und 14 sind im Hindcast an den Punkten der Leiter gleich (V-NS-1); buscosun Fusion zeigt an 18 % der trockenen Tage mindestens 1 mm Neuschnee-Wasserwert (V-NS-2) — eine Anzeige-Kante wie beim Regen wäre der kleinste Eingriff, nur auf dein Wort.
+
+## 141. Neuschnee NS2 + NS3 — 102 Messfelder gemessen, Verteilungskorrektur geprüft (`audit/neuschnee-slf.md` §13–§14), 2026-12-01
+
+Nur gemessen und geprüft, nichts gebaut, nichts eingeschaltet, nichts gepusht (Commits lokal auf `main`). Der zweite Hindcast-Ordner liegt in `C:\dev\buscosun-glacier-cache\slf\hc2\` (kein Repository).
+
+1. **Zur Kenntnis (E-NS-2 Tag 0 erledigt):** alle 102 Messfelder, Tag 0: an Ereignistagen −23 % Wasser (−28 … −19), Saison Tiefe +35 %, FAR 36 % — die Dämpfung von NS hält. Ab 2 000 m −28 %, Südalpen −44 % (Dichte am Brett 142 kg/m³), neu eine Höhensteigung −1,8 % je 100 m.
+2. **E-NS-5 — erledigt (Jan 02.12.): Ergebnis von NS3 angenommen, nichts gebaut.** Keine der vier Formen ist nach der eingefrorenen Regel deutlich besser; keine Verteilungskorrektur in buscosun Fusion oder in der Gletscher-Leiter.
+3. **E-NS-6 — erledigt (Jan 02.12.): keine Anzeige-Kante, nichts gebaut.** Die Leiter sagt seit NS5 unter 2 mm „Spuren möglich“ mit der gemessenen Häufigkeit und behält jeden Wert (`audit/gletscher-schnee-anzeige.md` §7). Zur Frage stand: am Hindcast halbiert sie die Fehlalarme (FAR 36 → 18 %) und trifft die Saisonsumme (+16 → 0 %), ändert die großen Tage nicht; ab 2 000 m schadet sie (Saison −15 %). Wenn ja: eigene Phase, Schwelle am Live-Sammler bestätigen.
+4. **Tag 3 an allen Feldern** braucht weiter ≈ 100 GB (dynamical) — nur mit deinem Go; der Live-Sammler (§140, E-NS-1) misst Tag 1–3 ohne diese Daten.
+5. Die Schalter `--points=<Datei>` in `scripts/hindcast/cells.mjs` und `scripts/fusionfit/features.mjs` sind neu (ohne Schalter unverändert).
+
+## 142. F17 — gelernte Schneestufe, Kandidat `fusion-17k` gemessen und beurteilt: nicht einschaltbar (`audit/fusion-17.md`), 2026-12-01
+
+**Stand 02.12.: der Kandidat ist zurückgenommen (`048e8bfa`, Punkt 3).** Nichts eingeschaltet, nichts gepusht, `FUSION_CURRENT` bleibt 15. Bis zur Rücknahme stand der Registereintrag n 17 als Kandidat mit Wert 0. Freeze `eac0b328…` (`796632c4`). Lokale Commits: `5a01220f`, `04dd6458`, `43821732`, `b2139eb6`, `aa21757f` und der Bericht.
+
+1. **Zur Kenntnis — Urteil:** A nicht besser; B (Motorkandidat) teilweise besser, nur die Saison (+15 → +2 %), dafür innerhalb ×1,5 −5 Punkte und Ereignis −24 → −31 %; C (nur Skript) teilweise besser beim FAR (−11 Punkte bei POD 90 %). Keine Form ist einschaltbar.
+2. **Zur Kenntnis — wichtigster Befund (V-F17-6):** Sagt Fusion 15 ab 5 mm Schnee, fallen im Mittel 94–98 % davon. Die Ereignis-Lücke von NS ist vor allem Auswahl. Der echte Fehler sind Vorhersagen von 1–2 mm, bei denen es nur an jedem vierten Tag schneit.
+3. **E-F17-1 — erledigt (Jan 01.12.): zurückgenommen.** Option `alpineSnow`, `?asnow` und der Registereintrag n 17 sind mit `048e8bfa` aus `cubeSource.ts` und `fusionRelease.ts` entfernt; Skripte, Freeze und Urteil bleiben, `verify:fusion-release` 33/33. Zur Frage stand: die Option `alpineSnow` (aus) ist im Code, die Identität ist gezeigt (Option aus = Fusion 15 bytegleich, 1 658 Antworten). Sie kostet ≈ 7 KB gzip, und das Budget totalJs ist rot: 2 132,2 / 2 124 KB, Grenze nicht angehoben. Empfehlung: zurücknehmen (`b2139eb6` revert), weil sie nicht einschaltbar ist. Die Skripte und das Urteil bleiben.
+4. **Prüfstand (Schritt 8b) entfällt mit der Rücknahme** (kein Kandidat mehr zum Registrieren). Zur Frage stand: er registriert nur bei sauberem `src/`. Die Tour-Linie einer anderen Sitzung liegt uncommittet in `src/route/`. Wenn du W1 in der Maske noch sehen willst: die Linie committen, dann `--registriere=fusion-15`, `--registriere=fusion-17k`, `--kandidat=fusion-17k --modus=voll`.
+5. **Gate (a), dein Wort:** Höhenwind als Würfelebene `u850/v850` (Producer, V-F17-1) — die Voraussetzung für Smith & Barstad (Schritt 6, offen) im Motor.
+6. **Gate (b), dein Wort:** Tag 1/2 aus IFS/AIFS für alle 102 Felder, ≈ 100 GB / 8–10 h — laden ja oder nein? Lokal liegen sie für 19 Felder bereits.
+7. **E-NS-1 (§140) bleibt offen:** Ohne Sammler gibt es keine Messung an Tag 1.
+8. Der Worktree `C:\dev\buscosun-pruefstand\worktrees\f17-base-43821732` (Basis der Identitätsprüfung) kann mit `git worktree remove` weg.
+
+## 143. W1 — Abschluss vor dem Push: Push von `main` und dein Blick im Browser (`audit/gletscher-schnee-anzeige.md` §8, `audit/tour-ergebnis.md` §5), 2026-12-02
+
+Lokal committet, nichts gepusht, nichts im Daten- oder Archiv-Repo. Kein neuer Schalter, kein Eingriff in buscosun Fusion.
+
+1. **Push von `main`** auf dein Wort. Was damit sichtbar wird: die Gletscher-Leiter mit „Spuren möglich“ unter 2 mm (NS5), der gemessene Vermerk am Neuschnee in Leiter und Wetterkarte, der Südseiten-Satz an Schweizer Gletschern der Südalpen-Klasse, die Tageslicht-Prüfung im Routenplaner. Alles andere in der Liste sind Audit-Dateien und Messskripte (PG, NS, F17 samt Rücknahme).
+2. **Dein Blick, Gletscher (Dossier, Ebene Wetter):**
+   - Ein Gletscher mit kleinen Mengen: an der Sprosse steht „Spuren möglich“, darunter die Häufigkeit in Worten, erwarteter Wert und Spanne.
+   - Vadret da Morteratsch oder Ghiacciaio del Basòdino: unter den Sprossen EIN Satz mit dem Zeichen „gemessen“ (26 bis 41 % mehr an 11 Messfeldern des SLF). Gegenprobe: Grosser Aletschgletscher und Hintereisferner tragen ihn nicht.
+   - Karte „Wetter am Gletscher“, „Tage“ aufklappen: unter der Tabelle steht am Neuschnee das Gemessene (102 Messfelder), „im Hochgebirge noch nicht nachgemessen“ nur noch für Temperatur, Wind und Niederschlag.
+3. **Dein Blick, Routenplaner (Tour-Ergebnis):**
+   - Desktop: „Sonnenuntergang HH:MM“ im Kopf, bei später Ankunft ein Chip neben dem Urteil, in der Startkarte der Block mit „Spätester Start“.
+   - Telefon (bis 767 px), Reiter „Start“: die Zeile „Sonnenuntergang HH:MM“ steht als erste im Block.
+4. **Budget:** totalJs-Grenze von Hand 2 124 → 2 128 KB (dein Wort 02.12.), gemessen 2 123,9 KB.
+5. **Offen, dein Wort:**
+   - E-NS-1 (§140): der Sammler ist weiter nicht eingeplant; jeder Tag ohne ihn fehlt in der Wertung von Tag 1–3.
+   - V-GV-12: österreichische Gletscher südlich der Linie (221) tragen den Südseiten-Satz nicht: dort ist nichts gemessen, und die Linie zählt auch nordseitige wie den Hintereisferner zur Klasse.
+   - V-GV-10 (Rest): der Vertrag des Wetterlaufs trägt weiter `verified.note` „Modell, im Hochgebirge noch nicht nachgemessen“ (Vertrag und Producer sind dein Gate).
+   - V-TE-12: Touch-Tablets zwischen 768 und 1 439 px laufen im Telefon-Layout und zeigen die Zeile „Sonnenuntergang“ nicht (die Regel gilt nach deinem Wort nur bis 767 px).
+
+## 144. R2 — die App liest Daten von `cdn.buscosun-data.com` statt aus `buscosun-data` (`audit/data-r2.md`), 2026-12-04
+
+Lokal committet auf `main`, nichts gepusht, kein Deploy, in `buscosun-pipeline` nichts geändert. Kein Schalter für die Produktion: nach dem Push liest jede Seite R2, ohne Rückfall auf jsDelivr/raw (Auftrag).
+
+1. **Push von `main` auf dein Wort** — wirkt mit dem Netlify-Deploy. Vorher `_status/compare.json` und `drift` der Pipeline ansehen: ein fehlender Lauf auf R2 ist danach für die Seite „keine Daten“, es gibt keinen zweiten Host mehr.
+2. **Producer lesen mit dem Push ebenfalls R2:** die Pipeline holt die Producer aus `buscosun-web@main`; wer über App-Module liest (`obsStore`, `sea-derive --data=cdn`, `gwvariant`, Punktarchiv-Sammler), fragt dann direkt R2 — gleiche Bytes, aber ohne `rewrite`-Zeile und ohne `INPUT_LOG`-Eintrag (`bin/input-check.mjs` meldet „no input log“). In der Pipeline nachziehen (dein Gate, Repo `buscosun-pipeline`).
+3. **Archiv-Workflows** (`road-archiv.yml`, `sea-archiv.yml` in `buscosun-archiv`) holen nur `src/road`/`src/sea`; die Basen stehen deshalb in `roadBases.ts`/`seaBases.ts`, die Verträge importieren nichts Neues — nach dem Push den nächsten Lauf beider Workflows ansehen.
+4. **Dein Blick nach dem Deploy:** Wetterkarte (Wind, Niederschlag), Regenradar am Ort, Dashboard, Autobahnwetter A8, Seewetter Borkum, Gletscher-Steckbrief — DevTools „Netzwerk“: alles von `cdn.buscosun-data.com`, nichts von `cdn.jsdelivr.net/gh/jppetry/buscosun-data` oder `raw.githubusercontent.com/jppetry/buscosun-data`. Telefon (Real-Device) ungeprüft.
+5. **Service Worker:** beim Aktivieren der neuen Fassung fallen raw-Einträge aus `bsc-data`/`bsc-meta`; der Cache-Name ist unverändert.
+6. **Vergleich nur in der Entwicklung:** `npm run dev`, dann `http://localhost:5173/…?data=gh` (alter Baum über raw, gemerkt in der Sitzung), `?data=r2` zurück; im Produktions-Build ist der Schalter nicht enthalten.
+7. **Offen, dein Wort:** E-R2-1 bei R2-Ausfall bewusst kein Notweg (Auftrag) — bestätigen; V-R2-1 404 bleibt am Edge (JSON ≈ 30 s, PNG ≥ 70 s): ein zu früh gefragter Slot ist so lange „nicht da“; V-R2-2 die Producer-Konstanten der alten Linie (`src/point/manifest.ts` `base` in `point/index.json`, `repackManifest.mjs`, Purges) bleiben bis zur Abschaltung der alten Linie. V-R2-3 Wetterkarte/Regenradar nennen einen R2-Ausfall nicht, V-R2-4 `verify:regenradar-profile` C1b veraltet (lief am HEAD wegen jsDelivr-403 nie), V-R2-5 Producer ohne `INPUT_LOG`.
+
+## 145. RP — `buscosun-web` privat, `buscosun-data` ablösen, Archiv liest R2 (`audit/repo-privat.md`), 2026-12-09
+
+Vorbereitet, nichts committet oder gepusht, an keinem Repo eine Einstellung geändert. Reihenfolge einhalten: **erst das Archiv auf R2, dann die alte Linie aus, dann privat.**
+
+**Stand 23.12.: A (Schritte 1–5) und B (6–7) sind erledigt, offen ist C (8–11).** Belege: `audit/repo-privat.md` §6.
+
+**A — Archiv auf R2 (vor dem Abschalten, sonst Lücken)**
+1. **R2-Leseschlüssel anlegen:** Cloudflare → R2 → „Manage R2 API Tokens“ → „Create API token“: Berechtigung **Object Read only**, nur Bucket `buscosun-data`, ohne Ablauf oder mit Kalendereintrag. Du bekommst Access Key ID und Secret Access Key.
+2. **Secrets in `buscosun-archiv`:** `gh secret set R2_ACCOUNT_ID -R jppetry/buscosun-archiv` (dieselbe Account-ID wie in der Pipeline), `gh secret set R2_READ_ACCESS_KEY_ID -R jppetry/buscosun-archiv`, `gh secret set R2_READ_SECRET_ACCESS_KEY -R jppetry/buscosun-archiv`.
+3. **Die 5 Workflows einspielen** (dein Gate): `audit/repo-privat/workflows/buscosun-archiv/*.yml` nach `.github/workflows/` von `buscosun-archiv` (Stand der Dateien: `main` vom 09.12. abends; hat sich dort seitdem eine Workflow-Datei geändert, nicht überschreiben, sondern `patch_web_auth.py` und `patch_r2_source.py` aus `audit/repo-privat/` auf die aktuelle Datei anwenden). Ohne Variable laufen sie genau wie bisher (`git`).
+4. **Umschalten und ansehen:** `gh variable set ARCHIVE_SOURCE -R jppetry/buscosun-archiv --body r2`, dann je einen Lauf von `road-archiv`, `sea-archiv`, `glacier-archiv`, `glacier-stations-archiv` per „Run workflow“ starten. Im Log: „Datenquelle: r2“, je Pfad „… Dateien von R2“, danach wie gewohnt ein Commit im Archiv (oder „nichts Neues“). Zurück: Variable löschen (= `git`), solange `buscosun-data` noch läuft.
+5. **Commit/Push in `buscosun-web`** (Vorlagen, `scripts/sea/sea-archive.mjs` mit den Seemessungen von R2, drei Verifier, dieses Audit). `sea-archiv` holt `sea-archive.mjs` von `main` — erst mit diesem Push liest es die Seemessungen von R2.
+
+**B — alte Linie abschalten**
+6. Nach ein bis zwei Tagen sauberer Archivläufe: alle Workflows in `buscosun-data` deaktivieren (`gh workflow list -R jppetry/buscosun-data`, dann je `gh workflow disable <name> -R jppetry/buscosun-data`) und in der Pipeline `gh variable set OLD_LINE_COMPARE -R jppetry/buscosun-pipeline --body 0`, damit `drift` nicht mehr gegen die alte Linie vergleicht. Die Pipeline-Workflows `compare`, `lag-probe` und `ledger` vergleichen mit der alten Linie: danach deaktivieren oder ihre Meldungen ignorieren (`point-watchdog` nennt sie ebenfalls). `drift` wird mit dem Push aus Schritt 5 einmal rot (Vorlagen geändert): `node bin/drift.mjs --web <Klon von buscosun-web> --write` in der Pipeline, committen.
+7. **`buscosun-data` privat stellen** und unter Settings „Archive this repository“ schreibgeschützt machen. Ohne Crons kostet es keine Minuten; die Seite liest es nicht mehr.
+
+**C — `buscosun-web` privat**
+8. **Token anlegen:** GitHub → Settings → Developer settings → Fine-grained token: nur `jppetry/buscosun-web`, **Contents: Read-only**, 1 Jahr. **Ablaufdatum in den Kalender** (V-RP-4).
+9. **Secret `WEB_READ_TOKEN`** in `buscosun-pipeline` und `buscosun-archiv` (`gh secret set WEB_READ_TOKEN -R jppetry/<repo>`). Je einen Lauf abwarten, solange das Repo noch öffentlich ist: Pipeline schreibt „buscosun-web: with read token“.
+10. **Umschalten:** `buscosun-web` → Settings → General → Danger Zone → Private. Vorher bei Netlify prüfen, dass die GitHub-App Zugriff auf `buscosun-web` hat; danach einen Deploy anstoßen.
+11. **Danach ansehen:** nächste Läufe von `point`, `radar`, `sea`, `glacier-melt` (Pipeline) und den fünf Archiv-Workflows. „Repository not found“ = Secret fehlt oder Token ohne Zugriff.
+
+**Offen, dein Wort:** V-RP-3 (`buscosun-archiv` privat: erst Wassertemperatur-Verlauf und Heil-Dateien der Streckenprognose über R2), V-RP-2 (Pipeline öffentlich lassen, `CLAUDE.md`/`docs/` ausdünnen?), V-RP-1, V-RP-7, V-RP-8.

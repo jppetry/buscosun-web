@@ -38,7 +38,7 @@ import { untar } from '../../src/sources/radolanDecode.ts';
 import { decodeRvHdf5, isHdf5 } from '../../src/sources/rvHdf5.ts';
 import { PX250_SITES, px250FileName, px250Url, decodePx250 } from '../../src/sources/dwdPx250.ts';
 import {
-  compositePx250, compositeHx, anchorToRv, hd250Tiles, makeHd250Meta, parseHd250Meta, hd250TileFile, HD250_META_FILE, HD250_TILE_W, HD250_TILE_H,
+  compositePx250, compositeHx, anchorToRv, anchorToRvSoft, hd250Tiles, hd500Tiles, hd500TileFile, makeHd250Meta, parseHd250Meta, hd250TileFile, HD250_META_FILE, HD250_TILE_W, HD250_TILE_H,
 } from '../../src/sources/radarHd250.ts';
 import { hxFileName, hxUrl, decodeHx } from '../../src/sources/dwdHx.ts';
 import { readdirSync, existsSync } from 'node:fs';
@@ -91,6 +91,9 @@ const CLUTTER = process.env.RADAR_CLUTTER === '1' && DUAL && LOG_NATIVE;
 // Phase HDR (audit/hd-radar.md, E-HDR-2): structure source of the 250-m tiles — `px250` (the 17 site images, default) or `hx`
 // (the DWD's HX composite). Only the `hd250` step reads it.
 const HD250_SRC = process.env.RADAR_HD250_SRC === 'hx' ? 'hx' : 'px250';
+// `RADAR_HD250_SMOOTH=1`: structure smoothed to the beam width + soft anchoring (`anchorToRvSoft`), `smooth: 1` in the meta.
+// Without it byte-identical to before. Only the `hd250` step reads it.
+const HD250_SMOOTH = process.env.RADAR_HD250_SMOOTH === '1';
 
 const [source, inPath, outDir, stamp, extra] = process.argv.slice(2);
 if (!source || !inPath || !outDir || !stamp) {
@@ -190,20 +193,28 @@ if (source === 'hd250') {
     }
   }
   const comp = picked.comp;
-  const field = anchorToRv(rv.rainRate, comp, LOG_NATIVE ? { minRate: RADAR_DISPLAY_MIN_MMH } : {});
-  const tiles = hd250Tiles(field.rate);
+  const anchorOpts = LOG_NATIVE ? { minRate: RADAR_DISPLAY_MIN_MMH } : {};
+  const field = HD250_SMOOTH
+    ? anchorToRvSoft(rv.rainRate, comp, PX250_SITES.filter((s) => picked.sites.includes(s.id)), anchorOpts)
+    : anchorToRv(rv.rainRate, comp, anchorOpts);
   mkdirSync(outDir, { recursive: true });
-  const metaTiles = [];
   let files = 0, bytes = 0;
-  for (const t of tiles) {
-    if (!t.wet) continue;
-    const png = encodePng(HD250_TILE_W, HD250_TILE_H, t.data, 1);
-    const file = hd250TileFile(t.tx, t.ty);
-    writeFileSync(join(outDir, file), png);
-    files++; bytes += png.length;
-    metaTiles.push({ tx: t.tx, ty: t.ty, file, bytes: png.length });
-  }
-  const meta = makeHd250Meta(stamp, rv.validAt.getTime(), picked.sites, picked.missing, field, metaTiles, { ...(LOG_NATIVE ? { displayMin: RADAR_DISPLAY_MIN_MMH, ...(clutterBlocks !== undefined ? { clutterBlocks } : {}) } : {}), src: picked.src });
+  /** Writes the wet tiles, returns their meta entries. */
+  const writeTiles = (tiles, fileOf) => {
+    const list = [];
+    for (const t of tiles) {
+      if (!t.wet) continue;
+      const png = encodePng(HD250_TILE_W, HD250_TILE_H, t.data, 1);
+      const file = fileOf(t.tx, t.ty);
+      writeFileSync(join(outDir, file), png);
+      files++; bytes += png.length;
+      list.push({ tx: t.tx, ty: t.ty, file, bytes: png.length });
+    }
+    return list;
+  };
+  const metaTiles = writeTiles(hd250Tiles(field.rate), hd250TileFile);
+  const overviewTiles = HD250_SMOOTH ? writeTiles(hd500Tiles(field.rate), hd500TileFile) : null;   // 500 m, zoomed out
+  const meta = makeHd250Meta(stamp, rv.validAt.getTime(), picked.sites, picked.missing, field, metaTiles, { ...(LOG_NATIVE ? { displayMin: RADAR_DISPLAY_MIN_MMH, ...(clutterBlocks !== undefined ? { clutterBlocks } : {}) } : {}), src: picked.src, ...(HD250_SMOOTH ? { smooth: 1, overviewTiles } : {}) });
   if (!parseHd250Meta(JSON.parse(JSON.stringify(meta)))) throw new Error('hd250: eigene hd250.json besteht den Client-Prüfer nicht');
   writeFileSync(join(outDir, HD250_META_FILE), JSON.stringify(meta) + '\n');
   files++;

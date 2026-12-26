@@ -56,7 +56,7 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 const files = {};
 for (const step of [19, 22]) {
   const path = C.seaFieldPath('cwam', RUN, step);
-  const r = await fetch(`${C.SEA_RAW_BASE}/${path}`, { signal: AbortSignal.timeout(60_000) });
+  const r = await fetch(`${(await import('../../../src/sea/seaBases.ts')).SEA_RAW_BASE}/${path}`, { signal: AbortSignal.timeout(60_000) });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   const b = Buffer.from(await r.arrayBuffer()), name = `f-${RUN}-${String(step).padStart(3, '0')}.png`;
   writeFileSync(join(OUT, name), b);

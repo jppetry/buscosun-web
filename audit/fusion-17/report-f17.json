@@ -1,0 +1,1370 @@
+{
+ "kind": "f17/report",
+ "builtAt": "2026-12-01T21:41:51.632Z",
+ "freeze": "eac0b3282856a6e2d0bbb3e48df6c7c3d7bce7ba876986a453a14be4eced124e",
+ "fitBuiltAt": "2026-12-01T21:29:35.278Z",
+ "attribution": {
+  "source": "WSL-Institut für Schnee- und Lawinenforschung SLF",
+  "link": "https://www.slf.ch",
+  "terms": "https://www.slf.ch/en/services-and-products/slf-data-service",
+  "licence": "CC BY 4.0",
+  "what": "SLF data service: manual measurement sites (study plots), IMIS measurements, SNOWPACK values at IMIS"
+ },
+ "testReadings": 25793,
+ "testSites": 97,
+ "ns4": {
+  "train": {
+   "readings": 27813,
+   "conditional": [
+    {
+     "bin": "0.96-2",
+     "n": 2612,
+     "meanFc": 1.437,
+     "meanObs": 0.779,
+     "ratio": 0.542,
+     "snowDay": 0.256
+    },
+    {
+     "bin": "2-5",
+     "n": 3765,
+     "meanFc": 3.303,
+     "meanObs": 2.458,
+     "ratio": 0.744,
+     "snowDay": 0.563
+    },
+    {
+     "bin": "5-10",
+     "n": 2667,
+     "meanFc": 7.126,
+     "meanObs": 6.632,
+     "ratio": 0.931,
+     "snowDay": 0.839
+    },
+    {
+     "bin": "10-20",
+     "n": 1733,
+     "meanFc": 13.948,
+     "meanObs": 12.64,
+     "ratio": 0.906,
+     "snowDay": 0.913
+    },
+    {
+     "bin": "20-",
+     "n": 846,
+     "meanFc": 30.692,
+     "meanObs": 28.491,
+     "ratio": 0.928,
+     "snowDay": 0.97
+    },
+    {
+     "bin": "dry <0.96",
+     "n": 16190,
+     "snowDay": 0.019
+    }
+   ],
+   "bandCoverage": {
+    "wetDays": 11623,
+    "insideP10P90": 0.941,
+    "note": "band = sums of hourly p10/p90 x snow share (comonotone bound)"
+   },
+   "southBySector": {
+    "N": {
+     "n": 29,
+     "bias": -0.427
+    },
+    "E": {
+     "n": 11,
+     "bias": -0.232
+    },
+    "S": {
+     "n": 96,
+     "bias": -0.47
+    },
+    "W": {
+     "n": 19,
+     "bias": -0.536
+    },
+    "none": {
+     "n": 18,
+     "bias": -0.263
+    }
+   },
+   "southByMember": {
+    "f15": {
+     "n": 173,
+     "bias": -0.435
+    },
+    "d2": {
+     "n": 173,
+     "bias": -0.459
+    },
+    "eu": {
+     "n": 173,
+     "bias": -0.415
+    },
+    "ifs": {
+     "n": 110,
+     "bias": -0.368
+    },
+    "aifs": {
+     "n": 18,
+     "bias": -0.552
+    },
+    "ch1": {
+     "n": 0,
+     "bias": null
+    }
+   },
+   "windowsWithoutWindDirection": 0.306
+  },
+  "all": {
+   "readings": 53606,
+   "conditional": [
+    {
+     "bin": "0.96-2",
+     "n": 4852,
+     "meanFc": 1.435,
+     "meanObs": 0.689,
+     "ratio": 0.481,
+     "snowDay": 0.259
+    },
+    {
+     "bin": "2-5",
+     "n": 6756,
+     "meanFc": 3.293,
+     "meanObs": 2.44,
+     "ratio": 0.741,
+     "snowDay": 0.572
+    },
+    {
+     "bin": "5-10",
+     "n": 4587,
+     "meanFc": 7.108,
+     "meanObs": 6.638,
+     "ratio": 0.934,
+     "snowDay": 0.845
+    },
+    {
+     "bin": "10-20",
+     "n": 3067,
+     "meanFc": 13.919,
+     "meanObs": 13.057,
+     "ratio": 0.938,
+     "snowDay": 0.925
+    },
+    {
+     "bin": "20-",
+     "n": 1459,
+     "meanFc": 30.108,
+     "meanObs": 28.112,
+     "ratio": 0.934,
+     "snowDay": 0.975
+    },
+    {
+     "bin": "dry <0.96",
+     "n": 32885,
+     "snowDay": 0.017
+    }
+   ],
+   "bandCoverage": {
+    "wetDays": 20721,
+    "insideP10P90": 0.947,
+    "note": "band = sums of hourly p10/p90 x snow share (comonotone bound)"
+   },
+   "southBySector": {
+    "N": {
+     "n": 51,
+     "bias": -0.478
+    },
+    "E": {
+     "n": 18,
+     "bias": -0.168
+    },
+    "S": {
+     "n": 120,
+     "bias": -0.481
+    },
+    "W": {
+     "n": 25,
+     "bias": -0.514
+    },
+    "none": {
+     "n": 20,
+     "bias": -0.263
+    }
+   },
+   "southByMember": {
+    "f15": {
+     "n": 234,
+     "bias": -0.443
+    },
+    "d2": {
+     "n": 234,
+     "bias": -0.455
+    },
+    "eu": {
+     "n": 234,
+     "bias": -0.405
+    },
+    "ifs": {
+     "n": 171,
+     "bias": -0.394
+    },
+    "aifs": {
+     "n": 79,
+     "bias": -0.524
+    },
+    "ch1": {
+     "n": 61,
+     "bias": -0.45
+    }
+   },
+   "windowsWithoutWindDirection": 0.305
+  }
+ },
+ "candidates": {
+  "A": {
+   "marks": {
+    "1_within": {
+     "green": false,
+     "d": 0
+    },
+    "2_mae": {
+     "green": false,
+     "d": -0.042
+    },
+    "3_far": {
+     "green": false,
+     "d": -0.088,
+     "pod": 0.924
+    },
+    "4_season": {
+     "green": false,
+     "v": 0.114
+    },
+    "5_south": {
+     "green": false,
+     "raw": -0.472,
+     "v": -0.472,
+     "n": 61
+    },
+    "6_ge2000": {
+     "green": true,
+     "worse": []
+    },
+    "7_permutation": {
+     "green": true,
+     "within": 0,
+     "mae": 0
+    }
+   },
+   "green15": [],
+   "greenCount16": 1,
+   "word": "not better",
+   "subsets": {
+    "all": {
+     "readings": 25793,
+     "sites": 97,
+     "events": 1358,
+     "rho": 106.024,
+     "within": 0.548,
+     "medianRatio": 0.795,
+     "eventBias": -0.239,
+     "mae": 1.455,
+     "maeEvents": 8.617,
+     "pod": 0.924,
+     "far": 0.271,
+     "season": 0.114,
+     "southEvents": 61,
+     "southBias": -0.472
+    },
+    "ge2000": {
+     "readings": 3618,
+     "sites": 12,
+     "events": 198,
+     "rho": 124.805,
+     "within": 0.48,
+     "medianRatio": 0.722,
+     "eventBias": -0.305,
+     "mae": 2.003,
+     "maeEvents": 10.995,
+     "pod": 0.935,
+     "far": 0.274,
+     "season": -0.039,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "north": {
+     "readings": 9354,
+     "sites": 32,
+     "events": 555,
+     "rho": 106.023,
+     "within": 0.605,
+     "medianRatio": 0.873,
+     "eventBias": -0.182,
+     "mae": 1.508,
+     "maeEvents": 7.897,
+     "pod": 0.935,
+     "far": 0.263,
+     "season": 0.18,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "inner": {
+     "readings": 14267,
+     "sites": 55,
+     "events": 742,
+     "rho": 104.444,
+     "within": 0.524,
+     "medianRatio": 0.764,
+     "eventBias": -0.26,
+     "mae": 1.405,
+     "maeEvents": 8.727,
+     "pod": 0.913,
+     "far": 0.271,
+     "season": 0.09,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "south": {
+     "readings": 2172,
+     "sites": 10,
+     "events": 61,
+     "rho": 128.122,
+     "within": 0.311,
+     "medianRatio": 0.549,
+     "eventBias": -0.472,
+     "mae": 1.693,
+     "maeEvents": 13.829,
+     "pod": 0.953,
+     "far": 0.306,
+     "season": -0.117,
+     "southEvents": 61,
+     "southBias": -0.472
+    },
+    "heldBackSites": {
+     "readings": 12473,
+     "sites": 23,
+     "events": 654,
+     "rho": 108.15,
+     "within": 0.57,
+     "medianRatio": 0.782,
+     "eventBias": -0.243,
+     "mae": 1.585,
+     "maeEvents": 8.219,
+     "pod": 0.922,
+     "far": 0.275,
+     "season": 0.147,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "winter2526NotHeld": {
+     "readings": 13320,
+     "sites": 74,
+     "events": 704,
+     "rho": 104.061,
+     "within": 0.527,
+     "medianRatio": 0.823,
+     "eventBias": -0.234,
+     "mae": 1.332,
+     "maeEvents": 8.986,
+     "pod": 0.926,
+     "far": 0.267,
+     "season": 0.078,
+     "southEvents": 61,
+     "southBias": -0.472
+    }
+   },
+   "permutation": {
+    "readings": 25793,
+    "sites": 97,
+    "events": 1358,
+    "rho": 106.024,
+    "within": 0.548,
+    "medianRatio": 0.795,
+    "eventBias": -0.239,
+    "mae": 1.518,
+    "maeEvents": 8.615,
+    "pod": 0.959,
+    "far": 0.359,
+    "season": 0.153,
+    "southEvents": 61,
+    "southBias": -0.472
+   },
+   "bootstrap": {
+    "all": {
+     "within": [
+      0,
+      0
+     ],
+     "mae": [
+      -0.05,
+      -0.033
+     ],
+     "far": [
+      -0.1,
+      -0.077
+     ],
+     "pod": [
+      -0.042,
+      -0.03
+     ],
+     "season": [
+      -0.049,
+      -0.031
+     ],
+     "southBias": [
+      0,
+      0
+     ]
+    },
+    "ge2000": {
+     "within": [
+      0,
+      0
+     ],
+     "mae": [
+      -0.027,
+      -0.01
+     ],
+     "far": [
+      -0.073,
+      -0.031
+     ],
+     "pod": [
+      -0.024,
+      -0.011
+     ],
+     "season": [
+      -0.024,
+      -0.01
+     ],
+     "southBias": null
+    }
+   }
+  },
+  "B": {
+   "marks": {
+    "1_within": {
+     "green": false,
+     "d": -0.052
+    },
+    "2_mae": {
+     "green": false,
+     "d": -0.078
+    },
+    "3_far": {
+     "green": false,
+     "d": -0.093,
+     "pod": 0.919
+    },
+    "4_season": {
+     "green": true,
+     "v": 0.017
+    },
+    "5_south": {
+     "green": false,
+     "raw": -0.472,
+     "v": -0.398,
+     "n": 61
+    },
+    "6_ge2000": {
+     "green": true,
+     "worse": []
+    },
+    "7_permutation": {
+     "green": true,
+     "within": -0.482,
+     "mae": 0.19
+    }
+   },
+   "green15": [
+    "4_season"
+   ],
+   "greenCount16": 2,
+   "word": "partly better (4_season)",
+   "subsets": {
+    "all": {
+     "readings": 25793,
+     "sites": 97,
+     "events": 1358,
+     "rho": 106.024,
+     "within": 0.496,
+     "medianRatio": 0.732,
+     "eventBias": -0.306,
+     "mae": 1.399,
+     "maeEvents": 9.053,
+     "pod": 0.919,
+     "far": 0.266,
+     "season": 0.017,
+     "southEvents": 61,
+     "southBias": -0.398
+    },
+    "ge2000": {
+     "readings": 3618,
+     "sites": 12,
+     "events": 198,
+     "rho": 124.805,
+     "within": 0.525,
+     "medianRatio": 0.825,
+     "eventBias": -0.248,
+     "mae": 2.01,
+     "maeEvents": 10.696,
+     "pod": 0.926,
+     "far": 0.267,
+     "season": 0.039,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "north": {
+     "readings": 9354,
+     "sites": 32,
+     "events": 555,
+     "rho": 106.023,
+     "within": 0.569,
+     "medianRatio": 0.761,
+     "eventBias": -0.286,
+     "mae": 1.365,
+     "maeEvents": 8.202,
+     "pod": 0.932,
+     "far": 0.259,
+     "season": 0.001,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "inner": {
+     "readings": 14267,
+     "sites": 55,
+     "events": 742,
+     "rho": 104.444,
+     "within": 0.447,
+     "medianRatio": 0.695,
+     "eventBias": -0.312,
+     "mae": 1.385,
+     "maeEvents": 9.37,
+     "pod": 0.906,
+     "far": 0.264,
+     "season": 0.008,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "south": {
+     "readings": 2172,
+     "sites": 10,
+     "events": 61,
+     "rho": 128.122,
+     "within": 0.41,
+     "medianRatio": 0.639,
+     "eventBias": -0.398,
+     "mae": 1.675,
+     "maeEvents": 12.936,
+     "pod": 0.953,
+     "far": 0.306,
+     "season": 0.043,
+     "southEvents": 61,
+     "southBias": -0.398
+    },
+    "heldBackSites": {
+     "readings": 12473,
+     "sites": 23,
+     "events": 654,
+     "rho": 108.15,
+     "within": 0.489,
+     "medianRatio": 0.698,
+     "eventBias": -0.32,
+     "mae": 1.518,
+     "maeEvents": 9.015,
+     "pod": 0.918,
+     "far": 0.271,
+     "season": 0.031,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "winter2526NotHeld": {
+     "readings": 13320,
+     "sites": 74,
+     "events": 704,
+     "rho": 104.061,
+     "within": 0.501,
+     "medianRatio": 0.763,
+     "eventBias": -0.293,
+     "mae": 1.288,
+     "maeEvents": 9.088,
+     "pod": 0.92,
+     "far": 0.26,
+     "season": 0,
+     "southEvents": 61,
+     "southBias": -0.398
+    }
+   },
+   "permutation": {
+    "readings": 25793,
+    "sites": 97,
+    "events": 1358,
+    "rho": 106.024,
+    "within": 0.066,
+    "medianRatio": 0.267,
+    "eventBias": -0.712,
+    "mae": 1.807,
+    "maeEvents": 15.592,
+    "pod": 0.858,
+    "far": 0.256,
+    "season": -0.496,
+    "southEvents": 61,
+    "southBias": -0.689
+   },
+   "bootstrap": {
+    "all": {
+     "within": [
+      -0.085,
+      -0.019
+     ],
+     "mae": [
+      -0.116,
+      -0.046
+     ],
+     "far": [
+      -0.105,
+      -0.083
+     ],
+     "pod": [
+      -0.047,
+      -0.035
+     ],
+     "season": [
+      -0.187,
+      -0.091
+     ],
+     "southBias": [
+      0.051,
+      0.093
+     ]
+    },
+    "ge2000": {
+     "within": [
+      -0.02,
+      0.092
+     ],
+     "mae": [
+      -0.03,
+      -0.003
+     ],
+     "far": [
+      -0.08,
+      -0.039
+     ],
+     "pod": [
+      -0.036,
+      -0.018
+     ],
+     "season": [
+      0.003,
+      0.121
+     ],
+     "southBias": null
+    }
+   }
+  },
+  "C": {
+   "marks": {
+    "1_within": {
+     "green": false,
+     "d": -0.021
+    },
+    "2_mae": {
+     "green": false,
+     "d": -0.019
+    },
+    "3_far": {
+     "green": true,
+     "d": -0.108,
+     "pod": 0.903
+    },
+    "4_season": {
+     "green": false,
+     "v": 0.175
+    },
+    "5_south": {
+     "green": false,
+     "raw": -0.472,
+     "v": -0.29,
+     "n": 61
+    },
+    "6_ge2000": {
+     "green": false,
+     "worse": [
+      "mae",
+      "pod",
+      "season"
+     ]
+    },
+    "7_permutation": {
+     "green": true,
+     "within": -0.343,
+     "mae": 0.09
+    }
+   },
+   "green15": [
+    "3_far"
+   ],
+   "greenCount16": 1,
+   "word": "partly better (3_far)",
+   "subsets": {
+    "all": {
+     "readings": 25793,
+     "sites": 97,
+     "events": 1358,
+     "rho": 106.024,
+     "within": 0.527,
+     "medianRatio": 0.868,
+     "eventBias": -0.152,
+     "mae": 1.489,
+     "maeEvents": 9.19,
+     "pod": 0.903,
+     "far": 0.251,
+     "season": 0.175,
+     "southEvents": 61,
+     "southBias": -0.29
+    },
+    "ge2000": {
+     "readings": 3618,
+     "sites": 12,
+     "events": 198,
+     "rho": 124.805,
+     "within": 0.53,
+     "medianRatio": 0.904,
+     "eventBias": -0.167,
+     "mae": 2.065,
+     "maeEvents": 10.557,
+     "pod": 0.888,
+     "far": 0.244,
+     "season": 0.127,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "north": {
+     "readings": 9354,
+     "sites": 32,
+     "events": 555,
+     "rho": 106.023,
+     "within": 0.591,
+     "medianRatio": 0.801,
+     "eventBias": -0.249,
+     "mae": 1.386,
+     "maeEvents": 8.147,
+     "pod": 0.929,
+     "far": 0.257,
+     "season": 0.05,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "inner": {
+     "readings": 14267,
+     "sites": 55,
+     "events": 742,
+     "rho": 104.444,
+     "within": 0.487,
+     "medianRatio": 0.97,
+     "eventBias": -0.064,
+     "mae": 1.554,
+     "maeEvents": 9.705,
+     "pod": 0.886,
+     "far": 0.245,
+     "season": 0.278,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "south": {
+     "readings": 2172,
+     "sites": 10,
+     "events": 61,
+     "rho": 128.122,
+     "within": 0.426,
+     "medianRatio": 0.765,
+     "eventBias": -0.29,
+     "mae": 1.593,
+     "maeEvents": 12.422,
+     "pod": 0.912,
+     "far": 0.271,
+     "season": 0.009,
+     "southEvents": 61,
+     "southBias": -0.29
+    },
+    "heldBackSites": {
+     "readings": 12473,
+     "sites": 23,
+     "events": 654,
+     "rho": 108.15,
+     "within": 0.512,
+     "medianRatio": 0.772,
+     "eventBias": -0.241,
+     "mae": 1.55,
+     "maeEvents": 8.908,
+     "pod": 0.906,
+     "far": 0.266,
+     "season": 0.113,
+     "southEvents": 0,
+     "southBias": null
+    },
+    "winter2526NotHeld": {
+     "readings": 13320,
+     "sites": 74,
+     "events": 704,
+     "rho": 104.061,
+     "within": 0.54,
+     "medianRatio": 1.005,
+     "eventBias": -0.067,
+     "mae": 1.436,
+     "maeEvents": 9.452,
+     "pod": 0.899,
+     "far": 0.235,
+     "season": 0.238,
+     "southEvents": 61,
+     "southBias": -0.29
+    }
+   },
+   "permutation": {
+    "readings": 25793,
+    "sites": 97,
+    "events": 1358,
+    "rho": 106.024,
+    "within": 0.205,
+    "medianRatio": 0.408,
+    "eventBias": -0.553,
+    "mae": 1.655,
+    "maeEvents": 13.072,
+    "pod": 0.876,
+    "far": 0.267,
+    "season": -0.313,
+    "southEvents": 61,
+    "southBias": -0.576
+   },
+   "bootstrap": {
+    "all": {
+     "within": [
+      -0.051,
+      0.013
+     ],
+     "mae": [
+      -0.058,
+      0.018
+     ],
+     "far": [
+      -0.12,
+      -0.097
+     ],
+     "pod": [
+      -0.064,
+      -0.05
+     ],
+     "season": [
+      -0.02,
+      0.067
+     ],
+     "southBias": [
+      0.148,
+      0.224
+     ]
+    },
+    "ge2000": {
+     "within": [
+      -0.017,
+      0.113
+     ],
+     "mae": [
+      -0.021,
+      0.055
+     ],
+     "far": [
+      -0.106,
+      -0.058
+     ],
+     "pod": [
+      -0.078,
+      -0.051
+     ],
+     "season": [
+      0.121,
+      0.19
+     ],
+     "southBias": null
+    }
+   }
+  }
+ },
+ "lowo": {
+  "A": {
+   "2023/24": {
+    "raw": {
+     "within": 0.533,
+     "mae": 2.393,
+     "far": 0.356,
+     "pod": 0.962,
+     "season": 0.148,
+     "southBias": -0.458
+    },
+    "cand": {
+     "within": 0.533,
+     "mae": 2.312,
+     "far": 0.281,
+     "pod": 0.92,
+     "season": 0.11,
+     "southBias": -0.459
+    }
+   },
+   "2024/25": {
+    "raw": {
+     "within": 0.561,
+     "mae": 1.414,
+     "far": 0.374,
+     "pod": 0.959,
+     "season": 0.241,
+     "southBias": -0.378
+    },
+    "cand": {
+     "within": 0.561,
+     "mae": 1.352,
+     "far": 0.277,
+     "pod": 0.914,
+     "season": 0.195,
+     "southBias": -0.378
+    }
+   },
+   "2025/26": {
+    "raw": {
+     "within": 0.537,
+     "mae": 1.392,
+     "far": 0.352,
+     "pod": 0.957,
+     "season": 0.096,
+     "southBias": -0.472
+    },
+    "cand": {
+     "within": 0.537,
+     "mae": 1.334,
+     "far": 0.259,
+     "pod": 0.922,
+     "season": 0.059,
+     "southBias": -0.472
+    }
+   }
+  },
+  "B": {
+   "2023/24": {
+    "raw": {
+     "within": 0.533,
+     "mae": 2.393,
+     "far": 0.356,
+     "pod": 0.962,
+     "season": 0.148,
+     "southBias": -0.458
+    },
+    "cand": {
+     "within": 0.494,
+     "mae": 2.209,
+     "far": 0.277,
+     "pod": 0.916,
+     "season": 0.032,
+     "southBias": -0.405
+    }
+   },
+   "2024/25": {
+    "raw": {
+     "within": 0.561,
+     "mae": 1.414,
+     "far": 0.374,
+     "pod": 0.959,
+     "season": 0.241,
+     "southBias": -0.378
+    },
+    "cand": {
+     "within": 0.544,
+     "mae": 1.279,
+     "far": 0.275,
+     "pod": 0.912,
+     "season": 0.116,
+     "southBias": -0.287
+    }
+   },
+   "2025/26": {
+    "raw": {
+     "within": 0.537,
+     "mae": 1.392,
+     "far": 0.352,
+     "pod": 0.957,
+     "season": 0.096,
+     "southBias": -0.472
+    },
+    "cand": {
+     "within": 0.499,
+     "mae": 1.293,
+     "far": 0.253,
+     "pod": 0.917,
+     "season": -0.024,
+     "southBias": -0.398
+    }
+   }
+  },
+  "C": {
+   "2023/24": {
+    "raw": {
+     "within": 0.533,
+     "mae": 2.393,
+     "far": 0.356,
+     "pod": 0.962,
+     "season": 0.148,
+     "southBias": -0.458
+    },
+    "cand": {
+     "within": 0.494,
+     "mae": 2.209,
+     "far": 0.277,
+     "pod": 0.916,
+     "season": 0.032,
+     "southBias": -0.405
+    }
+   },
+   "2024/25": {
+    "raw": {
+     "within": 0.561,
+     "mae": 1.414,
+     "far": 0.374,
+     "pod": 0.959,
+     "season": 0.241,
+     "southBias": -0.378
+    },
+    "cand": {
+     "within": 0.541,
+     "mae": 1.281,
+     "far": 0.27,
+     "pod": 0.908,
+     "season": 0.125,
+     "southBias": -0.257
+    }
+   },
+   "2025/26": {
+    "raw": {
+     "within": 0.537,
+     "mae": 1.392,
+     "far": 0.352,
+     "pod": 0.957,
+     "season": 0.096,
+     "southBias": -0.472
+    },
+    "cand": {
+     "within": 0.542,
+     "mae": 1.425,
+     "far": 0.229,
+     "pod": 0.893,
+     "season": 0.211,
+     "southBias": -0.29
+    }
+   }
+  }
+ },
+ "conditional": {
+  "raw": [
+   {
+    "bin": "0.96-2",
+    "n": 2240,
+    "meanFc": 1.432,
+    "meanObs": 0.589,
+    "ratio": 0.411,
+    "snowDay": 0.262
+   },
+   {
+    "bin": "2-5",
+    "n": 2991,
+    "meanFc": 3.279,
+    "meanObs": 2.428,
+    "ratio": 0.74,
+    "snowDay": 0.583
+   },
+   {
+    "bin": "5-10",
+    "n": 1920,
+    "meanFc": 7.082,
+    "meanObs": 6.685,
+    "ratio": 0.944,
+    "snowDay": 0.855
+   },
+   {
+    "bin": "10-20",
+    "n": 1334,
+    "meanFc": 13.883,
+    "meanObs": 13.65,
+    "ratio": 0.983,
+    "snowDay": 0.941
+   },
+   {
+    "bin": "20-",
+    "n": 613,
+    "meanFc": 29.302,
+    "meanObs": 27.731,
+    "ratio": 0.946,
+    "snowDay": 0.98
+   },
+   {
+    "bin": "dry <0.96",
+    "n": 16695,
+    "snowDay": 0.015
+   }
+  ],
+  "A": [
+   {
+    "bin": "0.96-2",
+    "n": 1076,
+    "meanFc": 1.536,
+    "meanObs": 0.871,
+    "ratio": 0.567,
+    "snowDay": 0.373
+   },
+   {
+    "bin": "2-5",
+    "n": 2763,
+    "meanFc": 3.334,
+    "meanObs": 2.59,
+    "ratio": 0.777,
+    "snowDay": 0.62
+   },
+   {
+    "bin": "5-10",
+    "n": 1912,
+    "meanFc": 7.083,
+    "meanObs": 6.713,
+    "ratio": 0.948,
+    "snowDay": 0.858
+   },
+   {
+    "bin": "10-20",
+    "n": 1332,
+    "meanFc": 13.887,
+    "meanObs": 13.67,
+    "ratio": 0.984,
+    "snowDay": 0.942
+   },
+   {
+    "bin": "20-",
+    "n": 613,
+    "meanFc": 29.302,
+    "meanObs": 27.731,
+    "ratio": 0.946,
+    "snowDay": 0.98
+   },
+   {
+    "bin": "dry <0.96",
+    "n": 18097,
+    "snowDay": 0.026
+   }
+  ],
+  "B": [
+   {
+    "bin": "0.96-2",
+    "n": 1266,
+    "meanFc": 1.489,
+    "meanObs": 1.016,
+    "ratio": 0.682,
+    "snowDay": 0.404
+   },
+   {
+    "bin": "2-5",
+    "n": 2683,
+    "meanFc": 3.293,
+    "meanObs": 2.789,
+    "ratio": 0.847,
+    "snowDay": 0.637
+   },
+   {
+    "bin": "5-10",
+    "n": 1935,
+    "meanFc": 7.059,
+    "meanObs": 7.11,
+    "ratio": 1.007,
+    "snowDay": 0.874
+   },
+   {
+    "bin": "10-20",
+    "n": 1249,
+    "meanFc": 13.892,
+    "meanObs": 15.296,
+    "ratio": 1.101,
+    "snowDay": 0.965
+   },
+   {
+    "bin": "20-",
+    "n": 467,
+    "meanFc": 28.904,
+    "meanObs": 30.945,
+    "ratio": 1.071,
+    "snowDay": 0.994
+   },
+   {
+    "bin": "dry <0.96",
+    "n": 18193,
+    "snowDay": 0.027
+   }
+  ],
+  "C": [
+   {
+    "bin": "0.96-2",
+    "n": 1136,
+    "meanFc": 1.463,
+    "meanObs": 1.011,
+    "ratio": 0.691,
+    "snowDay": 0.398
+   },
+   {
+    "bin": "2-5",
+    "n": 2211,
+    "meanFc": 3.328,
+    "meanObs": 2.702,
+    "ratio": 0.812,
+    "snowDay": 0.635
+   },
+   {
+    "bin": "5-10",
+    "n": 1827,
+    "meanFc": 7.099,
+    "meanObs": 6.119,
+    "ratio": 0.862,
+    "snowDay": 0.846
+   },
+   {
+    "bin": "10-20",
+    "n": 1410,
+    "meanFc": 13.997,
+    "meanObs": 12.651,
+    "ratio": 0.904,
+    "snowDay": 0.955
+   },
+   {
+    "bin": "20-",
+    "n": 740,
+    "meanFc": 30.283,
+    "meanObs": 26.625,
+    "ratio": 0.879,
+    "snowDay": 0.993
+   },
+   {
+    "bin": "dry <0.96",
+    "n": 18469,
+    "snowDay": 0.032
+   }
+  ]
+ },
+ "raw": {
+  "all": {
+   "readings": 25793,
+   "sites": 97,
+   "events": 1358,
+   "rho": 106.024,
+   "within": 0.548,
+   "medianRatio": 0.795,
+   "eventBias": -0.239,
+   "mae": 1.518,
+   "maeEvents": 8.615,
+   "pod": 0.959,
+   "far": 0.359,
+   "season": 0.153,
+   "southEvents": 61,
+   "southBias": -0.472
+  },
+  "ge2000": {
+   "readings": 3618,
+   "sites": 12,
+   "events": 198,
+   "rho": 124.805,
+   "within": 0.48,
+   "medianRatio": 0.722,
+   "eventBias": -0.305,
+   "mae": 2.039,
+   "maeEvents": 10.995,
+   "pod": 0.952,
+   "far": 0.324,
+   "season": -0.023,
+   "southEvents": 0,
+   "southBias": null
+  },
+  "north": {
+   "readings": 9354,
+   "sites": 32,
+   "events": 555,
+   "rho": 106.023,
+   "within": 0.605,
+   "medianRatio": 0.873,
+   "eventBias": -0.182,
+   "mae": 1.565,
+   "maeEvents": 7.897,
+   "pod": 0.965,
+   "far": 0.336,
+   "season": 0.213,
+   "southEvents": 0,
+   "southBias": null
+  },
+  "inner": {
+   "readings": 14267,
+   "sites": 55,
+   "events": 742,
+   "rho": 104.444,
+   "within": 0.524,
+   "medianRatio": 0.764,
+   "eventBias": -0.26,
+   "mae": 1.468,
+   "maeEvents": 8.724,
+   "pod": 0.952,
+   "far": 0.363,
+   "season": 0.132,
+   "southEvents": 0,
+   "southBias": null
+  },
+  "south": {
+   "readings": 2172,
+   "sites": 10,
+   "events": 61,
+   "rho": 128.122,
+   "within": 0.311,
+   "medianRatio": 0.549,
+   "eventBias": -0.472,
+   "mae": 1.786,
+   "maeEvents": 13.829,
+   "pod": 0.991,
+   "far": 0.42,
+   "season": -0.069,
+   "southEvents": 61,
+   "southBias": -0.472
+  },
+  "heldBackSites": {
+   "readings": 12473,
+   "sites": 23,
+   "events": 654,
+   "rho": 108.15,
+   "within": 0.57,
+   "medianRatio": 0.782,
+   "eventBias": -0.243,
+   "mae": 1.65,
+   "maeEvents": 8.215,
+   "pod": 0.957,
+   "far": 0.356,
+   "season": 0.185,
+   "southEvents": 0,
+   "southBias": null
+  },
+  "winter2526NotHeld": {
+   "readings": 13320,
+   "sites": 74,
+   "events": 704,
+   "rho": 104.061,
+   "within": 0.527,
+   "medianRatio": 0.823,
+   "eventBias": -0.234,
+   "mae": 1.393,
+   "maeEvents": 8.986,
+   "pod": 0.962,
+   "far": 0.363,
+   "season": 0.117,
+   "southEvents": 61,
+   "southBias": -0.472
+  }
+ },
+ "engineCandidate": "B"
+}

@@ -22,8 +22,8 @@ import { parseRzcOffMain, warmHdf5Worker } from './hdf5OffMain';
 import { shareInFlight } from './shareInFlight';
 // RD3 (audit/radar-datenrepo.md §14): fertiger Frame vom Daten-Repo-CDN
 import { radarCdnEnabled, radarCdnUsable, radarImgEnabled, noteRadarCdnFailure, radarCdnDeadline } from './radolanRuns';
-import { rzcImgDir, parseRzcImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarRawUrl, pooledAll } from './radarImg';
-import { loadRadarGrayPngOffMain, loadRadarGrayAlphaPngOffMain, RADAR_PAST_CONCURRENCY } from './radolan';   // Phase PF (M4)
+import { rzcImgDir, parseRzcImgMeta, radarImgStamp, radarImgStampToMs, fetchImgRes, RadarImg404, radarFreshUrl, pooledAll } from './radarImg';
+import { decodeRadarPng, radarDecodeRank, RADAR_PAST_CONCURRENCY, type RadarDecodeRank } from './radolan';   // Phase PF (M4)
 import { radarDualFlagFrom } from '../scalar/radarHd';
 
 const STAC_ITEM = (day: string) =>
@@ -90,23 +90,23 @@ export function _resetRzcMemo(): void { _rzcMemo.clear(); _rzcH5Last = null; }
  * One mirrored rzc slot → frame. HD-3: mit `?hdv2=1` das Dual-PNG (beide Ebenen in einem Abruf); fehlt es (404), `frame.png`
  * wie bisher. Phase PF (M4): decoded off-main. Shared by the live reader and the look-back sequence (V-RA-3).
  */
-async function readRzcSlotFrame(dir: string, stamp: string, meta: NonNullable<ReturnType<typeof parseRzcImgMeta>>, signal: AbortSignal, priority?: RequestPriority): Promise<RadarFrame> {
+async function readRzcSlotFrame(dir: string, stamp: string, meta: NonNullable<ReturnType<typeof parseRzcImgMeta>>, signal: AbortSignal, priority?: RequestPriority, rank: RadarDecodeRank = radarDecodeRank('now', priority)): Promise<RadarFrame> {
   const memo = rzcMemoGet(stamp);
   if (memo) return memo;
-  const frame = await readRzcSlotFrameFresh(dir, stamp, meta, signal, priority);
+  const frame = await readRzcSlotFrameFresh(dir, stamp, meta, signal, priority, rank);
   rzcMemoPut(stamp, frame);
   return frame;
 }
-async function readRzcSlotFrameFresh(dir: string, stamp: string, meta: NonNullable<ReturnType<typeof parseRzcImgMeta>>, signal: AbortSignal, priority?: RequestPriority): Promise<RadarFrame> {
+async function readRzcSlotFrameFresh(dir: string, stamp: string, meta: NonNullable<ReturnType<typeof parseRzcImgMeta>>, signal: AbortSignal, priority?: RequestPriority, rank: RadarDecodeRank = radarDecodeRank('now', priority)): Promise<RadarFrame> {
   let values: Uint8Array | null = null, values2: Uint8Array | undefined;
   const g = radarDualFlagFrom() && meta.dual ? meta.dual.frames[0]?.file : null;
   if (g) {
     try {
-      const d = await loadRadarGrayAlphaPngOffMain(await fetchImgRes(`${dir}/${g}`, signal, priority), meta.width, meta.height);
+      const d = await decodeRadarPng(await (await fetchImgRes(`${dir}/${g}`, signal, priority)).arrayBuffer(), true, meta.width, meta.height, rank);
       values = d.values; values2 = d.values2;
     } catch (err) { if (!(err instanceof RadarImg404)) throw err; }
   }
-  if (!values) values = await loadRadarGrayPngOffMain(await fetchImgRes(`${dir}/frame.png`, signal, priority), meta.width, meta.height);
+  if (!values) values = (await decodeRadarPng(await (await fetchImgRes(`${dir}/frame.png`, signal, priority)).arrayBuffer(), false, meta.width, meta.height, rank)).values;
   return {
     values, ...(values2 ? { values2 } : {}), width: meta.width, height: meta.height, corners: meta.corners as QuadCorners,
     validAt: meta.validAtMs != null ? new Date(meta.validAtMs) : new Date(radarImgStampToMs(stamp)),
@@ -136,7 +136,7 @@ export async function fetchRzcAnalysisSequence(count: number, signal?: AbortSign
       const meta = parseRzcImgMeta(await (await fetchImgRes(`${dir}/meta.json`, dl.signal)).json());
       if (!meta || meta.stamp !== stamp) return null;
       dl.touch();
-      return await readRzcSlotFrame(dir, stamp, meta, dl.signal);
+      return await readRzcSlotFrame(dir, stamp, meta, dl.signal, undefined, radarDecodeRank('past'));
     } catch (err) {
       if (signal?.aborted) throw err;
       if (err instanceof RadarImg404) return null;
@@ -186,7 +186,8 @@ async function loadRzcMirrorSlot(stamp: string, priority: RequestPriority | unde
   const memo = rzcMemoGet(stamp);
   if (memo) { say(', aus dem Sitzungsspeicher'); return memo; }
   const gated = now - radarImgStampToMs(stamp) >= RZC_IMG_GATE_MS;
-  const dir = gated ? rzcImgDir(stamp) : radarRawUrl(rzcImgDir(stamp));
+  // Phase R2: a young stamp reads the same R2 path (`radarFreshUrl`); `meta.json` first, a too-early 404 is held 30 s.
+  const dir = gated ? rzcImgDir(stamp) : radarFreshUrl(rzcImgDir(stamp));
   if (!dir) return null;
   const dl = radarCdnDeadline(undefined);
   try {
@@ -194,7 +195,7 @@ async function loadRzcMirrorSlot(stamp: string, priority: RequestPriority | unde
     if (!meta || meta.stamp !== stamp) return null;
     dl.touch();
     const frame = await readRzcSlotFrame(dir, stamp, meta, dl.signal, priority);
-    say(gated ? '' : ', frischer Slot über raw');
+    say(gated ? '' : ', frischer Slot');
     return frame;
   } catch (err) {
     if (gated && !(err instanceof RadarImg404)) noteRadarCdnFailure();

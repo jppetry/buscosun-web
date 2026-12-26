@@ -4,7 +4,8 @@
  *
  * Coordinates: `px, py` in texel units (texel ij covers [i, i+1) × [j, j+1), centre i + ½). Values are bytes / 255 as the
  * LUMINANCE texture returns them; CLAMP_TO_EDGE at the grid border. Returns the value `t` the shader colours, or 0 where the
- * shader discards (the old path discards `t < 0.002`, the edge rule discards a dry decision).
+ * shader discards (the old path discards `t < 0.002`, the edge rule discards a dry decision). `round` on screen fades its alpha
+ * over one device pixel around `ind` = 0.5 (`u_aa`); the replica gives the contour at half cover.
  */
 export const WET = 0.5 / 255;
 export const DISCARD_BELOW = 0.002;

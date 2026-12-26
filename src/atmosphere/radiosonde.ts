@@ -8,8 +8,10 @@
  */
 import { RS_INDEX_PATH, type RsIndex, type RsIndexEntry, type RsSoundingFile, type RsWindSource } from './rsContract';
 import { fetchTileBytes } from './atmoSounding';
+import { DATA_BASE } from '../sources/dataBase.ts';
 
-const DATA_RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
+/** Phase R2: the index from R2 (fixed path, `max-age=30`). */
+const DATA_RAW = DATA_BASE;
 const INDEX_TTL_MS = 5 * 60_000;
 
 /** Farthest station still offered for a point (km) and for a section line (km beside the line). */

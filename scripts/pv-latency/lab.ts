@@ -332,7 +332,7 @@ async function terrain2(lat: number, lon: number) {
 }
 
 /**
- * Verbindungen wärmen, ohne eine Messdatei zu berühren: DNS + TLS zu jsDelivr und S3 kosten
+ * Verbindungen wärmen, ohne eine Messdatei zu berühren: DNS + TLS zum Datenspeicher (R2) und S3 kosten
  * beim ERSTEN Abruf eines Browser-Prozesses 1–2,5 s (München-Lauf 16.09.: index.json HIT mit
  * 2,4 s TTFB, S3-Kacheln 2,8 s). Das ist Maschine, nicht Leseweg — der Harnisch ruft es einmal
  * je Profil in einem eigenen Kontext auf, bevor er misst.
@@ -340,7 +340,7 @@ async function terrain2(lat: number, lon: number) {
 async function prime() {
   const T0 = now();
   await Promise.allSettled([
-    fetch('https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/point/sources.json', { cache: 'no-store' }),
+    fetch('https://cdn.buscosun-data.com/point/sources.json', { cache: 'no-store' }),
     fetch('https://s3.amazonaws.com/elevation-tiles-prod/terrarium/4/8/5.png', { cache: 'no-store' }),
   ]);
   return { total: now() - T0 };

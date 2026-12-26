@@ -13,6 +13,7 @@
  * alte Worker findet nichts und geht ans Netz, der neue (`LIVE_RE` prüft
  * `pathname`) bleibt network-first. Identitätsschlüssel bleibt der Pfad.
  */
+import { DATA_BASE } from './dataBase.ts';
 
 /** Kurzer In-Memory-Takt der Manifeste (Sitzungs-Cache in `gribManifest`,
  *  Stempel hier, Frühstart-Frist unten): EINE Zahl für alle drei. */
@@ -106,10 +107,13 @@ export function takeWarmManifest(path: string, nowMs: number = Date.now()): Prom
 // Router-Chunk), `repackSource` reicht sie nur durch — wie den Schalter oben.
 // ---------------------------------------------------------------------------
 
-/** Spiegel von `CDN_BASE` in `scripts/lib/repackManifest.mjs` — `verify:repack` prüft die Gleichheit. */
-export const DATA_CDN_BASE = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data';
-/** Spiegel von `INDEX_CDN_URL` dort. Branch-Ref, vom Publisher nach jedem Push gepurgt. */
-export const DATA_INDEX_CDN_URL = `${DATA_CDN_BASE}@main/index.json`;
+/**
+ * Basis der Repack-Dateien. Phase R2 (`audit/data-r2.md`): R2 unter festem Pfad, aus `dataBase.ts` — kein `@main`, kein
+ * Commit. Der Producer-Spiegel `CDN_BASE` in `scripts/lib/repackManifest.mjs` beschreibt weiter den Publisher der alten Linie.
+ */
+export const DATA_CDN_BASE = DATA_BASE;
+/** Der Repack-Index unter festem Pfad (`max-age=30`). */
+export const DATA_INDEX_CDN_URL = `${DATA_CDN_BASE}/index.json`;
 
 let warmIndex: Warm | null = null;
 

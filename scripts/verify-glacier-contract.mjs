@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as C from '../src/glacier/glacierContract.ts';
+import { DATA_BASE, DATA_BASE_GLACIER_STATIC } from './lib/dataBase.mjs';
 import { glacierFlagFrom, GLACIER_LIVE, glacier3dFrom } from '../src/glacier/glacierFlag.ts';
 import { parseGlacierUrl, buildGlacierUrl, GLACIER_DEFAULT_STATE, glacierSegmentOf, glacierIdOfSegment } from '../src/glacier/glacierState.ts';
 
@@ -23,10 +24,12 @@ const rows = Object.values(FX.catalogRows);
 const catalog = (glaciers = rows) => ({ schema: 1, kind: 'glacier/catalog', build: '20261011-1', builtAt: '2026-10-11T12:00:00Z', glaciers: clone(glaciers) });
 
 // --- P: paths ---------------------------------------------------------------------------------------------------
-add('P1 Pfade versioniert unter glacier/v1 im Daten-Repo jppetry/buscosun-data: die laufend aufgefrischten Linien auf `main`, die schweren statischen Builds auf dem Zweig `glacier`, das Tagesarchiv in jppetry/buscosun-archiv',
+// Phase R2 (audit/data-r2.md): the browser reads R2 (`DATA_BASE`) under a plain path; the two branches of the old line share ONE key
+// space there, so live lines and static builds have the same base. Repo name and refs stay (producers and the archive use them).
+add('P1 Pfade versioniert unter glacier/v1; Lesebasis = Datenbasis (R2, ein Schlüsselraum für `main` und `glacier`), Repo/Zweige der Producer unverändert, das Tagesarchiv in jppetry/buscosun-archiv',
   C.GLACIER_VERSION === 'v1' && C.GLACIER_REPO === 'jppetry/buscosun-data' && C.GLACIER_REPO_DIR === 'glacier/v1' && C.GLACIER_REF_LIVE === 'main' && C.GLACIER_REF_STATIC === 'glacier'
-  && C.GLACIER_CDN_BASE === 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/glacier/v1' && C.GLACIER_RAW_BASE === 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/glacier/v1'
-  && C.GLACIER_STATIC_CDN_BASE === 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@glacier/glacier/v1' && C.GLACIER_STATIC_RAW_BASE === 'https://raw.githubusercontent.com/jppetry/buscosun-data/glacier/glacier/v1'
+  && C.GLACIER_CDN_BASE === `${DATA_BASE}/glacier/v1` && C.GLACIER_RAW_BASE === C.GLACIER_CDN_BASE
+  && C.GLACIER_STATIC_CDN_BASE === `${DATA_BASE_GLACIER_STATIC}/glacier/v1` && C.GLACIER_STATIC_RAW_BASE === C.GLACIER_STATIC_CDN_BASE
   && C.GLACIER_ARCHIVE_REPO === 'jppetry/buscosun-archiv', C.GLACIER_CDN_BASE);
 add('P2 Static-Pfade unveränderlich je Build',
   C.glacierStaticPath('20261011-1', C.GLACIER_CATALOG_FILE) === 'static/20261011-1/catalog.json' && C.glacierOutlineFile('ch-b', 2) === 'outline/ch-b-L2.json' && C.glacierEpochFile('at-oetztaler-alpen', 2015) === 'outline/at-oetztaler-alpen-e2015.json'

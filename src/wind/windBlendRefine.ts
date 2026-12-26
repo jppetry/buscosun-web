@@ -14,8 +14,8 @@
  * Diese Funktion blendet direkt in Float-Genauigkeit und packt einmalig.
  */
 
-import { refineNormalizedUV } from './windRefine';
-import { packRgbaFloats, type DataTextureFormat, type PackedTexture } from './glUtil';
+import { packRefined, refineNormalizedUV } from './windRefine';
+import { type DataTextureFormat, type PackedTexture } from './glUtil';
 
 export interface FrameNorm {
   uMin: number; uMax: number; vMin: number; vMax: number;
@@ -77,7 +77,7 @@ function blendNormalizedUV(input: BlendRefineInput): { px: Uint8ClampedArray; wi
 export function blendAndRefine(input: BlendRefineInput): BlendRefineOutput {
   const blended = blendNormalizedUV(input);
   const refined = refineNormalizedUV(blended.px, blended.width, blended.height, input.upsample);
-  const packed = packRgbaFloats(refined.rgba, input.kind);
+  const packed = packRefined(refined, input.kind);
   return {
     packed, width: refined.width, height: refined.height,
     uMin: blended.uMin, uMax: blended.uMax, vMin: blended.vMin, vMax: blended.vMax,

@@ -273,8 +273,13 @@ add('P2 zweite Linie (sat) auf `main`: index.json trägt BEIDE Zeiger (static un
   add('W1 die vier Vorlagen im Daten-Repo teilen die Concurrency-Gruppe `glacier-publish` ohne Abbruch laufender Läufe; der Archiv-Workflow hat seine eigene', ok((y) => /concurrency:\s*\n\s*group: glacier-publish\s*\n\s*cancel-in-progress: false/.test(y)) && /group: glacier-archiv\s*\n\s*cancel-in-progress: false/.test(yml.archiv));
   add('W2 Producer-Wächter: Standard `feat/gletscher` über die Repo-Variable GLACIER_PRODUCER_REF, `git ls-remote --exit-code --heads`, „producer not on <ref> yet“ und Ende grün (exit 0), Zweig ohne Rebase geklont — in allen fünf',
     [...names, 'archiv'].every((n) => { const y = yml[n]; return /GLACIER_PRODUCER_REF: \$\{\{ vars\.GLACIER_PRODUCER_REF \|\| 'feat\/gletscher' \}\}/.test(y) && /git ls-remote --exit-code --heads https:\/\/github\.com\/jppetry\/buscosun-web\.git "\$REF"/.test(y) && /producer not on \$REF yet/.test(y) && /ready=0" >> "\$GITHUB_OUTPUT"; exit 0/.test(y) && /--branch "\$REF"/.test(y); }));
-  add('W3 keine Zugangsdaten: kein `secrets.` und keine Tokens in den Vorlagen; Schreibrecht nur bei den Linien, die veröffentlichen (sat, melt, feed, archiv), static liest nur',
-    [...names, 'archiv'].every((n) => !/secrets\./.test(yml[n]) && !/token/i.test(yml[n])) && /permissions:\s*\n\s*contents: read/.test(yml.static) && ['sat', 'melt', 'feed', 'archiv'].every((n) => /permissions:\s*\n\s*contents: write/.test(yml[n])));
+  // Phase RP (audit/repo-privat.md): the archive workflow reads the private buscosun-web with `secrets.WEB_READ_TOKEN`
+  // and R2 with a read-only key (`secrets.R2_*`); those lines are taken out before the ban. The data-repo templates
+  // (old line, being retired) stay without any secret.
+  const archivOnly = (y) => y.replace(/^.*(WEB_READ_TOKEN|secrets\.R2_[A-Z_]+).*$/gm, '');
+  add('W3 keine Zugangsdaten: kein `secrets.` und keine Tokens in den Vorlagen; das Archiv allein liest mit `WEB_READ_TOKEN` (privates buscosun-web) und einem R2-Leseschlüssel; Schreibrecht nur bei den Linien, die veröffentlichen (sat, melt, feed, archiv), static liest nur',
+    names.every((n) => !/secrets\./.test(yml[n]) && !/token/i.test(yml[n]))
+    && /WEB_READ_TOKEN: \$\{\{ secrets\.WEB_READ_TOKEN \}\}/.test(yml.archiv) && !/secrets\./.test(archivOnly(yml.archiv)) && !/token/i.test(archivOnly(yml.archiv)) && /permissions:\s*\n\s*contents: read/.test(yml.static) && ['sat', 'melt', 'feed', 'archiv'].every((n) => /permissions:\s*\n\s*contents: write/.test(yml[n])));
   add('W4 jede Veröffentlichung läuft über glacier-publish.mjs (nie ein handgeschriebenes git push); sat, melt, feed mit --line, das Archiv mit --archive',
     ![...names, 'archiv'].some((n) => /git push/.test(yml[n])) && /glacier-publish\.mjs --repo=data --line=sat/.test(yml.sat) && /glacier-publish\.mjs --repo=data --line=melt/.test(yml.melt) && /glacier-publish\.mjs --repo=data --line=feed/.test(yml.feed) && /glacier-publish\.mjs --archive --repo=archiv/.test(yml.archiv));
   const cron = (y) => (/- cron: '([^']+)'/.exec(y) ?? [])[1];

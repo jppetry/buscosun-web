@@ -175,7 +175,7 @@ for (const g of GRIDS) {
   add('E3 RainLayer: Catmull-Rom 16 taps clamped to the inner 2×2 (lo/hi)', /return clamp\(s, lo, hi\);/.test(rain) && /i >= 1 && i <= 2 && j >= 1 && j <= 2/.test(rain));
   const mv = readFileSync(new URL('../src/MapView.tsx', import.meta.url), 'utf8');
   add('E4 MapView: HD layers exist only with the switch; composite layer hidden only with the switch', /hd\.on \? \[/.test(mv) && /modelSourceRef\.current\.radar && !hdRef\.current\.on/.test(mv));
-  add('E5 MapView: the composite is still built and uploaded with HD on (named fallback)', /if \(hd\.on\) syncHd\(pickCompositeFrames\(forecastHour/.test(mv));
+  add('E5 MapView: with HD the native layers get the composite pick, the composite itself is built and uploaded only without HD (`?hd=0`)', /if \(hd\.on\) \{\s*const pw = pickCompositeFrames\(forecastHour[^\n]*\n\s*syncHd\(pw\);/.test(mv) && /\} else \{\s*const frame = \(compositorRef\.current \?\?= new PrecipCompositor\(\)\)\.build\(forecastHour/.test(mv));
   const legacy = readFileSync(new URL('../src/radar/RadarMap.tsx', import.meta.url), 'utf8');
   add('E6 the old radar map (`?rr=legacy`) does not know HD', !/radarHd|RADAR_HD/.test(legacy));
   const worker = readFileSync(new URL('../src/scalar/precipIndexWorker.ts', import.meta.url), 'utf8');

@@ -13,13 +13,15 @@
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fusion-release.mjs [--live]
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { dataUrl } from './lib/dataBase.mjs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   FUSION_RELEASES, FUSION_BASE, FUSION_BASE_PUBLIC_LABEL, FUSION_BASE_OPTIONS, FUSION_CURRENT, FUSION_NAME, FUSION_BRAND, FUSION_STAGE_NOTE_PREFIX,
   fusionName, fusionStage, fusionStageIo, fusionStageNote, fusionVersionOfNotes, fusionVersionOfEngine, fusionProductBehind, FUSION_PARTS,
 } from '../src/pointForecast/fusion/fusionRelease.ts';
-import { ROAD_FC_RAW_BASE, ROAD_FC_INDEX_PATH, ROAD_FC_SOURCE_TEXT, roadFcSourceText } from '../src/road/roadFc.ts';
+import { ROAD_FC_RAW_BASE } from '../src/road/roadBases.ts';
+import { ROAD_FC_INDEX_PATH, ROAD_FC_SOURCE_TEXT, roadFcSourceText } from '../src/road/roadFc.ts';
 import { roadFcEngineName, roadFcUiNote } from '../src/road/roadFcView.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -319,9 +321,9 @@ if (LIVE) {
     info(`road/fc Lauf ${idx.runs?.[0]?.run ?? '—'}: ${v == null ? 'Stand unbekannt' : fusionName(v)} — ${fusionProductBehind(e) ? `zieht beim nächsten Lauf auf ${FUSION_NAME} nach (kein Wiederholungs-Schutz)` : 'nachgezogen'}`);
   } catch (err) { info(`road/fc: nicht lesbar (${err.message})`); }
   try {
-    const idx = await get('https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/field/v1/index.json');
+    const idx = await get(dataUrl('point/field/v1/index.json'));
     for (const [tier, l] of Object.entries(idx.latestByTier ?? {})) {
-      const man = await get(`https://raw.githubusercontent.com/jppetry/buscosun-data/main/point/field/v1/${l.run}/${tier}/manifest.json`).catch(() => null);
+      const man = await get(dataUrl(`point/field/v1/${l.run}/${tier}/manifest.json`)).catch(() => null);
       const v = man?.chain?.options?.fusion;
       info(`point/field ${tier} Lauf ${l.run}: ${typeof v === 'number' ? fusionName(v) : 'Stand nicht im Manifest (vor dem Register gebaut)'} — ${v === FUSION_CURRENT ? 'nachgezogen' : 'zieht mit dem nächsten Punkt-Cron nach'}`);
     }

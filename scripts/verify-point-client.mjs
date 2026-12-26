@@ -33,6 +33,10 @@ import {
 import { sampleNowcastFrame, stampMs } from '../src/point/nowcastSample.ts';
 import { memoryStore, httpStore, POINT_CDN_BASE } from '../src/point/client/store.ts';
 import { readCubePoint, stepNearest, distanceKm, manifestStore, loadRunManifestFrom } from '../src/point/client/cubePoint.ts';
+// Phase R2 (audit/data-r2.md): the client reads R2 (`POINT_CDN_BASE`, plain path). The mechanics of the old line — pinning a
+// jsDelivr `@main` base to the index commit (V-FI-1) and the raw.githubusercontent fallback (V-FI-5) — stay in the code for such a
+// base and are tested on it explicitly; the R2 behaviour (no pin, no second way) is checked next to them.
+const JSD = 'https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main';
 import { nearestStations, readStationPoint } from '../src/point/client/stationPoint.ts';
 import { planPointSources, SELECTION } from '../src/point/client/resolve.ts';
 import { readHmodelPoint, loadHmodelManifest } from '../src/point/client/staticPoint.ts';
@@ -194,7 +198,7 @@ let cubeIndex;
       const b = cubeFiles.get(path);
       return b ? new Response(b, { status: 200 }) : new Response('', { status: 404 });
     };
-    const store = httpStore({ base: POINT_CDN_BASE, fetchImpl: mkFetch() });
+    const store = httpStore({ base: JSD, fetchImpl: mkFetch() });
     const pinned = manifestStore(store, cubeIndex);
     add('(3) V-FI-1: `manifestStore` pinnt eine jsDelivr-`@main`-Basis an den Index-Commit und zaehlt in DENSELBEN stats',
       pinned.base === `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@${cubeIndex.commit}` && pinned.stats === store.stats);
@@ -209,14 +213,18 @@ let cubeIndex;
     const noCommit = await readCubePoint(store, { ...cubeIndex, commit: null }, 't1', LAT, LON, { onSkip: (r) => reasons.push(r) });
     add('(3) Negativ-Kontrolle V-FI-3: ohne Commit kommt `@main`, die Stufe fehlt, und der Leser SAGT es (kein stilles `null`)',
       noCommit === null && reasons.length === 1 && /veraltet|V-FI-1/.test(reasons[0]) && /kennt die Stufe nicht/.test(reasons[0]), reasons[0]);
-    const s403 = httpStore({ base: POINT_CDN_BASE, fetchImpl: mkFetch({ first403: true }) });
+    const s403 = httpStore({ base: JSD, fetchImpl: mkFetch({ first403: true }) });
     const hits0 = { ...hits }; hits.pinned = 0; hits.main = 0; hits.firstPinned403 = 0;
     const retried = await readCubePoint(s403, cubeIndex, 't1', LAT, LON);
     add('(3) V-PD-46: ein 403 auf die ERSTE gepinnte Anfrage wird EINMAL wiederholt, dann traegt der Commit',
       retried?.manifestFrom === 'pinned' && hits.firstPinned403 === 1 && hits.pinned === 2 && hits.main === 0, JSON.stringify({ before: hits0, after: hits }));
-    const fromMain = await loadRunManifestFrom(httpStore({ base: POINT_CDN_BASE, fetchImpl: async () => new Response(enc(manifest), { status: 200 }) }), `point/${RUN}/run.json`, { commit: null });
+    const fromMain = await loadRunManifestFrom(httpStore({ base: JSD, fetchImpl: async () => new Response(enc(manifest), { status: 200 }) }), `point/${RUN}/run.json`, { commit: null });
     add('(3) V-FI-1: `loadRunManifestFrom` nennt die Herkunft — `main`, wenn nichts gepinnt werden konnte',
       fromMain.from === 'main' && fromMain.manifest?.run === RUN);
+    const r2 = httpStore({ base: POINT_CDN_BASE, fetchImpl: async () => new Response(enc(manifest), { status: 200 }) });
+    const fromR2 = await loadRunManifestFrom(r2, `point/${RUN}/run.json`, cubeIndex);
+    add('(3) R2: die Basis wird nicht gepinnt (kein Commit-Pfad), das Manifest kommt vom festen Pfad und heisst `plain` (nicht „@main, veraltet")',
+      !POINT_CDN_BASE.includes('jsdelivr') && manifestStore(r2, cubeIndex) === r2 && fromR2.from === 'plain' && fromR2.manifest?.run === RUN, `${POINT_CDN_BASE} · ${fromR2.from}`);
     add('(3) V-FI-1: ein vom Aufrufer uebergebenes Manifest wird als `caller` ausgewiesen',
       (await readCubePoint(memoryStore(cubeFiles), cubeIndex, 't1', LAT, LON, { manifest }))?.manifestFrom === 'caller');
   }
@@ -905,7 +913,7 @@ let stationManifest;
       threw403 && k3 === 1 && forbidden.stats.retries === 0);
     // Ausweichweg: das CDN sagt 403 fuer den Chunk, der Ausweichweg hat ihn — byte-gleich, gezaehlt.
     const { fallbackStore, withRawFallback, rawBaseOf, POINT_RAW_BASE: RAW } = await import('../src/point/client/store.ts');
-    const prim = httpStore({ base: POINT_CDN_BASE, retryDelayMs: 1, fetchImpl: async (url) => {
+    const prim = httpStore({ base: JSD, retryDelayMs: 1, fetchImpl: async (url) => {
       const p = String(url).replace(/^.*@main\//, '');
       if (p === chunkP) return new Response('', { status: 403 });
       const bb = all.get(p);
@@ -918,12 +926,15 @@ let stationManifest;
       !!got && got.length === cubeFiles.get(chunkP).length && got.every((v, i) => v === cubeFiles.get(chunkP)[i]) && prim.stats.fallbacks === 1 && fbNotes[0] === chunkP
       && (await fb.bytes('point/2026091609/t1/00_00.bin')) === null && prim.stats.fallbacks === 1);
     add('(10) V-FI-5: `withRawFallback` gilt nur fuer eine jsDelivr-@main-Basis (raw.githubusercontent), jede andere bleibt, wie sie ist',
-      rawBaseOf(POINT_CDN_BASE) === RAW && rawBaseOf('https://example.org/x') === null && rawBaseOf(`${POINT_CDN_BASE.replace('@main', '')}@${'b'.repeat(40)}`) === null
-      && withRawFallback(memoryStore(all)) !== null && withRawFallback(prim).base === POINT_CDN_BASE);
+      rawBaseOf(JSD) === 'https://raw.githubusercontent.com/jppetry/buscosun-data/main' && rawBaseOf('https://example.org/x') === null && rawBaseOf(`${JSD.replace('@main', '')}@${'b'.repeat(40)}`) === null
+      && withRawFallback(memoryStore(all)) !== null && withRawFallback(prim).base === JSD);
+    const r2s = httpStore({ base: POINT_CDN_BASE, fetchImpl: async () => new Response('', { status: 404 }) });
+    add('(10) R2: kein Ausweichweg — `rawBaseOf` der R2-Basis ist null, `withRawFallback` gibt den Store unverändert zurück, POINT_RAW_BASE = POINT_CDN_BASE',
+      rawBaseOf(POINT_CDN_BASE) === null && withRawFallback(r2s) === r2s && RAW === POINT_CDN_BASE, `${POINT_CDN_BASE} · raw ${RAW}`);
     // Hedge: das CDN antwortet erst nach 300 ms — nach 50 ms startet der Ausweichweg und gewinnt; der Verlierer wird abgebrochen.
     const mkSlow = (delayMs) => {
       let aborted = 0;
-      const st = httpStore({ base: POINT_CDN_BASE, retryDelayMs: 1, fetchImpl: (url, init) => new Promise((res, rej) => {
+      const st = httpStore({ base: JSD, retryDelayMs: 1, fetchImpl: (url, init) => new Promise((res, rej) => {
         const t = setTimeout(() => res(new Response(all.get(String(url).replace(/^.*@main\//, '')) ?? '', { status: all.has(String(url).replace(/^.*@main\//, '')) ? 200 : 404 })), delayMs);
         init?.signal?.addEventListener('abort', () => { clearTimeout(t); aborted++; rej(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
       }) });

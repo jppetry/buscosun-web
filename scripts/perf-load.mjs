@@ -3,6 +3,11 @@
  *
  *   node scripts/perf-load.mjs --cur-dist=<dist> [--head-dist=<dist>] [--cert=cert.pem --key=key.pem]
  *        [--n=3] [--profiles=desktop,mobile4g] [--features=karte,brand,see,gletscher,autobahn] [--out=<file.json>] [--dump] [--order=25]
+ *        [--cur-port=5173 --cur-host=localhost] [--head-port=5174]
+ *
+ * Phase R2 (`audit/data-r2.md`): R2 answers CORS only for buscosun.com, www and `http://localhost:5173` — the build that reads R2
+ * is served with `--cur-port=5173 --cur-host=localhost`. Data metrics per load: dataN, dataFirst (end of the first data file),
+ * dataLast (end of the last one), dataTtfb50/95 (headers received, per data request), all from navigation start.
  *
  * Each build is served by `scripts/lib/shellServer.mjs` in its own process, the way Netlify serves it (route shells, cache
  * headers, ETag/304, brotli, HTTP/2 over TLS with `--cert`); chrome-headless-shell over CDP, SwiftShader WebGL. With a self-signed
@@ -55,19 +60,19 @@ function spki(certFile) {
   return createHash('sha256').update(der).digest('base64');
 }
 const servers = [];
-function serve(dist) {
+function serve(dist, port, host) {
   if (!dist) return Promise.resolve(null);
   if (!existsSync(join(dist, 'index.html'))) { console.error(`dist fehlt: ${dist}`); process.exit(2); }
   return new Promise((ok, fail) => {
-    const child = spawn(process.execPath, [join('scripts', 'lib', 'shellServer.mjs'), dist, ...H2], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [join('scripts', 'lib', 'shellServer.mjs'), dist, ...H2, ...(port ? ['--port=' + port] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
     servers.push(child);
     let buf = '';
-    child.stdout.on('data', (d) => { buf += String(d); const m = /READY (\S+)/.exec(buf); if (m) ok(m[1]); });
+    child.stdout.on('data', (d) => { buf += String(d); const m = /READY (\S+)/.exec(buf); if (m) ok(host ? m[1].replace('127.0.0.1', host) : m[1]); });
     child.on('exit', (c) => fail(new Error(`shellServer ${dist} beendet (${c})`)));
   });
 }
-const CUR = await serve(args['cur-dist'] ?? 'dist');
-const HEAD = await serve(args['head-dist']);
+const CUR = await serve(args['cur-dist'] ?? 'dist', args['cur-port'], args['cur-host']);
+const HEAD = await serve(args['head-dist'], args['head-port'], args['head-host']);
 
 // ---- in-page instrumentation --------------------------------------------------------------------------------------------
 const INSTRUMENT = `(() => {
@@ -135,7 +140,7 @@ function classify(url, base) {
   let u; try { u = new URL(url); } catch { return 'other'; }
   if (u.protocol === 'data:' || u.protocol === 'blob:') return 'inline';
   if (u.host === new URL(base).host) return /\/assets\/.*\.js$/.test(u.pathname) ? 'js' : /\/assets\/.*\.css$/.test(u.pathname) ? 'css' : /\/sw\.js$/.test(u.pathname) ? 'sw' : /\.html?$|^\/[^.]*$/.test(u.pathname) ? 'doc' : 'static';
-  if (/buscosun-data|buscosun-archiv|buscosun-worldcover/.test(u.pathname)) return 'data:repo';
+  if (u.host === 'cdn.buscosun-data.com' || /buscosun-data|buscosun-archiv|buscosun-worldcover/.test(u.pathname)) return 'data:repo';
   if (/tile|basemaps|maptiler|openfreemap|carto|stadia|protomaps|terrarium|elevation|arcgisonline|tiles\./.test(u.host + u.pathname)) return 'tiles';
   if (/fonts\.(googleapis|gstatic)/.test(u.host)) return 'fonts';
   return `api:${u.host}`;
@@ -240,12 +245,18 @@ async function load(ctx, consoleMsgs, base, path, prof, wantProfile = false) {
     .map((r) => `${Math.round((r.t0 - t0) * 1000)}…${r.t1 != null ? Math.round((r.t1 - t0) * 1000) : '—'} ${classify(r.url, base)} ${r.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 90)}${r.fromSw ? ' [sw]' : r.fromCache ? ' [disk]' : r.fromMemory ? ' [mem]' : ''}`);
   const firstDraw = s?.firstDraw ?? null;
   const dataT0 = reqs.filter((r) => classify(r.url, base) === 'data:repo').reduce((m, r) => Math.min(m, r.t0), Infinity);
+  // Phase R2: the data of the page — first and last data file done, count, TTFB distribution (data repo only, network only)
+  const dataReqs = reqs.filter((r) => classify(r.url, base) === 'data:repo' && r.method !== 'OPTIONS');
+  const dataEnds = dataReqs.filter((r) => r.t1 != null && !r.failed).map((r) => (r.t1 - t0) * 1000);
+  const dataTtfb = dataReqs.filter((r) => !r.fromCache && !r.fromMemory && !r.fromSw && r.ttfbMs != null).map((r) => r.ttfbMs);
   const profile = wantProfile ? { untilFirstData: await profileTop(ctx, dataT0 * 1e6).catch((e) => String(e)), firstDataMs: Math.round((dataT0 - t0) * 1000) } : undefined;
   return {
     profile,
     quiet: w.quiet, waitedMs: w.ms,
     ttfb: r0(s?.ttfb), fcp: r0(s?.fcp), lcp: r0(s?.lcp), firstDraw: r0(firstDraw), lastReq: r0(lastEnd),
     usable: r0(Math.max(firstDraw ?? 0, lastEnd ?? 0)),
+    dataN: dataReqs.length, dataFirst: dataEnds.length ? r0(Math.min(...dataEnds)) : null, dataLast: dataEnds.length ? r0(Math.max(...dataEnds)) : null,
+    dataTtfb50: q(dataTtfb, 0.5), dataTtfb95: q(dataTtfb, 0.95), dataKb: Math.round(by['data:repo']?.kb ?? 0),
     reqN: reqs.length, wireKb: Math.round(wireKb + swWireKb), swNetN: swFetched.length, swBy, dataSig, swNetKb: Math.round(swWireKb), hanging, swN, diskN, memN, failedN: failed.length, failed: failed.slice(0, 6), by,
     jsKb: by.js?.kb ?? 0, jsN: by.js?.n ?? 0,
     gapsMax: r0(s?.gaps?.max), block: r0(s?.gaps?.block), over50: s?.gaps?.over50 ?? null,
@@ -277,7 +288,7 @@ async function run(base, prof, feat) {
   return out;
 }
 
-const KEYS = ['ttfb', 'fcp', 'lcp', 'firstDraw', 'usable', 'reqN', 'wireKb', 'jsKb', 'block', 'gapsMax', 'inputDelay', 'failedN'];
+const KEYS = ['ttfb', 'fcp', 'lcp', 'firstDraw', 'usable', 'dataN', 'dataFirst', 'dataLast', 'dataTtfb50', 'dataTtfb95', 'dataKb', 'reqN', 'wireKb', 'jsKb', 'block', 'gapsMax', 'inputDelay', 'failedN'];
 const line = (r) => KEYS.map((k) => `${k}=${r?.[k] ?? '—'}`).join(' ') + (r?.quiet === false ? ' NOT-QUIET' : '') + (r ? ` sw=${r.sw} swN=${r.swN} swNet=${r.swNetN}/${r.swNetKb}kB disk=${r.diskN} hang=${r.hanging.length}` : '');
 const results = {};
 for (const pn of PROFILES) {

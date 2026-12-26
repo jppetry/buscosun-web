@@ -96,7 +96,7 @@ import { historyEnabled, loadHistoryIndex, historyToGeoJSON, type HistoryLoad } 
 import type { HistoryIndexEntry, HistoryWindowKind } from './history/historyArtifacts';
 import { anomaliesToGeoJSON } from './anomaly/anomalyLayer';
 import { hiddenSiteCount } from './footprint/fireRegistry';
-import { fetchIconD2Relhum, fetchIconEuRelhum, type IconD2Relhum } from '../sources/iconD2Relhum';
+import { fetchIconEuRelhum, type IconEuRelhum } from '../sources/iconD2Relhum';
 import {
   fetchIconD2Smi, SOIL_MODE_LABEL, SOIL_MODE_FULL_LABEL,
   type IconD2Smi, type SoilDrynessMode,
@@ -262,8 +262,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   const [hotspots, setHotspots] = useState<GeoJSON.FeatureCollection | null>(null);
   const [hotspotFootprints, setHotspotFootprints] = useState<GeoJSON.FeatureCollection | null>(null);
   const [hotspotProvider, setHotspotProvider] = useState<'firms' | 'gwis'>('firms');
-  const [relhum, setRelhum] = useState<IconD2Relhum | null>(null);
-  const relhumRegionRef = useRef<FireRegion>(region);
+  const [relhum, setRelhum] = useState<IconEuRelhum | null>(null);
   /** WT1 — Bodentrockenheit (ICON-D2 smi) der gewählten Tiefe. */
   const [smi, setSmi] = useState<IconD2Smi | null>(null);
   const [burntSeason, setBurntSeason] = useState<BurntRun | null>(null);
@@ -825,17 +824,14 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     [hotspotRows, burntWeek],
   );
 
-  // Feuerwetter-Treiber (ICON-D2 relhum_2m). Lazy und progressiv: `onProgress`
-  // liefert jeden fertigen Schritt, damit der nahe Horizont sofort steht statt
-  // erst nach dem letzten Frame. Der Lauf wird per Verzeichnis-Scan aufgelöst
-  // (kein Warm-Cron) — der erste Abruf dauert daher spürbar länger.
+  // Feuerwetter-Treiber (ICON-EU relhum_2m, DACH und Europa). Lazy und progressiv:
+  // `onProgress` liefert jeden fertigen Schritt, damit der nahe Horizont sofort
+  // steht statt erst nach dem letzten Frame.
   useEffect(() => {
     if (!active.has('fireWeather')) return;
     const ac = new AbortController();
     setLayerLoad('fireWeather', { kind: 'loading' });
-    // Europa: ICON-EU (ganzes Gebiet); DACH bleibt bei ICON-D2 (2,2 km).
-    if (relhumRegionRef.current !== region) { relhumRegionRef.current = region; setRelhum(null); }
-    void (region === 'europe' ? fetchIconEuRelhum : fetchIconD2Relhum)(ac.signal, (partial) => {
+    void fetchIconEuRelhum(ac.signal, (partial) => {
       if (!ac.signal.aborted) setRelhum(partial);
     })
       .then((r) => {
@@ -853,17 +849,12 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
         setLayerLoad('fireWeather', { kind: 'error', message: (e as Error).message });
       });
     return () => ac.abort();
-  }, [active, region, setLayerLoad]);
+  }, [active, setLayerLoad]);
 
   /**
    * WT1 — Bodentrockenheit (ICON-D2 `smi`). Lazy wie alle Layer hier, und
    * zusätzlich **modus-lazy**: ein Tiefenwechsel lädt neu, weil jede Ebene eine
    * eigene Datei ist (Muster Schnee-Layer, `MapView.tsx` installSnow).
-   *
-   * `smi` wird nicht vom Warm-Cron gewärmt, der Lauf kommt also über den
-   * Directory-Scan — der erste Abruf dauert dadurch spürbar länger. Das ist der
-   * Preis dafür, das Warm-Budget nicht anzufassen (Jans Entscheidung 2026-08-14,
-   * dieselbe Lage wie bei `relhum_2m`).
    */
   useEffect(() => {
     if (!active.has('fireSoilDryness')) return;
@@ -897,7 +888,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   }, [active, soilMode, setLayerLoad]);
 
   /**
-   * Zielzeit der ICON-D2-Frames (RH-Treiber, Boden) — EINE Regel für beide:
+   * Zielzeit der Modell-Frames (RH-Treiber, Boden) — EINE Regel für beide:
    * auf der Stundenachse „jetzt + h"; auf der Tagesachse der **Mittag (12 UTC)**
    * des gewählten Tages — 12 UTC ist die Bezugszeit der FWI-Familie, also
    * fachlich der richtige Anker und nicht bloß eine bequeme Mitte. „Jetzt" wird
@@ -3089,6 +3080,8 @@ function LayerStatus(
                 Für aktive Brände gibt es in DE, AT und CH <strong>keine offene behördliche
                 Echtzeitquelle</strong> — nur die Satellitendetektion, die hier gerade ausfällt.
               </>
+            : id === 'fireSoilDryness'
+              ? <>Die Bodenfeuchte des DWD (ICON-D2) ist gerade nicht verfügbar.</>
             : <>Die europäische Quelle (Copernicus {id === 'fireBurnt' ? 'EFFIS' : 'GWIS'}) antwortet gerade nicht.</>}
       </p>
     );

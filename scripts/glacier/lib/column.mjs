@@ -15,13 +15,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atElevation } from './snowpackcore.mjs';
+import { DATA_BASE, DATA_BASE_GLACIER_STATIC } from '../../lib/dataBase.mjs';
 import {
   ATMO_INDEX_PATH, ATMO_SCHEMA, TILE_CELLS, runMs, gridCellOf, tileExtent, tilePath, decodeAtmoTile,
 } from '../../../src/atmosphere/atmoContract.ts';
 
 const UA = 'buscosun-glacier (buscosun-web/scripts/glacier/lib/column.mjs)';
-export const ATMO_RAW_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
-const GLACIER_RAW_BASE = 'https://raw.githubusercontent.com/jppetry/buscosun-data/glacier/glacier/v1';
+export const ATMO_RAW_BASE = DATA_BASE;
+const GLACIER_RAW_BASE = `${DATA_BASE_GLACIER_STATIC}/glacier/v1`;
 
 // --- where atmo/v1 is read from -------------------------------------------------------------------------------
 

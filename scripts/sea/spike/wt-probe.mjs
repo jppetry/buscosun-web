@@ -17,6 +17,7 @@
  *     [--out=audit/seewetter-wassertemperatur/spike] [--history=0] [--fresh]
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { dataUrl } from '../../lib/dataBase.mjs';
 import { join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +32,7 @@ const RAW = join(OUT, 'raw');
 mkdirSync(RAW, { recursive: true });
 const DMI = 'https://opendataapi.dmi.dk';
 const PO = 'https://www.pegelonline.wsv.de/webservices/rest-api/v2';
-const DATA = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/sea/v1/static';
+const DATA = dataUrl('sea/v1/static');
 const UA = 'buscosun-sea (weather page, measurement)';
 const H = 3_600_000;
 const NOW = Date.now();

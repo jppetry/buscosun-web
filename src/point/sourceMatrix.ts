@@ -192,7 +192,7 @@ export const SOURCES: readonly Source[] = Object.freeze([
     steps: null, stepsMeasured: false,
     retentionH: 24, freeArchive: null,
     licence: `${CC_BY_4} / GeoNutzV`, attribution: 'Datenbasis: Deutscher Wetterdienst',
-    access: 'opendata.dwd.de/weather/nwp/icon-d2/grib — regular-lat-lon UND icosahedral, single- und model-level',
+    access: 'opendata.dwd.de/weather/nwp/v1/m/icon-d2/p/<PARAM>/r/<RUN>/s/… — rohes GRIB2, icosahedral, single- und model-level',
     adapter: 'src/sources/iconD2TempSource.ts u. a.',
     note: 'Trägt als einzige Quelle die Modelllevel-Temperatur regulär interpoliert (65 Level × 49 Schritte) — die Grundlage der Profilfelder (PAP 2).',
   },
@@ -274,8 +274,8 @@ export const SOURCES: readonly Source[] = Object.freeze([
     steps: null, stepsMeasured: false,
     retentionH: 24, freeArchive: 'nur ab 2026-02 (~7 Monate)',
     licence: `${CC_BY_4} / GeoNutzV`, attribution: 'Datenbasis: Deutscher Wetterdienst',
-    access: 'opendata.dwd.de/weather/nwp/icon-eu/grib — reguläres lat-lon (GDT 0, 1377×657 @ 0,0625°)',
-    adapter: 'src/sources/iconEuRasterSource.ts',
+    access: 'opendata.dwd.de/weather/nwp/v1/m/icon-eu/p/<PARAM>/r/<RUN>/s/… — rohes GRIB2, icosahedral',
+    adapter: 'scripts/point/adapters/',
     note: '⚠⁵ Für die Hälfte aller Läufe klafft zwischen 48 h und 120 h eine Lücke, die aus ICON global oder IFS gefüllt werden muss.',
   },
   {
@@ -354,8 +354,8 @@ export const SOURCES: readonly Source[] = Object.freeze([
     vars: ['t2m', 'td2m', 'u10', 'v10', 'precip', 'clct', 'ps'], steps: null, stepsMeasured: false,
     retentionH: 24, freeArchive: null,
     licence: `${CC_BY_4} / GeoNutzV`, attribution: 'Datenbasis: Deutscher Wetterdienst',
-    access: 'opendata.dwd.de/weather/nwp/icon/grib — NUR icosahedral (GDT 101, ~2,95 M Zellen)',
-    adapter: 'src/sources/iconGlobalSource.ts',
+    access: 'opendata.dwd.de/weather/nwp/v1/m/icon/p/<PARAM>/r/<RUN>/s/… — rohes GRIB2, icosahedral (GDT 101, ~2,95 M Zellen)',
+    adapter: 'scripts/point/adapters/',
   },
   {
     id: 'icon_eps_global', name: 'ICON-EPS global', provider: 'DWD', kind: 'ensemble',
@@ -692,6 +692,10 @@ export const SCHEDULED_CHANGES: readonly ScheduledChange[] = Object.freeze([
       Object.freeze({ dir: 'icon-eu-eps/grib/00/t_2m/', name: 'icon-eu-eps_europe_icosahedral_single-level_' }),
       Object.freeze({ dir: 'icon-eps/grib/00/t_2m/', name: 'icon-eps_global_icosahedral_single-level_' }),
     ]),
+    resolved: Object.freeze({
+      on: '2026-12-04',
+      evidence: 'gemessen 04.12. ≈ 08:15 UTC: opendata.dwd.de/weather/nwp/icon-d2/grib/00/, icon-eu/grib/00/, icon/grib/00/ und die drei EPS-Verzeichnisse antworten 404, …/weather/nwp/v1/m/ liefert (icon, icon-d2, icon-eu und die EPS-Familien); Producer (Punktwürfel und Kartenlinie) liest /v1/m/ seit 3d473fc (29.11.), Altpfad nur noch Rückfall. Ohne diesen Eintrag stand der Punkt-Cron ab 04.12. ≈ 01 UTC',
+    }),
   }),
   Object.freeze({
     on: '2026-12-31', what: 'MeteoSchweiz kündigt eine Einzelabfrage-API an',
@@ -807,8 +811,10 @@ export interface MatrixCheck { name: string; ok: boolean; detail?: string }
 /**
  * `stillLive`: `improvement`-Kennungen terminierter Änderungen, deren Altpfade eine Laufzeitprobe (`liveProbe`, im Gate
  * `scripts/verify-point-data.mjs`) heute noch liefern sah — ein verstrichener Termin ist dann eine Warnung, kein Fehlschlag.
+ * `changes`: nur für Gegenproben des Gates — eine andere Terminliste statt `SCHEDULED_CHANGES` (z. B. ein erledigter
+ * Termin ohne `resolved`, damit die Regel weiter an ihm geprüft werden kann).
  */
-export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: ReadonlySet<string> } = {}): {
+export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: ReadonlySet<string>; changes?: readonly ScheduledChange[] } = {}): {
   checks: MatrixCheck[]; passed: number; total: number;
 } {
   const checks: MatrixCheck[] = [];
@@ -923,7 +929,7 @@ export function sourceMatrixSelfTest(nowMs = Date.now(), opts: { stillLive?: Rea
   }
 
   // Terminierte Änderungen: eine überfällige Migration muss auffallen.
-  for (const c of SCHEDULED_CHANGES) {
+  for (const c of opts.changes ?? SCHEDULED_CHANGES) {
     const d = daysUntil(c, nowMs);
     if (d == null) continue;
     const live = d <= 0 && !c.resolved && !!c.improvement && !!opts.stillLive?.has(c.improvement);

@@ -63,6 +63,16 @@ self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(keys.filter((k) => ![SHELL, ASSETS, DATA, META].includes(k)).map((k) => caches.delete(k)));
+    // Phase R2 (audit/data-r2.md): the data now come from R2 (`DATA_HOST`, passed through). Copies of the old data repo that
+    // the offline fallback kept from raw.githubusercontent are dropped once, with their time stamps.
+    try {
+      const data = await caches.open(DATA), meta = await caches.open(META);
+      for (const req of await data.keys()) {
+        if (new URL(req.url).hostname !== OLD_RAW_HOST) continue;
+        await data.delete(req);
+        await meta.delete(req.url);
+      }
+    } catch { /* a cache that cannot be read is no reason to stay inactive */ }
     await self.clients.claim();
   })());
 });
@@ -74,6 +84,12 @@ self.addEventListener('activate', (event) => {
  *  verdrängten per FIFO (350 Einträge) genau die Wetterdaten, für die der
  *  Cache gedacht ist — dieselbe Falle wie V-BW-7 bei den GRIB-Dateien. */
 const DATA_CDN_HOST = 'cdn.jsdelivr.net';
+/** Phase R2 (audit/data-r2.md): the data host on R2. Fixed paths answer `max-age=30`, path-unique files `immutable` — the
+ *  browser's HTTP cache does the work, exactly as for the CDN above: passed through untouched (no copy in `bsc-data`).
+ *  `DATA_CDN_HOST` stays for the SHA-pinned worldcover mirror. */
+const DATA_HOST = 'cdn.buscosun-data.com';
+/** Host of the old data line's raw files; its leftovers in `bsc-data` are dropped on activation. */
+const OLD_RAW_HOST = 'raw.githubusercontent.com';
 
 const ASSET_RE = /\.(?:js|mjs|css|woff2?|ttf|otf|wasm|png|svg|jpe?g|webp|gif|json|geojson)$/i;
 /** Live-Manifest des Warm-Crons: same-origin und `.json`, aber NICHT gehasht —
@@ -123,7 +139,7 @@ self.addEventListener('fetch', (event) => {
   try { url = new URL(req.url); } catch { return; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   // Daten-CDN: unangetastet an das Netz durchreichen (kein respondWith).
-  if (url.hostname === DATA_CDN_HOST) return;
+  if (url.hostname === DATA_CDN_HOST || url.hostname === DATA_HOST) return;
 
   // App-Navigation → network-first, Offline-Fallback auf gecachte Shell.
   if (req.mode === 'navigate') {

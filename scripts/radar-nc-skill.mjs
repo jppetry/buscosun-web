@@ -6,12 +6,14 @@
 // same days before the switch is turned (`RADAR_NC_BLEND=1`, Rule 2).
 //
 // Call: node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/radar-nc-skill.mjs [--dir <dataRepo>] [--leads 15,30,60,120] [--json <out>]
-//   --dir   a local checkout of buscosun-data (else raw.githubusercontent + the GitHub contents API for the slot list)
+//   --dir   a local checkout of buscosun-data (else R2 + the radar manifest for the slot list)
 // Read-only; one evening with a stationary front is not a verdict — collect several rain days.
 // ---------------------------------------------------------------------------
 import { readFileSync, existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decodePng } from './lib/png.mjs';
+import { dataUrl } from './lib/dataBase.mjs';
+import { listData } from './lib/dataList.mjs';
 import { parseRzcNcImgMeta, RZC_NC_SOURCE } from '../src/sources/radarNowcastImg.ts';
 import { parseRzcImgMeta, radarImgStamp, radarImgStampToMs, radarImgFrameFile, radarImgDualFile } from '../src/sources/radarImg.ts';
 import { precipFromU8Log, PRECIP_VMAX } from '../src/scalar/RainLayer.ts';
@@ -21,17 +23,14 @@ const argOf = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : 
 const DIR = argOf('--dir');
 const LEADS = (argOf('--leads') ?? '15,30,45,60,90,120').split(',').map(Number);
 const THRESHOLDS = [0.1, 1];
-const RAW = 'https://raw.githubusercontent.com/jppetry/buscosun-data/main/radar/img/v1';
-const API = 'https://api.github.com/repos/jppetry/buscosun-data/contents/radar/img/v1';
+const RAW = dataUrl('radar/img/v1');
 const W = 710, H = 640;
 // Swiss box in CH1903 km (E 485–834, N 75–296) → columns / rows of the rzc grid (row 0 = north, x 255.5 …, y 479.5 …)
 const BOX = { c0: 485 - 255, c1: 834 - 255, r0: 479 - 296, r1: 479 - 75 };
 
 async function list(source) {
   if (DIR) { const d = join(DIR, 'radar', 'img', 'v1', source); return existsSync(d) ? readdirSync(d).filter((s) => /^\d{8}T\d{4}$/.test(s)).sort() : []; }
-  const r = await fetch(`${API}/${source}`, { headers: { 'user-agent': 'buscosun-web radar-nc-skill' } });
-  if (!r.ok) throw new Error(`${r.status} ${source} (GitHub API)`);
-  return (await r.json()).map((x) => x.name).filter((s) => /^\d{8}T\d{4}$/.test(s)).sort();
+  return (await listData('radar', `radar/img/v1/${source}`)).filter((s) => /^\d{8}T\d{4}$/.test(s));
 }
 async function bytes(rel) {
   if (DIR) { const p = join(DIR, 'radar', 'img', 'v1', rel); return existsSync(p) ? new Uint8Array(readFileSync(p)) : null; }

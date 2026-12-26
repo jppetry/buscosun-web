@@ -34,7 +34,7 @@ import { readDeviceCaps, initialTier, type PerfTier } from '../wind/perfGovernor
 import {
 } from '../wind/iconD2WindSource';
 import { soilDrynessRamp, ICON_D2_SMI_ATTRIBUTION } from '../sources/iconD2Smi';
-import { drynessRamp, RELHUM_DRY_FROM, RELHUM_MAX, ICON_D2_RELHUM_ATTRIBUTION, ICON_EU_RELHUM_ATTRIBUTION } from '../sources/iconD2Relhum';
+import { drynessRamp, RELHUM_DRY_FROM, RELHUM_MAX, ICON_EU_RELHUM_ATTRIBUTION } from '../sources/iconD2Relhum';
 // TA5: Standort-Rauten (Symbol-Layer mit gezeichneten Sprites, Muster Ausbreitungspfeil).
 import {
   ANOMALY_SOURCE_ID, ANOMALY_LAYER_ID, ANOMALY_SEL_LAYER_ID, ANOMALY_IMAGE_ID, ANOMALY_IMAGE_IDS, ANOMALY_VARIANTS,
@@ -234,7 +234,7 @@ const GL_LAYERS: Record<FireLayerId, string[]> = {
  */
 const ATTRIB_CARRIERS: readonly { layerId: string; sourceId: string; attribution: string }[] = [
   { layerId: 'fire-soil-attrib', sourceId: 'fire-soil-attr', attribution: ICON_D2_SMI_ATTRIBUTION },
-  { layerId: 'fire-weather-attrib', sourceId: 'fire-weather-attr', attribution: ICON_D2_RELHUM_ATTRIBUTION },
+  { layerId: 'fire-weather-attrib', sourceId: 'fire-weather-attr', attribution: ICON_EU_RELHUM_ATTRIBUTION },
 ];
 
 /**
@@ -343,7 +343,7 @@ interface Props {
    * für DACH gibt (ICON-D2-Treiber) — dort sagt die Karte außerhalb nichts.
    */
   region?: FireRegion;
-  /** Feuerwetter-Treiber: das Trockenheits-Bild des passenden ICON-D2-Schritts. */
+  /** Feuerwetter-Treiber: das Trockenheits-Bild des passenden ICON-EU-Schritts. */
   weather: { image: HTMLCanvasElement; width: number; height: number;
     uvBounds: [number, number, number, number] } | null;
   /**
@@ -581,12 +581,6 @@ export default function FireMap({
       const fpAttr = `${hotspotAttr} · ${EFFIS_BURNT_ATTRIBUTION}`;
       const src = m.getSource('fire-footprints') as { attribution?: string } | undefined;
       if (src && src.attribution !== fpAttr) src.attribution = fpAttr;
-    }
-    // Feuerwetter-Treiber: in Europa ICON-EU, sonst ICON-D2 — der Lizenzträger nennt das Modell, das zeichnet.
-    {
-      const wAttr = s.region === 'europe' ? ICON_EU_RELHUM_ATTRIBUTION : ICON_D2_RELHUM_ATTRIBUTION;
-      const src = m.getSource('fire-weather-attr') as { attribution?: string } | undefined;
-      if (src && src.attribution !== wAttr) src.attribution = wAttr;
     }
 
     // BC1: die Hervorhebung des markierten Clusters. Als FILTER auf einem

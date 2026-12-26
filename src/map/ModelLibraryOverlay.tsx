@@ -25,18 +25,15 @@ const COUNTRIES: Country[] = ['DE', 'AT', 'CH'];
 const MODEL_DESC: Record<ModelId, string> = {
   native: 'Je Region automatisch das beste Modell — ICON-D2, Radar & Stationen fusioniert.',
   'icon-d2': 'Hochaufgelöstes Kurzfristmodell für Mitteleuropa, ideal für die nächsten zwei Tage.',
-  'icon-d2-eps': 'Ensemble-Variante des ICON-D2 — Kurzfrist mit Unsicherheitsspanne.',
   inca: 'Analyse-Nowcast auf 1 km — die aktuelle Lage und die nächsten Stunden für Österreich.',
   'arome-at': 'C-LAEF, das 1-km-Alpenmodell von GeoSphere — feine Geländeauflösung für AT, CH und angrenzende Regionen.',
   'icon-ch1-eps': 'Konvektions-Ensemble für die Schweiz auf 1 km — Unsicherheit im Bergland.',
   'icon-ch2-eps': 'Schweizer Ensemble auf 2,1 km — bis fünf Tage, mit Unsicherheitsspanne.',
   'arome-fr': 'Sehr feines Modell von Météo-France — deckt DE und CH voll ab, West-AT teilweise.',
-  'icon-eu': 'Europaweites Modell — gröber als D2, dafür bis fünf Tage in die Zukunft.',
   mosmix: 'Statistisch veredelte Punktvorhersage an Stationen — bis zehn Tage, kein Raster.',
   obs: 'Live-Messwerte der Stationsnetze DWD, TAWES und SMN — die aktuelle Lage.',
   ukmo: 'Globalmodell des UK Met Office — Langfrist-Trends in grober Auflösung.',
   arpege: 'Französisches Globalmodell — Trends bis gut vier Tage, grobes Gitter.',
-  'icon-global': 'Weltweites ICON des DWD — grob, aber bis sieben Tage in die Zukunft.',
   aicon: 'KI-Variante des ICON — schnelle globale Vorhersage aus gelernter Physik.',
   gem: 'Kanadisches Globalmodell — Langfrist-Trends bis zehn Tage.',
   ifs: 'Der ECMWF-Klassiker — verlässliche Mittelfrist bis zehn Tage, grobes Gitter.',
@@ -51,10 +48,10 @@ const MODEL_DESC: Record<ModelId, string> = {
 /** Typischer Lauf-/Aktualisierungstakt (UI-Angabe „Update"). */
 const MODEL_UPDATE: Record<ModelId, string> = {
   native: 'alle 3 h',
-  'icon-d2': 'alle 3 h', 'icon-d2-eps': 'alle 3 h', inca: 'stündlich',
+  'icon-d2': 'alle 3 h', inca: 'stündlich',
   'arome-at': 'alle 3 h', 'icon-ch1-eps': 'alle 3 h', 'icon-ch2-eps': 'alle 6 h',
-  'arome-fr': 'alle 3 h', 'icon-eu': 'alle 3 h', mosmix: 'alle 6 h', obs: 'alle 10 min',
-  ukmo: 'alle 6 h', arpege: 'alle 6 h', 'icon-global': 'alle 6 h', aicon: 'alle 6 h',
+  'arome-fr': 'alle 3 h', mosmix: 'alle 6 h', obs: 'alle 10 min',
+  ukmo: 'alle 6 h', arpege: 'alle 6 h', aicon: 'alle 6 h',
   gem: 'alle 12 h', ifs: 'alle 6 h', gfs: 'alle 6 h', aifs: 'alle 6 h',
   'aifs-ens': 'alle 6 h', aigfs: 'alle 6 h', aigefs: 'alle 6 h', graphcast: 'alle 6 h',
 };

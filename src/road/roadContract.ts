@@ -27,9 +27,8 @@ import { classifySensor, isKnownCondition, mostSevereCondition, type RoadClass }
 // --- Paths -------------------------------------------------------------------------------------
 
 export const ROAD_VERSION = 'v1';
-export const ROAD_CDN_BASE = `https://cdn.jsdelivr.net/gh/jppetry/buscosun-data@main/road/${ROAD_VERSION}`;
-/** Same files on raw.githubusercontent (CORS *), hedge when jsDelivr hangs or answers 403 (pattern NL-2/V-FI-5). */
-export const ROAD_RAW_BASE = `https://raw.githubusercontent.com/jppetry/buscosun-data/main/road/${ROAD_VERSION}`;
+// Phase R2 (`audit/data-r2.md`): the read bases (`ROAD_CDN_BASE`, `ROAD_RAW_BASE`) live in `roadBases.ts` — this contract is
+// loaded by the archiver in a sparse checkout without `src/sources/` and must not import from there.
 /** Repo-relative directory of the line (producer side). */
 export const ROAD_REPO_DIR = `road/${ROAD_VERSION}`;
 

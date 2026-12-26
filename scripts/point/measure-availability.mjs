@@ -50,6 +50,7 @@
  */
 
 import fs from 'node:fs';
+import { DATA_BASE } from '../lib/dataBase.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -64,7 +65,7 @@ const ECMWF = process.env.ECMWF_BASE || 'https://data.ecmwf.int/forecasts';
 const STAC = process.env.MCH_STAC || 'https://data.geo.admin.ch/api/stac/v1';
 const GEOSPHERE_META = process.env.GEOSPHERE_CLAEF_META
   || 'https://dataset.api.hub.geosphere.at/v1/grid/forecast/nwp-v2-1h-1km/metadata';
-const DATA_RAW = process.env.POINT_DATA_RAW || 'https://raw.githubusercontent.com/jppetry/buscosun-data/main';
+const DATA_RAW = process.env.POINT_DATA_RAW || DATA_BASE;
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const STAC_MAX_PAGES = 60;          // je Sammlung und Aufruf — Kostendeckel, wird protokolliert

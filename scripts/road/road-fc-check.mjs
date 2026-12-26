@@ -10,7 +10,8 @@
  * report, not a gate (no anchor in the producer: the first hours carry the model's bias).
  */
 import { pathToFileURL } from 'node:url';
-import { ROAD_FC_RAW_BASE, ROAD_FC_POINTS_PATH, roadFcDecode, roadFcFreshness, roadFcPickRun, parseRoadFcPoints } from '../../src/road/roadFc.ts';
+import { ROAD_FC_RAW_BASE } from '../../src/road/roadBases.ts';
+import { ROAD_FC_POINTS_PATH, roadFcDecode, roadFcFreshness, roadFcPickRun, parseRoadFcPoints } from '../../src/road/roadFc.ts';
 import { loadRoadFcIndex, loadRoadFc, loadRoadSlot } from '../../src/road/roadClient.ts';
 
 const H = 3_600_000;
