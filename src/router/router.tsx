@@ -128,7 +128,7 @@ export function createAppRouter() {
         { path: sub('tourenplanung'), ...page(() => import('./pages/TourRoute')) },
         { path: sub('wetterarchiv'), ...page(() => import('./pages/HistoryRoute')) },
         { path: sub('atmosphaere'), ...page(() => import('./pages/AtmosphereRoute')) },
-        { path: sub('globus'), ...page(() => import('./pages/GlobeRoute')) },
+        { path: sub('globus'), ...page(() => import('./pages/GlobeRoute'), 'globus') },
         // `/waldbrand/brand/<kennung>`: dieselbe Route (kein Remount beim Wechsel Sicht ↔ Brand), :fire nur hinter `brand` gültig.
         { path: `${sub('waldbrand')}/:fire?`, ...page(() => import('./pages/FireRoute'), 'waldbrand') },
         // `/autobahnwetter/<strecke>/km-<beginn>`: dieselbe Route, :seg nur hinter einer Strecke gültig (RoadRoute prüft).

@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
+import { afterFirstTiles } from '../map/afterFirstTiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { SEA_FIELD_COORDS, SEA_OUT_ROWS, CLASS_COLOR } from './seaView';
 import { SEA_MODELS } from './seaContract';
@@ -239,6 +240,8 @@ export default function SeaMap({ field, arrows, spots, selectedId, stations, gau
   const box = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const ready = useRef(false);
+  /** Work that came before the map's own sources existed; run once at the end of the setup. */
+  const whenReady = useRef<(() => void)[]>([]);
   const urlRef = useRef<string | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -257,7 +260,8 @@ export default function SeaMap({ field, arrows, spots, selectedId, stations, gau
     });
     mapRef.current = map;
     map.touchZoomRotate.disableRotation();
-    map.on('load', () => {
+    // At `style.load`, not `load` (that waits for every base map tile), behind the first tile requests.
+    afterFirstTiles(map, () => {
       if (mapRef.current !== map) return;
       for (const k of CLASSES) { map.addImage(`sw-dot-${k}`, dotImage(k, false), { pixelRatio: 2 }); map.addImage(`sw-dot-${k}-sel`, dotImage(k, true), { pixelRatio: 2 }); }
       for (const k of ['see', 'quer', 'land', 'none'] as const) { const side = k === 'none' ? null : k; map.addImage(`sw-shore-${k}`, shoreImage(side, false), { pixelRatio: 2 }); map.addImage(`sw-shore-${k}-sel`, shoreImage(side, true), { pixelRatio: 2 }); }
@@ -330,10 +334,12 @@ export default function SeaMap({ field, arrows, spots, selectedId, stations, gau
       sync();
       syncPlan();
       syncTrip();
+      for (const f of whenReady.current.splice(0)) f();
     });
     onMap?.(map);
     return () => {
       ready.current = false;
+      whenReady.current = [];
       if (urlRef.current?.startsWith('blob:')) URL.revokeObjectURL(urlRef.current);
       markerRef.current?.remove();
       if (planMarks.current) { planMarks.current.boat.remove(); planMarks.current.label.remove(); planMarks.current.launch.remove(); planMarks.current = null; }
@@ -595,7 +601,7 @@ export default function SeaMap({ field, arrows, spots, selectedId, stations, gau
     fieldUrl(field).then((url) => {
       if (!alive || mapRef.current !== map) { if (url.startsWith('blob:')) URL.revokeObjectURL(url); return; }
       const go = () => apply(url);
-      if (ready.current) go(); else map?.once('load', go);
+      if (ready.current) go(); else whenReady.current.push(() => { if (alive) go(); });
     });
     return () => { alive = false; };
   }, [field]);

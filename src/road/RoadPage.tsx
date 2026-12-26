@@ -99,7 +99,8 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
   const [corrState, setCorrState] = useState<'loading' | 'ok' | 'error'>('loading');
   const [load, setLoad] = useState<RoadSlotLoad | null>(null);
   // Start cover (buscosun mark + ring) until the map is drawn and the corridors and the first slot are in.
-  const pageShown = usePageCover(mapInst, corrState !== 'loading' && load !== null);
+  const pageCover = usePageCover(mapInst, corrState !== 'loading' && load !== null);
+  const pageShown = pageCover.done;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [corridorId, setCorridorId] = useState<string | null>(initial.corridor ?? null);
   const [stId, setStId] = useState<string | null>(initial.st);
@@ -789,7 +790,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
     );
     return (
       <div className="aw-root is-mobile">
-        <AppLoader cover done={pageShown} />
+        <AppLoader cover {...pageCover} />
         <RoadSegNotice notice={segNotice} onClose={() => setSegNotice(null)} />
         <main className="aw-map is-mobile msl-host" aria-label={inDossier ? 'Dossier' : 'Karte'}>
           <div className="aw-m-mapwrap" hidden={inDossier}>{map}</div>
@@ -853,7 +854,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
   // --- desktop / tablet ------------------------------------------------------------------------------------
   return (
     <div className="aw-root">
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       <RoadSegNotice notice={segNotice} onClose={() => setSegNotice(null)} />
       <FeatureRail active={'road' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={nav.goHome}
         navClass="aw-rail" btnClass="aw-rail-btn" activeClass="is-active" spacerClass="aw-rail-spacer" />

@@ -151,11 +151,12 @@ export default function NowcastDeck({ location, state, onChangeLocation, reloadN
   const [mTab, setMTab] = useState<MobileTab>('glance');
   const [mSnap, setMSnap] = useState<'peek' | 'full'>('peek');
   const mapRef = useRef<maplibregl.Map | null>(null);
-  // Start cover (buscosun mark + ring) until the map has its first frame and the nowcast is in (error ends it too).
+  // Start cover (buscosun mark + ring) until the base map and the radar are drawn. The point forecast (readout, cards) is not
+  // waited for: its cards have their own loading state.
   const [coverMap, setCoverMap] = useState<maplibregl.Map | null>(null);
   // The radar map (MapView, profile radar) reports when its layers have their first data; without the profile map (legacy) nothing reports.
   const [mapDataReady, setMapDataReady] = useState(false);
-  const pageShown = usePageCover(coverMap, state.kind !== 'loading' && mapDataReady);
+  const pageCover = usePageCover(coverMap, mapDataReady);
   // Phase NS: Summen-Ansicht (Dock „Darstellung") und die Karte am Ort.
   const sumsOn = useMemo(() => sumsEnabledFrom(typeof window !== 'undefined' ? window.location.search : ''), []);
   // Phase RC: „Chance" nur mit `?rc=1` und nur, wo es das Dock „Darstellung" gibt (nicht mit `?sum=0`).
@@ -357,7 +358,7 @@ export default function NowcastDeck({ location, state, onChangeLocation, reloadN
   return (
     <div className={`rr-deck nc-page${isMobile ? ' is-mobile' : ''}`} data-mode={mode}
       style={{ ['--nc-blue']: '#3A6FA8' } as CSSProperties}>
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       {/* ---------- Top-Statusleiste (Desktop/Tablet) ---------- */}
       {!isMobile && (
         <div className="rr-topbar">

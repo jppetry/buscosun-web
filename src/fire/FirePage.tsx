@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { FeatureRail, type RailFeature } from '../nav/featureRail';
 import FireMap, { type FireBasemap } from './FireMap';
 import AppLoader from '../router/AppLoader';
+import { usePageCover } from '../router/usePageCover';
 import {
   FIRE_ALWAYS_ON, withFireAlwaysOn,
   FIRE_DECK_GROUPS, FIRE_DEFAULT_LAYERS, FIRE_MVP_LAYERS,
@@ -150,10 +151,6 @@ type MobileTab ='map' | 'layers' | 'fires' | 'time' | 'settings';
 
 /** Ladezustand je Layer — „Fehler" schaltet den Layer AB und verlinkt die
  *  amtliche Quelle, statt eine leere Fläche zu zeigen (Gate-Punkt WB-T2-6). */
-/** Start cover: how long "map loaded, nothing loading" must hold before it leaves, and its hard limit (`set`). */
-const PAGE_COVER_SETTLE_MS = 400;
-const PAGE_COVER_MAX_MS = 10_000;
-
 type LoadState =
   | { kind: 'idle' }
   | { kind: 'loading' }
@@ -442,26 +439,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     setLoad((prev) => ({ ...prev, [id]: s }));
   }, []);
 
-  // Start cover (buscosun mark + ring, `AppLoader cover`): stays over the whole page until the map has its first
-  // complete frame AND no layer is loading any more (held for PAGE_COVER_SETTLE_MS, so a gap between two loads does not
-  // end it), at the latest after PAGE_COVER_MAX_MS. Shown once per page visit.
-  const [mapLoaded, setMapLoaded] = useState(false);
-  const [pageShown, setPageShown] = useState(false);
-  useEffect(() => {
-    if (!fireMapInst) return;
-    // `idle` = style, tiles and sources are loaded AND the frame is drawn (`load`/`loaded()` come earlier, with half-empty tiles).
-    let done = false;
-    const on = () => {
-      if (done) return;
-      if (fireMapInst.isStyleLoaded() && fireMapInst.areTilesLoaded()) { done = true; setMapLoaded(true); }
-    };
-    fireMapInst.on('idle', on);
-    // `idle` fires only after a render: if it came before the tiles/style were complete (or before this listener existed),
-    // no second one follows and the cover would wait for the hard limit. Check once now and then on a short poll.
-    on();
-    const poll = window.setInterval(on, 300);
-    return () => { window.clearInterval(poll); fireMapInst.off('idle', on); };
-  }, [fireMapInst]);
+  // Start cover: see `usePageCover` (same rule on every feature page).
   // Only layers that are switched on can hold the cover; a layer that never reports (off, or no data) must not.
   // No layer has reported yet ⇒ still busy, but only for a short grace period (nothing may report at all).
   const [loadGrace, setLoadGrace] = useState(true);
@@ -470,15 +448,8 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     return () => window.clearTimeout(t);
   }, []);
   const layersBusy = (loadGrace && Object.keys(load).length === 0) || Object.entries(load).some(([id, s]) => s?.kind === 'loading' && active.has(id as FireLayerId));
-  useEffect(() => {
-    if (pageShown || !mapLoaded || layersBusy) return;
-    const t = window.setTimeout(() => setPageShown(true), PAGE_COVER_SETTLE_MS);
-    return () => window.clearTimeout(t);
-  }, [pageShown, mapLoaded, layersBusy]);
-  useEffect(() => {
-    const t = window.setTimeout(() => setPageShown(true), PAGE_COVER_MAX_MS);
-    return () => window.clearTimeout(t);
-  }, []);
+  const pageCover = usePageCover(fireMapInst, !layersBusy);
+  const pageShown = pageCover.done;
 
   const activeList = useMemo(() => [...active], [active]);
   /** BR2: der Zähler im Dock-Kopf nennt die SCHALTBAREN Layer — die immer aktiven
@@ -2770,7 +2741,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   return (
     <ThemeProvider theme={buscosunTheme}>
     <div className={`fire-root${isMobile ? ' is-mobile' : ''}${firesMode ? ' is-fires' : ''}`} data-tab={mobileTab}>
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       {linkNotice && (
         <FireLinkNotice kind={linkNotice} target={initialFire ?? null} onClose={() => setLinkNotice(null)} />
       )}

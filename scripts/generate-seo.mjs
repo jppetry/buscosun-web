@@ -38,6 +38,8 @@ import { DASH_VIEW_KEY, DASH_VIEW_DASHBOARD } from '../src/dashboard/viewKey.ts'
 import { ROAD_LIVE } from '../src/road/roadFlag.ts';
 import { SEA_LIVE } from '../src/sea/seaFlag.ts';
 import { GLACIER_LIVE } from '../src/glacier/glacierFlag.ts';
+import { WIDE, basemapFonts, basemapUrls, earlyTilesScript } from '../src/map/basemapWarm.ts';
+import { DATA_INDEX_CDN_URL } from '../src/sources/liveManifest.ts';
 import { FUSION_EXPLAINER_LIVE } from '../src/fusionExplainer/fxFlag.ts';
 import { flagGateScript } from './seo/flagGate.mjs';
 import { PLACES_UPDATED } from './seo/places.mjs';
@@ -455,6 +457,8 @@ const PRECONNECT_BY_ROUTE = {
   // Seewetter (Ladezeit 10.11.): Katalog/Lauf/Spotreihen und Kill-Schalter `status.json` (Phase R2: R2, ein Host), Basiskarte.
   // Der Eintrag schaltet auch die Vorladeliste frei (SeaRoute-Import in der `.then(…)`-Form); vorher lud die Shell nichts vor.
   seewetter: ['https://cdn.buscosun-data.com', 'https://tiles.openfreemap.org'],
+  // Globus (26.12.): Daten und Umrisse kommen von der eigenen Adresse; der Eintrag schaltet nur die Vorladeliste frei.
+  globus: [],
 };
 // Routen, deren Seite ein eigener Lazy-Chunk HINTER dem Route-Chunk ist (`lazy(() => import('…Page'))` im Wrapper): ohne diese
 // Liste lädt die Shell nur den kleinen Wrapper vor, Seite und MapLibre kämen erst in einer dritten Runde.
@@ -512,6 +516,8 @@ export function dynamicImportDeps(chunk) {
   depsCache.set(chunk, out);
   return out;
 }
+/** Built chunks by name for modules without dependencies of their own (Vite writes no list for them): early-start modules, workers. */
+const assetFiles = (name) => assetJs.filter((f) => new RegExp(`^${name}-[\\w-]+\\.js$`).test(f)).map((f) => `assets/${f}`);
 /** The view-specific preload lists of the Wetterkarte shells (without what the shell loads anyway). */
 export function wetterkarteViewPreloads() {
   const route = new Set(routePreloadFiles('wetterkarte'));
@@ -523,15 +529,19 @@ export function wetterkarteViewPreloads() {
   const workers = assetJs.filter((f) => /^decodeWorker-[\w-]+\.js$/.test(f)).map((f) => `assets/${f}`);
   // Jan 15.11.: dazu das kleine Frühstart-Modul (`warmCube`) — der Start-Chunk lädt es, sobald die Route feststeht, und erst
   // mit ihm gehen Tabellen und Cube-Chunks des Orts raus; als Hinweis ist es dann schon da.
-  return { map: pick(['MapView']), dashboard: [...pick(['DashboardView', 'forecastStore', 'cubeSource', 'warmCube']), ...workers.filter((f) => !route.has(f))] };
+  return { map: [...pick(['MapView']), ...assetFiles('warmField')], dashboard: [...pick(['DashboardView', 'forecastStore', 'cubeSource', 'warmCube']), ...workers.filter((f) => !route.has(f))] };
 }
 /** Inline script (ES5, no dependencies): same rule as `isDashboardSearch` in `src/dashboard/viewKey.ts`. */
-export function viewPreloadScript({ map, dashboard }) {
+export function viewPreloadScript({ map, dashboard, basemap = [], fonts = [], early = '' }) {
   const arr = (xs) => `[${xs.map((f) => JSON.stringify(`/${f}`)).join(',')}]`;
   return `<script>(function(){try{var d=new URLSearchParams(location.search).get(${JSON.stringify(DASH_VIEW_KEY)})===${JSON.stringify(DASH_VIEW_DASHBOARD)},`
     + `f=d?${arr(dashboard)}:${arr(map)},h=document.head;for(var i=0;i<f.length;i++){var l=document.createElement("link"),c=f[i].slice(-4)===".css";`
-    + `l.rel=c?"preload":"modulepreload";if(c)l.as="style";l.crossOrigin="";l.href=f[i];h.appendChild(l)}}catch(e){}})()</script>`;
+    + `l.rel=c?"preload":"modulepreload";if(c)l.as="style";l.crossOrigin="";l.href=f[i];h.appendChild(l)}`
+    + `if(!d){var b=${JSON.stringify(basemap)};if(innerWidth>=768)b=b.concat(${JSON.stringify(fonts)});for(i=0;i<b.length;i++){l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="";l.href=b[i];h.appendChild(l)}${early}}`
+    + `}catch(e){}})()</script>`;
 }
+/** The data index starts with the page shell; `warmRepackIndex` (`src/sources/liveManifest.ts`) takes the running answer over. */
+const EARLY_INDEX_JS = `window.__bsIndex={at:Date.now(),p:fetch(${JSON.stringify(DATA_INDEX_CDN_URL)},{cache:"no-store"})};window.__bsIndex.p.catch(function(){})`;
 function routePreloadLinks(routeId, extraChunks = []) {
   const seen = new Set();
   const links = [];
@@ -539,6 +549,7 @@ function routePreloadLinks(routeId, extraChunks = []) {
   // `/warnungen` shows the map only ⇒ the MapView chunks stay static hints there.
   const files = routeId === 'warnungen' ? [...routePreloadFiles(routeId), ...dynamicImportDeps('MapView')]
     : [...routePreloadFiles(routeId), ...[...(PAGE_CHUNKS_BY_ROUTE[routeId] ?? []), ...extraChunks].flatMap((c) => dynamicImportDeps(c))];
+  if (routeId === 'globus') files.push(...assetFiles('globeWarm'), ...assetFiles('gfsWorker'));
   for (const f of files) {
     const href = `/${f}`;
     if (seen.has(href) || rawShell.includes(`href="${href}"`)) continue;   // index.html lädt ihn schon vor
@@ -549,10 +560,15 @@ function routePreloadLinks(routeId, extraChunks = []) {
     if (f.endsWith('.js')) links.push(`<link rel="modulepreload" crossorigin href="${href}" />`);
     else if (f.endsWith('.css')) links.push(`<link rel="preload" as="style" crossorigin href="${href}" />`);
   }
-  let script = null;
+  // Base map (26.12., audit/ladezeit-2s.md): style, tile list and label fonts at once instead of three rounds after the map code.
+  // The Wetterkarte shells also serve the dashboard, so there the view script adds them.
+  if (routeId !== 'wetterkarte') for (const href of basemapUrls(routeId)) links.push(`<link rel="preload" as="fetch" crossorigin href="${href}" />`);
+  if (routeId !== 'wetterkarte') for (const href of basemapFonts(routeId)) links.push(`<link rel="preload" as="fetch" crossorigin media="${WIDE}" href="${href}" />`);
+  const tiles = links.length && routeId !== 'wetterkarte' ? earlyTilesScript(routeId) : '';
+  let script = routeId === 'warnungen' && links.length ? `<script>try{${EARLY_INDEX_JS}}catch(e){};${tiles}</script>` : tiles ? `<script>${tiles}</script>` : null;
   if (routeId === 'wetterkarte' && links.length) {
     const v = wetterkarteViewPreloads();
-    if (v.map.length) script = viewPreloadScript(v);
+    if (v.map.length) script = viewPreloadScript({ ...v, basemap: basemapUrls('wetterkarte'), fonts: basemapFonts('wetterkarte'), early: `${EARLY_INDEX_JS};${earlyTilesScript('wetterkarte')}` });
   }
   return { links, script };
 }

@@ -20,7 +20,8 @@ import { GLOBE_PARTICLE_RAMP } from '../wind/particlePreset';
 import { globeStyle, TEMP_BEFORE_ID } from './globeStyle';
 import { sampleTempC, type RecoloredTemp } from './tempRecolor';
 import { sampleWind, type WindGrid, type WindSample } from './windSample';
-import { resolveRun, loadGlobe } from './gfsClient';
+import { loadGlobe } from './gfsClient';
+import { takeGlobeStart } from './globeWarm';
 import { CAP_H, CAP_LAT_MAX, CAP_W, OVERLAY_MERC_LAT, capFarLat, type GfsRun, type GlobeRaw, type Height, type OverlayKind } from './gfs';
 
 const OV_SRC = 'globe-ov', OV_LAYER = 'globe-ov';
@@ -173,11 +174,11 @@ export default function GlobeMap(props: Props) {
     w.particleColor = look.color; w.speedTint = look.tint; w.setPointSize(look.size);
   };
 
-  const loadData = (map: maplibregl.Map, run: GfsRun) => {
+  const loadData = (map: maplibregl.Map, run: GfsRun, early?: Promise<GlobeRaw>) => {
     const seq = ++loadSeqRef.current;
     cbRef.current.onLoading?.(true);
     cbRef.current.onError?.(null);
-    loadGlobe(run, cbRef.current.fhour, { height: cbRef.current.height, overlay: cbRef.current.overlay })
+    (early ?? loadGlobe(run, cbRef.current.fhour, { height: cbRef.current.height, overlay: cbRef.current.overlay }))
       .then((raw) => {
         if (seq !== loadSeqRef.current || !mapRef.current) return;  // veraltet → verwerfen
         applyRaw(map, raw);
@@ -194,6 +195,9 @@ export default function GlobeMap(props: Props) {
     if (!containerRef.current) return;
     if (!supportsWebGL()) { setNoWebgl(true); cbRef.current.onLoading?.(false); return; }
     const iv = cbRef.current.initialView;
+    // Run and first field start with the page, next to the map setup, and are drawn as soon as the style is there.
+    const { fhour: fhour0, height: height0, overlay: overlay0 } = cbRef.current;
+    const { run: run0, raw: raw0 } = takeGlobeStart(fhour0, { height: height0, overlay: overlay0 });
     const map = new maplibregl.Map({
       container: containerRef.current, style: globeStyle(),
       center: iv?.center ?? [10, 12], zoom: iv?.zoom ?? 2.2, minZoom: 1.1, maxZoom: 6,
@@ -207,7 +211,8 @@ export default function GlobeMap(props: Props) {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     map.on('moveend', () => { const c = map.getCenter(); cbRef.current.onView?.({ center: [+c.lng.toFixed(2), +c.lat.toFixed(2)], zoom: +map.getZoom().toFixed(2) }); });
 
-    map.on('load', () => {
+    map.once('style.load', () => {
+      if (mapRef.current !== map) return;
       map.setProjection({ type: projection === 'globe' ? 'globe' : 'mercator' });
       try { map.setSky({ 'atmosphere-blend': 0 }); } catch { /* version */ }
 
@@ -234,7 +239,12 @@ export default function GlobeMap(props: Props) {
 
       if (cbRef.current.initialPin) { pinLLRef.current = cbRef.current.initialPin; setPin(map, { ...cbRef.current.initialPin, tempC: null, wind: null }); }
 
-      resolveRun().then((run) => { runRef.current = run; loadData(map, run); })
+      run0.then((run) => {
+        if (mapRef.current !== map) return;
+        runRef.current = run;
+        const now = cbRef.current;
+        loadData(map, run, now.fhour === fhour0 && now.height === height0 && now.overlay === overlay0 ? raw0 : undefined);
+      })
         .catch((e) => { cbRef.current.onError?.(e instanceof Error ? e.message : 'GFS-Lauf nicht gefunden'); cbRef.current.onLoading?.(false); });
     });
 

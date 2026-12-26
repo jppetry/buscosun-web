@@ -103,7 +103,8 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
   const [map3dFailed, setMap3dFailed] = useState(false);
 
   // Start cover like the fire radar (buscosun mark + ring), see usePageCover.
-  const pageShown = usePageCover(mapInst, load.s !== 'loading');
+  const pageCover = usePageCover(mapInst, load.s !== 'loading');
+  const pageShown = pageCover.done;
   // data sets for the „Quellen“ tile (optional: without them the tile still names the base map)
   const [srcRows, setSrcRows] = useState<GlacierSourceRow[] | null>(null);
   const buildId = load.s === 'ready' ? load.d.build : null;
@@ -368,7 +369,7 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
     const dossierOn = stage === 'dossier' && !!sel;
     return (
       <div className="gl-root is-mobile">
-        <AppLoader cover done={pageShown} />
+        <AppLoader cover {...pageCover} />
         <div className={`gl-main${!dossierOn && !mTab ? ' is-floattop' : ''}`}>
           {topbar}
           <div className="gl-body">
@@ -444,7 +445,7 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
   }
   return (
     <div className="gl-root">
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       {rail}
       <div className="gl-main">
         {topbar}

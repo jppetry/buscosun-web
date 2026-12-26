@@ -31,6 +31,9 @@ export function noteNavigation(s: NavState): void {
   lastKey = key;
 }
 
+/** Time since the current view was opened (ms) — the clock of the start cover (`router/usePageCover.ts`). */
+export const sinceViewStart = (): number => performance.now() - viewStart;
+
 export class LoadTimes {
   /** A map created long after its view began (behind another view) counts from its own start. */
   private readonly start = performance.now() - viewStart > LOAD_TIMES_MAX_MS ? performance.now() : viewStart;

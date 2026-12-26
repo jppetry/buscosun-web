@@ -124,7 +124,8 @@ export default function GlobePage({ onBack, initialUrl, initialFhour, onUrlState
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Start cover (buscosun mark + ring) until the first GFS field is in; later field changes keep the small status line.
-  const pageShown = usePageCover(null, !loading || !!error, false);
+  const pageCover = usePageCover(null, !loading || !!error, false);
+  const pageShown = pageCover.done;
   const [playing, setPlaying] = useState(false);
   const viewRef = useRef<{ center: [number, number]; zoom: number } | null>(
     init?.center ? { center: [init.center.lon, init.center.lat], zoom: init.zoom ?? 2.2 } : null,
@@ -240,7 +241,7 @@ export default function GlobePage({ onBack, initialUrl, initialFhour, onUrlState
 
   return (
     <div className={`glb-root${isMobile ? ' is-mobile' : ''}`}>
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       {!isMobile && (
         <FeatureRail active={'globe' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={onBack}
           navClass="glb-rail" btnClass="glb-rail-btn" activeClass="is-active" spacerClass="glb-rail-spacer" />

@@ -39,6 +39,7 @@ import { LayerInfoPanel } from './components/LayerInfoPanel';
 import { useMediaQuery } from './mobile/useIsMobile';
 import AppLoader from './router/AppLoader';
 import { usePageCover } from './router/usePageCover';
+import { afterFirstTiles } from './map/afterFirstTiles';
 import {
   SATELLITE_PRODUCTS,
   satelliteSourceMeta,
@@ -386,6 +387,10 @@ const LIGHTNING_SOURCE_ID = 'lightning';
 const LIGHTNING_LAYER_ID = 'lightning-layer';
 const STATIONS_SOURCE_ID = 'dach-stations';
 const STATIONS_LAYER_ID = 'dach-stations-layer';
+/** Empty layer that keeps a weather layer's place in the stack until the layer is needed (`ensureLazyLayers`). */
+const lazySlotId = (layerId: string) => `${layerId}:slot`;
+/** Layers that fill the map, in the order the start cover asks for them (`coverDataReady`): the first one that is on. */
+const COVER_FIELD_LAYERS: readonly LayerKey[] = ['nowcast', 'temp', 'wind', 'gust', 'clouds', 'thunder', 'lightningfc', 'snow', 'rotation', 'flownowcast', 'poprob', 'warnings'];
 // Durchgehender Niederschlags-Layer (WebGL RainLayer): 0–2 h RADOLAN-RV,
 // ab +2 h ICON-D2. Frame-Wechsel per Textur-Tausch (kein PNG).
 const NOWCAST_LAYER_ID = 'precip-rain-layer';
@@ -818,12 +823,15 @@ export default function MapView({
   const [statuses, setStatuses] = useState<Record<LayerKey, { ok?: { model: string; fetchedAt: number; ref?: DataRef }; err?: string }>>({
     wind: {}, gust: {}, nowcast: {}, temp: {}, clouds: {}, sat: {}, lightning: {}, lightningfc: {}, stations: {}, confidence: {}, snowline: {}, flownowcast: {}, poprob: {}, thunder: {}, snow: {}, rotation: {}, cells: {}, hail: {}, warnings: {},
   });
-  // Start cover: the first data layers are part of "complete" — every switched-on layer has to report once (data or error),
-  // at most 8 s (a layer that never reports must not hold the page back).
+  // Start cover: only the layer the view was opened for holds the page — the first field layer that is on (radar, temperature,
+  // wind …), or, without one, every layer that is on. Lightning, cells, satellite and the like come from slower foreign services and
+  // fill in on the open page (each shows its own state in the layer list). At most 8 s for the callers that wait on `onDataReady`.
   const [coverDataGrace, setCoverDataGrace] = useState(true);
   useEffect(() => { const t = window.setTimeout(() => setCoverDataGrace(false), 8000); return () => window.clearTimeout(t); }, []);
-  const coverDataReady = !coverDataGrace || [...active].every((k) => !(k in statuses) || statuses[k].ok != null || statuses[k].err != null);
-  const pageShown = usePageCover(coverMap, coverDataReady);
+  const coverField = COVER_FIELD_LAYERS.find((k) => active.has(k));
+  const coverDataReady = !coverDataGrace || (coverField ? [coverField] : [...active]).every((k) => !(k in statuses) || statuses[k].ok != null || statuses[k].err != null);
+  const pageCover = usePageCover(coverMap, coverDataReady);
+  const pageShown = pageCover.done;
   const onDataReadyRef = useRef(onDataReady);
   onDataReadyRef.current = onDataReady;
   useEffect(() => { onDataReadyRef.current?.(coverDataReady); }, [coverDataReady]);
@@ -898,8 +906,11 @@ export default function MapView({
   const windDrawnRef = useRef<'surface' | WindPressureLevel | null>(null);
   const windShows = () => windDrawnRef.current === null || windDrawnRef.current === windLevelRef.current;
   /** Sichtbarkeit des Wind-Layers nach `windShows` (die Schalterlogik der übrigen Layer bleibt, wo sie ist). */
+  /** Puts the held-back layers of the switched-on keys on the map (`ensureLazyLayers` in the map effect). */
+  const ensureLazyLayersRef = useRef<((on: ReadonlySet<LayerKey>) => void) | null>(null);
   const showWindLayer = () => {
     const map = mapRef.current;
+    ensureLazyLayersRef.current?.(active);
     if (map?.getLayer('wind')) map.setLayoutProperty('wind', 'visibility', active.has('wind') && windShows() ? 'visible' : 'none');
   };
   // forecast cache + currently displayed hour (0 = "now", positive = hours into the future)
@@ -1554,10 +1565,9 @@ export default function MapView({
       // Slowenien auch nach dem applyVisibility-Fix noch sichtbar).
       if (map.getLayer(STATIONS_LAYER_ID)) map.moveLayer(STATIONS_LAYER_ID);
     };
-    // Phase PF (M9): at `style.load` like `addLayers` below — the mask awaits its fetch, so it still lands on top of the
-    // weather layers, and the radar never shows outside DACH before it.
-    if (map.isStyleLoaded()) void initOverlays();
-    else map.once('style.load', () => { void initOverlays(); });
+    // Phase PF (M9): called right behind `addLayers` (below), so the mask lands on top of the weather layers and the radar
+    // never shows outside DACH before it. The outline itself is asked for right away.
+    void loadDachMask().catch(() => null);
 
     if (!overview) {
       markerRef.current = new maplibregl.Marker({ color: '#4a7dff', ...(profile ? { draggable: RADAR_PROFILE.marker.draggable } : {}) })
@@ -1787,9 +1797,29 @@ export default function MapView({
     // country outlines, state borders and city labels stay readable on top of the
     // saturated heatmap (Windy-style). The lowest boundary layer differs per style
     // ('boundary_3' in positron, 'boundary_state' in dark) — `firstBoundaryLayerId` finds it either way.
+    // These four compile their programs when they are added (temperature: as soon as its data is there, which the city values need
+    // anyway) — on a phone up to a second in which the base map cannot draw. A view that does not show them gets an empty slot in
+    // their place; the layer itself follows when it is switched on, or one by one once the map is quiet. Same place in the stack.
+    const lazyLayers = new Map<string, { key: LayerKey; layer: maplibregl.CustomLayerInterface }>();
+    const addOrHold = (key: LayerKey, layer: maplibregl.CustomLayerInterface, beforeId?: string) => {
+      if (map.getLayer(layer.id) || map.getLayer(lazySlotId(layer.id))) return;
+      if (activeNowRef.current.has(key)) { map.addLayer(layer, beforeId); return; }
+      map.addLayer({ id: lazySlotId(layer.id), type: 'background', layout: { visibility: 'none' } }, beforeId);
+      lazyLayers.set(layer.id, { key, layer });
+    };
+    const placeLazyLayer = (id: string) => {
+      const held = lazyLayers.get(id), slot = lazySlotId(id);
+      if (!held || !map.getLayer(slot)) return;
+      map.addLayer(held.layer, slot);
+      map.removeLayer(slot);
+      map.setLayoutProperty(id, 'visibility', 'none');   // the visibility effect decides (it runs right after `ensureLazyLayers`)
+      lazyLayers.delete(id);
+    };
+    /** Id to insert below the temperature layer, whether it is there or still held back. */
+    const tempPlaceId = () => [tempLayer.id, lazySlotId(tempLayer.id)].find((id) => map.getLayer(id));
     const addLayers = () => {
       const beforeId = firstBoundaryLayerId(map);
-      if (!map.getLayer(tempLayer.id)) map.addLayer(tempLayer, beforeId);
+      addOrHold('temp', tempLayer, beforeId);
       if (!map.getLayer(gustLayer.id)) map.addLayer(gustLayer, beforeId);
       // Gewitterpotenzial UNTER der Länder-Maske (wie temp/gust/precip) — der
       // Index soll auf DACH begrenzt bleiben, nicht kontinental durchscheinen.
@@ -1808,11 +1838,11 @@ export default function MapView({
       for (const l of hdLayers) if (!map.getLayer(l.id)) map.addLayer(l, beforeId);
       if (!map.getLayer(kiLayer.id)) map.addLayer(kiLayer, beforeId);
       if (!map.getLayer(popLayer.id)) map.addLayer(popLayer, beforeId);
-      if (!map.getLayer(cloudLayer.id)) map.addLayer(cloudLayer, beforeId);
-      if (!map.getLayer(wind.id)) map.addLayer(wind);
+      addOrHold('clouds', cloudLayer, beforeId);
+      addOrHold('wind', wind);
       // Schleier ZULETZT mit beforeId → liegt über den Datenschichten, aber unter
       // Grenzen/Beschriftungen (die lesbar bleiben sollen).
-      if (!map.getLayer(confidenceLayer.id)) map.addLayer(confidenceLayer, beforeId);
+      addOrHold('confidence', confidenceLayer, beforeId);
       // Orientation layers (built-up veil, water outlines, rivers, motorways, city dots) ABOVE the weather layers
       // and the veil, still below boundaries, labels and the DACH mask — the same `beforeId`, inserted last.
       if (orientRef.current) addOrientationLayers(map, beforeId);
@@ -2004,12 +2034,26 @@ export default function MapView({
       // reachable regardless of init order.
       if (map.getLayer(STATIONS_LAYER_ID)) map.moveLayer(STATIONS_LAYER_ID);
     };
-    if (map.isStyleLoaded()) addLayers();
+    if (map.isStyleLoaded()) { addLayers(); void initOverlays(); }
     // Phase PF (M9, audit/performance-2026-10-10.md §6): the layers go in at `style.load`, not `load` — `load` also waits for the
     // basemap tiles, sprite and glyphs, and the early radar frame waited with it. The 10.10. attempt was taken back because
     // the dim overlay still came at `load` and covered the radar; that overlay is gone, and `initOverlays` (DACH mask only)
     // moved to `style.load` too, so the stack order is the one from before.
-    else map.once('style.load', addLayers);
+    // Behind the first tile requests of the base map, which adding the layers (up to 0.9 s) would otherwise hold back.
+    else afterFirstTiles(map, () => { if (abort.signal.aborted) return; addLayers(); void initOverlays(); });
+    ensureLazyLayersRef.current = (on) => {
+      if (abort.signal.aborted) return;
+      for (const [id, { key }] of [...lazyLayers]) if (on.has(key)) placeLazyLayer(id);
+    };
+    const whenIdle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
+    const placeNext = () => {
+      const id = abort.signal.aborted ? undefined : lazyLayers.keys().next().value;
+      if (id === undefined) return;
+      placeLazyLayer(id);
+      if (lazyLayers.has(id)) return;   // its slot is gone (style changed): leave it to the switch
+      whenIdle(placeNext);
+    };
+    map.once('idle', () => { whenIdle(placeNext); });
 
     mapRef.current = map;
     if (!profile && !embedded) setHintMap(map);
@@ -2127,7 +2171,7 @@ export default function MapView({
         // Order: just above the country mask, below the radar / heatmaps /
         // wind layers so the satellite image acts as a "backdrop" the
         // weather data renders on top of.
-        const beforeId = map.getLayer(tempLayer.id) ? tempLayer.id : undefined;
+        const beforeId = tempPlaceId();
         map.addLayer(
           {
             id: SAT_LAYER_ID,
@@ -2832,8 +2876,8 @@ export default function MapView({
         // below the heatmaps + wind particles. The flashes are sparse so
         // the underlying weather products stay readable.
         const beforeId =
-          map.getLayer(tempLayer.id) ? tempLayer.id :
-          map.getLayer(cloudLayer.id) ? cloudLayer.id : undefined;
+          tempPlaceId() ??
+          (map.getLayer(cloudLayer.id) ? cloudLayer.id : undefined);
         map.addLayer(
           {
             id: LIGHTNING_LAYER_ID,
@@ -4875,6 +4919,7 @@ export default function MapView({
     const map = mapRef.current;
     if (!map) return;
     const apply = () => {
+      ensureLazyLayersRef.current?.(active);
       const set: Record<string, boolean> = {
         wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
@@ -6130,7 +6175,7 @@ export default function MapView({
       inert={suspended || undefined}
       aria-hidden={suspended || undefined}
     >
-      {!suspended && !embedded && !profile && <AppLoader cover done={pageShown} />}
+      {!suspended && !embedded && !profile && <AppLoader cover {...pageCover} />}
       {/* ---- Topbar (Desktop/Tablet) ---------------------------------------- */}
       {!isMobileMap && (
         <header className="mdk-topbar">

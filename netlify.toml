@@ -73,6 +73,14 @@
   for = "/globe/*"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "public, max-age=604800"
+
+# Baked elevation picture of the temperature map (`scripts/build-dem-image.mjs`); its name changes with its content.
+[[headers]]
+  for = "/dem/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "public, max-age=604800"
 
 [[headers]]
   for = "/wind/*"

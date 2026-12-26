@@ -109,8 +109,9 @@ const withWorld = async (search, fn, { fast = false } = {}) => {
   }
 };
 const isIndex = (u) => u === RS.REPACK_INDEX_CDN_URL;
-/** Jeder Abruf an die Datenbasis — außer den Geländekacheln (AWS Terrarium, DEM der Temperatur; kein Daten-Repo). */
-const onlyData = () => calls.filter((u) => !u.includes('/elevation-tiles-prod/')).every((u) => u.startsWith(CDN_HOST));
+const isDem = (u) => /\/dem\/icon-d2-[\w-]+\.png$/.test(u);
+/** Jeder Abruf an die Datenbasis — außer dem Gelände der Temperatur (fertiges Höhenbild `/dem/…` der eigenen Seite, sonst AWS Terrarium; kein Daten-Repo). */
+const onlyData = () => calls.filter((u) => !u.includes('/elevation-tiles-prod/') && !isDem(u)).every((u) => u.startsWith(CDN_HOST));
 const isPng = (u) => /\.png$/.test(u);
 const dwdCalls = () => calls.filter((u) => DWD.test(u));
 const elapsed = async (p) => { const s = performance.now(); try { return { v: await p, ms: Math.round(performance.now() - s) }; } catch (e) { return { e, ms: Math.round(performance.now() - s) }; } };

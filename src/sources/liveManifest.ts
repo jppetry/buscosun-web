@@ -116,16 +116,27 @@ export const DATA_CDN_BASE = DATA_BASE;
 export const DATA_INDEX_CDN_URL = `${DATA_CDN_BASE}/index.json`;
 
 let warmIndex: Warm | null = null;
+let indexCopy: Promise<unknown> | null = null;
+/** The page shell of a map starts this request before any script has loaded (`scripts/generate-seo.mjs`). */
+type EarlyIndex = { __bsIndex?: Warm };
 
 /** Startet den Abruf des Daten-Index vor. No-op ohne Index-Weg (`?repackrun=0`: dort greift der Manifest-Frühstart) und im TTL. */
 export function warmRepackIndex(nowMs: number = Date.now()): boolean {
   if (typeof fetch !== 'function' || !repackRunEnabled()) return false;
   if (warmIndex && nowMs - warmIndex.at < MANIFEST_TTL_MS) return false;
-  const p = fetch(DATA_INDEX_CDN_URL, { cache: 'no-store' });
+  const w = window as unknown as EarlyIndex;
+  const early = w.__bsIndex;
+  delete w.__bsIndex;
+  const p = early && nowMs - early.at < MANIFEST_TTL_MS ? early.p.catch(() => fetch(DATA_INDEX_CDN_URL, { cache: 'no-store' })) : fetch(DATA_INDEX_CDN_URL, { cache: 'no-store' });
+  // Copied before the reader takes the answer: a body can be read only once.
+  indexCopy = p.then((r) => (r.ok ? r.clone().json() as Promise<unknown> : null)).catch(() => null);
   p.catch(() => { /* der Verbraucher sieht die Ablehnung, nicht der Frühstart */ });
   warmIndex = { at: nowMs, p };
   return true;
 }
+
+/** The document of the early index request for a second reader (`warmField.ts`); null without an early start. */
+export function warmIndexCopy(): Promise<unknown> | null { return indexCopy; }
 
 /** Nimmt den vorgestarteten Index-Abruf EINMAL entgegen; `null` für jede andere URL, ohne Frühstart oder nach dem TTL. */
 export function takeWarmRepackIndex(url: string, nowMs: number = Date.now()): Promise<Response> | null {

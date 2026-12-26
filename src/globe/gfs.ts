@@ -38,6 +38,7 @@ function runPath(run: GfsRun, fhour: number): string {
 let cachedRun: { run: GfsRun; at: number } | null = null;
 
 const RUN_STEP_MS = 6 * 3_600_000;
+const PUBLISH_DELAY_MS = 3.6 * 3_600_000;
 function runAt(ms: number): GfsRun {
   const d = new Date(ms);
   return { date: `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}`, hour: pad2(d.getUTCHours()) };
@@ -52,9 +53,13 @@ async function resolveByClock(signal?: AbortSignal): Promise<GfsRun | null> {
   const newest = Math.floor(Date.now() / RUN_STEP_MS) * RUN_STEP_MS;
   const cands = [0, 1, 2, 3, 4].map((k) => runAt(newest - k * RUN_STEP_MS));
   let serverMs: number | null = null;
-  const hits = await Promise.all(cands.map(async (run) => {
+  // The run that is most likely the newest published one (f000 appears ≈ 3,5 h after the run time) is asked for its whole
+  // index: the field request needs it next, so that round trip falls away.
+  const likely = cands.findIndex((_, k) => Date.now() - (newest - k * RUN_STEP_MS) >= PUBLISH_DELAY_MS);
+  const hits = await Promise.all(cands.map(async (run, k) => {
     try {
-      const res = await fetch(`${runPath(run, 0)}.idx`, { method: 'GET', headers: { Range: 'bytes=0-64' }, signal });
+      const res = await fetch(`${runPath(run, 0)}.idx`, k === likely ? { signal } : { method: 'GET', headers: { Range: 'bytes=0-64' }, signal });
+      if (k === likely && res.ok) idxCache.set(`${run.date}${run.hour}/0`, (await res.text()).trim().split('\n'));
       const d = Date.parse(res.headers.get('date') ?? '');
       if (Number.isFinite(d)) serverMs = Math.max(serverMs ?? 0, d);
       return res.ok || res.status === 206;

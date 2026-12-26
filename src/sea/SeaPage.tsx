@@ -143,7 +143,8 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   const [killed, setKilled] = useState(false);
   const [runLoad, setRunLoad] = useState<SeaRunLoad | null>(null);
   // Start cover (buscosun mark + ring) until the map is drawn and the catalogue and the first run are in.
-  const pageShown = usePageCover(mapInst, catalog !== 'loading' && runLoad !== null);
+  const pageCover = usePageCover(mapInst, catalog !== 'loading' && runLoad !== null);
+  const pageShown = pageCover.done;
   const [rawSpotsDoc, setSpotsDoc] = useState<SeaSpotsDoc | null>(null);
   const [windPtr, setWindPtr] = useState<string | null>(null);
   // Phase DK: pointer to the newest DMI file (`status.dmi`, kept as a string like the wind pointer; '' = none) and what the page read from it.
@@ -1641,7 +1642,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
     const barOver = (inDossier || cardEl) && usable && limits.gustMax != null ? gustOverLimit(hour?.gustQ, limits.gustMax) : null;
     return (
       <div className={`sw-root is-mobile${barOver ? ' has-odds' : ''}${plSheetSrc ? (plSheetSrc.hidden ? ' is-plsheet-full' : ' has-plsheet') : ''}`}>
-        <AppLoader cover done={pageShown} />
+        <AppLoader cover {...pageCover} />
         {unknownSpot && <SeaLinkNotice kind="unknown" slug={unknownSpot} onClose={() => setUnknownSpot(null)} />}
         <main className="sw-map is-mobile msl-host" aria-label="Karte" style={plSheetSrc && !plSheetSrc.hidden ? { ['--msl-bottom' as string]: `${plSheetSrc.lift}px` } : undefined}>
           {map}
@@ -1720,7 +1721,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   // --- desktop / tablet -------------------------------------------------------------------------------------
   return (
     <div className="sw-root">
-      <AppLoader cover done={pageShown} />
+      <AppLoader cover {...pageCover} />
       {unknownSpot && <SeaLinkNotice kind="unknown" slug={unknownSpot} onClose={() => setUnknownSpot(null)} />}
       <FeatureRail active={'sea' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={nav.goHome}
         navClass="sw-rail" btnClass="sw-rail-btn" activeClass="is-active" spacerClass="sw-rail-spacer" />

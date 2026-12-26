@@ -16,6 +16,7 @@
  */
 
 import { loadElevationTiles } from '../fusion/elevation';
+import { DEM_IMAGE_KEY, DEM_ROWS, DEM_ZOOM, demBoundsKey, loadDemImage } from './demImage';
 import { buildDemRgba } from './demGrid';
 import { stepsForNowWindow } from './frameAtValidTime';
 import { TEMP_DEM_MAX, TEMP_VMIN, TEMP_VMAX } from './tempFrameBuild';
@@ -43,9 +44,8 @@ const DEM_MAX = TEMP_DEM_MAX;
  *  (~50 Tiles über die ICON-Domäne, einmalig pro Bounds gecacht). z8 (~0,6 km)
  *  löst scharfe 3000er (Sonnblick/Zugspitze) besser auf, kostet aber ~4× Tiles/
  *  Bandbreite beim Erststart → bewusst nicht Default. */
-const DEM_ZOOM = 7;
-/** Rows of the height picture over the whole ICON-D2 domain (columns follow the aspect ratio, `demGrid.ts`). */
-const DEM_ROWS = 700;
+// `DEM_ZOOM` and `DEM_ROWS` (rows of the height picture over the whole ICON-D2 domain, columns follow the aspect ratio) live in
+// `demImage.ts`: the finished picture ships as one file built with exactly these.
 
 /**
  * The part of the full height picture (DEM_ROWS rows over `bounds`) that covers `box`, cut on the SAME cells: edges on
@@ -104,7 +104,7 @@ const demCache = new Map<string, HTMLCanvasElement>();
  * R = Höhe/DEM_MAX. Sampling-Raster proportional zum Bounds-Seitenverhältnis.
  */
 async function buildDemImage(bounds: ForecastBounds, signal?: AbortSignal, rows = DEM_ROWS): Promise<HTMLCanvasElement> {
-  const key = `${bounds.lngMin.toFixed(2)},${bounds.latMin.toFixed(2)},${bounds.lngMax.toFixed(2)},${bounds.latMax.toFixed(2)}${rows === DEM_ROWS ? '' : `,${rows}`}`;
+  const key = `${demBoundsKey(bounds)}${rows === DEM_ROWS ? '' : `,${rows}`}`;
   const cached = demCache.get(key);
   if (cached) return cached;
 
@@ -117,8 +117,9 @@ async function buildDemImage(bounds: ForecastBounds, signal?: AbortSignal, rows 
   // pro Bounds gecacht → Einmalkosten.
   // RK-1 (audit/karte-ruckler.md): dieselbe Rechnung in `demGrid.ts`, byte-gleich, aber ohne
   // den 2-s-Block — vorher stand die Karte auf jeder Ansicht kurz nach dem Laden still.
-  const tiles = await loadElevationTiles(bounds, DEM_ZOOM, signal);
-  const { width, height, rgba } = await buildDemRgba(tiles, bounds, rows, DEM_MAX, { signal });
+  // The picture for the ICON-D2 grid ships finished (`demImage.ts`, same bytes); 90 foreign tiles took ≈ 5 s on a first visit.
+  const baked = key === DEM_IMAGE_KEY ? await loadDemImage() : null;
+  const { width, height, rgba } = baked ?? await buildDemRgba(await loadElevationTiles(bounds, DEM_ZOOM, signal), bounds, rows, DEM_MAX, { signal });
 
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
@@ -154,6 +155,7 @@ export async function fetchIconD2Temp(
     const capped = steps.filter((s) => s <= MAX_STEP);
     return opts?.nowOnly ? stepsForNowWindow(capped, runAt, opts.aheadHours ?? 0) : capped;
   };
+  if (!opts?.demBox) void loadDemImage();   // beside the index, not after it
   const { runAt, wanted, section } = await resolveRepoRun('temp', 'Temperatur', pick, signal);
   let hsurfGrey = await loadHsurfGrey(section, signal);
   // The picture of the orography is asked again; without it there is no temperature layer (25 steps without height

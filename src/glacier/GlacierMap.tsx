@@ -8,6 +8,7 @@
  */
 import { useEffect, useRef } from 'react';
 import maplibregl from 'maplibre-gl';
+import { afterFirstTiles } from '../map/afterFirstTiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { GlacierOutlineFC } from './glacierClient';
 import { GLACIER_RAMPS } from './glacierView';
@@ -137,7 +138,8 @@ export default function GlacierMap({ features, ramp, selectedId, onSelect, regio
     mapRef.current = map;
     map.touchZoomRotate.disableRotation();
     onMap?.(map);
-    map.on('load', () => {
+    // At `style.load`, not `load` (that waits for every base map tile), behind the first tile requests.
+    afterFirstTiles(map, () => {
       if (mapRef.current !== map) return;
       map.addImage('gl-novalue', dashedRing(), { pixelRatio: 2 });
       try {

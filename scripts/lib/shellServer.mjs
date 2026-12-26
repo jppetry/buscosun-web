@@ -9,6 +9,8 @@
  *   - HTTP/2 over TLS when a certificate is given (Netlify's transport), else HTTP/1.1
  *
  *   node scripts/lib/shellServer.mjs <dist> [--cert=cert.pem --key=key.pem]      prints `READY <url>` on stdout
+ *        [--upstream=https://buscosun.com]  what `dist/` does not hold (rewrites, edge functions) comes from there (GET only)
+ *        [--doc-ms=0 --file-ms=0]           time to first byte of documents and files, so a local build costs what the live site costs
  */
 import http from 'node:http';
 import http2 from 'node:http2';
@@ -54,6 +56,19 @@ function load(file) {
   return m;
 }
 
+const UPSTREAM = opt.upstream?.replace(/\/$/, '') ?? null;
+const DOC_MS = Number(opt['doc-ms'] ?? 0), FILE_MS = Number(opt['file-ms'] ?? 0);
+async function viaUpstream(req, res) {
+  try {
+    const h = {}; for (const k of ['accept', 'range', 'if-none-match']) if (req.headers[k]) h[k] = String(req.headers[k]);
+    const r = await fetch(UPSTREAM + req.url, { headers: h, redirect: 'manual' });
+    const out = {}; for (const k of ['content-type', 'cache-control', 'etag', 'content-range', 'location']) { const v = r.headers.get(k); if (v) out[k] = v; }
+    const body = Buffer.from(await r.arrayBuffer());
+    if (res.destroyed) return;
+    res.writeHead(r.status, out); res.end(body);
+  } catch { if (!res.headersSent) res.writeHead(502); res.end(); }
+}
+
 function handler(req, res) {
   let u;
   try { u = new URL(req.url, 'http://x'); } catch { res.writeHead(400); res.end(); return; }
@@ -67,6 +82,7 @@ function handler(req, res) {
     if (existsSync(p) && statSync(p).isFile()) file = p;
     else if (existsSync(join(p, 'index.html'))) file = join(p, 'index.html');
   }
+  if (!file && UPSTREAM && req.method === 'GET') { void viaUpstream(req, res); return; }
   if (!file) { res.writeHead(404, { 'content-type': 'text/plain' }); res.end('not found'); return; }
   const m = load(file);
   const isDoc = file.endsWith('.html');
@@ -76,8 +92,9 @@ function handler(req, res) {
   const body = br ? m.br : m.raw;
   if (br) headers['content-encoding'] = 'br';
   headers['content-length'] = String(body.length);
-  res.writeHead(200, headers);
-  res.end(req.method === 'HEAD' ? undefined : body);
+  const send = () => { res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : body); };
+  const wait = isDoc ? DOC_MS : FILE_MS;
+  if (wait > 0) setTimeout(send, wait); else send();
 }
 
 const srv = opt.cert ? http2.createSecureServer({ cert: readFileSync(opt.cert), key: readFileSync(opt.key), allowHTTP1: true }, handler) : http.createServer(handler);

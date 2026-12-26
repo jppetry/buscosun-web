@@ -14,7 +14,7 @@
  *
  * Bewusst KEINE schweren Importe: dieses Modul landet im index-Chunk.
  */
-import { DATA_INDEX_CDN_URL, warmLiveManifest, warmRepackIndex } from '../sources/liveManifest';
+import { DATA_INDEX_CDN_URL, warmIndexCopy, warmLiveManifest, warmRepackIndex } from '../sources/liveManifest';
 import { warmRvTar } from '../sources/radolanRuns';
 import { warmFireStart } from '../fire/fireWarm';
 import type { RouteId } from './routes';
@@ -89,10 +89,19 @@ export function hasDashboardPlace(pathname: string, search: string): boolean {
 export function warmRouteData(routeId: RouteId, pathname: string, search: string, nowMs: number = Date.now()): string[] {
   const plan = warmPlanFor(routeId, pathname, search);
   const started: string[] = [];
+  // Base map hints for an in-app visit (a direct visit has them in its shell); a module of its own, so the start chunk stays small.
+  if (typeof document !== 'undefined' && !(routeId === 'wetterkarte' && isDashboardSearch(search))) void import('../map/basemapWarm').then((m) => m.warmBasemap(routeId), () => {});
   for (const m of plan.manifests) if (warmLiveManifest(m, nowMs)) started.push(m);
   // Kartenansicht der Wetterkarte und Warnungen: der Index des Daten-Repos (Lauf und Bilder aller Layer) statt des Manifests,
   // solange der Index-Weg gilt — sonst startete auf diesen Routen gar nichts vor (V-BW-53).
-  if ((routeId === 'wetterkarte' || routeId === 'warnungen') && plan.manifests.length > 0 && warmRepackIndex(nowMs)) started.push(DATA_INDEX_CDN_URL);
+  if ((routeId === 'wetterkarte' || routeId === 'warnungen') && plan.manifests.length > 0 && warmRepackIndex(nowMs)) {
+    started.push(DATA_INDEX_CDN_URL);
+    // … and, as soon as the index is there, the first pictures of the layer in the path (`sources/warmField.ts`).
+    const slug = pathname.split('/').filter(Boolean)[1];
+    const copy = warmIndexCopy();
+    if (routeId === 'wetterkarte' && slug && copy) void import('../sources/warmField').then((m) => m.warmFieldPictures([slug], copy)).catch(() => {});
+  }
+  if (routeId === 'globus' && !search) void import('../globe/globeWarm').then((m) => m.warmGlobe()).catch(() => {});
   if (plan.rvTar) { const url = warmRvTar(nowMs); if (url) started.push(url); }
   // Dashboard (Jan 08.11., V-DB-19): die Werte kommen von buscosun Fusion — ihr Index startet hier (importfrei), der
   // t1-Chunk des Orts aus einem kleinen Nachlade-Modul, sobald der Index da ist. Vorher ging beides erst nach dem

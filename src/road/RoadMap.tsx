@@ -328,8 +328,6 @@ export default function RoadMap(props: Props) {
       apply(map);
       // The source line stays open (shared source line of the map pages, `map/MapSourcesTile.tsx`); the old collapse
       // of the attribution `details` is gone — it left a 2-px strip (like the Brandradar fix 66ee80f).
-      const c = propsRef.current.corridor;
-      if (c) map.fitBounds(boundsOf(c), { padding: propsRef.current.padding, duration: 0 });
     });
     // After a style (re)load our layers are gone ⇒ re-install; any other styledata event is ignored.
     map.on('styledata', () => { if (!map.getLayer('aw-points')) { lastRef.current = {}; apply(map); } });
@@ -457,13 +455,14 @@ export default function RoadMap(props: Props) {
     return () => { map.off('moveend', place); };
   }, [coKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Corridor change ⇒ fit to it. Before `load` the load handler fits to the corridor of that moment.
+  // Corridor change ⇒ fit to it. Before `load` at once and without a flight: the map then asks for the tiles of the corridor only,
+  // not first for those of the overview.
   const corrId = props.corridor?.id ?? null;
   useEffect(() => {
     const map = mapRef.current;
     const c = propsRef.current.corridor;
-    if (!map || !c || !readyRef.current) return;
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!map || !c) return;
+    const reduce = !readyRef.current || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     map.fitBounds(boundsOf(c), { padding: propsRef.current.padding, duration: reduce ? 0 : 600 });
   }, [corrId]);
 
