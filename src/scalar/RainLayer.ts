@@ -26,8 +26,7 @@ import {
   type ProgramWrapper,
 } from '../wind/glUtil';
 import { warpMeshGeometry, mercatorOf } from './quadWarpMesh';
-import { metersPerCssPixel } from './radarHd250';
-import { RAIN_EDGE_CODE, RAIN_FILTER_CODE, RADAR_MORPH_MAX_TEXELS, type RainEdge, type RainFilter } from './radarHd';
+import { RAIN_EDGE_CODE, RAIN_FILTER_CODE, RADAR_MORPH_MAX_TEXELS, metersPerCssPixel, type RainEdge, type RainFilter } from './radarHd';
 
 // KL9/V-KL-3 (2026-08-27, Jans Go): die Knoten kommen als fertige Mercator-
 // Koordinaten (`a_merc`, auf der CPU in double — `mercatorOf`). Vorher rechnete

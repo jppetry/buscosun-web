@@ -12,6 +12,7 @@
 
 import { de1200Node } from '../sources/radolanGeo';
 import { warpMeshFromProjection } from './quadWarpMesh';
+import { metersPerCssPixel } from './radarHd';
 import { HD250_TILES_X, HD250_TILES_Y, HD250_TILE_W, HD250_TILE_H, HD500_TILES_X, HD500_TILES_Y, hd250TileFile, hd500TileFile } from '../sources/radarHd250';
 import type { QuadCorners } from './RainLayer';
 
@@ -29,10 +30,7 @@ export const RADAR_HD250_QUERY_KEY = 'hd250';
 export type RadarFineLevel = 1000 | 500 | 250;
 /** Zooming out keeps the finer level this many zoom steps longer, so nothing flips at a threshold. */
 export const RADAR_FINE_HYSTERESIS = 0.15;
-/** Metres per CSS pixel: MapLibre draws the world 512 px wide at zoom 0 (z9 ≈ 98 m/px at 50° N, not 196). */
-export function metersPerCssPixel(lat: number, zoom: number): number {
-  return (78271.5 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
-}
+export { metersPerCssPixel };
 /** Most 250-m tiles in view at a time; more ⇒ the overview. Fewer on touch devices and with up to four cores. */
 export function radarFineMaxTiles(): number { return isWeakDevice() ? 6 : 12; }
 const isTouch = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;

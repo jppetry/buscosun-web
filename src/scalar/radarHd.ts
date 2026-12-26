@@ -224,3 +224,8 @@ export function radarChStyleFrom(
   }
   return ok(s) ? s : RADAR_CH_STYLE_DEFAULT;
 }
+
+/** Metres per CSS pixel: MapLibre draws the world 512 px wide at zoom 0 (z9 ≈ 98 m/px at 50° N, not 196). */
+export function metersPerCssPixel(lat: number, zoom: number): number {
+  return (78271.5 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
+}
