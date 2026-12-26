@@ -7,8 +7,8 @@
 ## §0 Ergebnis
 
 - **Die Seite ist nach rund 2 s offen**, am PC wie am gebremsten Handy (Handy: 2,0–2,9 s). Vorher blieb das Ladebild bis zu 20 s stehen.
-- **Vollständig** (Daten und ganze Grundkarte) ist sie am PC nach 1,8–3,0 s; Ausnahmen Gletscher (Grundkarte 4,5 s) und Brandradar (Feuerdaten 3,7–7 s).
-- **Am Handy über 4G ist 2 s für alles nicht erreichbar**: je Karte 2,3–4 MB, davon Grundkarte 1,2 MB. Vollständig nach 3,3–4,5 s.
+- **Vollständig** (Daten und ganze Grundkarte) ist sie am PC im lokalen Build meist nach 1,8–3,0 s, live beim ersten Besuch nach 2,3–5,7 s. **Das Ziel „alles in 2 s“ ist damit nicht erreicht.**
+- **Am Handy über 4G ist 2 s für alles nicht erreichbar**: je Karte 2,3–4 MB, davon Grundkarte 1,2 MB. Vollständig nach 3,3–5,0 s.
 - Der allererste Besuch auf einem Gerät übersetzt zusätzlich die Grafikprogramme (Wind am PC 3,5 statt 1,8 s).
 
 ## §1 Messwerte (ms)
@@ -29,6 +29,27 @@ Median aus 3 Läufen; alle anderen Werte sind Einzelläufe und schwanken.
 | Seewetter | 5177 | 2022 | 3036 | 6964 | 2900 | 4008 |
 | Gletscher | 6035 | 1809 | 4509 | 6945 | 1976 | 4416 |
 | Globus | 5535 | 2061 | 2774 | 9531 | 2250 | 4006 |
+
+### Live nach dem Deploy (`679299a8`, 26.12. 16 Uhr)
+
+„Erster Besuch“ = neuer Browser ohne übersetzte Grafikprogramme, PC Median aus 3 Läufen, Handy 1 Lauf. „Weiterer Besuch“ = Median
+aus 3 Läufen im selben Browser, Datencache leer. Je Zelle: offen / vollständig.
+
+| Karte | PC, erster Besuch | PC, weiterer Besuch | Handy, erster Besuch |
+|---|---|---|---|
+| Wind | 3200 / 5656 | 2814 / 4071 | 2298 / 5040 |
+| Temperatur | 1899 / 2726 | – | 2052 / 3404 |
+| Niederschlag | 1976 / 3570 | – | 2303 / 4017 |
+| Regenradar | 1971 / 3871 | 1825 / 2894 | 2236 / 4300 |
+| Warnungen | 1826 / 2296 | – | 2189 / 3266 |
+| Brandradar | 1859 / 2407 | – | 2065 / 3282 |
+| Autobahn | 2481 / 4245 | 1879 / 2653 | 1972 / 4009 |
+| Seewetter | 2848 / 3994 | 2023 / 3002 | 2166 / 4609 |
+| Gletscher | 1983 / 4247 | – | 1946 / 4997 |
+| Globus | 2277 / 3753 | – | 1961 / 3634 |
+
+Live ist also langsamer als der lokale Build; die Windkarte am PC lief als erste Seite des Browsers und trägt dessen Verbindungsaufbau
+mit (Antwort im Browser 1,0–2,2 s, mit `curl` 0,15–0,4 s).
 
 Atmosphäre, Touren und Archiv lagen schon vorher unter 2 s (PC 1,0–1,4 s, Handy 1,3–1,9 s).
 
@@ -57,7 +78,9 @@ Keine Änderung an Shadern, Fusion, Edge Functions, Crons oder Manifesten.
 
 ## §4 Prüfungen
 
-Alle CI-Prüfungen, die rot waren, liefen zusätzlich auf dem alten Stand (`d2737d31`): keine neuen Fehler. `verify:repo-only` zählte das
+CI grün. Lokal rote Prüfungen liefen zusätzlich auf dem alten Stand (`d2737d31`): keine neuen Fehler. Ohne Aussage bleiben
+`verify:sea-ui` und `verify:glacier-ui` (brechen im Prüfskript ab, auch auf dem alten Stand) und `verify:sea-lakes-bytes` (nach 9 min
+abgebrochen); beide Seiten sind stattdessen gemessen und angesehen. `verify:repo-only` zählte das
 eigene Höhenbild als Abruf an die Datenbasis; es ist dort jetzt wie die Geländekacheln ausgenommen (61/61). `eagerJs` 117 → 118 KB
 (gemessen 117,5), Begründung in `budget.json`.
 
