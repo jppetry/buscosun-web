@@ -24,6 +24,7 @@ import { useStationView } from './GlacierStationCard';
 import { glacierStnSourceRows, STN_MAP_DZ, STN_MAP_KM } from './glacierStationContract';
 import { heuteFrame } from './glacierStationMap';
 import { bboxOf } from './glacierGeo';
+import { loadHeroView, stillTiles, type HeroView } from './glacierHeroView';
 import { glacierWeatherFrom } from './glacierFlag';
 import { weatherView } from './glacierWeatherView';
 import { GLACIER_WEATHER_HOURS, type GlacierWeatherDoc, type GlacierWeatherHourlyDoc } from './glacierWeatherContract';
@@ -84,6 +85,18 @@ export default function GlacierDossier({
 }: SheetProps) {
   const root = useRef<HTMLDivElement | null>(null);
   const name = displayName(g);
+
+  // --- the still picture: imagery from above at once, the 3D picture over it once it stands ---------------------------------------------
+  const [hero, setHero] = useState<HeroView | null | undefined>(undefined);
+  const [still, setStill] = useState(false);
+  const phone = useMediaQuery('(max-width: 700px)');
+  useEffect(() => {
+    let alive = true;
+    void loadHeroView(g.id).then((v) => { if (alive) setHero(v); });
+    const h = window.setTimeout(() => { setHero((v) => v ?? null); }, 2500), show = window.setTimeout(() => setStill(true), 9000);
+    return () => { alive = false; window.clearTimeout(h); window.clearTimeout(show); };
+  }, [g.id]);
+  const above = useMemo(() => stillTiles(hero?.[2] ?? g.lon, hero?.[3] ?? g.lat, Math.max(150, hero?.[7] ?? Math.sqrt(g.area.km2) * 900), phone ? 290 : Math.min(400, window.innerWidth * 0.58 - 130), window.innerWidth / 2 + (phone ? 0 : 220), phone ? 440 : 310), [hero, g, phone]);
 
   // --- documents: the sheet's own, the run's weather and snowpack, the stations ---------------------------------------------------------
   const [data, setData] = useState<SheetData | null>(null);
@@ -222,7 +235,7 @@ export default function GlacierDossier({
   const lostText = lostFrom && geometry && !lostFrom.shared ? `Seit ${lostFrom.year} sind rund ${fmtKm2(Math.max(0, lostFrom.km2 - areaKm2(geometry)))} verschwunden.` : null;
 
   // text beside the picture (from 700 px on) or below it
-  const wide = !useMediaQuery('(max-width: 700px)');
+  const wide = !phone;
   const frame = useMemo<SheetFrame | null>(() => {
     const withStations = showStations && stnView;
     const box: Box | null = full && part === 'zunge' && tongue ? tongue : full ? unionBox([geometry, ...yearLines.map((y) => y.geometry)]) : wholeBox;
@@ -231,9 +244,11 @@ export default function GlacierDossier({
     const b: [[number, number], [number, number]] = hf ?? [[box[0], box[1]], [box[2], box[3]]];
     const corners = (): [number, number][] => [b[0], b[1], [b[0][0], b[1][1]], [b[1][0], b[0][1]]];
     const line = (x: GeoJSON.Geometry) => { const all = outlinePoints(x), n = Math.ceil(all.length / 160); return all.filter((_, i) => i % n === 0); };
-    const points = full && part === 'zunge' && tongue ? tipSet.tips.flatMap((t) => [[t.lon - 0.003, t.lat], [t.lon + 0.003, t.lat], [t.lon, t.lat - 0.002], [t.lon, t.lat + 0.004]] as [number, number][]) : hf || !geometry ? corners() : [...line(geometry), ...(full ? yearLines.flatMap((l) => line(l.geometry)) : oldest ? line(oldest.geometry) : [])];
-    return { bounds: b, points, padding: full && part === 'zunge' ? { top: 130, right: 200, bottom: 80, left: 120 } : full ? { top: 90, right: 80, bottom: 40, left: 50 } : wide ? { top: 80, right: 80, bottom: 40, left: 490 } : { top: 76, right: 76, bottom: 285, left: 24 } };
-  }, [full, part, tongue, tipSet, oldest, geometry, yearLines, wholeBox, showStations, stnView, wide]);
+    const points = full && part === 'zunge' && tongue ? tipSet.tips.flatMap((t) => [[t.lon - 0.003, t.lat], [t.lon + 0.003, t.lat], [t.lon, t.lat - 0.002], [t.lon, t.lat + 0.004]] as [number, number][]) : hf || !geometry ? corners() : [...line(geometry), ...(full ? yearLines.flatMap((l) => line(l.geometry)) : [])];
+    // a station's sign stands above its point: small on the phone, a card on wide screens
+    const [up, side] = !showStations ? [0, 0] : wide ? [190, 70] : [80, 25];
+    return { bounds: b, points, padding: full && part === 'zunge' ? { top: 130, right: 200, bottom: 80, left: 120 } : full ? { top: 90 + (wide ? up : 0), right: 80 + side, bottom: 40, left: 50 } : wide ? { top: 40 + up, right: 50 + side, bottom: 40, left: Math.min(490, window.innerWidth * 0.42) } : { top: 28 + up, right: 20 + side, bottom: 290, left: 20 + side } };
+  }, [full, part, tongue, tipSet, geometry, yearLines, wholeBox, showStations, stnView, wide]);
 
   const onProbe = ({ lon, lat, z }: { lon: number; lat: number; z: number | null }) => {
     if (!z || z < 1) { setProbe('Die Höhe an dieser Stelle ist noch nicht geladen.'); return; }
@@ -287,23 +302,20 @@ export default function GlacierDossier({
       : area ? { id: 'rueckgang', label: `Fläche seit ${area.from[0]}`, value: `${fmtSigned(area.pct, 0)} %`, note: `Inventar ${area.to[0]}`, mark: <Mark origin="official" />, origin: 'official' }
       : { id: 'rueckgang', label: 'Fläche', value: fmtKm2(g.area.km2), note: `Inventar ${fmtRefYear(g.area.refYear)}`, mark: <Mark origin="official" />, origin: 'official' },
   ];
-  const follow = <button type="button" className={`gl-nd-act${followed ? ' is-on' : ''}`} aria-pressed={followed} onClick={onFollow} aria-label={followed ? `${name} nicht mehr folgen` : `${name} folgen`}><span aria-hidden="true">{followed ? '★' : '☆'}</span>{followed ? ' Gefolgt' : ' Folgen'}</button>;
+  const follow = <button type="button" className="gl-nd-tog" aria-pressed={followed} onClick={onFollow} aria-label={followed ? `${name} nicht mehr folgen` : `${name} folgen`}><span aria-hidden="true">{followed ? '★' : '☆'}</span>{followed ? ' Gefolgt' : ' Folgen'}</button>;
 
-  const zoomBox = (
-    <div className="gl-nd-zoom" role="group" aria-label="Karte bewegen">
-      <button type="button" aria-label="Näher" onClick={() => api.current?.zoom(0.6)}>+</button>
-      <button type="button" aria-label="Weiter weg" onClick={() => api.current?.zoom(-0.6)}>−</button>
-      {view3d === '3d' && <button type="button" aria-label="Um 45 Grad drehen" title="Drehen" onClick={() => api.current?.turn(45)}>⟳</button>}
-      <button type="button" aria-label="Ansicht zurücksetzen" title="Zurücksetzen" onClick={() => api.current?.reset()}>⌂</button>
-    </div>
-  );
-  const overlay = full ? (
+  const overlay = full && (
     <>
       <div className="gl-nd-ltitle"><b>{name}</b><span>{epochs.length ? `Gletscherrand von ${epochs[0].year} bis ${todayYear}` : `Gletscherrand ${todayYear}, frühere Umrisse gibt es nicht`}</span></div>
       <button ref={closeBtn} type="button" className="gl-nd-lclose" onClick={() => setFull(false)}>Schließen</button>
-      {zoomBox}
+      <div className="gl-nd-zoom" role="group" aria-label="Karte bewegen">
+        <button type="button" aria-label="Näher" onClick={() => api.current?.zoom(0.6)}>+</button>
+        <button type="button" aria-label="Weiter weg" onClick={() => api.current?.zoom(-0.6)}>−</button>
+        {view3d === '3d' && <button type="button" aria-label="Um 45 Grad drehen" title="Drehen" onClick={() => api.current?.turn(45)}>⟳</button>}
+        <button type="button" aria-label="Ansicht zurücksetzen" title="Zurücksetzen" onClick={() => api.current?.reset()}>⌂</button>
+      </div>
     </>
-  ) : zoomBox;
+  );
   const viewSeg = <Seg label="Ansicht" value={view3d} onChange={pickView} options={[{ v: '3d', t: '3D', off: !can3d, title: can3d ? undefined : '3D ist ausgeschaltet oder wird von diesem Gerät nicht getragen' }, { v: '2d', t: 'Von oben' }]} />;
   const mapNote = compare != null ? `Regler ziehen: links der Umriss ${oldest?.year}, rechts der heutige.`
     : showSnowLine && snowLine ? `Szene ${dateDeLong(snowLine.date)}: ${snowLine.state === 1 ? `Schneegrenze ${fmt0(snowLine.sla)} m` : STATE_TEXT[snowLine.state]}${snowShare != null ? `, ${Math.round(snowShare * 100)} % der Fläche mit Schnee` : ''}.` : null;
@@ -331,10 +343,10 @@ export default function GlacierDossier({
       <p>{[probe, mapNote, lostText, 'Die Linien liegen auf dem heutigen Gelände.', epochs.some((e) => e.shared) ? '* Damals mit Nachbargletschern zusammengewachsen, die Fläche ist nicht direkt vergleichbar.' : null].filter(Boolean).join(' ')}</p>
     </div>
   );
-  const map = (
+  const map = hero !== undefined && (
     <GlacierSheetMap g={g} geometry={geometry} earlier={oldest} showEarlier={false} snow={snowLine} showSnow={showSnowLine && full} dem={data?.dem ?? null} view={view3d} basemap={basemap} compare={compare} onCompare={setCompare}
       onSnowShare={setSnowShare} onView3dFailed={() => setView3dFailed(true)} gated frame={frame} onMap={setMapInst}
-      extra={{ years: yearLines, tips, lost, tint: full ? null : tint, full, onFull: setFull, overlay, bar, api, onProbe }} />
+      extra={{ years: yearLines, tips, lost, tint: full ? null : tint, full, onFull: (v) => (v ? openLarge('ganz') : setFull(false)), overlay, bar, api, onProbe, hero, onStill: () => setStill(true) }} />
   );
 
   // still picture of the lost tongue (imagery export of the same service, lines as SVG): readable without opening the large view
@@ -367,21 +379,14 @@ export default function GlacierDossier({
   const body = (
     <div ref={root} className="gl-nd" data-glacier={g.id} data-dossier="neu">
       <header className="gl-nd-hero">
-        <div className="gl-nd-stage gl-sheet-map">{map}</div>
+        <div className="gl-nd-above" aria-hidden="true">{above.tiles.map((t) => <img key={t.key} src={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${t.key}`} alt="" width={above.size + 1} height={above.size + 1} style={{ left: t.x, top: t.y }} />)}{geometry && <svg><path d={outlinePath(geometry, { xy: above.xy, box: [-180, -90, 180, 90] })} fill="none" stroke={TODAY_COLOUR} strokeWidth="2.4" /></svg>}</div>
+        <div className={`gl-nd-stage gl-sheet-map${still ? ' is-still' : ''}`}>{map}</div>
         <div className="gl-nd-w gl-nd-herotx">
-          <H1>{name}</H1>
+          <H1 style={{ ['--nd-word' as string]: Math.max(...name.split(/[\s-]/).map((x) => x.length)) }}>{name}</H1>
           <p className="gl-nd-sub">{GLACIER_COUNTRY_LABEL[g.country]}, {fmtKm2(g.area.km2)}, {fmt0(g.z[0])} bis {fmt0(g.z[2])} m</p>
           {lead && <p className="gl-nd-lead" data-origin="model">{lead}</p>}
           <button type="button" className="gl-nd-open" onClick={() => openLarge('ganz')}>{epochs.length ? 'Große Ansicht mit früheren Rändern' : 'Große Ansicht'}</button>
         </div>
-        {layout === 'dossier' && (
-          <div className="gl-nd-acts">
-            {onSwitch && <button type="button" className="gl-nd-act" onClick={onSwitch}>Gletscher wechseln</button>}
-            {follow}
-            {onOpenSheet && <button type="button" className="gl-nd-act" onClick={onOpenSheet}>Eigene Seite</button>}
-            <button type="button" className="gl-nd-act" onClick={onBack}>Zur Karte</button>
-          </div>
-        )}
       </header>
       <div className="gl-nd-ctl"><div className="gl-nd-w">
         {viewSeg}
@@ -393,7 +398,7 @@ export default function GlacierDossier({
         </div>
         <p className="gl-nd-ctlnote" aria-live="polite">{tintKind === 'schnee' && pack ? <><span className="gl-nd-ramp" aria-hidden="true" /> wenig Schnee bis 4 m, {atDay == null ? 'jetzt' : `Ende ${days[day].long}`}. Offenes Gelände auf dieser Höhe, zwischen drei Modellhöhen verteilt, noch nicht nachgemessen.</>
           : tintKind === 'tau' && wx && days[day] ? `Orange, ${day === today ? 'heute' : days[day].long}: ${thawText(thawBands(wx.row.z, wx.row.tx.map((v) => v[day]), g.z[0], g.z[2]), g.z[0], g.z[2])} am wärmsten Punkt des Tages.`
-          : tintKind === 'tau' && zf != null ? `Orange: über 0 °C, bis ${fmt0(zf)} m.` : probe ?? (data && noTint ? `Antippen nennt Höhe und Schnee. ${noTint}, darum fehlen die Farben für Schnee und Tauwetter.` : view3d === '3d' ? 'Zur Seite ziehen dreht das Bild, antippen nennt Höhe und Schnee.' : 'Antippen nennt Höhe und Schnee.')}</p>
+          : tintKind === 'tau' && zf != null ? `Orange: über 0 °C, bis ${fmt0(zf)} m.` : data && noTint ? `${noTint}, darum fehlen die Farben für Schnee und Tauwetter.` : 'Drehen, zoomen und Höhen ablesen: in der großen Ansicht.'}</p>
       </div></div>
       <div className="gl-nd-kpis">{kpis.map((k) => (
         <button key={k.label} type="button" onClick={() => go(SECTIONS.find((s) => s.id === k.id)!)}><span>{k.label}{k.mark}</span><b data-origin={k.origin}>{k.value}</b><small>{k.note}</small></button>
@@ -471,6 +476,14 @@ export default function GlacierDossier({
         </section>
       </div>
       <footer className="gl-nd-foot"><div className="gl-nd-w">
+        {layout === 'dossier' && (
+          <div className="gl-nd-tools gl-nd-acts">
+            {onSwitch && <button type="button" className="gl-nd-tog" onClick={onSwitch}>Gletscher wechseln</button>}
+            {follow}
+            {onOpenSheet && <button type="button" className="gl-nd-tog" onClick={onOpenSheet}>Eigene Seite</button>}
+            <button type="button" className="gl-nd-tog" onClick={onBack}>Zur Karte</button>
+          </div>
+        )}
         <p><strong>Kein Urteil über Begehbarkeit.</strong> {TOUR_DISCLAIMER.replace('Kein Urteil über Begehbarkeit. ', '')}</p>
         <p><a href="https://www.alpenvereinaktiv.com/de/" target="_blank" rel="noopener noreferrer">Alpenvereinaktiv: Touren und Sperrungen ↗</a><a href="https://lawinen.report/" target="_blank" rel="noopener noreferrer">Lawinenreport Euregio (Winter) ↗</a></p>
         <p>Flächen tragen das Bezugsjahr ihres Inventars; Länder sind nicht gleichzeitig. Kein amtliches Warnprodukt.{daily ? ` Rechenlauf ${dateDeLong(daily.runAt.slice(0, 10))}, ${daily.runAt.slice(11, 16)} UTC, ${daily.engine.name}.` : ''}</p>

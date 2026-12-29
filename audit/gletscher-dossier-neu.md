@@ -59,3 +59,31 @@ Stand 2026-12-29. Auftrag Jan: „sehr viele Informationen … übersichtlich, s
 - Im Browser angesehen (Chromium, nachgestellt) bei 390, 820, 1024, 1280 und 1440 px: keine Konsolenfehler, kein seitlicher Überlauf; große Ansicht, Zunge,
   Vergleich, Stationen, Schneehöhe, Tauwetter, Zoom, Drehen, Ziehen, Zurücksetzen, Seitenliste mit Suche, alle acht Aufklapper. Gletscher: Aletsch,
   Hintereisferner, Hintereiswände, Höllentalferner, Nördlicher Schneeferner, Abreder Kees, namenlos 9065, Eiger SE. Echte Geräte ungeprüft.
+
+## 6. Startbild als Standbild (29.12.2026, Auftrag Jan)
+
+**Diagnose.** Handy, Bifertengletscher, live: nach 2 s ein dunkles Feld, nach rund 3 s das Bild von oben, dann kippte und glitt die Kamera, fertig nach rund 6 s.
+Auf dem Bild lagen acht Knöpfe, und seitliches Wischen drehte die Ansicht, statt die Seite zu rollen.
+
+**E-GD-8** Im Startbild bewegt nichts die Kamera. Zoom, Drehen, Zurücksetzen und Höhe ablesen gibt es nur in der großen Ansicht; Antippen des Bilds oder der Knopf öffnet sie.
+„Gletscher wechseln“, „Folgen“, „Eigene Seite“ und „Zur Karte“ stehen am Seitenende (Funktionserhalt).
+
+- **Sofort ein Bild:** Luftbild von oben mit dem heutigen Umriss, einfache `<img>`-Kacheln vom vorhandenen Anbieter Esri (`stillTiles`), kein neuer Host.
+- **Bester Blick je Gletscher:** `glacierViews.json` (2 094 Einträge) aus `scripts/glacier/py/hero_views.py`: Richtung und Neigung mit freier Sicht über das echte Gelände
+  und möglichst gefülltem Bild. Frei sichtbarer Anteil der Fläche: Median 100 %, schlechtester Gletscher 82 %. Bei neuem Umriss-Stand neu rechnen (`MANUELLE-SCHRITTE.md` §149).
+- **Kein Kameraflug:** Die Karte beginnt am Zielort, wird vor dem Zeigen ausgerichtet und blendet dann ein. Den Stil der Grundkarte lädt sie erst mit „Karte“.
+- Rückfall: fehlt die Blick-Datei, zählt wie bisher die Hangrichtung; steht die 3D-Karte nach 9 s nicht, wird sie trotzdem gezeigt.
+- Stationen eingeschaltet: Der Ausschnitt lässt oben Platz für das Schild (vorher abgeschnitten).
+
+| Bifertengletscher, Build unter der echten Adresse, eigener Browser | Bild da | 3D fertig |
+|---|---|---|
+| vorher, Handy 390 px | rund 3 s | rund 6 s |
+| Handy 390 px | 0,9 s | 4,5 s |
+| Tablet 820 px | 0,9 s | 4,5 s |
+| Rechner 1440 px | 1,1 s | 4,3 s |
+
+Je eine Messung am Rechner, kein echtes Handy, kein Mobilfunk.
+
+**Prüfung.** `typecheck` und Build grün, `verify:glacier-dossier-neu` 46/46 (neu H1–H5 mit Gegenprobe), `sheet` 45/45, `stations` 77/77, `dossier-heute` 21/21, `contract` 64/64,
+`static` 7/7, `snowpack` 85/85, `sat` 28/28; `weather` 40/41 (G10) und `snow-view` 24/25 (E1) wie vorher. `totalJs` 2150,9 KB bei Grenze 2151: Die nächste Änderung braucht Platz.
+Bedienung im Browser geprüft (390 und 1440 px): Wischen rollt die Seite, Ziehen dreht nicht, Antippen öffnet, alle Schalter der großen Ansicht, Schließen, eingebettete Seite, `?gldos=0`.

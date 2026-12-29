@@ -14,6 +14,7 @@ import type { GlacierCatalogEntry } from './glacierContract';
 import { demDecode, demSample, type GlacierDemGrid } from './glacierSatContract';
 import { bboxOf, clipAtLng, mercY, renderSnowZoneAsync } from './glacierGeo';
 import { ExpandButton, useExpandedFrame } from '../components/ExpandButton';
+import { HERO_MAX_ZOOM, heroZoom, type HeroView } from './glacierHeroView';
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const DEM_TILES = 'https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png';
@@ -72,6 +73,10 @@ export interface SheetExtra {
   bar: ReactNode;
   api: MutableRefObject<SheetMapApi | null>;
   onProbe: (p: { lon: number; lat: number; z: number | null }) => void;
+  /** Computed best view of this glacier; in place the map is a still picture of it (no gesture moves it, a tap opens the large view). */
+  hero: HeroView | null;
+  /** The still picture stands: camera in place, imagery and terrain drawn. */
+  onStill: () => void;
 }
 export interface SheetFrame {
   bounds: [[number, number], [number, number]]; padding: { top: number; right: number; bottom: number; left: number };
@@ -85,7 +90,7 @@ const TILTED_MAX_ZOOM = 14.2;
  * height of the ground below the centre is only known once a frame is drawn — so each drawn frame is measured and corrected a little (a soft glide).
  * The elevation of the centre stays frozen meanwhile: following the ground, a slope steeper than the view would turn every correction into its opposite.
  */
-function fitTilted(map: maplibregl.Map, points: readonly (readonly [number, number])[], pad: SheetFrame['padding'], alive: () => boolean, done?: () => void, frame = 0): void {
+function fitTilted(map: maplibregl.Map, points: readonly (readonly [number, number])[], pad: SheetFrame['padding'], alive: () => boolean, done?: () => void, frame = 0, still = false): void {
   if (!alive()) return;
   const w = map.getContainer().clientWidth, h = map.getContainer().clientHeight;
   const tw = Math.max(40, w - pad.left - pad.right), th = Math.max(40, h - pad.top - pad.bottom);
@@ -93,13 +98,15 @@ function fitTilted(map: maplibregl.Map, points: readonly (readonly [number, numb
   for (const [lng, lat] of points) { const p = map.project([lng, lat]); x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
   if (!Number.isFinite(x0 + x1 + y0 + y1)) return;
   const dx = (x0 + x1) / 2 - (pad.left + tw / 2), dy = (y0 + y1) / 2 - (pad.top + th / 2);
-  const max = TILTED_MAX_ZOOM, room = Math.log2(Math.min(tw / Math.max(1, x1 - x0), th / Math.max(1, y1 - y0)));
+  const max = still ? HERO_MAX_ZOOM : TILTED_MAX_ZOOM, room = Math.log2(Math.min(tw / Math.max(1, x1 - x0), th / Math.max(1, y1 - y0)));
   const k = Math.min(room, max - map.getZoom());
   if ((Math.abs(dx) < w * 0.01 && Math.abs(dy) < h * 0.012 && Math.abs(k) < 0.03) || frame > 110) { done?.(); return; }
-  const lim = (v: number, m: number) => Math.max(-m, Math.min(m, v));
-  map.panBy([lim(dx * 0.22, w * 0.05), lim(dy * 0.22, h * 0.05)], { duration: 0, freezeElevation: true });
+  const lim = (v: number, m: number) => Math.max(-m, Math.min(m, v)), soft = still ? 0.5 : 0.22;
+  map.panBy([lim(dx * soft, w * 0.05), lim(dy * soft, h * 0.05)], { duration: 0, freezeElevation: true });
   // not `setZoom`: it asks for the ground at a fractional zoom, gets 0 and drops the centre to sea level
-  map.easeTo({ zoom: map.getZoom() + lim(k * 0.2, 0.09), duration: 0, freezeElevation: true });
+  map.easeTo({ zoom: map.getZoom() + lim(k * soft, 0.09), duration: 0, freezeElevation: true });
+  // the still picture is corrected in one go, before it is shown
+  if (still) { fitTilted(map, points, pad, alive, done, frame + 1, true); return; }
   map.once('render', () => fitTilted(map, points, pad, alive, done, frame + 1));
   map.triggerRepaint();
 }
@@ -117,6 +124,12 @@ function tiltedTarget(map: maplibregl.Map, points: readonly (readonly [number, n
   for (const p of at) { const x = (p.lng - mx) * kx, y = (p.lat - my) * 111_320, z = (p.z - mz) / SHEET_EXAGGERATION; xx += x * x; xy += x * y; yy += y * y; xz += x * z; yz += y * z; }
   const det = xx * yy - xy * xy, a = det > 0 ? (xz * yy - yz * xy) / det : 0, b = det > 0 ? (yz * xx - xz * xy) / det : 0;
   return { center: [lng, lat], elevation: mid(at.map((p) => p.z)), bearing: Math.hypot(a, b) > 0.36 ? (Math.atan2(a, b) * 180) / Math.PI : -20 };
+}
+/** The computed view of a glacier, moved into the free part of the canvas. */
+function lookFrom(map: maplibregl.Map, v: HeroView, pad: SheetFrame['padding']): void {
+  const { clientWidth: w, clientHeight: h } = map.getContainer();
+  map.jumpTo({ center: [v[2], v[3]], elevation: v[4] * SHEET_EXAGGERATION, bearing: v[0], pitch: v[1], zoom: heroZoom(v, w - pad.left - pad.right, h - pad.top - pad.bottom) - 0.4 }); // the near end looks larger than the middle
+  map.panBy([(pad.right - pad.left) / 2, (pad.bottom - pad.top) / 2], { duration: 0, freezeElevation: true });
 }
 /** Padding shrunk to fit the container (MapLibre refuses a fit whose padding is larger than the canvas). */
 function fitPadding(map: maplibregl.Map, p: SheetFrame['padding']): SheetFrame['padding'] {
@@ -163,6 +176,8 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
   };
   /** Visibility of the style's own layers as loaded — restored when the imagery goes off again. */
   const styleVis = useRef<Map<string, 'visible' | 'none'>>(new Map());
+  /** Phase GD: started on imagery alone; the layers of the base map come with the first "Karte". */
+  const bare = useRef(false);
   const [dividerPx, setDividerPx] = useState<number | null>(null);
   const raf = useRef(0);
 
@@ -247,6 +262,17 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
     const map = mapRef.current;
     if (!map || !ready.current) return;
     const sat = latest.current.basemap === 'satellit';
+    if (!sat && bare.current) {
+      bare.current = false;
+      void fetch(STYLE).then((r) => r.json()).then((s: maplibregl.StyleSpecification) => {
+        if (mapRef.current !== map) return;
+        if (s.glyphs) map.setGlyphs(s.glyphs);
+        if (s.sprite) map.setSprite(s.sprite as string);
+        for (const [id, src] of Object.entries(s.sources)) map.addSource(id, src);
+        for (const l of s.layers) { styleVis.current.set(l.id, l.layout?.visibility === 'none' ? 'none' : 'visible'); map.addLayer(l, 'gls-sat-l'); }
+        applyBasemap();
+      }).catch(() => { bare.current = true; });
+    }
     for (const [id, vis] of styleVis.current) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', sat ? 'none' : vis);
     map.setLayoutProperty('gls-sat-l', 'visibility', sat ? 'visible' : 'none');
     map.setLayoutProperty('gls-now-casing-l', 'visibility', sat ? 'visible' : 'none');
@@ -335,11 +361,12 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
     tipMarks.current = (latest.current.extra?.tips ?? []).map((t) => {
       const el = document.createElement('span');
       el.className = 'gl-nd-tip'; el.textContent = String(t.year); el.style.setProperty('--c', t.colour); el.setAttribute('aria-hidden', 'true');
-      return new maplibregl.Marker({ element: el, anchor: 'left' }).setLngLat([t.lon, t.lat]).addTo(map);
+      return new maplibregl.Marker({ element: el, anchor: 'left', opacityWhenCovered: latest.current.extra?.full ? '0.2' : '0' }).setLngLat([t.lon, t.lat]).addTo(map);
     });
     spreadTips();
   };
 
+  const still = () => latest.current.extra?.onStill();
   const rotCtl = useRef<maplibregl.IControl | null>(null);
   const fitGen = useRef(0);
   const apply3d = (on: boolean) => {
@@ -358,6 +385,7 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
         const go = () => {
           if (latest.current.view !== '3d') return;
           const fb = frameBox();
+          if (!fb && latest.current.extra) return; // the outline is still loading, its frame comes back here
           const p3 = fb?.padding ? fitPadding(map, { top: Math.max(110, fb.padding.top), bottom: Math.max(60, fb.padding.bottom), left: Math.max(60, fb.padding.left), right: Math.max(60, fb.padding.right) }) : { top: 110, bottom: 60, left: 60, right: 60 };
           const cam = fb ? map.cameraForBounds(fb.bounds, { padding: p3, bearing: -20, pitch: 62, maxZoom: 15 }) : null;
           const pts = latest.current.extra ? latest.current.frame?.points : null;
@@ -365,9 +393,17 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
             const mine = ++fitGen.current, pad = fitPadding(map, fb.padding);
             const alive = () => fitGen.current === mine && latest.current.view === '3d' && mapRef.current === map;
             const to = tiltedTarget(map, pts);
+            const ex = latest.current.extra, v = ex?.hero;
             map.setCenterClampedToGround(false);
+            if (ex && !ex.full) {
+              lookFrom(map, v ?? [to?.bearing ?? -20, 58, g.lon, g.lat, g.z[1], 2000, 2000, 0], pad);
+              // from farther away: a point behind the camera would be measured on the wrong side
+              map.easeTo({ zoom: map.getZoom() - 1.2, duration: 0, freezeElevation: true });
+              fitTilted(map, pts, pad, alive, () => { map.once(v ? 'render' : 'idle', still); map.triggerRepaint(); }, 0, true);
+              return;
+            }
             if (to) map.setCenterElevation(to.elevation);
-            map.easeTo({ center: to?.center ?? cam.center, zoom: Math.max(map.getMinZoom(), Math.min(TILTED_MAX_ZOOM, cam.zoom - 0.45)), pitch: 58, bearing: to?.bearing ?? -20, duration: 600, freezeElevation: true });
+            map.easeTo({ center: to?.center ?? cam.center, zoom: Math.max(map.getMinZoom(), Math.min(TILTED_MAX_ZOOM, cam.zoom - 0.45)), pitch: v?.[1] ?? 58, bearing: v?.[0] ?? to?.bearing ?? -20, duration: 600, freezeElevation: true });
             // finer terrain arrives at the new place while the camera glides: a second look once everything is drawn
             map.once('moveend', () => fitTilted(map, pts, pad, alive, () => map.once('idle', () => fitTilted(map, pts, pad, alive))));
           } else if (cam && cam.center && cam.zoom != null) map.easeTo({ center: cam.center, zoom: Math.max(map.getMinZoom(), cam.zoom - 0.45), pitch: 62, bearing: -20, duration: 700 });
@@ -380,6 +416,7 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
         if (latest.current.extra) map.setCenterClampedToGround(true);
         map.setTerrain(null);
         map.setLayoutProperty('gls-hill', 'visibility', 'none');
+        map.once('idle', still);
         const fb2 = frameBox();
         const cam2 = fb2 ? map.cameraForBounds(fb2.bounds, { padding: fb2.padding ? fitPadding(map, fb2.padding) : 48, bearing: 0, pitch: 0, maxZoom: 15 }) : null;
         if (cam2 && cam2.center && cam2.zoom != null) map.easeTo({ center: cam2.center, zoom: cam2.zoom, pitch: 0, bearing: 0, duration: 500 });
@@ -395,6 +432,13 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
       container: box.current, attributionControl: { compact: false }, maxPitch: 75, dragRotate: true, maxZoom: 16, minZoom: 8,
       ...(bb ? { bounds: [[bb[0], bb[1]], [bb[2], bb[3]]] as [[number, number], [number, number]], fitBoundsOptions: { padding: 48, maxZoom: 15 } } : { center: [g.lon, g.lat] as [number, number], zoom: 13 }),
     });
+    const start = latest.current.extra;
+    if (start && latest.current.basemap === 'satellit') {
+      // the camera stands in its final place before the first tile is asked for
+      bare.current = true;
+      map.setStyle({ version: 8, sources: {}, layers: [] });
+      if (start.hero && latest.current.view === '3d') { map.setCenterClampedToGround(false); lookFrom(map, start.hero, fitPadding(map, latest.current.frame?.padding ?? { top: 0, right: 0, bottom: 0, left: 0 })); }
+    } else
     // Starting on imagery: the style's own layers go in hidden (their authored visibility is kept for "Karte"), so the vector tiles of the
     // first frames — large at zoom 13–15 — are never fetched only to be hidden again on `load`. A source without a visible layer loads no tiles.
     map.setStyle(STYLE, latest.current.basemap === 'satellit' ? {
@@ -412,7 +456,7 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
       for (const l of styleLayers) if (!styleVis.current.has(l.id)) styleVis.current.set(l.id, l.layout?.visibility === 'none' ? 'none' : 'visible');
       map.addSource('gls-sat', { type: 'raster', tiles: [SAT_TILES], tileSize: 256, maxzoom: 19, attribution: 'Esri World Imagery' });
       map.addLayer({ id: 'gls-sat-l', type: 'raster', source: 'gls-sat', layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0 } }, styleLayers[0]?.id);
-      map.addSource('gls-dem', { type: 'raster-dem', tiles: [DEM_TILES], encoding: 'terrarium', tileSize: 256, maxzoom: 14 });
+      map.addSource('gls-dem', { type: 'raster-dem', tiles: [DEM_TILES], encoding: 'terrarium', tileSize: latest.current.extra ? 512 : 256, maxzoom: 14 });
       map.addLayer({ id: 'gls-hill', type: 'hillshade', source: 'gls-dem', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.5, 'hillshade-shadow-color': '#4A4234', 'hillshade-accent-color': '#6B5A45', 'hillshade-illumination-anchor': 'map', 'hillshade-illumination-direction': 315 } });
       for (const id of ['gls-now', 'gls-now-fill', 'gls-earlier-fill', 'gls-earlier-line']) map.addSource(id, { type: 'geojson', data: EMPTY });
       const c0 = bb ? [(bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2] : [g.lon, g.lat];
@@ -453,6 +497,7 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
       map.on('movestart', (e) => { if ((e as { originalEvent?: Event }).originalEvent) moved = true; });
       map.on('resize', () => { window.clearTimeout(later); later = window.setTimeout(() => { if (mapRef.current === map && !moved) latest.current.extra?.api.current?.reset(); }, 350); });
       map.on('click', (e) => {
+        if (!interactive.current) { if (!(e.originalEvent.target as Element).closest('.maplibregl-marker')) latest.current.extra?.onFull(true); return; }
         const { lng, lat } = e.lngLat, grid = latest.current.dem;
         const t = map.queryTerrainElevation(e.lngLat);
         const z = t != null ? t / SHEET_EXAGGERATION : grid ? demSample(grid, demDecode(grid), lng, lat) : null;
@@ -463,7 +508,7 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { applyOutlines(); if (geometry) fit(false); // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { applyOutlines(); if (geometry && !(extra && view === '3d')) fit(false); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [geometry, earlier, showEarlier]);
   useEffect(() => { void applySnow(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snow, showSnow, dem, geometry]);
@@ -474,24 +519,14 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
   }, [extra?.lost?.key]);
   useEffect(() => { void applyTint(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [extra?.tint?.key, dem, geometry]);
-  // In place the page scrolls over the map; a drag to the side only turns the 3D view (mouse and finger).
+  // A gesture in the large view ends a camera move that is still under way.
   const turns = !!extra;
   useEffect(() => {
     const el = box.current;
     if (!turns || !el) return;
-    let last: [number, number] | null = null;
-    const wheel = () => { fitGen.current++; };
-    const down = (e: PointerEvent) => { fitGen.current++; if (!interactive.current && latest.current.view === '3d' && e.button === 0) last = [e.clientX, e.clientY]; };
-    const go = (e: PointerEvent) => {
-      const map = mapRef.current;
-      if (!last || !map) return;
-      const dx = e.clientX - last[0], dy = e.pointerType === 'mouse' ? e.clientY - last[1] : 0;
-      last = [e.clientX, e.clientY];
-      map.jumpTo({ bearing: map.getBearing() + dx * 0.3, pitch: Math.min(75, Math.max(20, map.getPitch() - dy * 0.2)) });
-    };
-    const up = () => { last = null; };
-    el.addEventListener('wheel', wheel, { passive: true }); el.addEventListener('pointerdown', down); window.addEventListener('pointermove', go); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-    return () => { el.removeEventListener('wheel', wheel); el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', go); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const mine = () => { if (interactive.current) fitGen.current++; };
+    el.addEventListener('wheel', mine, { passive: true }); el.addEventListener('pointerdown', mine);
+    return () => { el.removeEventListener('wheel', mine); el.removeEventListener('pointerdown', mine); };
   }, [turns]);
   // DK-H: a new frame (stations loaded, the layer switched) frames the map again — flat at once, in 3D with the tilted camera
   const frameKey = frame ? JSON.stringify(frame) : '';

@@ -5428,3 +5428,8 @@ Auf Jans Wort (29.12.) committet, auf `main` gepusht und der Startzustand einges
 3. **Danach ansehen:** Statuszeile `snowpack.open` ohne `error`, `check` mit Modell und Messung nahe beieinander; Laufzeit von `glacier-melt` rund 2 bis 3 Minuten länger.
 4. **Pipeline, freiwillig:** `glacier/v1/snowpack/open/20*.json` unter `immutable` und `glacier/v1/snowpack/open/state.json` unter `pointers` in `products/glacier-melt.json`.
 5. **Rückweg:** `snowpack/open/` auf demselben Weg aus dem Baum nehmen und veröffentlichen — dann entsteht die Rechnung nicht mehr, alles andere bleibt.
+
+## 149. GD — Startbild des Dossiers, vorberechneter Blick (`audit/gletscher-dossier-neu.md` §6), 2026-12-29
+
+- [ ] **Nur bei einem neuen Umriss-Stand** den besten Blick je Gletscher neu rechnen (rund 7 Minuten), sonst zeigen neue oder geänderte Gletscher einen Ersatzblick:
+      `python scripts/glacier/py/hero_views.py --build <Umriss-Stand> --cache <leerer Ordner> --out src/glacier/glacierViews.json`, danach `verify:glacier-dossier-neu` (H1).

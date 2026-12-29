@@ -9,10 +9,12 @@
  *   E  nothing left out: every former building block stands in the new page; one map, no shader, no new tile host
  *   F  wording: origin on every value, "berechnet, noch nicht nachgemessen", no verdict on passability, no single year for a projection
  *   G  layout: container widths for desktop, tablet and phone, touch targets, former components keep their own look
+ *   H  picture at the top: best view for every glacier, still until opened, a picture before the 3D map is ready
  *
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-glacier-dossier-neu.mjs
  */
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as V from '../src/glacier/glacierDossierView.ts';
@@ -106,6 +108,20 @@ const open = [...css.matchAll(/^\s*([^@{}\n/][^{}\n]*)\{/gm)].map((m) => m[1].tr
 add('G5 Schräge Kamera: Mittelpunkt eingefroren, kein `setZoom`, Gelände nur einmal gesetzt, Abstand begrenzt (sonst steht sie bei kleinen steilen Gletschern im Berg)', /TILTED_MAX_ZOOM = 14\.2/.test(map) && !/map\.setZoom\(/.test(map) && (map.match(/freezeElevation: true/g) ?? []).length >= 5 && /!latest\.current\.extra \|\| !map\.getTerrain\(\)\) map\.setTerrain/.test(map) && /setCenterClampedToGround\(true\)/.test(map));
 add('G6 Kleine Flächen: Achse und Balken zeigen genug Stellen, gesperrte Farben nennen den Grund im Text', /const dec = step >= 1/.test(pan) && !/className="is-v">\{fmt1/.test(pan) && /darum fehlen die Farben/.test(dos));
 add('G4 Jede Regel gilt nur für das neue Dossier, die alte Seite bleibt unberührt', open.length === 0, open.join(' | '));
+
+// H — picture at the top
+const heroSrc = src('src/glacier/glacierHeroView.ts'), HV = await import(`data:text/javascript,${encodeURIComponent(stripTypeScriptTypes(heroSrc).replace(/^import url .*$/m, "const url = '';"))}`);
+const views = Object.entries(JSON.parse(src('src/glacier/glacierViews.json')).views);
+const badView = ([, v]) => v.length !== 8 || !v.every(Number.isFinite) || v[0] < 0 || v[0] >= 360 || v[1] < 30 || v[1] > 75 || v[2] < 5 || v[2] > 18 || v[3] < 45 || v[3] > 49 || v[4] < 1000 || v[4] > 4800 || Math.min(v[5], v[6], v[7]) <= 0;
+add('H1 Blick für alle 2 094 Gletscher des Katalogs, jeder mit acht brauchbaren Werten', views.length === 2094 && !views.some(badView), `${views.length}: ${views.filter(badView).slice(0, 5).map((x) => x[0]).join()}`);
+add('H1n Gegenprobe: ein Eintrag mit Höhe 0 fällt auf', badView(['x', [10, 60, 9, 46.8, 0, 900, 500, 900]]));
+const wideOut = views.filter(([, v]) => { const z = HV.heroZoom(v, 300, 280), mpp = (40_075_016.686 * Math.cos((v[3] * Math.PI) / 180)) / 512 / 2 ** z; return (2 * v[5]) / mpp > 301 || (2 * v[6]) / mpp > 281; });
+add('H2 Startzoom: jeder Gletscher passt in den freien Platz am Handy', wideOut.length === 0, wideOut.length);
+const cut = views.filter(([, v]) => { const s = HV.stillTiles(v[2], v[3], v[7], 290, 195, 440), dLat = v[7] / 111_320, [, y] = s.xy(v[2], v[3] + dLat); return Math.abs(y) > 148 || !s.tiles.some((q) => q.x <= 0 && q.x + s.size >= 0 && q.y <= 0 && q.y + s.size >= 0) || s.tiles.length > 30; });
+add('H3 Bild von oben: Kacheln decken die Mitte, der Umriss liegt im Bild, höchstens 30 Kacheln', cut.length === 0, `${cut.length}: ${cut.slice(0, 3).map((x) => x[0]).join()}`);
+const heroJsx = dos.slice(dos.indexOf('<header className="gl-nd-hero"'), dos.indexOf('</header>', dos.indexOf('<header className="gl-nd-hero"')));
+add('H4 Im Bild steht nur ein Knopf („Große Ansicht“); Zoom, Drehen und Zurücksetzen gibt es erst dort, die vier Knöpfe stehen am Seitenende', (heroJsx.match(/<button/g) ?? []).length === 1 && !/onSwitch|onBack|onOpenSheet|gl-nd-zoom/.test(heroJsx) && /const overlay = full && \(/.test(dos) && dos.indexOf('gl-nd-tools gl-nd-acts') > dos.indexOf('</header>'));
+add('H5 Das Bild ist da, bevor die 3D-Karte fertig ist; die Karte blendet erst fertig ausgerichtet ein', /gl-nd-above/.test(heroJsx) && /still \? ' is-still' : ''/.test(heroJsx) && /\.gl-nd-stage \.maplibregl-canvas-container \{ opacity: 0/.test(css) && /\.gl-nd-stage\.is-still \.maplibregl-canvas-container \{ opacity: 1/.test(css) && /lookFrom\(map, v \?\? \[/.test(map));
 
 const failed = checks.filter((x) => !x.ok);
 for (const x of checks) console.log(`${x.ok ? 'OK  ' : 'FAIL'} ${x.name}${x.ok ? '' : `\n       ${x.detail}`}`);
