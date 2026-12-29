@@ -195,7 +195,12 @@ export default function GlacierMap({ features, ramp, selectedId, onSelect, regio
       // cover holds until the first complete frame, so waiting for the DEM tiles is not visible as an empty map).
       if (viewRef.current === '3d') apply3d(true, false, true);
     });
-    return () => { ready.current = false; onMap?.(null); map.remove(); if (mapRef.current === map) mapRef.current = null; loaded.current.clear(); };
+    return () => {
+      ready.current = false; onMap?.(null);
+      // MapLibre 5.24 `remove()` leaves the terrain textures behind: hundreds of MB per map, a phone then drops the page
+      try { if (map.getTerrain()) map.setTerrain(null); } catch { /* the style is still loading: remove() below is all there is to do */ }
+      map.remove(); if (mapRef.current === map) mapRef.current = null; loaded.current.clear();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

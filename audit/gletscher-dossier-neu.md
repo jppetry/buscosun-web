@@ -87,3 +87,18 @@ Je eine Messung am Rechner, kein echtes Handy, kein Mobilfunk.
 **Prüfung.** `typecheck` und Build grün, `verify:glacier-dossier-neu` 46/46 (neu H1–H5 mit Gegenprobe), `sheet` 45/45, `stations` 77/77, `dossier-heute` 21/21, `contract` 64/64,
 `static` 7/7, `snowpack` 85/85, `sat` 28/28; `weather` 40/41 (G10) und `snow-view` 24/25 (E1) wie vorher. `totalJs` 2150,9 KB bei Grenze 2151: Die nächste Änderung braucht Platz.
 Bedienung im Browser geprüft (390 und 1440 px): Wischen rollt die Seite, Ziehen dreht nicht, Antippen öffnet, alle Schalter der großen Ansicht, Schließen, eingebettete Seite, `?gldos=0`.
+
+## 7. Grafikspeicher nach dem Schließen (29.12.2026, Meldung Jan: „lädt in Chrome ständig neu“)
+
+**Diagnose.** Keine Seite lädt sich selbst neu (12 Seiten in WebKit, 11 in Chromium, je ein Aufruf). MapLibre 5.24 gibt in `remove()` das 3D-Gelände nicht frei
+(bis zu 30 Puffer mit 1024 × 1024). Das neue Dossier startet in 3D, jeder geöffnete Gletscher ließ so mehrere hundert MB liegen. Ein iPhone beendet so schwere Seiten.
+
+**Änderung.** `GlacierMap.tsx` und `GlacierSheetMap.tsx` nehmen das Gelände vor `remove()` heraus (`setTerrain(null)`). Aussehen und Bedienung unverändert.
+
+| Grafikspeicher, WebKit am Rechner, iPhone-Maße | Anfang | nach 4 Gletschern |
+|---|---|---|
+| vorher | 424 MB | 2 569 MB |
+| nachher | 422 MB | 712 MB |
+
+Schnelles Öffnen und Schließen: keine Seitenfehler. **Offen:** Bestätigung auf Jans iPhone; ein einzelner Gletscher braucht weiter 300 bis 500 MB zusätzlich.
+Andere Seiten mit 3D-Gelände (Zellen-Türme, 3D-Route, Thermik, 3D-Ansicht) sind nicht gemessen.

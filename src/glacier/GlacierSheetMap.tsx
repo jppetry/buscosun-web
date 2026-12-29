@@ -504,7 +504,12 @@ export default function GlacierSheetMap({ g, geometry, earlier, showEarlier, sno
         latest.current.extra?.onProbe({ lon: lng, lat, z });
       });
     }
-    return () => { cancelAnimationFrame(raf.current); ready.current = false; rotCtl.current = null; onMap?.(null); map.remove(); if (mapRef.current === map) mapRef.current = null; };
+    return () => {
+      cancelAnimationFrame(raf.current); ready.current = false; rotCtl.current = null; onMap?.(null);
+      // MapLibre 5.24 `remove()` leaves the terrain textures behind: hundreds of MB per map, a phone then drops the page
+      try { if (map.getTerrain()) map.setTerrain(null); } catch { /* the style is still loading: remove() below is all there is to do */ }
+      map.remove(); if (mapRef.current === map) mapRef.current = null;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
