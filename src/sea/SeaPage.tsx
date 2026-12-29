@@ -33,13 +33,13 @@ import {
   type SeaAreas, type SeaCatalog, type SeaDmiLoad, type SeaPoiObs, type SeaRunLoad, type SeaSpotsDoc,
 } from './seaClient';
 import {
-  SEA_PROFILE_BY_ID, SHORE_LABEL, classify, limitsSummary, loadLimits, saveLimits, nextAndLongest, fmtWind, unitLabel, SEA_UNITS, MS_TO_KN, windows as verdictWindows,
+  SEA_PROFILE_BY_ID, SHORE_LABEL, classify, limitsSummary, loadLimits, saveLimits, nextAndLongest, unitLabel, SEA_UNITS, MS_TO_KN, windows as verdictWindows,
   type SeaLimits, type SeaProfileId, type SeaUnit, type SeaVerdict,
 } from './seaProfiles';
 import { SeaVerdictCache } from './seaVerdicts';
 import { SEA_MAX_T, SEA_TIME_CHIPS, seaInRevier, seaWithoutPlanner, type SeaLayer, type SeaRevier, type SeaTab, type SeaUrlState } from './seaState';
 import {
-  CLASS_COLOR, CLASS_LABEL, CLASS_SHORT, DRY_VALUE, HS_STOPS, LAYER_LABEL, PER_STOPS, H, compass16, cssGradient, dateTime, dayShort, f1, hh, hm, tzLabel, waveArrows,
+  CLASS_COLOR, CLASS_SHORT, DRY_VALUE, HS_STOPS, LAYER_LABEL, PER_STOPS, H, cssGradient, dateTime, dayShort, f1, hh, hm, tzLabel, waveArrows,
 } from './seaView';
 import { colourFieldAsync } from './seaFieldClient';
 import SeaMap, { type SeaMapArea, type SeaMapGauge, type SeaMapPlan, type SeaMapSpot } from './SeaMap';
@@ -55,13 +55,13 @@ import {
   SHORE_SIDE_WORD, TRIP_MODE_LABEL, durText, strandDefaultWindow, strandHead, strandHours, strandRows, stopClock,
   type PlanSheetBox, type StrandLink, type StrandOrder, type TripMode, type TripPoint,
 } from './seaTrip';
+import { tripLakeOf } from './lakeTrip';
 import { useSeaTrip, useStrandLevels, type EtappeState } from './useSeaTrip';
 import { loadTripHour, loadTripWind, type TripHourFields, type TripWindLoad } from './seaTripData';
 import { loadLakes, withLakes, SEA_LAKES_NONE, type SeaLakesLoad } from './seaClient';
 import { lakesPointerOf, lakesWtPointerOf, lakeWtAt, lakeWtPoints, type LakeWaterObs, type SeaLake } from './seaLakes';
 import { LAKE_WT_NONE, loadBafuLevels, loadLakeShapes, loadLakeWarnings, loadLakeWt, loadWsvCurrent, type LakeShapes, type LakeWtLoad } from './lakeClient';
 import type { LakeWarnState } from './lakeWarn';
-import { lakeWaveAt } from './lakeView';
 import type { LakeWaterView } from './SeaLakeReadout';
 import { OWN_MAX_FIELD_HOURS, OWN_NAME, ownCurrentAt, ownGeoOf, ownHoursOf, ownNotes, ownPosText, ownSpotOf } from './seaOwnPoint';
 import type { SeaMapShore, SeaMapTrip } from './SeaMap';
@@ -72,9 +72,9 @@ import SeaDock, { RippleKey, type SeaToggles } from './SeaDock';
 import { RIPPLE_LEGEND_LINE, RIPPLE_MOTION_NOTE, RIPPLE_STILL_NOTE, RIPPLE_WHY, rippleHours, rippleMotionFrom } from './seaRipples';
 import SeaBand, { type SeaBandHour } from './SeaBand';
 import SeaGustOdds from './SeaGustOdds';
-import { gustOverLimit, mostText, overSentence, q5At } from './windBand';
-import SeaReadout, { findWarning, type SeaDmiWater, type SeaReadoutHour, type SeaTexts, type SeaWaterLevel } from './SeaReadout';
-import SeaMapCard from './SeaMapCard';
+import { gustOverLimit, overSentence, q5At } from './windBand';
+import SeaReadout, { findWarning, seaOfficialLine, type SeaDmiWater, type SeaReadoutHour, type SeaTexts, type SeaWaterLevel } from './SeaReadout';
+import type { SeaDossierNav } from './SeaDossier';
 import SeaCurrentPanel, { DriftArrow } from './SeaCurrentPanel';
 import SeaWaterTempPanel from './SeaWaterTempPanel';
 import { useSeaWaterTemp, wtPointerKey } from './useSeaWaterTemp';
@@ -90,6 +90,7 @@ import SeaLinkNotice from './SeaLinkNotice';
 import AppLoader from '../router/AppLoader';
 import { usePageCover } from '../router/usePageCover';
 import './seaDeck.css';
+import './seaNotes.css';
 
 export interface SeaPageProps {
   initial: SeaUrlState;
@@ -114,6 +115,9 @@ const StrandStrip = lazy(() => import('./SeaTripPanels').then((m) => ({ default:
 const DachMapBackground = lazy(() => import('../DachMapBackground'));
 // Phase BS: the dossier of a lake spot — its own lazy chunk, loaded with the first lake spot.
 const SeaLakeReadout = lazy(() => import('./SeaLakeReadout'));
+// Phase SN: the weather card of the map and the full-screen page „Ausfahrt planen“ — each its own lazy chunk.
+const SeaWeatherCard = lazy(() => import('./SeaWeatherCard'));
+const SeaTripPage = lazy(() => import('./SeaTripPage'));
 const round4 = (x: number) => Math.round(x * 1e4) / 1e4;
 const REVIER_WORD: Readonly<Record<SeaRevier, string>> = { alle: 'Alle Reviere', nordsee: 'Nordsee', ostsee: 'Ostsee', daenemark: 'Dänemark', seen: 'Seen' };
 
@@ -137,6 +141,8 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   const isMobile = useMediaQuery('(max-width: 767px), (max-width: 1439px) and (pointer: coarse)');
   const mapRef = useRef<maplibregl.Map | null>(null);
   const [mapInst, setMapInst] = useState<maplibregl.Map | null>(null);
+  // SN: the full-screen page „Ausfahrt planen“ — with the spot it starts at, or the tapped point.
+  const [tripPage, setTripPage] = useState<{ spot: string | null; at: { lat: number; lon: number } | null } | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [catalog, setCatalog] = useState<SeaCatalog | null | 'loading'>('loading');
   const [areas, setAreas] = useState<SeaAreas | null>(null);
@@ -267,7 +273,11 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   /** The spot a MAP click picked: its preview card (bottom left) stays until closed, the detail opens or another spot is picked. */
   // A link on a spot: mobile opens on the map with the spot's preview card (its detail), the desktop on the dossier.
   const [mapCard, setMapCard] = useState<string | null>(openDossier && isMobile && !linkTrip ? initial.spot : null);
-  useEffect(() => { if (stage === 'dossier') setMapCard(null); }, [stage]);
+  useEffect(() => { if (stage === 'dossier') { setMapCard(null); setTap(null); } }, [stage]);
+  // SN: the tapped place whose weather the card shows; the hint on the map goes with the first tap; the legend is one line until opened.
+  const [tap, setTap] = useState<{ lat: number; lon: number } | null>(null);
+  const [tipSeen, setTipSeen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const firstSpot = useRef(true);
   /**
    * Phase SS (audit/seewetter-seo.md): does the URL name the spot? On `/seewetter` (the overview) the page shows the
@@ -594,6 +604,8 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       vis: sightHintAt(spotsDoc?.sight, id, i).code, conv: sightConvAt(spotsDoc?.sight, id, i, nowHour + kk * H, nowHour).cls,
     };
   }, [spotsDoc, firstIdx, nowHour]);
+  /** SN: the published hours of any spot, for the trip page. */
+  const hoursOf = useCallback((id: string): SeaReadoutHour[] => (usable ? Array.from({ length: nHours }, (_, kk) => hourOf(id, kk)).filter((h): h is SeaReadoutHour => !!h) : []), [usable, nHours, hourOf]);
   // V-SW-10: verdicts per spot are computed once per (spots document, limits by content, axis); hour, layer, revier,
   // query, unit and tab reuse the rows (`seaVerdicts.ts`, deep-equal to the uncached reference — verify:sea-derive V).
   const limitsKey = JSON.stringify(limits);
@@ -1099,7 +1111,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   // SP: with the planner open (or asking for a spot) a picked spot is the launch point — no preview card.
   const planBusy = tripOpen || planAsk;
   const pickSpotFromMap = useCallback((id: string) => {
-    pickSpot(id);
+    pickSpot(id); setTap(null); setTipSeen(true);
     if (!planBusy) setMapCard(id);
     else if (planOpen && id === spot?.id) { setPlanPick(false); setMobTab('plan'); }   // „Spot wechseln“ and the same spot again
   }, [pickSpot, planBusy, planOpen, spot?.id]);
@@ -1124,6 +1136,17 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       return { id: s.id, name: s.name, sub: `${kindsLabel(s.kinds)}${win}`, cls: v.cls, reason: v.reasons[0] ?? '', ...(s.country === 'DK' ? { dk: true } : {}) };
     }),
   [spots, inRevier, lakeNameOf, query, verdictAt, verdicts, k, usable, nowMs, tideFeed, spot, spotVerdicts, wins]);
+  // SN: every spot by water, for the picker of the dossier and of the trip page.
+  const spotGroups = useMemo(() => {
+    const g = new Map<string, Array<readonly [string, string]>>();
+    for (const s of spots) {
+      const n = s.lake ? lakeNameOf[s.lake.id] ?? 'Seen' : s.country === 'DK' ? 'Dänemark' : s.region === 'nordsee' ? 'Nordsee' : 'Ostsee';
+      g.set(n, [...(g.get(n) ?? []), [s.id, s.name] as const]);
+    }
+    const first = ['Nordsee', 'Ostsee', 'Dänemark'];
+    const rank = (n: string) => (first.includes(n) ? first.indexOf(n) : first.length);
+    return [...g].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0], 'de')).map(([n, l]) => [n, l.sort((a, b) => a[1].localeCompare(b[1], 'de'))] as const);
+  }, [spots, lakeNameOf]);
   const mapSpots: SeaMapSpot[] = useMemo(() => spots.filter(inRevier).map((s) => {
     const h = usable ? hourOf(s.id, k) : null;
     return { id: s.id, name: s.name, lon: s.lon, lat: s.lat, cls: (tideFeed && s.id === spot?.id ? spotVerdicts[k] ?? verdictAt(s, k) : verdictAt(s, k)).cls, windTo: h?.windDir == null ? null : (h.windDir + 180) % 360, windKn: h?.windMs == null ? null : h.windMs * MS_TO_KN };
@@ -1271,9 +1294,8 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       ))}
     </div>
   );
-  const pillBadge = spot ? (spot.lake ? (lakeNameOf[spot.lake.id] ?? 'See') : `${spot.country === 'DK' ? 'DÄNEMARK · ' : ''}${spot.region === 'nordsee' ? 'NORDSEE' : 'OSTSEE'}`) : '';
   const curRunTxt = curAt ? `BSH-Lauf ${curAt.run.slice(8, 10)} UTC vom ${curAt.run.slice(6, 8)}.${curAt.run.slice(4, 6)}.${curDoc && curAt !== curDoc ? ` Der neuere Lauf beginnt erst ${dateTime(curDoc.t0)} Uhr.` : ''}` : '';
-  const legend = (
+  const legendFull = (
     <div className="sw-legend sw-legend-bar" aria-label="Legende">
       <div className="sw-legend-main">
         <div className="sw-eyebrow">{layer === 'per' ? 'Periode Tm s' : `Seegang Hs · ${LAYER_LABEL[layer]}`}</div>
@@ -1312,6 +1334,16 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       <div className="sw-legend-note">{noData ? 'Keine Fläche: kein gültiger Lauf.' : `Modell ${runTxt}, Vorlauf +${lead} h${fieldNote}. Wind an den Spots: ${windEngine}.`}{fieldState === 'error' ? ' Feld nicht ladbar.' : ''}</div>
       {ripplesOn && <div className="sw-legend-note">{curWhy ? `Strömung: keine Daten. ${curWhy} Es werden keine Riffel gezeigt.` : current === 'loading' || uvState === 'loading' ? 'Strömung lädt.' : `Strömung: ${SEA_CURRENT_MODEL_NOTE}. ${curRunTxt}`}{!curWhy && stillMotion ? ` ${RIPPLE_STILL_NOTE}` : ''}</div>}
       {particleMode !== 'off' && <div className="sw-legend-note">{particleLegend(particleState, dateTime, particleTempoNote)}</div>}
+    </div>
+  );
+  // SN: one line with the scale until it is opened; with a planner open the legend is folded by its own `<details>`.
+  const legend = wizOpen ? legendFull : (
+    <div className="sn-leg">
+      {legendOpen && legendFull}
+      <button type="button" className="sn-leg-line" aria-expanded={legendOpen} onClick={() => setLegendOpen((o) => !o)}>
+        <span><em>{LAYER_LABEL[layer]}</em><i style={{ background: cssGradient(layer === 'per' ? PER_STOPS : HS_STOPS) }} /><small>{(layer === 'per' ? ['0', '3', '6', '9', '12 s'] : ['0', '1', '2', '3', '4', '5', '6 m']).map((x) => <b key={x}>{x}</b>)}</small></span>
+        <u>{legendOpen ? 'Weniger' : 'Legende'}</u>
+      </button>
     </div>
   );
   // The note on the map speaks of the wave area only; ripples without data are named in the legend (the switch is on by
@@ -1370,10 +1402,11 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       <button type="button" className="sw-link" onClick={() => { setPlanPick(false); setMobTab('plan'); }}>Zurück zum Planer</button>
     </div>
   );
+  const tapMap = (lat: number, lon: number) => { if (wizOpen) return; setMapCard(null); setTipSeen(true); setMobTab('map'); setTap({ lat: round4(lat), lon: round4(lon) }); };
   const map = (
-    <SeaMap field={coloured} arrows={arrows} ripple={ripplesOn && uv ? uv.grid : null} rippleOn={stage !== 'dossier'} spots={noData ? mapSpots.map((s) => ({ ...s, cls: 'keine' as const, windTo: null })) : mapSpots} selectedId={spot?.id ?? null}
+    <SeaMap field={coloured} arrows={arrows} ripple={ripplesOn && uv ? uv.grid : null} rippleOn={stage !== 'dossier' && !tripPage} spots={noData ? mapSpots.map((s) => ({ ...s, cls: 'keine' as const, windTo: null })) : mapSpots} selectedId={spot?.id ?? null}
       stations={stations} gauges={mapGauges} selectedGaugeId={gaugeId ?? (dmiSpot && spot ? `dmi:${spot.id}` : null)} onGauge={pickGauge} areas={mapAreas} lakes={lakeShapes} showWind={toggles.wind && !noData} padding={padding} onSelect={pickSpotFromMap} onMap={(m) => { mapRef.current = m; setMapInst(m); }}
-      plan={mapPlan} trip={noData ? null : mapTrip} shore={noData ? null : mapShore} currents={toggles.current ? currents : null}
+      plan={mapPlan} trip={noData ? null : mapTrip} onTap={tapMap} shore={noData ? null : mapShore} currents={toggles.current ? currents : null}
       pick={step === 'ort' ? { armed: ownArm, onPick: pickOwn } : null} particles={particleProp} />
   );
   const band = spot && usable && bandHours.length > 0 && (
@@ -1537,11 +1570,17 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       : lakeObs.level ? { state: 'ok', net: lakeLvSt.net, name: lakeLvSt.name, km: lakeLvSt.km, obs: lakeObs.level } : { state: 'missing', net: lakeLvSt.net, name: lakeLvSt.name, km: lakeLvSt.km },
   };
   const lakeNoData = noData ?? (noSeries ? (lakesLoad !== 'loading' && lakesLoad.why ? lakesLoad.why : 'Für die Seen liegt noch keine Rechnung auf der Stundenachse des aktuellen Laufs vor. Sie kommt mit dem nächsten Durchgang des Datenspeichers.') : null);
+  // SN: hours, choice of spot and profile and the ways out of the dossier „Auf einen Blick“ (`SeaDossier.tsx`).
+  const dossierNav: SeaDossierNav = {
+    hours: bandHours, sel: k, onPick: setT, nowMs, profile, onProfile: setProfile, limits, onLimits: setLimits, spotGroups, onSpot: pickSpot,
+    onMap: () => { setStage('map'); setMobTab('map'); }, onTrip: () => setTripPage({ spot: spot?.id ?? null, at: null }),
+    share: isMobile ? <ShareButton className="sw-m-share" compact /> : undefined,
+  };
   const lakeReadout = spot?.lake && lakeWater ? (
     <Suspense fallback={null}>
       <SeaLakeReadout spot={spot} lake={lakeTable.find((x) => x.id === spot.lake!.id) ?? null} hour={hour} hours={spotHours} chartHours={chartHours} unit={unit} nowMs={nowMs} noData={lakeNoData}
         windName={spotsDoc?.lakeWind?.engine ?? windEngine} computedAt={spotsDoc?.lakeWind?.computedAt ?? null} shore={verdict?.shore ? SHORE_LABEL[verdict.shore] : null}
-        poi={poi} warn={lakeWarn} water={lakeWater} layout="dossier" band={band} chips={isMobile ? undefined : (usable && chips)} sight={sightNode} onMap={() => setStage('map')} />
+        poi={poi} warn={lakeWarn} water={lakeWater} nav={dossierNav} tab={tab} band={band} sight={sightNode} />
     </Suspense>
   ) : null;
   const coastReadout = (
@@ -1549,7 +1588,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       limitKn={lim} limitLabel={limits.gustMax != null ? `Böen ${limits.gustMax} kn` : limits.windMax != null ? `Wind ${limits.windMax} kn` : ''} gustLimitKn={limits.gustMax} unit={unit}
       run={run} spotsDoc={spotsDoc} freshness={freshness} texts={seaTexts} poi={poi} nowMs={nowMs} noData={noData ?? noSeriesText} warning={warning}
       dry={{ hours: dryHours, of: spotHours.length, classed: dryRule }} waterLevel={waterLevel} dmiWater={dmiWater} tide={tideView}
-      layout="dossier" band={band} chips={isMobile ? undefined : (usable && chips)} onMap={() => setStage('map')}
+      layout="dossier" band={band} nav={dossierNav} wtempView={wtemp.view}
       current={spot && currentView ? <SeaCurrentPanel view={currentView} tMs={validMs} windFrom={hourWindDir} windKn={hourWindKn} tidal={!!spot.tidal} /> : undefined}
       waterTemp={spot && wtemp.view ? <SeaWaterTempPanel view={wtemp.view} /> : undefined}
       sight={sightNode} />
@@ -1557,23 +1596,51 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   // BS: a lake spot has its own dossier (no wave model, no sea weather report, no tide, no current).
   const readout = lakeReadout ?? coastReadout;
   const inDossier = stage === 'dossier';
-  // The compact preview of the map-picked spot — the same numbers as the briefing and the callout.
-  const cardEl = mapCard && spot && spot.id === mapCard && !inDossier && !wizOpen ? (
-    <SeaMapCard badge={pillBadge} name={spot.name} sub={spot.lake ? `${kindsLabel(spot.kinds)} · Seespiegel ${Math.round(spot.lake.elevM)} m` : `${spot.seaArea?.name ?? spot.coast?.name ?? ''} · ${kindsLabel(spot.kinds)} · Profil ${profLabel}`}
-      verdict={noData ? 'keine Daten' : CLASS_LABEL[verdict?.cls ?? 'keine']} color={!noData && verdict && verdict.cls !== 'keine' ? CLASS_COLOR[verdict.cls] : null}
-      stats={!hour || noData ? [] : [
-        { l: 'Wind', v: `${fmtWind(hour.windMs, unit)} ${unitLabel(unit)}`, s: `aus ${compass16(hour.windDir)}` },
-        { l: 'Böen', v: `${fmtWind(hour.gustMs, unit)} ${unitLabel(unit)}`, s: mostText(hour.gustQ, unit) ?? undefined },
-        spot.lake
-          ? (() => { const w = lakeWaveAt(spot.lake, hour.windMs, hour.windDir); return { l: 'Windwelle, geschätzt', v: w ? `${w.upper ? 'bis ' : ''}${f1(w.hsM, ' m')}` : '–', s: w && !w.upper ? `${f1(w.periodS)} s` : undefined }; })()
-          : { l: 'Welle', v: hour.dry ? DRY_VALUE : f1(hour.hs, ' m'), s: !hour.dry && hour.tm != null ? `${f1(hour.tm)} s` : undefined },
-      ]}
-      reason={!noData && verdict && verdict.cls !== 'passt' ? verdict.reasons[0] ?? null : null}
-      window={noData || !usable || !wins.next ? null : `Nächstes Fenster ${dayShort(wins.next.from)} ${hh(wins.next.from)}–${hh(wins.next.to)} Uhr`}
-      official={null}
-      onOpenDossier={() => { setMapCard(null); setStage('dossier'); }}
-      onClose={() => setMapCard(null)} />
+  // SN: the weather card — of the spot picked on the map (the same numbers as briefing and callout) or of the tapped place.
+  const cardSpot = mapCard && spot && spot.id === mapCard ? spot : null;
+  const tapLake = tap ? tripLakeOf([tap], spots, lakeTable, lakeShapes?.features) : null;
+  const tapNear = tap ? spots.reduce<{ id: string; name: string; km: number } | null>((m, s) => { const km = planDistKm(tap, s); return !m || km < m.km ? { id: s.id, name: s.name, km } : m; }, null) : null;
+  const lakeAlert = lakeWarn.kind === 'alerts' ? lakeWarn.alerts[0] : null;
+  const wtNow = wtemp.view?.obs.state === 'ok' ? wtemp.view.obs.latest : null;
+  const spotWater = spot?.lake ? (lakeWater?.wtObs.state === 'ok' ? { text: f1(lakeWater.wtObs.obs.value, ' °C'), note: 'gemessen' } : lakeWater?.wtModel.state === 'ok' && lakeWater.wtModel.c != null ? { text: f1(lakeWater.wtModel.c, ' °C'), note: 'Modell' } : null)
+    : wtNow ? { text: f1(wtNow.c, ' °C'), note: 'gemessen' } : wtemp.view?.model.c != null ? { text: f1(wtemp.view.model.c, ' °C'), note: 'Modell' } : null;
+  const tripFrom = (at: { lat: number; lon: number } | null) => setTripPage({ spot: at ? tapNear?.id ?? null : spot?.id ?? null, at });
+  const cardEl = (cardSpot || tap) && !inDossier && !wizOpen && !tripPage ? (
+    <Suspense fallback={null}>
+      <SeaWeatherCard key={cardSpot ? cardSpot.id : `${tap!.lat},${tap!.lon}`} map={mapInst} phone={isMobile} lat={cardSpot?.lat ?? tap!.lat} lon={cardSpot?.lon ?? tap!.lon}
+        at={cardSpot ? {
+          spot: cardSpot, kinds: kindsLabel(cardSpot.kinds), lakeName: cardSpot.lake ? lakeNameOf[cardSpot.lake.id] ?? null : cardSpot.coast?.name ?? null,
+          hours: noData ? [] : spotHours, verdicts: spotVerdicts, cur: (i) => { const c = bandHours[i]; return c?.curKn == null ? null : { kn: c.curKn, to: c.curTo ?? 0 }; }, water: spotWater,
+          next: noData || !usable || !wins.next ? null : `${dayShort(wins.next.from)} ${hh(wins.next.from)}–${hh(wins.next.to)} Uhr`,
+          official: cardSpot.lake ? (lakeAlert ? { title: 'Amtliche Warnung', text: `${lakeAlert.headline || lakeAlert.event}${lakeAlert.expiresMs != null ? `, bis ${dateTime(lakeAlert.expiresMs)} Uhr` : ''}` } : null) : seaOfficialLine(cardSpot, warning),
+        } : null}
+        lake={cardSpot ? null : tapLake?.lake.name ?? null} country={cardSpot?.lake?.fusion.country ?? tapLake?.country ?? spots.find((s) => s.id === tapNear?.id)?.lake?.fusion.country ?? 'DE'}
+        near={tapNear} nowMs={nowMs} nowHour={nowHour} sel={k} unit={unit} profile={profile} limits={limits} run={run && usable ? { run: run.run, runMs: run.runMs } : null} curDoc={curDoc} curPrev={curPrev}
+        noData={noData ?? (cardSpot?.lake ? lakeNoData : cardSpot ? noSeriesText : null)} onSpot={pickSpotFromMap}
+        onDossier={() => { setMapCard(null); setStage('dossier'); }} onTrip={() => tripFrom(cardSpot ? null : tap)} onClose={() => { setMapCard(null); setTap(null); }} />
+    </Suspense>
   ) : null;
+  // SN: the page „Ausfahrt planen“ over everything; the map below rests (`rippleOn`).
+  const officialAt = (id: string) => {
+    const s = spots.find((x) => x.id === id);
+    if (!s) return null;
+    if (!s.lake) return seaOfficialLine(s, findWarning(seaTexts.wodl, s, stale.WODL45));
+    return id === spot?.id && lakeAlert ? { title: 'Amtliche Warnung', text: lakeAlert.headline || lakeAlert.event } : null;
+  };
+  const tripEl = tripPage && spots.length > 0 && (
+    <Suspense fallback={null}>
+      <SeaTripPage spotId={tripPage.spot} at={tripPage.at} spots={spots} spotGroups={spotGroups} hoursOf={hoursOf} profile={profile} onProfile={setProfile} limits={limits} onLimits={setLimits} unit={unit}
+        nowMs={nowMs} nowHour={nowHour} nHours={nHours} run={run && usable ? { run: run.run, runMs: run.runMs } : null} curDoc={curDoc} curPrev={curPrev} areas={areas} wodl={seaTexts.wodl} wodlStale={!!stale.WODL45} gauges={wlCat.gauges}
+        lakes={lakeTable} lakeShapes={lakeShapes?.features} officialAt={officialAt} waterAt={(id) => (id === spot?.id && spotWater ? `Das Wasser hat ${spotWater.text}, ${spotWater.note === 'Modell' ? 'laut Modell' : spotWater.note}.` : null)}
+        noData={noData} onSpot={pickSpot} onClose={() => setTripPage(null)} />
+    </Suspense>
+  );
+  // SN: the small button „Ausfahrt planen“ (the assistant of `plannerOn` keeps its own), the hint and the reach of the particles.
+  const mapNotes = !inDossier && !wizOpen && <>
+    {!plannerOn && <button type="button" className="sn-go" onClick={() => tripFrom(null)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 17l2.2 3.5h13.6L21 17H3zM12 3v11M12 4.5l6 7.5h-6" /></svg>Ausfahrt planen</button>}
+    {!tipSeen && !cardEl && usable && <p className="sn-tip">Tippe irgendwo auf die Karte: Wetter genau dort</p>}
+    {particleMode === 'on' && particleState.kind === 'outside' && particleState.side === 'after' && <p className="sn-note" role="status">Windpartikel reichen nur bis {dayShort(particleState.w.toMs)} {hh(particleState.w.toMs)}:00 Uhr.</p>}
+  </>;
   const stageSeg = (
     <div className="sw-seg sw-stage-seg" role="group" aria-label="Bühne der Mitte">
       <button type="button" className={!inDossier ? 'is-active' : ''} aria-pressed={!inDossier} onClick={() => setStage('map')}>Karte</button>
@@ -1639,10 +1706,11 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
       </div>
     );
     // Phase SU: dots and sentence of the chosen hour sit on the bottom bar while a spot is being looked at (its card or dossier).
-    const barOver = (inDossier || cardEl) && usable && limits.gustMax != null ? gustOverLimit(hour?.gustQ, limits.gustMax) : null;
+    const barOver = (inDossier || (cardEl && cardSpot)) && usable && limits.gustMax != null ? gustOverLimit(hour?.gustQ, limits.gustMax) : null;
     return (
       <div className={`sw-root is-mobile${barOver ? ' has-odds' : ''}${plSheetSrc ? (plSheetSrc.hidden ? ' is-plsheet-full' : ' has-plsheet') : ''}`}>
         <AppLoader cover {...pageCover} />
+        {tripEl}
         {unknownSpot && <SeaLinkNotice kind="unknown" slug={unknownSpot} onClose={() => setUnknownSpot(null)} />}
         <main className="sw-map is-mobile msl-host" aria-label="Karte" style={plSheetSrc && !plSheetSrc.hidden ? { ['--msl-bottom' as string]: `${plSheetSrc.lift}px` } : undefined}>
           {map}
@@ -1654,13 +1722,13 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
               planner's sheet („Karte“ in the bottom bar shows map and legend again, the boat stays). */}
           {!cardEl && !(wizOpen && mobTab === 'plan') && <div className="sw-m-legend">{legend}</div>}
           {emptyMap}{catFail}
-          {cardEl && <div className="sw-map-card">{cardEl}</div>}
+          {mapNotes}{cardEl}
           {sketchIntro}
         </main>
         {/* „Detailansicht öffnen“ on the phone: the spot dossier as a full-screen page over the map (the map stays mounted). */}
         {inDossier && (
           <div className="sw-m-dossier" role="region" aria-label="Spot-Dossier">
-            {mTop}
+            {(!spot || !usable) && mTop}
             <div className="sw-ds-scroll">{readout}</div>
           </div>
         )}
@@ -1722,6 +1790,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
   return (
     <div className="sw-root">
       <AppLoader cover {...pageCover} />
+      {tripEl}
       {unknownSpot && <SeaLinkNotice kind="unknown" slug={unknownSpot} onClose={() => setUnknownSpot(null)} />}
       <FeatureRail active={'sea' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={nav.goHome}
         navClass="sw-rail" btnClass="sw-rail-btn" activeClass="is-active" spacerClass="sw-rail-spacer" />
@@ -1769,7 +1838,7 @@ export default function SeaPage({ initial: initialIn, onUrlState, onSpot, popSta
               </div>
             ) : <div className="sw-ov-right">{planBtn}{legend}</div>}
             {emptyMap}{catFail}
-            {cardEl && <div className="sw-map-card">{cardEl}</div>}
+            {mapNotes}{cardEl}
             {(zeitMid || grenzenMid) && !inDossier && (
               <div className={`sw-wz-midwrap${zeitMid ? ' is-zeit' : ''}`}>
                 <div className="sw-wz-mid" role="group" aria-label={zeitMid ? 'Zeitfenster festlegen' : 'Grenzen festlegen'}>{zeitMid ? ortTime : limitsPage}</div>

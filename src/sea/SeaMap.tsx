@@ -126,6 +126,8 @@ interface Props {
   fieldSmooth?: boolean;
   /** Planner „Vor Ort“, page „Startort“: while armed, a click on the map (not on a spot) sets the user's own start point. */
   pick?: { armed: boolean; onPick: (lat: number, lon: number) => void } | null;
+  /** SN: a click on neither spot nor gauge, with no planner open — the weather at that place (`SeaWeatherCard`). */
+  onTap?: (lat: number, lon: number) => void;
   /**
    * Phase BS-P: wind particles for the chosen hour (`SeaParticleLayer`, its own lazy chunk — the Wetterkarte's `WindLayer`
    * with the ICON-D2 wind field of the data repo). null/absent = off: no chunk, no layer, nothing fetched.
@@ -223,10 +225,12 @@ async function fieldUrl(field: Uint8ClampedArray): Promise<string> {
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 const TRANSPARENT_PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMAAQAABQABNtCI3QAAAABJRU5ErkJggg==';
 
-export default function SeaMap({ field, arrows, spots, selectedId, stations, gauges, selectedGaugeId, onGauge, areas, lakes = null, showWind, padding, onSelect, onMap, callout, plan = null, trip = null, shore = null, currents = null, ripple = null, rippleOn = true, fieldSmooth = false, pick = null, particles = null }: Props) {
+export default function SeaMap({ field, arrows, spots, selectedId, stations, gauges, selectedGaugeId, onGauge, areas, lakes = null, showWind, padding, onSelect, onMap, callout, plan = null, trip = null, shore = null, currents = null, ripple = null, rippleOn = true, fieldSmooth = false, pick = null, onTap, particles = null }: Props) {
   const tripRef = useRef<SeaMapTrip | null>(trip);
   const pickRef = useRef(pick);
   pickRef.current = pick;
+  const tapRef = useRef(onTap);
+  tapRef.current = onTap;
   tripRef.current = trip;
   const tripMarks = useRef<{ pts: maplibregl.Marker[]; boat: maplibregl.Marker | null; arr: maplibregl.Marker[] }>({ pts: [], boat: null, arr: [] });
   const tripDrag = useRef(false);
@@ -321,6 +325,8 @@ export default function SeaMap({ field, arrows, spots, selectedId, stations, gau
         const t = tripRef.current; if (t?.armed) t.onClick(e.lngLat.lat, e.lngLat.lng, spotAt(e.point));
         // A click on a spot stays the spot's (it is picked as start); anywhere else it is the own point.
         const pk = pickRef.current; if (!t && pk?.armed && !spotAt(e.point)) pk.onPick(e.lngLat.lat, e.lngLat.lng);
+        // SN: anywhere else on the map — the weather at that place (a spot and a gauge keep their own click).
+        if (!t && !pk && !spotAt(e.point) && !map.queryRenderedFeatures(e.point, { layers: ['sw-gauges'] }).length) tapRef.current?.(e.lngLat.lat, e.lngLat.lng);
       });
       // V-AM-9: how many arrows fit beside the route depends on the zoom.
       map.on('zoomend', syncArrows);

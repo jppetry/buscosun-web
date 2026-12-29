@@ -1,0 +1,22 @@
+/* SN — the weather card of the map (`SeaWeatherCard.tsx`): beside the tapped point, on the phone a sheet at the foot. */
+.wc-ring { width: 34px; height: 34px; pointer-events: none; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 2px #0F6A78, inset 0 0 0 2px #0F6A78; }
+.wc { position: absolute; z-index: 6; width: 356px; max-height: calc(100% - 84px); overflow: auto; overscroll-behavior: contain; background: var(--sd-card); border-radius: 18px; padding: 16px 18px 13px; box-shadow: 0 8px 34px rgba(0, 0, 0, 0.5); scrollbar-width: thin; }
+.wc p { margin: 0; }
+.wc h2 { margin: 0; font-size: 22px; line-height: 1.15; padding-right: 40px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: break-word; }
+.wc-x { position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--sd-ink); cursor: pointer; } .wc-x:hover { background: var(--sd-tint); }
+.wc-sub { color: var(--sd-mut); font-size: 15px; line-height: 1.35; padding-right: 30px; }
+.wc-sub ~ .wc-sub { padding-right: 0; margin-top: 6px; }
+.wc-warn { display: flex; gap: 9px; background: #FBE9DF; border-radius: 11px; padding: 8px 11px 6px; margin-top: 9px !important; font-size: 14.5px; line-height: 1.32; } .wc-warn svg { width: 21px; flex: none; align-self: flex-start; } .wc-warn b { color: var(--sd-warn); font-weight: 600; }
+.wc-now { display: grid; grid-template-columns: 52px 1fr 1fr 1fr; gap: 10px; align-items: center; margin: 12px 0 10px; } .wc-dial { width: 52px; height: 52px; border-radius: 50%; background: var(--sd-tint); display: grid; place-items: center; }
+.wc-now small { display: block; color: var(--sd-mut); font-size: 13.5px; line-height: 1.2; min-height: 16px; white-space: nowrap; } .wc-now b { font-size: 33px; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; } .wc-now b i { font-style: normal; font-size: 15px; font-weight: 500; letter-spacing: 0; margin-left: 3px; color: var(--sd-mut); }
+.wc dl { margin: 0; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--sd-line); } .wc dl div { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-content: start; padding: 8px 0 5px; border-bottom: 1px solid var(--sd-line); line-height: 1.25; font-size: 15px; }
+.wc dl div:nth-child(odd) { padding-right: 11px; } .wc dl div:nth-child(even) { padding-left: 11px; border-left: 1px solid var(--sd-line); } .wc dl div:last-child:nth-child(odd) { grid-column: 1 / -1; padding-right: 0; }
+.wc dt { color: var(--sd-mut); } .wc dd { margin: 0; font-weight: 600; text-align: right; } .wc dl small { grid-column: 1 / -1; text-align: right; color: var(--sd-mut); font-size: 13px; } .wc-no { font-weight: 400; color: var(--sd-mut); }
+.wc-course { margin: 10px 0 2px; } .wc-course > span { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; } .wc-course b { font-weight: 600; } .wc-course em { font-style: normal; color: var(--sd-mut); font-size: 13.5px; }
+.wc-course svg { display: block; width: 100%; height: 74px; touch-action: none; cursor: ew-resize; border-radius: 6px; } .wc-course svg:focus-visible { outline: 2px solid var(--sd-sea); outline-offset: 3px; } .wc-course text { font-family: inherit; font-size: 12.5px; fill: var(--sd-mut); }
+.wc-cmp { display: flex; gap: 9px; align-items: baseline; line-height: 1.35; font-size: 15px; margin-top: 6px !important; } .wc-cmp b { font-weight: 600; } .wc-cmp .sd-dot { transform: translateY(1px); }
+.wc .sd-link { font-size: 15px; }
+.wc-row { display: flex; gap: 8px; margin: 8px 0 9px; } .wc-row .sd-btn { flex: 1; min-height: 44px; padding-inline: 10px; font-size: 15.5px; }
+.wc-fine { color: var(--sd-mut); font-size: 13px; line-height: 1.4; }
+.wc.is-sheet { left: 0; right: 0; bottom: 0; top: auto; width: auto; max-width: 560px; margin: 0 auto; max-height: 66%; border-radius: 20px 20px 0 0; padding: 14px 18px 10px; }
+.wc.is-sheet .wc-row { position: sticky; bottom: -10px; background: var(--sd-card); margin: 6px -18px 0; padding: 8px 18px 12px; z-index: 2; }

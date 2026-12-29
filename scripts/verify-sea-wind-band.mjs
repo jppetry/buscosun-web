@@ -329,7 +329,7 @@ const on = (s) => (s.match(/class="is-on"/g) ?? []).length;
 add('E3 zehn Punkte: n gefüllt; „seltener“ keiner gefüllt (erster blass), „häufiger“ neun gefüllt (zehnter umrandet); Readout und Leiste tragen Punkte und Satz, die Legende steht in der Notiz des Readouts',
   on(dots({ kind: 'tenths', tenths: 3 })) === 3 && (dots({ kind: 'tenths', tenths: 3 }).match(/<i/g) ?? []).length === 10 && on(dots({ kind: 'rare' })) === 0 && /is-less/.test(dots({ kind: 'rare' }))
   && on(dots({ kind: 'often' })) === 9 && /is-more/.test(dots({ kind: 'often' })) && dots({ kind: 'tenths', tenths: 3 }).includes(`Böen über ${LIMIT} kn: in etwa 3 von 10 vergleichbaren Lagen`)
-  && html(h(SeaGustOdds, { over: { kind: 'tenths', tenths: 3 }, limitKn: LIMIT, where: 'bar' })).includes('in etwa 3 von 10') && /\{\(windMost \|\| gustMost\) && <span className="sw-su-note"> · \{BAND_NOTE\}<\/span>\}/.test(readFileSync(join(ROOT, 'src', 'sea', 'SeaReadout.tsx'), 'utf8')) && BAND_NOTE.startsWith(BAND_LEGEND));
+  && html(h(SeaGustOdds, { over: { kind: 'tenths', tenths: 3 }, limitKn: LIMIT, where: 'bar' })).includes('in etwa 3 von 10') && /\{\(windMost \|\| gustMost\) && <span className="sw-su-note"> \{BAND_NOTE\}<\/span>\}/.test(readFileSync(join(ROOT, 'src', 'sea', 'SeaReadout.tsx'), 'utf8')) && BAND_NOTE.startsWith(BAND_LEGEND));
 const chartHours = newHours.map((x) => ({ t: x.t, windBand: x.windQ ? [x.windQ.q10, x.windQ.q90] : null, gustBand: x.gustQ ? [x.gustQ.q10, x.gustQ.q90] : null }));
 const runsG = bandRuns(chartHours, 'gustBand'), runsOld = bandRuns(strip(oldHours), 'gustBand');
 const gap = chartHours.map((x, i) => (i === 10 || i === 12 ? { ...x, gustBand: null } : x));

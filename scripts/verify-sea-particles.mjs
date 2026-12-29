@@ -296,7 +296,7 @@ add('D1 Karte: die Schicht kommt nur über `import()` (eigener Chunk), statisch 
   /import type \{ SeaParticleLayer \} from '\.\/SeaParticleLayer';/.test(mapSrc) && count(mapSrc, /from '\.\/SeaParticleLayer'/g) === 1 && /void import\('\.\/SeaParticleLayer'\)/.test(mapSrc)
   && /if \(particleT == null\) \{ particleLayer\.current\?\.destroy\(\); particleLayer\.current = null; return; \}/.test(mapSrc)
   && /particleLayer\.current\?\.destroy\(\);\n\s+particleLayer\.current = null;\n\s+if \(mapRef\.current === map\) mapRef\.current = null;/.test(mapSrc)
-  && /pick = null, particles = null \}: Props\)/.test(mapSrc));
+  && /pick = null, onTap, particles = null \}: Props\)/.test(mapSrc));
 add('D2 Karte: die Schicht geht erst nach den eigenen Ebenen der Karte hinein (sonst läge sie über Pfeilen und Marken)',
   /if \(ready\.current\) start\(\); else map\.once\('load', \(\) => \{ if \(alive\) start\(\); \}\);/.test(mapSrc) && /id: 'sw-arrows'/.test(mapSrc) && SEA_PARTICLES_BEFORE === 'sw-arrows');
 add('D3 Seite: ohne den Schalter der Phase keine Schicht, kein Dock-Schalter, keine Quelle, keine Legendenzeile; ohne Seedaten keine Schicht; die Hauptebene entscheidet nicht mit',

@@ -1,0 +1,19 @@
+/* SN — what stands on the map of /seewetter besides the weather card; loaded with the page. */
+/* map: hint, way into the trip page, legend folded to one line, note of the particles */
+.sn-tip { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); z-index: 2; margin: 0; background: rgba(11, 20, 24, 0.82); color: #fff; border-radius: 11px; padding: 7px 14px 5px; font-size: 15.5px; line-height: 1.3; width: max-content; max-width: calc(100% - 24px); pointer-events: none; text-align: center; }
+.sn-go { position: absolute; right: 14px; top: 14px; z-index: 4; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 3px 16px 1px 13px; border: 0; border-radius: 12px; background: #FBF6EA; color: #0A4853; font-size: 16px; font-weight: 600; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); cursor: pointer; } .sn-go svg { color: #0F6A78; } .sn-go:hover { background: #E0F0F1; }
+.sn-note { position: absolute; left: 14px; top: 66px; z-index: 3; margin: 0; background: rgba(11, 20, 24, 0.82); color: #fff; border-radius: 10px; padding: 5px 12px 3px; font-size: 14.5px; }
+.sn-leg { position: relative; } .sn-leg-line { display: flex; align-items: center; gap: 14px; width: min(430px, max(150px, calc(100vw - 680px))); padding: 7px 13px 5px; border: 0; border-radius: 12px; background: rgba(251, 246, 234, 0.96); color: #23302F; text-align: left; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35); cursor: pointer; }
+.sn-leg-line u { flex: none; color: #0F6A78; font-weight: 600; font-size: 14.5px; text-underline-offset: 3px; } .sn-leg-line > span { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; gap: 0 10px; align-items: center; } .sn-leg-line em { font-style: normal; font-weight: 600; font-size: 14.5px; grid-row: 1 / 3; }
+.sn-leg-line i { display: block; height: 8px; border-radius: 4px; } .sn-leg-line small { display: flex; justify-content: space-between; font-size: 12.5px; line-height: 1.2; }
+.sn-leg .sw-legend { margin-bottom: 8px; }
+.sw-root:has(.wc) .sn-tip { display: none; }
+@media (max-width: 767px), (max-width: 1439px) and (pointer: coarse) {
+  .sn-leg-line { width: min(430px, calc(100vw - 24px)); } .sn-go { top: auto; bottom: 78px; right: 12px; }
+  /* while the source line is unfolded it takes up to three rows */
+  .sw-map.is-mobile:has(.msl):not(:has(.msl.is-folded)) .sw-m-legend { bottom: 48px; } .sw-map.is-mobile:has(.msl):not(:has(.msl.is-folded)) .sn-go { bottom: 96px; }
+  /* the weather card covers the lower edge, like the dock does (seaDeck.css) */
+  .sw-root.is-mobile:has(.wc) .msl-host.msl-host .maplibregl-ctrl-bottom-right, .sw-root.is-mobile:has(.wc) .msl-host.msl-host .msl { display: none; }
+  .sn-tip { top: 74px; font-size: 14.5px; } .sn-note { top: 116px; left: 12px; }
+  .sw-root:has(.wc) .sn-go, .sw-root:has(.wc) .sn-note, .sw-root:has(.wc) .sw-m-legend { visibility: hidden; }
+}

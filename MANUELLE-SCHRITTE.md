@@ -5433,3 +5433,11 @@ Auf Jans Wort (29.12.) committet, auf `main` gepusht und der Startzustand einges
 
 - [ ] **Nur bei einem neuen Umriss-Stand** den besten Blick je Gletscher neu rechnen (rund 7 Minuten), sonst zeigen neue oder geänderte Gletscher einen Ersatzblick:
       `python scripts/glacier/py/hero_views.py --build <Umriss-Stand> --cache <leerer Ordner> --out src/glacier/glacierViews.json`, danach `verify:glacier-dossier-neu` (H1).
+
+## 150. SN — Seewetter neu: Startseite, Dossier, Ausfahrt (`audit/seewetter-neu.md`), 2026-12-29
+
+Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: der Rückweg ist das Zurücknehmen des Commits.
+
+- [ ] **Ansehen:** `https://buscosun.com/seewetter`, dann auf die Karte tippen, einen Spot öffnen und „Ausfahrt planen“. Auch auf echtem Telefon und Tablet.
+- [x] **Budget:** `totalJs` 2 183,9 KB, Grenze in `budget.json` von 2 151 auf 2 184 KB angehoben (Jan 29.12.).
+- [x] **Commit und Push von `main`:** 29.12.

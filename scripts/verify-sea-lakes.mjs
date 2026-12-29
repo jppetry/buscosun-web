@@ -441,7 +441,7 @@ if (!BYTES) {
   add('I7 Verdrahtung: der Producer der Seen füllt mit fillLakeDir aus der Liste `interp` von spotWind; die Küstendateien nutzen dieselbe Funktion und Konstante (spotDirFill); das Seen-Dossier sagt an Wind, Windwelle und Fetch-Rose lakeNoDirText',
     /fillLakeDir\(w\.windDir, wind\.interp\?\.\[sp\.id\]\)/.test(producer) && /interp\[sp\.id\] = steps\.filter\(\(st\) => st\.interpolated\)/.test(derive) && /series: out, failed, sightIn, interp,/.test(derive)
     && /return interp \? fillLakeDir\(dir, interp\) : \{ dir: dir\.slice\(\), filled: 0 \};/.test(derive) && /import \{ fillLakeDir, LAKE_DIR_FILL_MAX_DEG \} from '\.\.\/\.\.\/src\/sea\/seaLakes\.ts';/.test(derive)
-    && (ui.match(/lakeNoDirText\(h\.windMs\)/g) ?? []).length === 3 && !/Richtung für diese Stunde nicht bestimmt|die Windrichtung ist nicht bestimmt/.test(ui));
+    && (ui.match(/lakeNoDirText\(h\.windMs\)/g) ?? []).length >= 3 && /noDir=\{h\.windMs == null \? undefined : lakeNoDirText\(h\.windMs\)\}/.test(ui) && !/Richtung für diese Stunde nicht bestimmt|die Windrichtung ist nicht bestimmt/.test(ui));
   add('I8 CI: verify:sea-lakes läuft im Workflow, genau einmal und auch nach einem roten Schritt davor; der Byte-Vergleich (verify:sea-lakes-bytes) läuft dort nicht (drei volle Wellenläufe)',
     (ci.match(/ci-run\.mjs verify:sea-lakes\b(?!-)/g) ?? []).length === 1 && /if: \$\{\{ !cancelled\(\) \}\}\s*\n\s*run: node scripts\/ci-run\.mjs verify:sea-lakes\s*\n/.test(ci.replace(/\r\n/g, '\n')) && !/verify:sea-lakes-bytes\s*\n/.test(ci.replace(/\r\n/g, '\n').replace(/^\s*#.*$/gm, '')));
 }

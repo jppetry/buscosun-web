@@ -200,6 +200,11 @@ jobs:
       - name: Verifier — Ausfahrt planen
         if: ${{ !cancelled() }}
         run: node scripts/ci-run.mjs verify:sea-trip
+      # SN: die Rechnung der neuen Seite „Ausfahrt planen“ (Wege, Einstufung, beste Abfahrt, Vorschläge, Wortlaut) — netzfrei
+      # (audit/seewetter-neu.md).
+      - name: Verifier — Ausfahrt planen, neue Seite
+        if: ${{ !cancelled() }}
+        run: node scripts/ci-run.mjs verify:sea-tripplan
       # AM-W: der Planer als Assistent — Schritte je Art, Prüfung je Schritt, `ps` in der Adresse (alte Links unverändert),
       # Rahmen und Seiten ohne Browser, alle 7 × 3 Kombinationen aus Profil und Art (audit/seewetter-ausfahrt.md §13) — netzfrei.
       - name: Verifier — Ausfahrt planen, Assistent

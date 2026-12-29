@@ -30,9 +30,11 @@ const WIND_TTL_MS = 10 * 60_000;
 // --- Wind: buscosun Fusion at the sample points ---------------------------------------------------------------------
 
 export type TripWindSeries = Map<number, TripWind>;
-export interface TripWindLoad { series: TripWindSeries | null; /** Why there is none. */ why: 'outside' | 'off' | 'error' | null }
+/** SN: air temperature (°C), chance of precipitation and total cloud (%) of the same steps — what the weather card on the map shows beside the wind. */
+export interface TripWeather { tC: number | null; rainPct: number | null; cloudPct: number | null }
+export interface TripWindLoad { series: TripWindSeries | null; /** Why there is none. */ why: 'outside' | 'off' | 'error' | null; weather?: ReadonlyMap<number, TripWeather> }
 
-interface FusionStep { validAtMs: number; vars?: Record<string, { mean?: number | null } | undefined> }
+interface FusionStep { validAtMs: number; vars?: Record<string, { mean?: number | null; dist?: { pDry?: number } | null } | undefined> }
 /** The engine's steps → hour ⇒ wind, gust, direction, in the coding of the spot series (0.1 m/s, a gust below the wind dropped). */
 export function windSeriesOfSteps(steps: readonly FusionStep[] | null | undefined): TripWindSeries | null {
   const list = (steps ?? []).filter((s) => Number.isFinite(s?.validAtMs) && s.validAtMs % H === 0);
@@ -47,6 +49,16 @@ export function windSeriesOfSteps(steps: readonly FusionStep[] | null | undefine
     out.set(s.validAtMs, { windMs: decodeSpotValue('wind', cols.wind[i]), gustMs: decodeSpotValue('gust', cols.gust[i]), windDir: decodeSpotValue('windDir', encodeSpotValue('windDir', s.vars?.windDir?.mean)) });
   });
   return out.size ? out : null;
+}
+
+/** The steps' temperature, chance of precipitation and cloud per full hour; a value that is missing or not finite stays `null`. */
+export function weatherOfSteps(steps: readonly FusionStep[] | null | undefined): ReadonlyMap<number, TripWeather> {
+  const num = (x: number | null | undefined) => (x != null && Number.isFinite(x) ? x : null);
+  const pct = (x: number | null) => (x == null ? null : Math.round(Math.min(100, Math.max(0, x))));
+  return new Map((steps ?? []).filter((s) => Number.isFinite(s?.validAtMs) && s.validAtMs % H === 0).map((s) => {
+    const dry = num(s.vars?.precip?.dist?.pDry);
+    return [s.validAtMs, { tC: num(s.vars?.t2m?.mean), rainPct: dry == null ? null : pct((1 - dry) * 100), cloudPct: pct(num(s.vars?.clct?.mean)) }] as const;
+  }));
 }
 
 const windCache = new Map<string, { at: number; p: Promise<TripWindLoad> }>();
@@ -67,7 +79,7 @@ export function loadTripWind(pos: PlanPos, country: 'DE' | 'AT' | 'CH' = 'DE'): 
       const fc = await getPointForecast({ lat: pos.lat, lng: pos.lon, country, hours: SEA_TRIP_FUSION_HOURS, pointSource: 'cube', includeRadarNowcast: false });
       const steps = (fc.cube as { v2?: { axis?: { steps?: FusionStep[] } } } | undefined)?.v2?.axis?.steps;
       const series = windSeriesOfSteps(steps);
-      return series ? { series, why: null } : { series: null, why: 'outside' };
+      return series ? { series, why: null, weather: weatherOfSteps(steps) } : { series: null, why: 'outside' };
     } catch { return { series: null, why: 'error' }; }
   })) as Promise<TripWindLoad>;
   windCache.set(key, { at: Date.now(), p });

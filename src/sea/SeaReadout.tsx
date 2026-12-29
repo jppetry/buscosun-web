@@ -4,7 +4,7 @@
  * "amtlich" (Seewetterdienst Hamburg, verbatim with number and issue time). The official warning status stands ABOVE
  * the verdict whenever it is not the exact "no warning" sentence (Seewetter check 3). No text says "sicher".
  */
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { SeaSpot } from './seaContract';
 import type { SeaTextDoc, WodlCoast, WodlSeaArea } from './seaText';
 import { WODL_AREA_IDS } from './seaText';
@@ -30,6 +30,13 @@ import {
 } from './seaDmi';
 import { DkPennant } from './SeaDock';
 import { CONV_RULE, VIS_CHECK_NOTE, VIS_RULE } from './seaSight';
+import { visClassOfCode } from './seaContract';
+import { wtNum } from './waterTemp';
+import type { SeaWaterTempView } from './SeaWaterTempPanel';
+import type { SeaBandHour } from './SeaBand';
+import SeaDossier, { Facts, type SeaDossierFold, type SeaDossierNav, type SeaDossierTile } from './SeaDossier';
+import { ChartKey, GlanceChart, ShoreSketch, Spark, SparkCells, type ChartSeries } from './SeaGlanceParts';
+import { dirWord, glanceSentence, waveTx, whenText } from './seaGlance';
 
 export interface SeaReadoutHour {
   t: number; windMs: number | null; gustMs: number | null; windDir: number | null;
@@ -72,48 +79,28 @@ interface Props {
   tide?: SeaTideView | null;
   /** Desktop: the spot picker (search, Revier, profile, spot list) rendered above the tabs. */
   head?: ReactNode;
-  /** `dossier` = the centre stage (desktop): chapter tabs, head card with key tiles, the hourly band, two columns. */
+  /** `dossier` = the page „Auf einen Blick“ (`SeaDossier.tsx`, needs `nav`). */
   layout?: 'aside' | 'dossier';
-  /** Dossier only: the hourly band and the time chips of the page, rendered inside the dossier. */
+  /** Dossier only: hours, choice of spot and profile, ways out. */
+  nav?: SeaDossierNav;
+  /** Dossier only: the hourly band of the page, folded under „Verlauf und Stundenband“. */
   band?: ReactNode;
-  chips?: ReactNode;
   /** Dossier only: back to the map stage. */
   onMap?: () => void;
   /** Phase ST: the card of the section „Strömung“ (`SeaCurrentPanel.tsx`); absent = no section. */
   current?: ReactNode;
   /** Phase WT: the card „Wassertemperatur“ (`SeaWaterTempPanel.tsx`); absent = no section (no catalogue file). */
   waterTemp?: ReactNode;
+  /** The values behind that card, for the tile. */
+  wtempView?: SeaWaterTempView | null;
   /** Phase SG: the card „Sicht" (measured, official line, hint, shower/thunderstorm hint) — `SeaSightPanel`. */
   sight?: ReactNode;
 }
 
 const TABS: Array<[SeaTab, string]> = [['spot', 'Spot'], ['gebiet', 'Seegebiet'], ['quellen', 'Quellen']];
-/**
- * Dossier chapters (desktop centre stage), Jan 2026-11-10: Wasserstand · Wetter · Satellit & Amtlich (the chapter Allgemein
- * with the Steckbrief was deleted on Jan's word the same day). They replace the tabs Spot · Seegebiet · Quellen there; the URL
- * keeps the tab keys (`tab=spot|gebiet|quellen`, mobile uses them as tabs): `spot` and `quellen` ⇒ the first chapter
- * (Wasserstand; Wetter when the water level is switched off, `?wl=0`), `gebiet` ⇒ Satellit & Amtlich, scrolled to the official texts.
- */
-type DsChapter = 'wasser' | 'wetter' | 'lage';
-const DS_CHAPTERS: Array<[DsChapter, string, string, SeaTab]> = [
-  ['wasser', 'Wasserstand', 'Nächster BSH-Pegel', 'spot'],
-  ['wetter', 'Wetter', 'Wind und Seegang · Verlauf', 'spot'],
-  ['lage', 'Satellit & Amtlich', 'Lage des Spots · Seewetterdienst', 'gebiet'],
-];
-const chapterOf = (t: SeaTab): DsChapter => (t === 'gebiet' ? 'lage' : 'wasser');
+/** Folds the address can ask for (`tab=gebiet|quellen`; the former chapters became tiles and folds, `audit/seewetter-neu.md`). */
 const SEC_AREA = 'sw-sec-seegebiet';
-function DsSection({ id, title, hint, side, children }: { id?: string; title: string; hint: string; side?: ReactNode; children: ReactNode }) {
-  const tid = id ? `${id}-t` : undefined;
-  return (
-    <section className="sw-sec" id={id} aria-labelledby={tid} aria-label={id ? undefined : title}>
-      <header className="sw-sec-head">
-        <div className="sw-sec-tx"><h3 id={tid}>{title}</h3><p>{hint}</p></div>
-        {side && <div className="sw-sec-side">{side}</div>}
-      </header>
-      <div className="sw-sec-body">{children}</div>
-    </section>
-  );
-}
+const SEC_SOURCES = 'sw-sec-quellen';
 const runLabel = (r: SeaRunDoc | null) => (r ? `CWAM ${r.run.slice(8, 10)} UTC vom ${r.run.slice(6, 8)}.${r.run.slice(4, 6)}.` : '–');
 const issued = (d: SeaTextDoc | null) => (d ? `${d.product} ${dayDate(Date.parse(d.issuedAt))} ${utcHm(Date.parse(d.issuedAt))} UTC` : '');
 
@@ -157,17 +144,6 @@ function Card({ children, cls = '' }: { children: ReactNode; cls?: string }) { r
 
 export default function SeaReadout(p: Props) {
   const h = p.hour, s = p.spot, v = p.verdict;
-  // Dossier chapter: follows the URL tab, except right after a chapter click wrote the tab itself (Wasserstand and Wetter both write `spot`).
-  const [chapter, setChapter] = useState<DsChapter>(() => chapterOf(p.tab));
-  const requestedTab = useRef<SeaTab | null>(null);
-  const dsRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (requestedTab.current === p.tab) { requestedTab.current = null; return; }
-    requestedTab.current = null;
-    setChapter(chapterOf(p.tab));
-    // `gebiet` (e.g. "ganzen Text lesen") lands on the official section of the chapter Satellit & Amtlich.
-    if (p.layout === 'dossier' && p.tab === 'gebiet') requestAnimationFrame(() => document.getElementById(SEC_AREA)?.scrollIntoView({ block: 'start' }));
-  }, [p.tab, p.layout]);
   // Phase DK: outside the point cube the spot's wind is DMI's (named so); inside it buscosun Fusion with the note on its calibration.
   const dk = s?.country === 'DK';
   const dmiWind = !!s && !!p.spotsDoc?.windBy?.[s.id];
@@ -198,7 +174,7 @@ export default function SeaReadout(p: Props) {
                 {p.warning.coast.nr ? <span className="sw-warnbar-chip">NR. {p.warning.coast.nr}</span> : null}
                 {p.warning.coast.kind ? <span className="sw-warnbar-kind">{p.warning.coast.kind}</span> : null}
               </div>
-              <WarnRows text={p.warning.coast.text} own={s.coast?.name} onlyOwn={p.layout === 'dossier'} />
+              <WarnRows text={p.warning.coast.text} own={s.coast?.name} />
             </>
           )
           : null)}
@@ -337,135 +313,11 @@ export default function SeaReadout(p: Props) {
   const sourcesTab = <SourcesTab spot={s} run={p.run} spotsDoc={p.spotsDoc} texts={p.texts} freshness={p.freshness} wl={p.waterLevel} />;
 
   if (p.layout === 'dossier') {
-    // Head card on every chapter (title, meta, run chip); the official banner stays right below it on every chapter.
-    // The hour card shows the same facts as the spot card (hour values, compass, verdict, model values) for the wide stage.
-    const spread = h && h.windMs != null && h.gustMs != null ? h.gustMs - h.windMs : null;
+    if (!s || !p.nav) return <div className="sd-empty">{empty}</div>;
+    const nav = p.nav, sel = nav.sel, times = nav.hours.map((x) => x.t), u = unitLabel(p.unit);
     const gauge = p.waterLevel?.gauge ?? null;
     // DWD POI names come in capitals; DMI names are written as they are.
-    const stationName = s?.station ? (s.station.net === 'dmi' ? s.station.name : s.station.name.charAt(0) + s.station.name.slice(1).toLowerCase()) : null;
-    // Without the water level (`?wl=0`) its chapter is left out and Wetter is the first one.
-    const hasWater = !!p.waterLevel || !!p.dmiWater;
-    const chapters = hasWater ? DS_CHAPTERS : DS_CHAPTERS.filter(([k]) => k !== 'wasser');
-    const cur: DsChapter = chapter === 'wasser' && !hasWater ? 'wetter' : chapter;
-    const pick = (c: DsChapter, tab: SeaTab) => {
-      // A new chapter starts at its top, not at the scroll position of the previous one.
-      if (c !== cur) dsRef.current?.closest('.sw-ds-scroll')?.scrollTo({ top: 0 });
-      setChapter(c);
-      if (tab !== p.tab) { requestedTab.current = tab; p.onTab(tab); }
-    };
-    // ←/→ move between the chapter tabs (one tab stop for the whole list).
-    const onTabKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-      const i = chapters.findIndex(([k]) => k === cur);
-      const n = chapters[(i + (e.key === 'ArrowRight' ? 1 : chapters.length - 1)) % chapters.length];
-      e.preventDefault();
-      pick(n[0], n[3]);
-      e.currentTarget.querySelector<HTMLElement>(`[data-ch="${n[0]}"]`)?.focus();
-    };
-    // Hour line in the head (chosen hour, profile, chips). The four key tiles that stood below it (verdict, wind, sea state,
-    // next window) were removed on Jan's word (27.10.2026) — the hour card in the section below carries the same facts.
-    const kpiRow = s && h && !p.noData && (
-      <div className="sw-ds-kpibar">
-        <span className="sw-ds-kpibar-t">{dayShort(h.t)} {hh(h.t)} Uhr · Profil {p.profileLabel}</span>
-        {p.chips}
-      </div>
-    );
-    const headCard = s && (
-      <section className="sw-card sw-ds-head" aria-label="Spot-Dossier · Kopf">
-        <div className="sw-ds-headrow">
-          <div className="sw-ds-headtx">
-            <div className="sw-eyebrow is-accent"><span className="sw-ds-eb-pre">Spot-Dossier · </span>{kindsText(s.kinds)} · Profil {p.profileLabel}</div>
-            <h2 className="sw-ds-title">{s.name}<span className="sw-badge">{s.region === 'nordsee' ? 'NORDSEE' : 'OSTSEE'}</span>{dk && <span className="sw-dk-tag"><DkPennant />Dänemark</span>}</h2>
-            <div className="sw-ds-sub">{[s.coast?.name, s.seaArea ? `Seegebiet ${s.seaArea.name}` : null, s.tidal ? 'Watt' : null].filter(Boolean).join(' · ')} · Ufer zeigt nach {compass16(s.normal)} ({s.normal}°{s.normalFrom === 'set' ? ', gesetzt' : ''})</div>
-            <div className={`sw-chip${p.freshness !== 'live' ? ' is-stale' : ''}`}><i />Welle Modell {runLabel(p.run)} · Wind {windName}{p.freshness === 'stale' ? ' · veraltet' : ''}</div>
-          </div>
-          <div className="sw-ds-headside">
-            {p.onMap && <button type="button" className="sw-link sw-ds-back" onClick={p.onMap}>↗ Zur Karte</button>}
-            {cur === 'wetter' && kpiRow}
-          </div>
-        </div>
-      </section>
-    );
-    // Dashboard of the chosen hour (27.10.): Wind | Seegang | a column with shore, water and the land measurement.
-    // Same values as before, one number per tile in front, everything else as one quiet line or row.
-    const water = s ? waterRange(p.texts, s) : null;
-    const hasWaves = h != null && !h.dry && h.hs != null && h.hs >= 0.05;
-    const gustKn = h && h.gustMs != null ? h.gustMs * MS_TO_KN : null;
-    const windKn = h && h.windMs != null ? h.windMs * MS_TO_KN : null;
-    const limitOn = p.limitLabel.startsWith('Wind') ? windKn : gustKn;
-    const limitPct = p.limitKn != null && limitOn != null ? Math.min(100, (limitOn / p.limitKn) * 100) : null;
-    const nowCard = s && (
-      <section className="sw-ds-now sw-dash" aria-label="Wetter zur gewählten Stunde">
-        {p.noData && <div className="sw-card sw-empty"><strong>Keine Daten.</strong> {p.noData}</div>}
-        {!p.noData && h && (
-          <>
-            <div className="sw-kpis">
-              <article className="sw-kpi">
-                <span className="sw-kpi-l">Wind</span>
-                <div className="sw-kpi-v"><strong>{h.windMs == null ? '–' : fmtWind(h.windMs, p.unit)}</strong>{h.windMs != null && <span>{unitLabel(p.unit)}</span>}{h.windMs != null && h.windDir != null && <RunArrow from={h.windDir} cls="sw-tile-arrow" />}</div>
-                {windMost && <span className="sw-kpi-most">{windMost}</span>}
-                <small>{h.windMs == null ? (dmiWind ? 'keine Daten des DMI für diese Stunde' : 'für diese Stunde nicht berechnet') : `aus ${compass16(h.windDir)}${h.windDir != null ? ` · ${Math.round(h.windDir)}°` : ''}${v?.shore ? ` · ${SHORE_LABEL[v.shore]}` : ''}`}</small>
-              </article>
-              <article className="sw-kpi">
-                <span className="sw-kpi-l">Böen</span>
-                <div className="sw-kpi-v"><strong>{h.gustMs == null ? '–' : fmtWind(h.gustMs, p.unit)}</strong>{h.gustMs != null && <span>{unitLabel(p.unit)}</span>}</div>
-                {gustMost && <span className="sw-kpi-most">{gustMost}</span>}
-                {limitPct != null && <i className={`sw-kpi-meter${limitPct >= 100 ? ' is-over' : ''}`} aria-hidden="true"><b style={{ width: `${limitPct}%` }} /></i>}
-                <small>{spread == null ? 'für diese Stunde nicht berechnet' : `Spanne ${fmtWind(spread, p.unit)} ${unitLabel(p.unit)}`}{p.limitKn != null && p.limitLabel ? ` · Grenze ${p.limitLabel}` : ''}</small>
-              </article>
-              <article className="sw-kpi is-sea">
-                <span className="sw-kpi-l">Seegang</span>
-                <div className="sw-kpi-v"><strong className={h.dry ? 'is-text' : ''}>{h.dry ? DRY_VALUE : h.hs == null ? '–' : f1(h.hs)}</strong>{!h.dry && h.hs != null && <span>m</span>}{hasWaves && h.dir != null && <WaveArrow from={h.dir} />}</div>
-                <small>{h.dry ? dryHourText(seaOf(s)) : h.hs == null ? 'kein Wert an der Wasserzelle' : hasWaves ? `aus ${compass16(h.dir)} · Periode ${h.tm == null ? '–' : `${f1(h.tm)} s`}` : `kein Seegang mit Richtung · Periode ${h.tm == null ? '–' : `${f1(h.tm)} s`}`}</small>
-              </article>
-              <article className="sw-kpi">
-                <span className="sw-kpi-l">Wasser</span>
-                <div className="sw-kpi-v"><strong className="is-text">{water ?? '–'}</strong></div>
-                <small>{water ? `${seaName(s)} · Mittelfrist, amtlich` : 'kein Wert im Bericht'}</small>
-              </article>
-              {s.station && p.poi && p.poi !== 'loading' && (
-                <article className="sw-kpi is-meas">
-                  <span className="sw-kpi-l">An Land gemessen</span>
-                  <div className="sw-kpi-v"><strong>{fmtWind(p.poi.ffMs, p.unit)}</strong><span>{unitLabel(p.unit)}</span>{p.poi.ddDeg != null && <RunArrow from={p.poi.ddDeg} cls="sw-tile-arrow" />}</div>
-                  <small>aus {compass16(p.poi.ddDeg)} · Böen {fmtWind(p.poi.fxMs, p.unit)} {unitLabel(p.unit)} · {hm(p.poi.t)} Uhr</small>
-                </article>
-              )}
-              {/* Phase DK: a DMI station without a value of the last hour says so — never an older value. */}
-              {s.station?.net === 'dmi' && p.poi === null && (
-                <article className="sw-kpi is-meas">
-                  <span className="sw-kpi-l">An Land gemessen</span>
-                  <div className="sw-kpi-v"><strong className="is-text">keine Daten</strong></div>
-                  <small>DMI-Station {stationName}, {s.station.km} km: kein Wert der letzten Stunde lesbar</small>
-                </article>
-              )}
-            </div>
-            {gustOver && p.gustLimitKn != null && <SeaGustOdds over={gustOver} limitKn={p.gustLimitKn} where="readout" />}
-            <p className="sw-kpi-note">
-              Wind {windName}{dmiWind ? ` (Wettermodell des DMI, ${DMI_CREDIT}; ohne Spanne, reicht 60 Stunden)` : dk ? ` (${DK_FUSION_NOTE})` : ''} · Seegang Modell CWAM{s.station && p.poi && p.poi !== 'loading' ? ` · Messung: ${stationNet}-Station ${stationName}, ${s.station.km} km vom Spot (${p.poi.src === 'dmi' ? `10-min-Mittel, Böe der letzten 10 Minuten; Rohwert ohne Prüfung, ${DMI_CREDIT}` : '10-min-Mittel, Böe der letzten Stunde'}), an Land, nicht auf dem Wasser` : ''}
-              {(windMost || gustMost) && <span className="sw-su-note"> · {BAND_NOTE}</span>}
-            </p>
-            <div className="sw-dash-grid is-detail">
-              <article className="sw-tile is-wind">
-                <header className="sw-tile-h"><span>Mittel und Böen</span><em>Ring in kn</em></header>
-                <div className="sw-tile-wind"><WindGauge windMs={h.windMs} gustMs={h.gustMs} dir={h.windDir} unit={p.unit} limitKn={p.limitKn} /></div>
-              </article>
-              <article className="sw-tile is-sea">
-                <header className="sw-tile-h"><span>Windsee und Dünung</span><em>Modell CWAM</em></header>
-                <SeaBars hour={h} />
-              </article>
-              <article className="sw-tile is-shore">
-                <header className="sw-tile-h"><span>Lage zum Ufer</span><em>Ufer nach {compass16(s.normal)}</em></header>
-                <Compass normal={s.normal} windFrom={h.windDir} waveFrom={hasWaves ? h.dir : null}
-                  label={`Wind aus ${compass16(h.windDir)}, Welle aus ${compass16(h.dir)}, Ufer zeigt nach ${compass16(s.normal)}`} shore={v?.shore ? SHORE_LABEL[v.shore] : null} />
-              </article>
-            </div>
-            {p.dry.hours > 0
-              ? <p className="sw-note is-dry">{dryNote(seaOf(s), p.dry.hours, p.dry.of, s.cell?.km ?? 0, p.dry.classed)}</p>
-              : s.tidal && <p className="sw-note">Watt: das Modell rechnet mit Gezeit und Wassertiefe — den Wasserstand selbst zeigt der Abschnitt „Wasserstand“, gemessen und vorhergesagt am nächsten BSH-Pegel. Bei Niedrigwasser kann die Stelle trockenfallen.</p>}
-          </>
-        )}
-      </section>
-    );
+    const stationName = s.station ? (s.station.net === 'dmi' ? s.station.name : stationWord(s.station.name)) : null;
     const satCard = s && (
       <Card cls="is-cream">
         <div className="sw-card-head"><span className="sw-eyebrow">Satellit · Lage des Spots</span><span className="sw-unit">Esri World Imagery · Klick öffnet die Karte</span></div>
@@ -477,81 +329,139 @@ export default function SeaReadout(p: Props) {
         </div>
       </Card>
     );
-    // In the dossier the link of the official card scrolls to the sea-area report on the same chapter.
+    const water = waterRange(p.texts, s);
+    const hasWaves = h != null && !h.dry && h.hs != null && h.hs >= 0.05;
+    const inUnit = (ms: number | null) => (ms == null ? null : p.unit === 'kmh' ? ms * 3.6 : ms * MS_TO_KN);
+    const axisU = p.unit === 'kmh' ? 'km/h' : 'kn';
+    const windS: ChartSeries[] = [{ v: nav.hours.map((x) => inUnit(x.windMs)), c: '#0F6A78', name: `Wind in ${axisU}` }, { v: nav.hours.map((x) => inUnit(x.gustMs)), c: '#0A4853', name: `Böen in ${axisU}` }];
+    const topGust = nav.hours.reduce<SeaBandHour | null>((m, x) => (x.gustMs != null && x.gustMs > (m?.gustMs ?? -1) ? x : m), null);
+    const limitMs = p.gustLimitKn != null ? p.gustLimitKn / MS_TO_KN : null;
+    const windChart = <><GlanceChart series={windS} times={times} sel={sel} nowMs={p.nowMs} onPick={nav.onPick} min={0} area label="Wind und Böen über die Stunden der Vorhersage"
+      limit={limitMs != null ? { label: 'deine Böengrenze', value: inUnit(limitMs)! } : null} fmt={(v) => String(Math.round(v))} /><ChartKey series={windS} /></>;
+    const spread = h && h.windMs != null && h.gustMs != null ? h.gustMs - h.windMs : null;
+    const measured: readonly [string, ReactNode, ReactNode?] | null = !s.station ? ['An Land gemessen', 'keine Station', 'keine liefernde Messstation in der Nähe']
+      : p.poi === 'loading' ? ['An Land gemessen', 'lädt …']
+        : p.poi ? ['An Land gemessen', `${fmtWind(p.poi.ffMs, p.unit)} ${u}, Böen ${fmtWind(p.poi.fxMs, p.unit)} ${u}`, `aus ${compass16(p.poi.ddDeg)}, ${hm(p.poi.t)} Uhr, ${stationNet}-Station ${stationName}, ${s.station.km} km vom Spot (${p.poi.src === 'dmi' ? `10-min-Mittel, Böe der letzten 10 Minuten; Rohwert ohne Prüfung, ${DMI_CREDIT}` : p.poi.src === 'obs' ? '10-min-Mittel, Böe der letzten 10 Minuten' : '10-min-Mittel, Böe der letzten Stunde'}), an Land, nicht auf dem Wasser`]
+          // Phase DK: a DMI station without a value of the last hour says so — never an older value.
+          : ['An Land gemessen', 'keine Daten', `${stationNet}-Station ${stationName}, ${s.station.km} km: ${s.station.net === 'dmi' ? 'kein Wert der letzten Stunde lesbar' : 'derzeit keine Messung lesbar'}`];
+    const windNote = (
+      <p className="sd-fine">
+        Wind {windName}{dmiWind ? ` (Wettermodell des DMI, ${DMI_CREDIT}; ohne Spanne, reicht 60 Stunden)` : dk ? ` (${DK_FUSION_NOTE})` : ''}. Welle {runLabel(p.run)} Bei Schauern liegen Böen oft deutlich über dem Mittelwind.
+        {(windMost || gustMost) && <span className="sw-su-note"> {BAND_NOTE}</span>}
+      </p>
+    );
+    const shoreTx = h?.windMs == null ? 'Keine Winddaten für diese Stunde' : v?.shore ? `Wind weht ${SHORE_LABEL[v.shore]}` : 'Keine Windrichtung für diese Stunde';
+    const shoreNode = h && <ShoreSketch normal={s.normal} windFrom={h.windDir} waveFrom={hasWaves ? h.dir : null} text={shoreTx}
+      label={`Wind aus ${compass16(h.windDir)}, Welle aus ${compass16(h.dir)}, Ufer zeigt nach ${compass16(s.normal)}`} />;
+    const dryNode = p.dry.hours > 0
+      ? <p className="sd-fine is-dry">{dryNote(seaOf(s), p.dry.hours, p.dry.of, s.cell?.km ?? 0, p.dry.classed)}</p>
+      : s.tidal && <p className="sd-fine">Watt: das Modell rechnet mit Gezeit und Wassertiefe. Den Wasserstand selbst zeigt die Kachel „Wasserstand“, gemessen und vorhergesagt am nächsten BSH-Pegel. Bei Niedrigwasser kann die Stelle trockenfallen.</p>;
+    // Sea state: total, wind sea and swell on one axis; the spot's hours carry the two components.
+    const compS = p.chartHours;
+    const seaS: ChartSeries[] = [{ v: compS.map((x) => (x.dry ? null : x.hs)), c: '#0F6A78', name: 'Seegang gesamt' }, { v: compS.map((x) => (x.dry ? null : x.ws)), c: '#3E9284', name: 'Windsee', dash: true }, { v: compS.map((x) => (x.dry ? null : x.sw)), c: '#A8741D', name: 'Dünung' }];
+    // Water level at the page's hours: the curve where the gauge has one, else the next high or low water.
+    const wlOf = curveWl?.doc ? curveWl : p.waterLevel, wlDoc = wlOf?.state === 'ok' ? wlOf.doc : null;
+    const dmiE = p.dmiWater?.state === 'ok' ? p.dmiWater.entry : null;
+    const level = dmiE ? times.map((t) => dmiWlAt(dmiE, t)) : wlDoc?.curve.length ? times.map((t) => { const q = wlAt(wlDoc.curve, t); return q?.forecast ?? q?.measured ?? null; }) : null;
+    const lv = level?.[sel] ?? null, evDoc = p.waterLevel?.state === 'ok' ? p.waterLevel.doc : null, next = evDoc && h ? wlNextEvents(evDoc.events, h.t, 1)[0] ?? null : null;
+    const nextTx = next ? `${next.kind === 'HW' ? 'Hochwasser' : 'Niedrigwasser'} ${dayShort(next.t)} ${hm(next.t)} Uhr` : null;
+    const wt = p.wtempView ?? null, wtObs = wt?.obs.state === 'ok' ? wt.obs.latest : null, wtE = wt?.model.entry ?? null;
+    const wtS = wtE ? times.map((t) => { const i = (t - wtE.t0) / 3_600_000; return Number.isInteger(i) ? wtE.c[i] ?? null : null; }) : null;
+    const vis = visClassOfCode(h?.vis), conv = h?.conv ?? null, nextConv = nav.hours.findIndex((x, i) => i >= sel && (x.conv ?? 0) > 0);
+    const curKn = nav.hours.map((x) => x.curKn ?? null), curNow = nav.hours[sel]?.curKn ?? null, curTo = nav.hours[sel]?.curTo ?? null;
+    const none = <p>{p.noData ? <><strong>Keine Daten.</strong> {p.noData}</> : 'Für diese Stunde liegen keine Werte vor.'}</p>;
+    const tiles: SeaDossierTile[] = [
+      {
+        id: 'wind', label: 'Wind', value: h?.windMs == null ? '–' : `${fmtWind(h.windMs, p.unit)} ${u}`,
+        context: h?.windMs == null ? (dmiWind ? 'keine Daten des DMI für diese Stunde' : 'für diese Stunde nicht berechnet') : `aus ${dirWord(h.windDir)}${v?.shore ? `, ${SHORE_LABEL[v.shore]}` : ''}`,
+        spark: <Spark v={windS[0].v} sel={sel} />,
+        detail: !h || p.noData ? none : <>
+          <div className="sd-two"><div><h3>Mittel und Böen</h3>{windChart}</div>{shoreNode}</div>
+          <Facts rows={[['Gewählte Stunde', `${fmtWind(h.windMs, p.unit)} ${u} aus ${compass16(h.windDir)}${h.windDir != null ? ` (${Math.round(h.windDir)}°)` : ''}`, windMost ? `${windMost} · ${BAND_LEGEND}` : null], topGust && ['Stärkste Böen', `${fmtWind(topGust.gustMs, p.unit)} ${u}`, whenText(topGust.t, p.nowMs)], measured]} />
+          {windNote}
+        </>,
+      },
+      {
+        id: 'boe', label: 'Böen', value: h?.gustMs == null ? '–' : `${fmtWind(h.gustMs, p.unit)} ${u}`,
+        context: spread == null ? 'für diese Stunde nicht berechnet' : `${fmtWind(spread, p.unit === 'bft' ? 'kn' : p.unit)} ${p.unit === 'bft' ? 'kn' : u} über dem Wind`,
+        spark: <Spark v={windS[1].v} sel={sel} color="#0A4853" />,
+        detail: !h || p.noData ? none : <>
+          <div className="sd-two"><div><h3>Mittel und Böen</h3>{windChart}</div><div className="sd-gauge"><WindGauge windMs={h.windMs} gustMs={h.gustMs} dir={h.windDir} unit={p.unit} limitKn={p.limitKn} /><small>Ring in kn</small></div></div>
+          {gustOver && p.gustLimitKn != null && <SeaGustOdds over={gustOver} limitKn={p.gustLimitKn} where="readout" />}
+          <Facts rows={[['Böen', h.gustMs == null ? '–' : `${fmtWind(h.gustMs, p.unit)} ${u}`, gustMost ? `${gustMost} · ${BAND_LEGEND}` : null], spread != null && ['Böenspanne', `${Math.round(spread * MS_TO_KN)} kn`], p.limitKn != null && p.limitLabel ? ['Deine Grenze', p.limitLabel] : null, topGust && ['Stärkste Böen', `${fmtWind(topGust.gustMs, p.unit)} ${u}`, whenText(topGust.t, p.nowMs)]]} />
+          {windNote}
+        </>,
+      },
+      {
+        id: 'welle', label: 'Seegang', value: !h ? '–' : h.dry ? DRY_VALUE : h.hs == null ? '–' : waveTx(h.hs).replace('unter ', '< '),
+        context: !h ? '' : h.dry ? 'Modellzelle ohne Wasser' : h.hs == null ? 'kein Wert an der Wasserzelle' : hasWaves ? `Periode ${h.tm == null ? '–' : `${f1(h.tm)} s`}, aus ${dirWord(h.dir)}` : 'keine Wellenrichtung',
+        spark: <Spark v={seaS[0].v} sel={sel} />,
+        detail: !h || p.noData ? none : <>
+          <div className="sd-two"><div><h3>Windsee und Dünung</h3>
+            <GlanceChart series={seaS} times={compS.map((x) => x.t)} sel={sel} nowMs={p.nowMs} onPick={nav.onPick} min={0} height={180} label="Seegang über die Stunden der Vorhersage" fmt={(x) => f1(x)}
+              limit={nav.limits.hsMax != null ? { label: 'deine Grenze', value: nav.limits.hsMax } : null} /><ChartKey series={seaS} /></div>
+            <SeaBars hour={h} /></div>
+          <Facts rows={[
+            ['Seegang gesamt', h.dry ? DRY_VALUE : <>{waveTx(h.hs)}{hasWaves && h.dir != null && <WaveArrow from={h.dir} />}</>, h.dry ? dryHourText(seaOf(s)) : hasWaves ? `aus ${compass16(h.dir)} (${Math.round(h.dir ?? 0)}°)` : null], !h.dry && ['Periode', h.tm == null ? '–' : `${f1(h.tm)} s`],
+            !h.dry && ['Windsee', h.ws == null ? '–' : waveTx(h.ws), h.wsPer == null ? null : `Periode ${f1(h.wsPer)} s`], !h.dry && ['Dünung', h.sw == null ? '–' : waveTx(h.sw), h.swPer == null ? null : `Periode ${f1(h.swPer)} s, aus ${compass16(h.swDir)}`]]} />
+          {dryNode}
+          <p className="sd-fine">Modell {runLabel(p.run)}, Küstenwellenmodell des Deutschen Wetterdienstes. Wellen sind mittlere Höhen, einzelne können fast doppelt so hoch sein.</p>
+        </>,
+      },
+      ...(p.current ? [{
+        id: 'strom', label: 'Strömung', value: curNow == null ? '–' : `${f1(curNow)} kn`,
+        context: curNow == null ? 'keine Daten für diese Stunde' : curNow >= 0.1 && curTo != null ? `setzt nach ${dirWord(curTo)}` : 'kaum Bewegung',
+        spark: <Spark v={curKn} sel={sel} />,
+        detail: <>
+          {curKn.some((x) => x != null) && <><h3>Strömung an der Oberfläche in kn</h3><GlanceChart series={[{ v: curKn, c: '#0F6A78', name: 'Strömung' }]} times={times} sel={sel} nowMs={p.nowMs} onPick={nav.onPick} min={0} height={160} label="Strömung über die Stunden der Vorhersage" fmt={(x) => f1(x)} /></>}
+          {p.current}
+        </>,
+      }] : []),
+      ...(p.waterLevel || p.dmiWater ? [{
+        id: 'stand', label: 'Wasserstand', value: lv != null ? (dmiE ? cmSignedDk(Math.round(lv)) : `${Math.round(lv)} cm`) : next ? `${hm(next.t)} Uhr` : '–',
+        context: lv != null ? (nextTx ?? (dmiE ? 'Modell des DMI' : 'über Pegelnull')) : next ? `nächstes ${next.kind === 'HW' ? 'Hochwasser' : 'Niedrigwasser'}` : p.waterLevel?.state === 'loading' || p.dmiWater?.state === 'loading' ? 'lädt' : 'keine Daten',
+        spark: <Spark v={level} sel={sel} />,
+        detail: <>
+          {p.dmiWater && <DmiWaterCard wl={p.dmiWater} selMs={h?.t ?? p.nowMs} nowMs={p.nowMs} />}
+          {waterCardOf(true)}
+        </>,
+      }] : []),
+      {
+        id: 'temp', label: 'Wassertemperatur', value: wtObs ? `${wtNum(wtObs.c)} °C` : wt?.model.c != null ? `${wtNum(wt.model.c)} °C` : water ?? '–',
+        context: wtObs ? `gemessen ${hm(wtObs.t)} Uhr` : wt?.model.c != null ? 'Modell des DMI' : water ? `${seaName(s)}, Mittelfrist, amtlich` : 'keine Daten',
+        spark: <Spark v={wtS} sel={sel} />,
+        detail: <>
+          {p.waterTemp}
+          <Facts rows={[['Mittelfrist, amtlich', water ?? '–', water ? `${seaName(s)}, Seewetterdienst Hamburg` : 'kein Wert im Bericht']]} />
+        </>,
+      },
+      {
+        id: 'sicht', label: 'Sicht', value: vis == null ? '–' : vis === 'gut' ? 'gut' : vis === 'nebel' ? 'Nebel möglich' : 'eingeschränkt',
+        context: vis == null ? 'kein Hinweis für diese Stunde' : vis === 'eingeschraenkt' ? 'möglich, Hinweis aus dem Modell' : 'Hinweis aus dem Modell',
+        spark: <SparkCells v={nav.hours.map((x) => { const c = visClassOfCode(x.vis); return c == null ? null : c === 'gut' ? 0 : c === 'nebel' ? 2 : 1; })} sel={sel} colors={['#BFDDE1', '#A9A48F', '#5F6A6A']} />,
+        detail: p.sight ?? none,
+      },
+      {
+        id: 'gewitter', label: 'Schauer und Gewitter', value: conv == null ? '–' : conv === 0 ? 'kein Hinweis' : conv === 1 ? 'Schauer möglich' : 'Gewitter möglich',
+        context: conv == null ? 'reicht nicht bis zu dieser Stunde' : conv > 0 ? 'Hinweis, keine Warnung' : nextConv > sel ? `${nav.hours[nextConv].conv === 2 ? 'Gewitter' : 'Schauer'} möglich ab ${dayShort(times[nextConv])} ${hh(times[nextConv])} Uhr` : 'auch danach keiner',
+        spark: <SparkCells v={nav.hours.map((x) => x.conv)} sel={sel} colors={['#E9E1CD', '#D99B2B', '#8A3216']} />,
+        detail: p.sight ?? none,
+      },
+    ];
+    const official = seaOfficialLine(s, p.warning);
+    const folds: SeaDossierFold[] = [
+      { id: SEC_AREA, title: 'Amtlich: Seewetterdienst Hamburg im Wortlaut', body: <>{officialBanner}<AreaDossier spot={s} texts={p.texts} /></> },
+      { id: 'sw-sec-verlauf', title: 'Verlauf und Stundenband: alle Werte', body: <>{chartPanel}{p.band}</> },
+      { id: 'sw-sec-satellit', title: 'Satellit: Lage des Spots, der Messstation und des Pegels', body: satCard, lazy: true },
+      { id: SEC_SOURCES, title: 'Quellen', body: <><div className={`sw-chip${p.freshness !== 'live' ? ' is-stale' : ''}`}><i />Welle Modell {runLabel(p.run)}, Wind {windName}{p.freshness === 'stale' ? ', veraltet' : ''}</div>{sourcesTab}</> },
+    ];
     return (
-      <div className="sw-ds" aria-label="Spot-Dossier" ref={dsRef}>
-        <div className="sw-ds-tabs" role="tablist" aria-label="Teilbereich des Dossiers" onKeyDown={onTabKey}>
-          {chapters.map(([k, t, hint, tab], i) => (
-            <button key={k} type="button" role="tab" data-ch={k} tabIndex={cur === k ? 0 : -1} aria-selected={cur === k} className={`sw-ds-tab${cur === k ? ' is-active' : ''}`} onClick={() => pick(k, tab)}>
-              <span className="sw-ds-tab-n" aria-hidden="true">{k === 'lage' && p.warning.status === 'unknown' && s ? '!' : i + 1}</span>
-              <span className="sw-ds-tab-tx"><span className="sw-ds-tab-t">{t}</span><span className="sw-ds-tab-h">{hint}</span></span>
-            </button>
-          ))}
-        </div>
-        {headCard}
-        {officialBanner}
-        {cur === 'wasser' && (
-          <>
-            {s ? (
-              <DsSection id="sw-sec-wasser" title="Wasserstand" hint={p.dmiWater ? 'Sturmflutmodell des DMI am Spot' : dk ? 'BSH-Pegel in der Nähe' : 'Nächster BSH-Pegel'}>
-                {p.dmiWater && <DmiWaterCard wl={p.dmiWater} selMs={h?.t ?? p.nowMs} nowMs={p.nowMs} />}
-                {waterCardOf(true)}
-              </DsSection>
-            ) : empty}
-            {s && p.waterTemp && (
-              <DsSection id="sw-sec-wtemp" title="Wassertemperatur" hint="Gemessen an der nächsten Station und gerechnet vom Modell des DMI — getrennt">
-                {p.waterTemp}
-              </DsSection>
-            )}
-            {s && disclaimer}
-          </>
-        )}
-        {cur === 'wetter' && (
-          <>
-            {s ? (
-              <>
-                <DsSection id="sw-sec-stunde" title="Wind und Seegang" hint="Die gewählte Stunde auf einen Blick">
-                  {nowCard}
-                </DsSection>
-                {p.sight && (
-                  <DsSection id="sw-sec-sicht" title="Sicht, Schauer und Gewitter" hint="Gemessen, amtlich und als Hinweis aus Modellwerten — getrennt">
-                    {p.sight}
-                  </DsSection>
-                )}
-                {p.current && (
-                  <DsSection id="sw-sec-strom" title="Strömung" hint="Modell des BSH an der nächsten Wasserzelle mit Strom">
-                    {p.current}
-                  </DsSection>
-                )}
-                {/* Phase WT: without the chapter Wasserstand (`?wl=0`) the water temperature stands here. */}
-                {!hasWater && p.waterTemp && (
-                  <DsSection id="sw-sec-wtemp" title="Wassertemperatur" hint="Gemessen an der nächsten Station und gerechnet vom Modell des DMI — getrennt">
-                    {p.waterTemp}
-                  </DsSection>
-                )}
-                <DsSection id="sw-sec-verlauf" title="Verlauf und Stundenband" hint="Eine Stunde im Band wählen setzt Karte und Werte auf diese Zeit">
-                  {chartPanel}
-                  {p.band}
-                </DsSection>
-              </>
-            ) : empty}
-            {s && disclaimer}
-          </>
-        )}
-        {cur === 'lage' && (
-          <>
-            {s ? (
-              <DsSection title="Satellit" hint="Lage des Spots, der Messstation und des Pegels">
-                <div className="sw-ds-grid is-one is-centered">{satCard}</div>
-              </DsSection>
-            ) : empty}
-            <DsSection id={SEC_AREA} title="Amtlich" hint="Seewetterdienst Hamburg im Wortlaut">
-              <AreaDossier spot={s} texts={p.texts} />
-            </DsSection>
-            {s && disclaimer}
-          </>
-        )}
-      </div>
+      <SeaDossier spot={s} nav={nav} tiles={tiles} folds={folds} official={official && { ...official, fold: SEC_AREA }} disclaimer={disclaimer}
+        sub={<>{[kindsText(s.kinds), dk ? 'Dänemark' : null, s.coast?.name, s.seaArea ? `Seegebiet ${s.seaArea.name}` : null, s.tidal ? 'Watt' : null].filter(Boolean).join(', ')}. Ufer zeigt nach {compass16(s.normal)} ({s.normal}°{s.normalFrom === 'set' ? ', gesetzt' : ''}).</>}
+        lead={p.noData ? `Keine Daten. ${p.noData}` : glanceSentence(nav.hours, nav.profile, p.nowMs)}
+        stale={p.freshness === 'stale' && !p.noData ? <p className="sd-stale">Die Vorhersage ist veraltet: Lauf {runLabel(p.run)}</p> : undefined}
+        openFold={p.tab === 'gebiet' ? SEC_AREA : p.tab === 'quellen' ? SEC_SOURCES : null}
+        onFold={(id, open) => { const t: SeaTab | null = id === SEC_AREA ? 'gebiet' : id === SEC_SOURCES ? 'quellen' : null; if (t && open !== (p.tab === t)) p.onTab(open ? t : 'spot'); }} />
     );
   }
 
@@ -956,32 +866,43 @@ function ReportRows({ a }: { a: { wind: string | null; sightWeather: string | nu
   );
 }
 
+/** „ST. PETER-ORDING“ → „St. Peter-Ording“. */
+export const stationWord = (n: string) => n.toLowerCase().replace(/(^|[^\p{L}])(\p{L})/gu, (_, a: string, b: string) => a + b.toUpperCase());
 const fold = (x: string) => x.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z]/g, '');
+
+/** SN: the official message of a coast spot in one title and its verbatim text — for the strip of the dossier and the weather card; `null` = no message. */
+export function seaOfficialLine(s: SeaSpot, w: Props['warning']): { title: string; text: string } | null {
+  if (w.status !== 'unknown') return null;
+  const own = w.coast?.text ? warnSections(w.coast.text)?.find((r) => s.coast?.name && fold(r.area) === fold(s.coast.name)) ?? null : null;
+  const area = w.area?.status === 'unknown' && w.area.text ? w.area : null;
+  return { title: own ? `Amtlich, ${own.area}` : area ? `Amtlich, Seegebiet ${area.name}` : 'Amtliche Meldung', text: own ? own.lines.join(' ') : area?.text || w.why };
+}
 
 /**
  * A WODL45 coast warning as area rows: each "Name:" line heads the lines below it. The characters stay as in the
  * report (quote rule) — only arranged, numbers set bold; the spot's own coast section is marked. Any text that does
  * not have that shape is shown as one block.
  */
-function WarnRows({ text, own, onlyOwn }: { text: string; own?: string | null; onlyOwn?: boolean }) {
+function warnSections(text: string): Array<{ area: string; lines: string[] }> | null {
   const rows: Array<{ area: string; lines: string[] }> = [];
   for (const raw of text.split('\n')) {
     const l = raw.trim();
     if (!l) continue;
     if (l.endsWith(':')) rows.push({ area: l.slice(0, -1), lines: [] });
     else if (rows.length) rows[rows.length - 1].lines.push(l);
-    else return <p className="sw-official">{text}</p>;
+    else return null;
   }
-  if (!rows.length || rows.some((r) => !r.lines.length)) return <p className="sw-official">{text}</p>;
+  return rows.length && rows.every((r) => r.lines.length) ? rows : null;
+}
+function WarnRows({ text, own }: { text: string; own?: string | null }) {
+  const rows = warnSections(text);
+  if (!rows) return <p className="sw-official">{text}</p>;
   const mine = own ? fold(own) : null;
   const ownOf = (area: string) => mine != null && fold(area) === mine;
-  // Banner: only the spot's own section; the other sections stay verbatim in the chapter, one click away.
-  const shown = onlyOwn && rows.some((r) => ownOf(r.area)) ? rows.filter((r) => ownOf(r.area)) : rows;
-  const hidden = rows.length - shown.length;
   return (
     <>
       <dl className="sw-warn-rows">
-        {shown.map((r) => {
+        {rows.map((r) => {
           const isOwn = ownOf(r.area);
           return (
             <div key={r.area} className={`sw-warn-row${isOwn ? ' is-own' : ''}`}>
@@ -991,17 +912,6 @@ function WarnRows({ text, own, onlyOwn }: { text: string; own?: string | null; o
           );
         })}
       </dl>
-      {hidden > 0 && (
-        <button type="button" className="sw-link sw-warn-more" onClick={() => {
-          // The official texts live in the dossier chapter Satellit & Amtlich: switch to it first when another chapter is open.
-          const el = document.getElementById(SEC_AREA);
-          if (el) { el.scrollIntoView({ block: 'start' }); return; }
-          document.querySelector<HTMLElement>('.sw-ds-tab[data-ch="lage"]')?.click();
-          requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(SEC_AREA)?.scrollIntoView({ block: 'start' })));
-        }}>
-          {hidden} weitere {hidden === 1 ? 'Abschnitt' : 'Abschnitte'} der Meldung im Wortlaut ↓
-        </button>
-      )}
     </>
   );
 }

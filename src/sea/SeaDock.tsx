@@ -115,7 +115,7 @@ export function SeaLimitsEditor({ profile, limits, onLimits }: { profile: SeaPro
         <label key={k} className="sw-limit-row">
           <span>{label}</span>
           <span className="sw-limit-in">
-            <input type="number" inputMode="decimal" min={0} step={step} value={limits[k] as number}
+            <input type="number" inputMode="decimal" min={0} step={step} value={(limits[k] as number | null) ?? ''}
               onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= 0) onLimits({ ...limits, [k]: v }); }} />
             {unit}
           </span>
