@@ -33,9 +33,11 @@ export const emptyState = (nb) => ({ swe: new Float64Array(nb), aS: new Float64A
  *   pf, TF, SRF parameters (`model: 'ddf'` uses `ddf` instead)
  *   pGrad       precipitation increase per 100 m from zP; the set 4 % unless the caller names another (phase GM, E-GM-7: 0 with the factor per country)
  *   corr        optional: the multiplier of the accumulation per band itself (phase GM, E-GM-31); with it `pGrad` and `zP` are not used
+ *   tb          optional: the hourly temperature per band itself (`tb[b][h]`, phase GD: the three answers of buscosun Fusion); with it `t` and `zT` are not used for
+ *               the band temperature. Left out = the standard lapse from zT, the form the calibration and its Python twin run on
  * Returns the glacier-wide hourly melt (mm w.e.), the band balance (solid precipitation − melt), the end state and the glacier-wide melt sum.
  */
-export function simulate({ bands, ela, t, g, p, zT, zP, pf, TF, SRF, ddf = null, state, model = 'eti', accumulateOnly = false, pGrad = MELT.pGrad, corr: corrIn = null }) {
+export function simulate({ bands, ela, t, g, p, zT, zP, pf, TF, SRF, ddf = null, state, model = 'eti', accumulateOnly = false, pGrad = MELT.pGrad, corr: corrIn = null, tb = null }) {
   const nb = bands.zb.length, n = t.length;
   const swe = Float64Array.from(state.swe), aS = Float64Array.from(state.aS);
   const bal = new Float64Array(nb);
@@ -46,17 +48,18 @@ export function simulate({ bands, ela, t, g, p, zT, zP, pf, TF, SRF, ddf = null,
   // left out, the gradient from zP as always
   if (corrIn != null && (corrIn.length !== nb || !corrIn.every((v) => Number.isFinite(v) && v >= 0))) throw new Error('simulate: corr passt nicht zu den Bändern');
   const corr = corrIn ?? bands.zb.map((z) => 1 + (pGrad * (z - zP)) / 100);
+  if (tb != null && (tb.length !== nb || !tb.every((x) => x.length >= n))) throw new Error('simulate: tb passt nicht zu den Bändern');
   for (let h = 0; h < n; h++) {
     const th = t[h], ph = Number.isFinite(p[h]) ? p[h] : 0, gh = Number.isFinite(g?.[h]) ? g[h] : 0;
     let mh = 0;
     for (let b = 0; b < nb; b++) {
-      const Tb = th + MELT.gamma * (bands.zb[b] - zT);
+      const Tb = tb ? tb[b][h] : th + MELT.gamma * (bands.zb[b] - zT);
       const fs = Number.isNaN(Tb) ? 0.5 : Math.min(1, Math.max(0, (MELT.fsWarm - Tb) / (MELT.fsWarm - MELT.fsCold)));
       const S = pf * ph * corr[b] * fs;
       swe[b] += S;
       aS[b] = S > 0 ? aS[b] + (MELT.aFresh - aS[b]) * Math.min(1, S / 5) : MELT.aFirnSnow + (aS[b] - MELT.aFirnSnow) * decay;
       let melt = 0;
-      if (!accumulateOnly && !Number.isNaN(th)) {
+      if (!accumulateOnly && !Number.isNaN(Tb)) {
         if (model === 'eti') {
           const Ti = Tb <= 0 ? Tb : MELT.bIce * Tb;
           const alb = swe[b] > MELT.sweMin ? aS[b] : aBare[b];

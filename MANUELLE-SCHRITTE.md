@@ -5398,3 +5398,33 @@ Vorbereitet, nichts committet oder gepusht, an keinem Repo eine Einstellung geä
 11. **Danach ansehen:** nächste Läufe von `point`, `radar`, `sea`, `glacier-melt` (Pipeline) und den fünf Archiv-Workflows. „Repository not found“ = Secret fehlt oder Token ohne Zugriff.
 
 **Offen, dein Wort:** V-RP-3 (`buscosun-archiv` privat: erst Wassertemperatur-Verlauf und Heil-Dateien der Streckenprognose über R2), V-RP-2 (Pipeline öffentlich lassen, `CLAUDE.md`/`docs/` ausdünnen?), V-RP-1, V-RP-7, V-RP-8.
+
+## 146. GD — neues Gletscher-Dossier (`audit/gletscher-dossier-neu.md`), 2026-12-29
+
+Auf Jans Wort („Ja mache alles“, 29.12.) committet und auf `main` gepusht.
+
+1. **Ansehen:** `npm run dev`, dann `http://localhost:5173/gletscher/ch-grosser-aletschgletscher`. Zum Vergleich das bisherige Dossier mit `?gldos=0`. Echtes Telefon und Tablet sind ungeprüft (nur nachgestellte Bildschirmgrößen).
+2. **V-GD-1 ist entschieden (Jan, 29.12.):** Schneehöhe im Gelände ohne Faktor, §148.
+3. **Commit und Push: erledigt 29.12.** Rückweg: `GLACIER_DOSSIER_LIVE` in `src/glacier/glacierFlag.ts` auf `false`, je Besucher `?gldos=0`.
+4. **Offen:** V-GD-5 (Winterschnee im 10-m-Satellitenbild überbelichtet), V-GD-6 (`verify:glacier-ui` ist für Lage- und Startseite veraltet, 31/62 schon vor dieser Phase).
+
+## 147. GD — Schmelzlauf auf den drei Temperaturen der Fusion (`audit/gletscher-schmelzlauf-temperatur.md`), 2026-12-29
+
+Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter.
+
+1. **Commit und Push von `main`: erledigt 29.12.** Der Push wirkt direkt: der nächste Lauf `glacier-melt` holt den Producer von `main`.
+2. **Nach dem ersten Lauf ansehen:** Schmelzdokument trägt `temp` mit `rows.own` 957, `rows.neighbour` um 1 137, `rows.lapse` 0; Aletsch hat im Winter keine oder kaum „Nächte über 0 °C“.
+3. **Rückweg:** `GLACIER_WEATHER_HEIGHTS: median` in `glacier-melt.yml` (Pipeline) — dann rechnen Schmelze und Wetter wie vor Phase GM —, oder den Commit zurücknehmen.
+4. **Offen:** V-ST-2 (Schmelze gegen Massenbilanz erst in der Saison 2027, Gate E).
+
+## 148. GD — Schneehöhe im Gelände, Rechnung ohne Faktor (`audit/gletscher-schneehoehe-gelaende.md`), 2026-12-29
+
+Auf Jans Wort (29.12.) committet, auf `main` gepusht und der Startzustand eingespielt (Stand 29.12. 11 UTC).
+
+1. **Commit und Push von `main`: erledigt 29.12.** (zusammen mit §146 und §147). Ohne Startzustand zeigt das Dossier statt der Schneehöhe den Grund, warum sie fehlt.
+2. **Startzustand einspielen: erledigt 29.12.** Falls es noch einmal nötig ist: am selben Tag gebaut (höchstens 18 Stunden alt): Ansicht der Gletscherlinie mit den Wetterläufen seit 15.11. (`buscosun-data`, `glacier/v1/melt/wx`, bis 23.12.; danach die letzten 72 Stunden aus R2), dann
+   `node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/glacier/snowpack-seed.mjs --data=<Ansicht> --cache=<Ordner> --out=<Ordner> --open=1 --precip=country --density=board --fusion-from=2026-11-23T17:00`
+   und in `buscosun-pipeline`, während kein `glacier-melt` läuft: `node --env-file=.env bin/materialize.mjs --product glacier-melt --dir <t>`, `<out>/snowpack/open/state.json` nach `<t>/glacier/v1/snowpack/open/state.json` kopieren, `node --env-file=.env bin/publish.mjs --product glacier-melt --dir <t>`. Nur ins R2 legen reicht nicht: der Lauf liest, was im Manifest steht. Der laufende Zustand `snowpack/state.json` ist nicht dabei und bleibt.
+3. **Danach ansehen:** Statuszeile `snowpack.open` ohne `error`, `check` mit Modell und Messung nahe beieinander; Laufzeit von `glacier-melt` rund 2 bis 3 Minuten länger.
+4. **Pipeline, freiwillig:** `glacier/v1/snowpack/open/20*.json` unter `immutable` und `glacier/v1/snowpack/open/state.json` unter `pointers` in `products/glacier-melt.json`.
+5. **Rückweg:** `snowpack/open/` auf demselben Weg aus dem Baum nehmen und veröffentlichen — dann entsteht die Rechnung nicht mehr, alles andere bleibt.

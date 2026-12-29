@@ -47,6 +47,14 @@ export function glacierWeatherFrom(search: string = typeof location !== 'undefin
   return q === '0' ? false : q === '1' ? true : live;
 }
 
+/** Phase GD — the new dossier (`GlacierDossier.tsx`): on (Jan 2026-12-29). `?gldos=0` = the dossier and sheet as before (`GlacierBrief.tsx`). */
+export const GLACIER_DOSSIER_LIVE = true;
+export function glacierDossierFrom(search: string = typeof location !== 'undefined' ? location.search : '', live: boolean = GLACIER_DOSSIER_LIVE): boolean {
+  let q: string | null = null;
+  try { q = new URLSearchParams(search).get('gldos'); } catch { /* broken query = no vote */ }
+  return q === '0' ? false : q === '1' ? true : live;
+}
+
 /** `?gl3d=0` = the 3D stage is off (fallback to the 2D map), like `?z3d=0` for the cell towers. */
 export function glacier3dFrom(search: string = typeof location !== 'undefined' ? location.search : ''): boolean {
   try { return new URLSearchParams(search).get('gl3d') !== '0'; } catch { return true; }

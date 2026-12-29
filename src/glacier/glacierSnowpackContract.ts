@@ -12,12 +12,19 @@
  *    sums, never a sum of daily quantiles); a row on a neighbour's answers says that it has none; the run hour itself carries no spread per row —
  *    the head names ONE pair, the uncertainty of the precipitation factor, as not checked on the ice;
  *  - the document names since when the calculation runs, where its state came from and how many hours it ran without forcing — per glacier where that differs;
- *  - one snowpack from one calculation: the state names the precipitation rule and the density source it was computed with (V-GM-27).
+ *  - one snowpack from one calculation: the state names the precipitation rule and the density source it was computed with (V-GM-27);
+ *  - GH (audit/gletscher-schneehoehe-gelaende.md): next to it a second chain WITHOUT the precipitation factor, `snowpack/open/<run>.json` and
+ *    `snowpack/open/state.json` — the same contract, rule `open`: the snow of open terrain at the elevations of the glacier, the quantity a station
+ *    measures. The chain with the factor stands for the winter balance on the ice and feeds the melt run; the page shows the one without.
  */
 export const GLACIER_SNOWPACK_DIR = 'snowpack';
 export const GLACIER_SNOWPACK_RUN_RE = /^\d{10}$/;
 export const glacierSnowpackRunPath = (run: string) => `${GLACIER_SNOWPACK_DIR}/${run}.json`;
 export const GLACIER_SNOWPACK_STATE_PATH = `${GLACIER_SNOWPACK_DIR}/state.json`;
+/** GH — the chain without the precipitation factor. */
+export const GLACIER_SNOWPACK_OPEN_DIR = `${GLACIER_SNOWPACK_DIR}/open`;
+export const glacierSnowpackOpenRunPath = (run: string) => `${GLACIER_SNOWPACK_OPEN_DIR}/${run}.json`;
+export const GLACIER_SNOWPACK_OPEN_STATE_PATH = `${GLACIER_SNOWPACK_OPEN_DIR}/state.json`;
 /** Days of the forecast part (the days of "Wetter am Gletscher"), counted from the run hour. */
 export const GLACIER_SNOWPACK_DAYS = 14;
 /** Windows of the new snow at the run hour (hours): what a snow board cleared 24 / 48 / 72 h ago would show. */
@@ -106,7 +113,7 @@ export interface GlacierSnowpackDoc {
   rules: {
     forcing: { rule: 'answers'; neighbour: 'placed'; phase: string; order: 'not-more-below' };
     /** The precipitation factor of the run: the block of the melt document (`country`) or the factor of Gate C with its set gradient. */
-    precip: { rule: 'country' | 'gate-c'; gate?: boolean; reason?: string; [k: string]: unknown };
+    precip: { rule: 'country' | 'gate-c' | 'open'; gate?: boolean; reason?: string; [k: string]: unknown };
     density: { source: 'board' | 'helfricht'; rhoNew: number; p10: number; p90: number; origin: 'measured' | 'literature' };
     melt: { rule: 'eti'; TF: number; SRF: number; origin: string; radiation: 'clear-sky-cloud' };
     core: { layerH: number; newWindowH: number; sources: string[] };
@@ -156,7 +163,7 @@ export interface GlacierSnowpackState {
   /** Begin of the calculation chain (ISO, UTC). */
   since: string;
   /** The rules the mass and the thickness of every pack were computed with; a run with other switches does not continue this state. */
-  rules: { precip: 'country' | 'gate-c'; density: 'board' | 'helfricht'; /** V-GM-86, only with the factor switch on: `<word>:<16 hex of its table>`. */ factor?: string };
+  rules: { precip: 'country' | 'gate-c' | 'open'; density: 'board' | 'helfricht'; /** V-GM-86, only with the factor switch on: `<word>:<16 hex of its table>`. */ factor?: string };
   pendH: number;
   /** Only in a seed: what it was built from (free form, written by the seed tool). */
   seed?: Record<string, unknown>;
@@ -187,15 +194,17 @@ export function snowpackProblems(doc: GlacierSnowpackDoc, catalogIds?: ReadonlyS
       || !sg || !nonNeg(sg.factor) || !nonNeg(sg.densitySystematic) || !nonNeg(sg.densityEvent) || !sr.origin?.paths || !sr.origin?.sigma
       || !Array.isArray(w2) || w2.length !== 2 || !Number.isInteger(w2[0]) || !Number.isInteger(w2[1]) || w2[0] < 1 || w2[0] > w2[1] || w2[1] > GLACIER_SNOWPACK_DAYS) p.push('Regeln: Spanne');
     const nf = doc.now?.factor;
-    if (!nf || !(nf.p10 > 0 && nf.p10 < 1 && nf.p90 > 1) || nf.verified !== false || !nf.note || !nf.origin) p.push('Kopf: Unsicherheit des Faktors zur Laufstunde fehlt');
+    if (r?.precip?.rule === 'open') { if (doc.now != null || sg?.factor !== 0) p.push('Kopf: Unsicherheit eines Faktors, den die Regel „open“ nicht kennt'); }
+    else if (!nf || !(nf.p10 > 0 && nf.p10 < 1 && nf.p90 > 1) || nf.verified !== false || !nf.note || !nf.origin) p.push('Kopf: Unsicherheit des Faktors zur Laufstunde fehlt');
     const nb = doc.now?.bases;
     if (nb !== undefined && (!nb || typeof nb !== 'object' || !Object.values(nb).every((x) => x && x.p10 > 0 && x.p10 <= 1 && x.p90 >= 1 && Number.isInteger(x.n) && x.origin === 'measured' && x.verified === false))) p.push('Kopf: Paare je Grundlage');
   } else if (doc.now != null || doc.spread != null) p.push('Kopf: Spanne ohne Regel');
-  if (!['country', 'gate-c'].includes(r?.precip?.rule as string)) p.push('Regeln: Niederschlagsfaktor fehlt');
+  if (!['country', 'gate-c', 'open'].includes(r?.precip?.rule as string)) p.push('Regeln: Niederschlagsfaktor fehlt');
+  else if (r.precip.rule === 'open' && r.precip.factor !== 1) p.push('Regeln: „open“ rechnet mit dem Faktor 1');
   else if (r.precip.rule === 'country' && (typeof r.precip.gate !== 'boolean' || (r.precip.gate === false && !r.precip.reason))) p.push('Regeln: Urteil der Eichung fehlt');
   const d = r?.density;
   if (!d || !['board', 'helfricht'].includes(d.source) || !(d.p10 < d.rhoNew && d.rhoNew < d.p90) || !['measured', 'literature'].includes(d.origin)) p.push('Regeln: Neuschneedichte');
-  else if (d.source === 'board' && r.precip?.rule !== 'country') p.push('Regeln: Dichte „board“ ohne den Niederschlagsfaktor „country“ (E-GM-13)');
+  else if (d.source === 'board' && r.precip?.rule === 'gate-c') p.push('Regeln: Dichte „board“ ohne den Niederschlagsfaktor „country“ (E-GM-13)');
   if (r?.melt?.rule !== 'eti' || !nonNeg(r.melt.TF) || !nonNeg(r.melt.SRF)) p.push('Regeln: Schmelze');
   if (r?.forcing?.rule !== 'answers' || !r.forcing.phase || r.forcing.order !== 'not-more-below') p.push('Regeln: Antrieb');
   const s = doc.state;
@@ -283,7 +292,7 @@ export function snowpackStateProblems(s: GlacierSnowpackState): string[] {
   if (!Number.isInteger(s.atMs) || s.atMs % 3_600_000 !== 0) p.push('Zeit');
   if (!['run', 'seed'].includes(s.source)) p.push('Quelle');
   if (Number.isNaN(Date.parse(s.since ?? '')) || Date.parse(s.since) > s.atMs) p.push('Beginn');
-  if (!['country', 'gate-c'].includes(s.rules?.precip) || !['board', 'helfricht'].includes(s.rules?.density) || (s.rules.density === 'board' && s.rules.precip !== 'country')) p.push('Regeln');
+  if (!['country', 'gate-c', 'open'].includes(s.rules?.precip) || !['board', 'helfricht'].includes(s.rules?.density) || (s.rules.density === 'board' && s.rules.precip === 'gate-c')) p.push('Regeln');
   // V-GM-86: a factor rule only next to `country` (the factors are factors against the same analyses)
   if (s.rules?.factor !== undefined && (typeof s.rules.factor !== 'string' || !/^(on|predicted):[0-9a-f]{16}$/.test(s.rules.factor) || s.rules.precip !== 'country')) p.push('Regeln: Faktorregel');
   if (!Number.isInteger(s.pendH) || s.pendH < 0) p.push('pendH');

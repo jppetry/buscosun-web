@@ -44,8 +44,10 @@ export interface GlacierMeltRow {
   ice: number;
   /** Daily maximum of the freezing level (m), `null` where the chain had none. */
   zf: (number | null)[];
-  /** Where the freezing level came from: the cube's pressure levels (`cells`), the standard lapse from the temperature at the glacier (`lapse`, glaciers above ≈ 3 000 m), or both. */
+  /** Where the freezing level came from: the cube's pressure levels (`cells`), the temperature at the glacier (`lapse`, glaciers above ≈ 3 000 m; the standard lapse, or the profile of the three answers in a document with `temp`), or both. */
   zs?: 'cells' | 'lapse' | 'mixed';
+  /** Phase GD, only in a document with `temp`: this row had no answer at tongue or top and ran on one answer and the lapse. */
+  lv?: 'lapse';
   /** Nights (of 14) in which the temperature at the tongue stays above 0 °C. */
   nf: number;
   /** Forcing: own Fusion point at the median elevation (`own`) or the neighbour's (`from` = its id). */
@@ -95,6 +97,13 @@ export interface GlacierMeltDoc {
   scenarios: { k: number; rho: number; origin: 'set'; sums: 'scenarios' };
   ref: { dailyMm: number; origin: 'set' };
   /**
+   * Phase GD — where the band temperatures came from: the three answers of buscosun Fusion of the forcing owner (tongue, median elevation, top), linear
+   * between them, outside with the gradient of the nearest two kept within `outside` (K/m). `freezing`: the freezing level of the cube's pressure levels,
+   * else the estimate from the median answer, as before (`zs`: `lapse`). `rows`: own answers, a neighbour's answers at the own elevations, rows on the lapse
+   * (`lv`). Absent = one answer at the median elevation and the lapse. The parameters were calibrated with station forcing and the standard lapse.
+   */
+  temp?: { rule: 'three-answers'; between: 'linear'; outside: readonly [number, number]; freezing: 'cells-else-lapse'; origin: 'set'; rows: { own: number; neighbour: number; lapse: number }; report: string };
+  /**
    * `ageH`: hours the taken state lagged behind the run hour (hours without forcing). Phase GM (GM-3d), only in a run with the producer switch
    * `--melt-state=run-hour`: `mode`, `replayedH` (hours advanced with the forcing the state file carried) and `held` (glaciers whose state was taken
    * without advancing because the file carried no forcing for them). The page reads `source` only.
@@ -115,9 +124,9 @@ export interface GlacierMeltState {
   /**
    * Phase GM (GM-3d), only from a run with `--melt-state=run-hour`: the forcing of the `h` hours after `atMs`, so the next run can advance the state to
    * its own hour. `f`: forcing owner → [reference elevation m, temperature °C, freezing level m, radiation W/m², precipitation mm], each series `h` long,
-   * `null` = missing. `o`: glacier → forcing owner where it is not the glacier itself (class C). A reader that does not know `pend` reads `atMs` and `g`.
+   * `null` = missing. `l` (phase GD): owner → [[tongue, median, top] m, temperature at the tongue, at the top]. `o`: glacier → forcing owner where it is not the glacier itself (class C). A reader that does not know `pend` reads `atMs` and `g`.
    */
-  pend?: { h: number; f: Record<string, GlacierMeltPendRow>; o: Record<string, string> };
+  pend?: { h: number; f: Record<string, GlacierMeltPendRow>; o: Record<string, string>; l?: Record<string, GlacierMeltPendLevels> };
   /** GM-4 (E-GM-22, `--sat-nudge=once`): per glacier the date (yyyy-mm-dd) of the season row its state took last; a row of that date or older does not nudge again */
   sat?: Record<string, string>;
   /**
@@ -127,6 +136,7 @@ export interface GlacierMeltState {
    */
   fac?: { rule: string; f: Record<string, number> };
 }
+export type GlacierMeltPendLevels = [[number, number, number], (number | null)[], (number | null)[]];
 export type GlacierMeltPendRow = [number, (number | null)[], (number | null)[], (number | null)[], (number | null)[]];
 
 const isTriple = (t: unknown): t is Triple => Array.isArray(t) && t.length === 3 && t.every((v) => typeof v === 'number' && Number.isFinite(v)) && t[0] <= t[1] && t[1] <= t[2];
@@ -161,6 +171,14 @@ export function meltProblems(doc: GlacierMeltDoc, catalogIds?: ReadonlySet<strin
     }
   }
   for (const s of doc.skipped ?? []) if (!s.reason) p.push(`${s.id}: übersprungen ohne Grund`);
+  const fb = (doc.glaciers ?? []).filter((r) => r.lv !== undefined);
+  if (fb.some((r) => r.lv !== 'lapse')) p.push('Rückfall der Temperatur: Wort');
+  if (doc.temp === undefined) { if (fb.length) p.push('Rückfall der Temperatur ohne benannte Regel'); }
+  else {
+    const t = doc.temp, n = (f: (r: GlacierMeltRow) => boolean) => (doc.glaciers ?? []).filter(f).length;
+    if (t?.rule !== 'three-answers' || t.between !== 'linear' || t.freezing !== 'cells-else-lapse' || t.origin !== 'set' || !(Array.isArray(t.outside) && t.outside.length === 2 && t.outside[0] < t.outside[1] && t.outside[1] < 0)) p.push('Regel der Bandtemperatur');
+    else if (t.rows?.lapse !== fb.length || t.rows.own !== n((r) => r.lv === undefined && r.f === 'own') || t.rows.neighbour !== n((r) => r.lv === undefined && r.f !== 'own')) p.push('Zählung der Bandtemperatur');
+  }
   return p;
 }
 
@@ -181,6 +199,10 @@ export function meltStateProblems(s: GlacierMeltState): string[] {
       const series = r.slice(1) as (number | null)[][];
       if (!series.every((a) => Array.isArray(a) && a.length === pd.h && a.every(num))) p.push(`${id}: Antrieb, Länge oder Wert`);
       else if (series[2].some((x) => x != null && x < 0) || series[3].some((x) => x != null && x < 0)) p.push(`${id}: Antrieb, negative Strahlung oder negativer Niederschlag`);
+    }
+    for (const [id, r] of Object.entries(pd.l ?? {})) {
+      if (!(id in pd.f)) p.push(`${id}: Höhen ohne Antrieb`);
+      if (!Array.isArray(r) || r.length !== 3 || r[0]?.length !== 3 || !r[0].every((x) => Number.isFinite(x)) || ![r[1], r[2]].every((a) => Array.isArray(a) && a.length === pd.h && a.every(num))) p.push(`${id}: Temperatur an Zunge und oben`);
     }
     for (const [id, owner] of Object.entries(pd.o)) if (!(owner in pd.f)) p.push(`${id}: Antriebsgeber ${owner} fehlt`);
     // every glacier of the state can be advanced: its owner (itself unless `o` names another) carries forcing

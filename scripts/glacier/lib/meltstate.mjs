@@ -10,8 +10,10 @@
  * beyond the stored forcing are missing, and the document names them (`state.ageH`, as before).
  *
  * The stored forcing is what `meltOfForcing` reads: temperature at the owner's reference elevation, freezing level, radiation, precipitation. A glacier of
- * class C runs on a neighbour's forcing: `pend.o` names the owner, the bands and the parameters are its own.
+ * class C runs on a neighbour's forcing: `pend.o` names the owner, the bands and the parameters are its own. Phase GD: `pend.l` carries the answers at
+ * tongue and top of the owner; a reader that does not know it, and a file without it, run on the lapse from the reference elevation.
  */
+import { makeLevels } from './meltlevels.mjs';
 import { GLACIER_MELT_STATE_PEND_H } from '../../../src/glacier/glacierMeltContract.ts';
 
 export const MELT_STATE_MODES = Object.freeze(['ahead', 'run-hour']);
@@ -48,13 +50,25 @@ export function pendOfForcing(f, hours = GLACIER_MELT_STATE_PEND_H) {
   const col = (a, fac) => Array.from({ length: hours }, (_, i) => q(a?.[i], fac));
   return [f.zRef, col(f.t, 100), col(f.fz, 1), col(f.g, 1), col(f.p, 100)];
 }
-/** The stored forcing back in the form `meltOfForcing` reads (`null` = NaN, as a gap in the forecast is). `null` when the row is not usable. */
-export function forcingOfPend(row) {
+/** Phase GD: the answers at tongue and top next to the stored forcing (its `t` is the median answer): `[[z tongue, median, top], t tongue, t top]`; `null` without levels. */
+export function pendLevelsOf(f, hours = GLACIER_MELT_STATE_PEND_H) {
+  if (!f.levels) return null;
+  const col = (a) => Array.from({ length: hours }, (_, i) => q(a?.[i], 100));
+  const { z, t, mid } = f.levels, [a, b] = [0, 1, 2].filter((l) => l !== mid);
+  return [[z[a], z[mid], z[b]], col(t[a]), col(t[b])];
+}
+/**
+ * The stored forcing back in the form `meltOfForcing` reads (`null` = NaN, as a gap in the forecast is). `null` when the row is not usable. `lv` = the
+ * row of `pendLevelsOf`; a file from before phase GD has none, and the replay then runs on the lapse as it did.
+ */
+export function forcingOfPend(row, lv = null) {
   if (!Array.isArray(row) || row.length !== 5 || !Number.isFinite(row[0])) return null;
   const [zRef, t, fz, g, p] = row;
   if (![t, fz, g, p].every((a) => Array.isArray(a) && a.length === t.length)) return null;
   const col = (a) => Float64Array.from(a, (v) => (v == null ? NaN : v));
-  return { zRef, t: col(t), fz: col(fz), g: col(g), p: col(p) };
+  const f = { zRef, t: col(t), fz: col(fz), g: col(g), p: col(p) };
+  if (Array.isArray(lv) && lv.length === 3 && lv[0]?.length === 3 && lv[0].every(Number.isFinite) && [lv[1], lv[2]].every((a) => Array.isArray(a) && a.length === t.length)) f.levels = makeLevels(lv[0], [col(lv[1]), f.t, col(lv[2])]);
+  return f;
 }
 
 /**

@@ -14,6 +14,12 @@
  * melt state of the glaciers whose factor changes with this rule from `--from` to the state's own hour (`--end` must be that hour) and writes it as
  * `<out>/melt/state.json` next to the snowpack state — the other glaciers keep their entry.
  *
+ * GH (audit/gletscher-schneehoehe-gelaende.md): `--open=1` builds the seed of the chain WITHOUT the precipitation factor (open terrain) instead and writes ONLY
+ * `<out>/snowpack/open/state.json` — the running state `snowpack/state.json` is not in the tree, so handing it to the publisher cannot replace it.
+ *
+ * `--fusion-from=<iso hour>`: from that hour on the seed runs on the stored weather runs of buscosun Fusion (`melt/wx`, every run up to the next one), as the
+ * running chain does, and on the analysis only where no run holds the hour. With it a seed built late continues what the chain itself would have computed.
+ *
  * Forcing (the datasets the precipitation factor of the calibration stands against — the bridge to buscosun Fusion does not apply here):
  *   Austria, Germany  GeoSphere Austria `inca-v2-1h-1km` (CC BY 4.0): hourly precipitation, temperature, global radiation at the nearest 1 km cell
  *   Switzerland       MeteoSwiss daily grids (CC BY 4.0, "Quelle: MeteoSchweiz"): RhiresD of a finished month, RprelimD after it, TabsD / TminD / TmaxD and the
@@ -41,15 +47,16 @@ import { meltStateProblems } from '../../src/glacier/glacierMeltContract.ts';
 import { SNOW, SNOW_ORIGIN } from './lib/snowcore.mjs';
 import { snowSwitchesOf, snowCoreSetup, precipRunOf } from './lib/snowcal.mjs';
 import { emptyLevel, bareAlbedo, stepLevel, normalizeLevel } from './lib/snowpackcore.mjs';
-import { GLACIER_SNOWPACK_PEND_H, GLACIER_SNOWPACK_STATE_PATH, snowpackStateProblems } from '../../src/glacier/glacierSnowpackContract.ts';
+import { GLACIER_SNOWPACK_PEND_H, GLACIER_SNOWPACK_OPEN_STATE_PATH, GLACIER_SNOWPACK_STATE_PATH, snowpackStateProblems } from '../../src/glacier/glacierSnowpackContract.ts';
 
 const H = 3_600_000;
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
 export const SEED_FROM = '2026-10-01T00:00';
 export const SEED_SHIFT_MIN_H = 24;
+export const SEED_SHIFT_MIN_DAYS = 10;
 const GEOSPHERE = 'https://dataset.api.hub.geosphere.at/v1';
-const STAC = 'https://data.geo.admin.ch/api/stac/v1/collections/ch.meteoschweiz.ogd-surface-derived-grid/items';
+const CH_FILES = 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-surface-derived-grid';
 const RAW = dataUrl('glacier/v1');
 const solid = (T) => Math.min(1, Math.max(0, (MELT.fsWarm - T) / (MELT.fsWarm - MELT.fsCold)));
 const quant = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), i = (s.length - 1) * q, lo = Math.floor(i), hi = Math.ceil(i); return s[lo] + (s[hi] - s[lo]) * (i - lo); };
@@ -156,16 +163,16 @@ export function respinMeltState({ state, glaciers, factorOf, rule, fromMs, hours
 
 // --- the tool ----------------------------------------------------------------------------------------------------------------------------------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getText(url, file = null, { bin = false } = {}) {
+async function getText(url, file = null, { bin = false, tries = 4 } = {}) {
   if (file && existsSync(file)) return bin ? null : readFileSync(file, 'utf8');
   for (let k = 0; ; k++) {
     try {
       const r = await fetch(url, { headers: { 'user-agent': 'node' } });
-      if (r.status === 404) return null;
+      if (r.status === 404 || (r.status === 403 && url.startsWith(CH_FILES))) return null;   // the Swiss file server says 403 for a file it does not have
       if (!r.ok) throw new Error(`${r.status} ${url.slice(0, 140)}`);
       if (bin) { writeFileSync(file, Buffer.from(await r.arrayBuffer())); return null; }
       const t = await r.text(); if (file) writeFileSync(file, t); return t;
-    } catch (e) { if (k >= 3) throw e; await sleep(3000 * (k + 1)); }
+    } catch (e) { if (k >= tries - 1) throw e; await sleep(3000 * Math.min(4, k + 1)); }
   }
 }
 const J = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -190,22 +197,28 @@ async function incaOf(points, fromMs, endMs, dir) {
 /** The Swiss daily grids for the days `days` (yyyy-mm-dd): per variable { key → value per day }, and the days the source does not have. */
 async function swissOf(points, days, dir, python) {
   mkdirSync(dir, { recursive: true });
-  const items = new Map();
-  for (let url = `${STAC}?limit=100`, k = 0; url && k < 30; k++) { const j = JSON.parse(await getText(url)); for (const f of j.features) items.set(f.id, f.assets); url = j.links?.find((l) => l.rel === 'next')?.href ?? null; }
-  const VARS = { p: ['rhiresd', 'rprelimd'], t: ['tabsd', 'tabsd'], tn: ['tmind', 'tmind'], tx: ['tmaxd', 'tmaxd'], sun: ['sreld', 'sreld'] };
-  const assetOf = (assets, name) => Object.entries(assets ?? {}).find(([key]) => new RegExp(`\\.${name}_`).test(key))?.[1]?.href ?? null;
+  // straight from the file server, under the fixed names: the file of the month, else (a month that is not out yet) the file of the day. The catalogue in front
+  // of it is not asked: on 29.12.2026 it took 30 s per answer, every second one a 503, and named NO file for a day whose files were there
+  const VARS = { p: ['rhiresd_ch01h', 'rprelimd_ch01h'], t: ['tabsd_ch01r', 'tabsd_ch01r'], tn: ['tmind_ch01r', 'tmind_ch01r'], tx: ['tmaxd_ch01r', 'tmaxd_ch01r'], sun: ['sreld_ch01r', 'sreld_ch01r'] };
+  const fileOf = async (item, name) => {
+    const file = join(dir, name.replace(/^ogd-surface-derived-grid(-last)?\./, ''));
+    if (!existsSync(file)) { await getText(`${CH_FILES}/${item}-ch/${name}`, file, { bin: true }); await sleep(100); }
+    return existsSync(file) ? file : null;
+  };
+  const monthFile = (ym, name) => fileOf(ym, `ogd-surface-derived-grid-last.${name}.swiss.lv95_${ym}01000000_${ym}${new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4), 0)).getUTCDate()}000000.nc`);
+  const dayFile = (ymd, name) => fileOf(ymd, `ogd-surface-derived-grid.${name}.swiss.lv95_${ymd}000000_${ymd}000000.nc`);
   writeFileSync(join(dir, 'points.json'), JSON.stringify(points));
   const out = {}, missing = new Set();
   for (const [v, [monthly, daily]] of Object.entries(VARS)) {
-    const files = new Map();   // url → local file, in the order of the days
+    const files = new Set(), months = new Map();   // in the order of the days
     for (const d of days) {
-      const m = assetOf(items.get(`${d.slice(0, 4)}${d.slice(5, 7)}-ch`), monthly), href = m ?? assetOf(items.get(`${d.replace(/-/g, '')}-ch`), daily);
-      if (!href) { if (v === 'p' || v === 't') missing.add(d); continue; }
-      if (!files.has(href)) files.set(href, join(dir, href.split('/').pop()));
+      const ymd = d.replace(/-/g, ''), ym = ymd.slice(0, 6);
+      if (!months.has(ym)) months.set(ym, await monthFile(ym, monthly));
+      const file = months.get(ym) ?? await dayFile(ymd, daily);
+      if (file) files.add(file); else if (v === 'p' || v === 't') missing.add(d);
     }
-    for (const [href, file] of files) if (!existsSync(file)) { await getText(href, file, { bin: true }); await sleep(100); }
     const res = join(dir, `grid-${v}.json`);
-    execFileSync(python, [join(HERE, 'py', 'snowcal_grid.py'), '--points', join(dir, 'points.json'), '--files', [...files.values()].join(','), '--out', res], { stdio: ['ignore', 'ignore', 'inherit'], maxBuffer: 64 * 1024 * 1024 });
+    execFileSync(python, [join(HERE, 'py', 'snowcal_grid.py'), '--points', join(dir, 'points.json'), '--files', [...files].join(','), '--out', res], { stdio: ['ignore', 'ignore', 'inherit'], maxBuffer: 64 * 1024 * 1024 });
     const grid = J(res), at = new Map(grid.dates.map((d, i) => [d, i]));
     out[v] = Object.fromEntries(points.map((p) => [p.key, days.map((d) => { const i = at.get(d); const x = i == null ? null : grid.points[p.key]?.p[i]; return x == null ? null : x; })]));
   }
@@ -224,7 +237,7 @@ async function fusionTemps({ dataDir, cacheDir, fromMs, endMs, fetchWx }) {
     const listing = await listData('glacier-melt', 'glacier/v1/melt/wx');
     runs = [...new Set([...runs, ...listing.filter((x) => /^\d{10}$/.test(x))])];
   }
-  runs = runs.filter((r) => runMs(r) <= endMs && runMs(r) >= endMs - 10 * 24 * H).sort();
+  runs = runs.filter((r) => runMs(r) <= endMs && runMs(r) >= fromMs).sort();
   for (let k = 0; k < runs.length; k++) {
     const r0 = runMs(runs[k]), gap = Math.min(48, k + 1 < runs.length ? Math.round((runMs(runs[k + 1]) - r0) / H) : 6);
     let chunks = [], dailyDoc = null;
@@ -268,8 +281,11 @@ async function main() {
   const table = rules.precip === 'country' ? J(resolve(args.snowcal ?? join(HERE, 'snow-calibration.json'))) : null;
   const precip = table ? precipRunOf(table, [...new Set(cat.map((g) => g.region))]) : null;   // throws when the table is not usable
   const setup = snowCoreSetup({ density: rules.density, base: SNOW, baseOrigin: SNOW_ORIGIN, table });
+  const open = !!args.open && args.open !== '0';
+  if (open && (rules.density !== 'board' || args['melt-respin'])) throw new Error('--open=1 rechnet mit der Dichte „board“ und nimmt kein --melt-respin');
   // V-GM-86 (GM-10b): the factor switch of the producer — the seed runs on the SAME factor per glacier and names the rule in its state
-  const facMode = glacierFactorModeOf(args['glacier-factor'] ?? process.env.GLACIER_SNOW_GLACIER_FACTOR);
+  const facMode = open ? 'off' : glacierFactorModeOf(args['glacier-factor'] ?? process.env.GLACIER_SNOW_GLACIER_FACTOR);
+  if (open) rules.precip = 'open';
   let facOf = () => null;
   if (facMode !== 'off') {
     if (rules.precip !== 'country') throw new Error('Faktor je Gletscher gilt nur mit dem Niederschlagsfaktor „country“');
@@ -294,7 +310,7 @@ async function main() {
     if (!h?.a?.some((v) => v > 0)) { skipped.push({ id: g.id, reason: 'no-hypsometry' }); continue; }
     const zb = bandsOf(h).zb, z = [zb[0], g.z[1], zb[zb.length - 1]];
     if (!(z[0] <= z[1] + 25 && z[1] <= z[2] + 25)) { skipped.push({ id: g.id, reason: 'elevations' }); continue; }
-    all.push({ id: g.id, key: g.id, country: g.country, lat: g.lat, lon: g.lon, z, ela: g.z[1], bands: bandsOf(h), F: precip ? facOf(g.id) ?? precip.factorOf(g.region) : z.map((zz) => cal.pf * (1 + (MELT.pGrad * (zz - g.z[1])) / 100)) });
+    all.push({ id: g.id, key: g.id, country: g.country, lat: g.lat, lon: g.lon, z, ela: g.z[1], bands: bandsOf(h), F: open ? 1 : precip ? facOf(g.id) ?? precip.factorOf(g.region) : z.map((zz) => cal.pf * (1 + (MELT.pGrad * (zz - g.z[1])) / 100)) });
   }
   console.error(`${all.length} Gletscher (${skipped.length} ohne Höhen), ${hours} Stunden ${new Date(fromMs).toISOString()} … ${new Date(endMs).toISOString()}, Regeln ${rules.precip}/${rules.density}`);
   const { temps: fusion, rows: fusionRows, from: fusionFrom, runs: wxRuns } = await fusionTemps({ dataDir, cacheDir, fromMs, endMs, fetchWx: !!args['fetch-wx'] });
@@ -313,11 +329,18 @@ async function main() {
     const days = []; for (let ms = fromMs - 24 * H; ms < endMs; ms += 24 * H) days.push(dayOf(ms));
     const grid = await swissOf(swiss, days, join(cacheDir, 'chgrid'), args.python ?? 'python');
     missingDays = grid.missing.filter((d) => Date.parse(`${d}T06:00:00Z`) < endMs);
+    if (missingDays.length > 5 && !args['allow-partial']) throw new Error(`MeteoSchweiz: ${missingDays.length} Tage ohne Datei (${missingDays.slice(0, 3).join(', ')} …) — Abbruch statt eines lückenhaften Startzustands (--allow-partial=1 lässt es zu)`);
     for (const g of swiss) {
       const s = hourlyFromDaily({ day0: days[0], p: grid.p[g.key], t: grid.t[g.key], tn: grid.tn[g.key], tx: grid.tx[g.key], sun: grid.sun[g.key], lat: g.lat, lon: g.lon, z: g.z[1], fromMs, hours });
       series.set(g.id, s); stampT.set(g.id, s.t);
     }
   }
+  // the shift stands for the elevation of the grid cell, not for the weather of a few days: on 29.12.2026 the runs of three mild days alone moved the Swiss
+  // grids by +1.5 K and took half the snow of the autumn with it; runs of at least ten different days, or the caller says so
+  const shiftDays = new Set(wxRuns.map((r) => r.slice(0, 8))).size;
+  if (shiftDays < SEED_SHIFT_MIN_DAYS && !args['allow-partial']) throw new Error(`Höhenbezug der Temperatur aus nur ${shiftDays} Tagen mit Wetterläufen (mindestens ${SEED_SHIFT_MIN_DAYS}): ältere Läufe unter melt/wx in die Ansicht legen (--allow-partial=1 lässt es zu)`);
+  const fusionH = args['fusion-from'] ? Math.round((Date.parse(`${args['fusion-from']}Z`) - fromMs) / H) : Infinity;
+  if (Number.isNaN(fusionH)) throw new Error('--fusion-from ist keine volle Stunde');
   const glaciers = [], shifts = [];
   for (const g of all) {
     const dT = fusion.has(g.id) ? shiftOf(fusion.get(g.id), stampT.get(g.id)) : null;
@@ -327,22 +350,25 @@ async function main() {
     const s = series.get(g.id), own = fusionRows.get(g.id), src = fusionRows.get(fusionFrom.get(g.id) === 'own' || !fusionFrom.has(g.id) ? g.id : fusionFrom.get(g.id));
     let fill = null;
     if (own && src) for (let h = 0; h < hours; h++) {
-      if (s.t[h] != null || !own.t[h] || src.p[h] == null) continue;
+      if ((s.t[h] != null && h < fusionH) || !own.t[h] || src.p[h] == null) continue;
       (fill ??= {})[h] = { T: own.t[h], P: src.p[h], G: clearSky(cosZenith(g.lat, g.lon, fromMs + (h + 0.5) * H), g.z[1]) * (src.c[h] == null ? 0.55 : cloudFactor(src.c[h] / 100)) };
     }
-    shifts.push(dT); glaciers.push({ ...g, series: s, dT, ...(fill ? { fill } : {}) });
+    // `--fusion-from`: from that hour on the forcing of the melt run itself where a weather run holds the hour — the analysis steps back (`fill` counts them)
+    const series1 = fill && fusionH < hours ? { ...s, t: s.t.map((t, h) => (h >= fusionH && fill[h] ? null : t)) } : s;
+    shifts.push(dT); glaciers.push({ ...g, series: series1, dT, ...(fill ? { fill } : {}) });
   }
   if (!args['allow-partial'] && skipped.filter((s) => s.reason === 'no-shift').length > 0.05 * all.length) throw new Error(`${skipped.filter((s) => s.reason === 'no-shift').length} von ${all.length} Gletschern ohne Höhenbezug der Temperatur (Wetterläufe fehlen?) — Abbruch statt eines lückenhaften Startzustands (--allow-partial=1 lässt es zu)`);
   const info = {
     builtAt: new Date().toISOString(), build, forcing: { AT: 'GeoSphere Austria inca-v2-1h-1km (tp, 2t, ssrd), CC BY 4.0', DE: 'GeoSphere Austria inca-v2-1h-1km (tp, 2t, ssrd), CC BY 4.0', CH: 'MeteoSchweiz ogd-surface-derived-grid (RhiresD / RprelimD, TabsD, TminD, TmaxD, SrelD), CC BY 4.0, Quelle: MeteoSchweiz' },
-    phase: 'temperature', shift: { against: 'buscosun Fusion, Medianhöhe', runs: [wxRuns[0], wxRuns[wxRuns.length - 1], wxRuns.length], lapse: MELT.gamma, origin: 'set' }, missingDays: { CH: missingDays }, glaciers: glaciers.length, skipped: skipped.length,
+    phase: 'temperature', shift: { against: 'buscosun Fusion, Medianhöhe', runs: [wxRuns[0], wxRuns[wxRuns.length - 1], wxRuns.length], days: shiftDays, lapse: MELT.gamma, origin: 'set' }, missingDays: { CH: missingDays }, ...(fusionH < hours ? { fusionFrom: new Date(fromMs + fusionH * H).toISOString() } : {}), glaciers: glaciers.length, skipped: skipped.length,
   };
   const state = seedOfForcing({ glaciers, fromMs, hours, cal, c: setup.c, rules, info });
   const problems = snowpackStateProblems(state);
   if (problems.length) throw new Error(`Startzustand verletzt den Vertrag: ${problems.slice(0, 5).join('; ')}`);
-  mkdirSync(join(outDir, dirname(GLACIER_SNOWPACK_STATE_PATH)), { recursive: true });
+  const stateFile = join(outDir, open ? GLACIER_SNOWPACK_OPEN_STATE_PATH : GLACIER_SNOWPACK_STATE_PATH);
+  mkdirSync(dirname(stateFile), { recursive: true });
   const raw = JSON.stringify(state);
-  writeFileSync(join(outDir, GLACIER_SNOWPACK_STATE_PATH), raw);
+  writeFileSync(stateFile, raw);
   // report: what the seed holds, per country
   const sweOf = (row) => (row[0] + row.slice(2).reduce((s, v, i) => s + (i % 3 === 0 ? v : 0), 0)) / 10, hsOf = (row) => (row[1] + row.slice(2).reduce((s, v, i) => s + (i % 3 === 1 ? v : 0), 0)) / 10;
   const q3 = (a) => [0.1, 0.5, 0.9].map((q) => Math.round(quant(a, q) * 10) / 10);

@@ -11,7 +11,11 @@ import type { GlacierDemGrid, GlacierSeasonRow } from './glacierSatContract';
 import type { GlacierMeltDoc, GlacierMeltRow } from './glacierMeltContract';
 import { projectionView, elevView, hugonnetView, type ClimaEntry, type ProjectionView, type ElevView, type HugonnetView } from './glacierSheetModel';
 
-export interface SheetEpoch { year: number; source: string; geometry: GeoJSON.Geometry }
+export interface SheetEpoch {
+  year: number; source: string; geometry: GeoJSON.Geometry;
+  /** Phase GD: today's glaciers this outline holds, when more than one (they were ONE glacier then — its area is not comparable with today's). */
+  ids?: readonly string[];
+}
 export interface SheetData {
   hyp: GlacierHypsoDoc['glaciers'][string] | null;
   series: GlacierSeries[];
@@ -75,7 +79,9 @@ export async function loadSheetData(a: {
     a.hugBuild === build ? guard('Volumen und Masse', loadHugonnet(build, g.region, byId, signal, bases)) : Promise.resolve(null),
   ]);
   const epochs: SheetEpoch[] = [];
-  epochSet.docs.forEach((d, i) => { const geo = pick(d, g.id); if (geo && d) epochs.push({ year: epochSet.years[i], source: d.source ?? '', geometry: geo }); });
+  epochSet.docs.forEach((d, i) => { const geo = pick(d, g.id); if (!geo || !d) return;
+    const ids = d.features.find((f) => f.properties.id === g.id || f.properties.ids?.includes(g.id))?.properties.ids;
+    epochs.push({ year: epochSet.years[i], source: d.source ?? '', geometry: geo, ...(ids && ids.length > 1 ? { ids } : {}) }); });
   const row = meltDoc?.glaciers.find((r) => r.id === g.id) ?? null;
   if (meltDoc && !row) missing.push('Schmelzlauf (Gletscher ohne Zeile)');
   return {

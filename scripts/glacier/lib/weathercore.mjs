@@ -409,6 +409,6 @@ export const weatherHead = ({ run, runAt, engine }) => ({ schema: 1, run, runAt,
 /** The phase rule a document names (`rules.phase`): the ramp of the melt core and which rule the run used. */
 export const WEATHER_PHASE_RULE = Object.freeze({ warm: MELT.fsWarm, cold: MELT.fsCold, origin: 'set' });
 /** Phase GM — the rule a document built on three answers names (`rules.levels`). */
-export const WEATHER_LEVELS_RULE = Object.freeze({ rule: 'answers', snowline: 'half-share', reach: GLACIER_WEATHER_LINE_REACH_M, order: 'not-more-below', daily: 'median', origin: 'set' });
+export const WEATHER_LEVELS_RULE = Object.freeze({ rule: 'answers', neighbour: 'placed', snowline: 'half-share', reach: GLACIER_WEATHER_LINE_REACH_M, order: 'not-more-below', daily: 'median', origin: 'set' });
 /** The spread rule a document names (`rules.spread`). */
 export const WEATHER_SPREAD_RULE = Object.freeze({ sums: 'scenarios', k: GLACIER_WEATHER_SPREAD_K, rho: GLACIER_WEATHER_SPREAD_RHO, gust: 'strongest-hour', origin: 'set' });

@@ -64,6 +64,8 @@ export const SNOW_ZONE_RGBA = { snow: [255, 255, 255, 214], band: [226, 238, 244
  */
 export interface SnowZoneArgs {
   geometry: GeoJSON.Geometry; grid: GlacierDemGrid; sla: number; lo?: number | null; hi?: number | null; maxPx?: number; mask?: (g: GeoJSON.Geometry, w: number, h: number, project: (lon: number, lat: number) => [number, number]) => Uint8Array;
+  /** Phase GD: own colour by elevation instead of snow / ice (`null` = pixel stays empty); `sla` then only counts the share. */
+  colour?: (z: number) => readonly [number, number, number, number] | null;
 }
 /** The raster in steps: `rows(r0, r1)` fills the rows [r0, r1); `done()` returns the image (or `null` for an empty glacier). */
 function prepareSnowZone(args: SnowZoneArgs): { H: number; rows: (r0: number, r1: number) => void; done: () => SnowZone | null } | null {
@@ -94,7 +96,8 @@ function prepareSnowZone(args: SnowZoneArgs): { H: number; rows: (r0: number, r1
         nIn++;
         const k = e >= args.sla ? 'snow' : 'ice';
         if (k === 'snow') nSnow++;
-        const col = e >= lo && e <= hi && hi > lo ? SNOW_ZONE_RGBA.band : SNOW_ZONE_RGBA[k];
+        const col = args.colour ? args.colour(e) : e >= lo && e <= hi && hi > lo ? SNOW_ZONE_RGBA.band : SNOW_ZONE_RGBA[k];
+        if (!col) continue;
         const i = (r * W + c) * 4;
         data[i] = col[0]; data[i + 1] = col[1]; data[i + 2] = col[2]; data[i + 3] = col[3];
       }

@@ -128,7 +128,7 @@ export default function GlacierWeatherCard({ g, pointer, byId, nowMs, bases }: {
   return (
     <section className="gl-card gl-wx" aria-label="Wetter am Gletscher">
       {head}
-      <p className="gl-honest">{GLACIER_WEATHER_NOTE} · {daily!.engine.name} am Punkt der mittleren Höhe, auf Zunge und oberen Rand über die Nullgradgrenze umgerechnet.</p>
+      <p className="gl-honest">{GLACIER_WEATHER_NOTE} · {daily!.engine.name} {daily!.rules.levels && row.lv !== 'lapse' && (own || daily!.rules.levels.neighbour) ? `je für Zunge, Mitte und oberen Rand gerechnet${own ? '' : ', beim Nachbarn'}` : 'am Punkt der mittleren Höhe, auf Zunge und oberen Rand über die Nullgradgrenze umgerechnet'}.</p>
 
       <div className="gl-wx-scroll">
         <table className="gl-wx-table gl-wx-levels">

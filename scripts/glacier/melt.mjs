@@ -31,7 +31,10 @@
  * `WEATHER_HEIGHTS_DEFAULT` of the core). `median` = one answer per glacier and the lapse to tongue and top, the run exactly as before. `three` = two more
  * answers of buscosun Fusion per glacier with own forcing (flat terrain at the tongue and at the top): the weather rows carry THEIR temperature and phase,
  * and next to the snowfall line of the answer stands an own one, the elevation at which the solid share of the run's rule is one half (`slo`, `rules.levels`).
- * The melt document never reads them.
+ * Phase GD (audit/gletscher-schmelzlauf-temperatur.md): the MELT run reads the same three answers — every 50 m band takes the temperature between them
+ * (`lib/meltlevels.mjs`), a glacier on a neighbour's forcing takes the neighbour's three answers at its own elevations, and so do its weather row, the
+ * nights above 0 °C; the freezing level (free air) stays as it was. No switch of its own: `median` is the run of before in every
+ * part. An answer missing at tongue or top leaves the glacier on the lapse (`lv: 'lapse'`). The calibration of Gate C keeps its own form.
  *
  * Phase GM (GM-3b, E-GM-7; audit §3d): the PRODUCER SWITCH `--precip=gate-c|country` (or `GLACIER_SNOW_PRECIP`; default `SNOW_PRECIP_DEFAULT` of
  * `lib/snowcal.mjs` — `country` since 23.11.2026, E-GM-12, audit §3e). `gate-c` (the fall back) = the precipitation factor of Gate C and the set 4 % per
@@ -130,7 +133,8 @@ import {
   GLACIER_MELT_DAYS, GLACIER_MELT_HOURS, GLACIER_MELT_SCENARIOS, GLACIER_MELT_RHO, GLACIER_MELT_REF_DAILY_MM, GLACIER_MELT_PER_DAY_MAX,
   glacierMeltRunPath, GLACIER_MELT_STATE_PATH, GLACIER_MELT_STATE_PEND_H, meltIndexOf, meltProblems, meltStateProblems, meltLeadDoc,
 } from '../../src/glacier/glacierMeltContract.ts';
-import { meltStateModeOf, meltStateVerdict, pendOfForcing, forcingOfPend, stateRowOf, stateOfRow, satNudgeModeOf, satRowDue } from './lib/meltstate.mjs';
+import { meltStateModeOf, meltStateVerdict, pendOfForcing, pendLevelsOf, forcingOfPend, stateRowOf, stateOfRow, satNudgeModeOf, satRowDue } from './lib/meltstate.mjs';
+import { MELT_LEVELS_RULE, makeLevels, levelsOfPath, tempsAt } from './lib/meltlevels.mjs';
 import { MELT, bandsOf, emptyState, simulate, cosZenith, clearSky, cloudFactor, scenarioPaths, quantile } from './lib/meltcore.mjs';
 import {
   GLACIER_WEATHER_DAYS, GLACIER_WEATHER_HOURS, GLACIER_WEATHER_RUN_RE, GLACIER_WEATHER_PHASE_PATH, glacierWeatherRunPath, glacierWeatherHourlyPath, weatherProblems,
@@ -150,7 +154,7 @@ import { tempPairsOf, glacierWeatherColumnPath, openAtmo, httpAtmo, dirAtmo, col
 import { gwTerrainModeOf, gwObsModeOf, gwMemberModeOf, loadTerrainPoints, terrainPointOf, gwObsOf, obsOfNotes, variantRowOf, variantDocOf, glacierWeatherVariantPath, GW_POINTS_FILE } from './lib/gwvariant.mjs';
 import {
   GLACIER_SNOWPACK_DAYS, GLACIER_SNOWPACK_WINDOWS, GLACIER_SNOWPACK_HEIGHTS, GLACIER_SNOWPACK_PEND_H, GLACIER_SNOWPACK_NOTE, GLACIER_SNOWPACK_STATE_PATH, glacierSnowpackRunPath,
-  snowpackProblems, snowpackStateProblems, GLACIER_SNOWPACK_SPREAD_RULE, GLACIER_SNOWPACK_NOW_FACTOR,
+  snowpackProblems, snowpackStateProblems, GLACIER_SNOWPACK_OPEN_STATE_PATH, glacierSnowpackOpenRunPath, GLACIER_SNOWPACK_SPREAD_RULE, GLACIER_SNOWPACK_NOW_FACTOR,
 } from '../../src/glacier/glacierSnowpackContract.ts';
 
 const H = 3_600_000;
@@ -179,6 +183,7 @@ export function sunShadowOfGlacier({ g, hyp, forcing, params, state, ela, table,
   const bands = bandsOf(hyp), nb = bands.zb.length, hours = forcing.t.length;
   const zMed = bands.zb[Math.floor(nb / 2)];
   const tAt = tempAt(forcing, zMed);
+  const tb = forcing.levels ? tempsOf(forcing, bands.zb) : null;
   const corr = params.corrOf ? params.corrOf(bands) : bands.zb.map((z) => 1 + ((params.pGrad ?? MELT.pGrad) * (z - forcing.zRef)) / 100);
   const st0 = state ?? emptyState(nb);
   const cz = new Float64Array(hours);
@@ -187,7 +192,7 @@ export function sunShadowOfGlacier({ g, hyp, forcing, params, state, ela, table,
   const pick = [0, Math.floor(nb / 2), nb - 1], lv = { flat: [], terr: [] };
   for (let b = 0; b < nb; b++) {
     const one = { zb: [bands.zb[b]], w: [1] }, st = { swe: [st0.swe[b]], aS: [st0.aS[b]] };
-    const run1 = (gs) => simulate({ bands: one, ela, t: tAt, g: gs, p: forcing.p, zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state: st, model: 'eti', corr: [corr[b]] });
+    const run1 = (gs) => simulate({ bands: one, ela, t: tAt, g: gs, p: forcing.p, zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state: st, model: 'eti', corr: [corr[b]], ...(tb ? { tb: [tb[b]] } : {}) });
     const gT = terrainG({ table, entry, zM: bands.zb[b], gFlat: forcing.g, n: forcing.n, cosZ: (i) => cz[i], t0Ms });
     const dF = dailySums(run1(forcing.g).meltH, days), dT = dailySums(run1(gT).meltH, days);
     for (let d = 0; d < days; d++) { flatD[d] += bands.w[b] * dF[d]; terrD[d] += bands.w[b] * dT[d]; }
@@ -259,8 +264,16 @@ export function tempAt(forcing, z, t = forcing.t) {
   return out;
 }
 
+/** Temperature at every elevation of `zs`: from the three answers where the forcing carries them (phase GD), else the lapse of `tempAt`. `path` = a scenario. */
+export function tempsOf(forcing, zs, path = null, n = forcing.t.length) {
+  const lapse = (z) => tempAt(forcing, z, path ?? forcing.t);
+  if (!forcing.levels) return zs.map((z) => lapse(z).subarray(0, n));
+  return tempsAt(zs, forcing.levels, levelsOfPath(forcing.levels, { t50: forcing.t, sg50: forcing.sg, path, n }), n, lapse);
+}
+
 /**
- * Glacier-wide melt of one forcing through the bands. The band model uses the standard lapse inside `simulate`; the anchored lapse is applied by
+ * Glacier-wide melt of one forcing through the bands. With the three answers (`forcing.levels`, phase GD) every band runs on its own temperature.
+ * Without them the band model uses the standard lapse inside `simulate`; the anchored lapse is applied by
  * shifting the reference temperature to the temperature at the glacier's median band (exact there, the standard lapse around it).
  * Returns the `simulate` result (hourly melt in mm w.e., end state).
  */
@@ -268,6 +281,7 @@ export function meltOfForcing({ bands, ela, forcing, params, state, tOverride = 
   const zMed = bands.zb[Math.floor(bands.zb.length / 2)];
   const n = hours ?? forcing.t.length;
   const tAt = tempAt(forcing, zMed, tOverride ?? forcing.t).subarray(0, n);
+  const tb = forcing.levels ? tempsOf(forcing, bands.zb, tOverride, n) : null;
   // `params.pGrad` (phase GM, E-GM-7): the gradient that goes with the factor in use; left out = the set 4 % per 100 m of the core
   // `params.corrOf` (phase GM, GM-5b, E-GM-31): the multiplier per band of a measured glacier's shape, or `null` — then the gradient as always
   const corr = params.corrOf ? params.corrOf(bands) : null;
@@ -279,13 +293,13 @@ export function meltOfForcing({ bands, ela, forcing, params, state, tOverride = 
     const cB = corr ?? bands.zb.map((z) => 1 + (pG * (z - forcing.zRef)) / 100);
     const meltH = new Float64Array(n), bal = new Float64Array(nb), swe = new Float64Array(nb), aS = new Float64Array(nb);
     for (let b = 0; b < nb; b++) {
-      const r = simulate({ bands: { zb: [bands.zb[b]], w: [1] }, ela, t: tAt, g: gB[b].subarray(0, n), p: forcing.p.subarray(0, n), zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state: { swe: [state.swe[b]], aS: [state.aS[b]] }, model: 'eti', corr: [cB[b]] });
+      const r = simulate({ bands: { zb: [bands.zb[b]], w: [1] }, ela, t: tAt, g: gB[b].subarray(0, n), p: forcing.p.subarray(0, n), zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state: { swe: [state.swe[b]], aS: [state.aS[b]] }, model: 'eti', corr: [cB[b]], ...(tb ? { tb: [tb[b]] } : {}) });
       bal[b] = r.bal[0]; swe[b] = r.state.swe[0]; aS[b] = r.state.aS[0];
       for (let h = 0; h < n; h++) meltH[h] += bands.w[b] * r.meltH[h];
     }
     return { meltH, bal, state: { swe, aS }, meltSum: meltH.reduce((x, y) => x + y, 0), balance: bands.w.reduce((s, w, b) => s + w * bal[b], 0) };
   }
-  return simulate({ bands, ela, t: tAt, g: forcing.g.subarray(0, n), p: forcing.p.subarray(0, n), zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state, model: 'eti', ...(params.pGrad == null ? {} : { pGrad: params.pGrad }), ...(corr ? { corr } : {}) });
+  return simulate({ bands, ela, t: tAt, g: forcing.g.subarray(0, n), p: forcing.p.subarray(0, n), zT: zMed, zP: forcing.zRef, pf: params.pf, TF: params.TF, SRF: params.SRF, state, model: 'eti', ...(params.pGrad == null ? {} : { pGrad: params.pGrad }), ...(corr ? { corr } : {}), ...(tb ? { tb } : {}) });
 }
 
 /** Daily sums of an hourly series that starts at the run hour (day d = hours 24 d … 24 d + 23). */
@@ -351,6 +365,8 @@ export function runGlacier({ g, hyp, forcing, params, state, ela, run, unit, k =
   const ice = Math.round(100 * bands.w.reduce((s, w, b) => s + (bare[b] ? w : 0), 0));
   // freezing level (daily maximum) and nights above 0 °C at the tongue
   let fromCells = 0, fromLapse = 0;
+  // the freezing level is one of the free air: it stays the pressure levels' own, else the estimate from the median answer. The profile through the three
+  // answers follows the cold air on the ground and was checked worse (MAE 567 m against 162 m, audit/gletscher-schmelzlauf-temperatur.md §4)
   const zf = Array.from({ length: GLACIER_MELT_DAYS }, (_, d) => {
     let m = -Infinity;
     for (let h = 24 * d; h < Math.min(hours, 24 * d + 24); h++) {
@@ -359,7 +375,7 @@ export function runGlacier({ g, hyp, forcing, params, state, ela, run, unit, k =
     }
     return Number.isFinite(m) ? Math.round(m) : null;
   });
-  const tTongue = tempAt(forcing, bands.zb[0]);
+  const [tTongue] = tempsOf(forcing, [bands.zb[0]]);
   let nf = 0;
   for (let d = 0; d < GLACIER_MELT_DAYS; d++) {
     // night = 22–05 UTC (≈ midnight in CET/CEST); only a complete, fully measured night counts
@@ -474,6 +490,10 @@ export async function main(opts) {
   // Phase GM: one answer and the lapse (`median`, as before) or an own answer at tongue and top (`three`); an unknown word stops the weather part like the phase switch
   let wxHeights = null;
   if (wxOn && !wxPhaseError) { try { wxHeights = weatherHeightsOf(opts.heights ?? process.env.GLACIER_WEATHER_HEIGHTS); } catch (e) { wxPhaseError = String(e?.message ?? e); wxPhase = null; } }
+  // phase GD: the melt run takes the three answers whatever the weather part does; only `median` puts it back on the one answer and the lapse
+  let meltThree = true;
+  try { meltThree = weatherHeightsOf(opts.heights ?? process.env.GLACIER_WEATHER_HEIGHTS) === 'three'; } catch { /* the weather part names the unknown word */ }
+  const tempStat = { own: 0, neighbour: 0, lapse: 0 };
   const lvStat = { rows: 0, fallback: 0, clipped: 0, clippedWet: 0, ms: 0 };
   // GLACIER_COLUMN (shadow): the height cube atmo/v1 read once; corrected temperatures and the column wind go into an own section `col` of the
   // hourly chunk. Never fails the run: an unknown word or an unreadable cube leaves the section out and names the reason in the status line.
@@ -516,6 +536,8 @@ export async function main(opts) {
   const spSpread = spOn ? snowpackSpreadModeOf(opts['snowpack-spread'] ?? process.env.GLACIER_SNOWPACK_SPREAD) === 'scenarios' : false;
   // the rule of the spread; `opts.spreadRule` is a seam of the verifier only (like `opts.forecast`), the command line cannot set it — the document names the rule it ran with
   const spSpreadRule = opts.spreadRule ?? GLACIER_SNOWPACK_SPREAD_RULE;
+  // GH: the same scenarios for the chain without the factor — a factor that is not applied has no uncertainty
+  const spOpenSpreadRule = { ...spSpreadRule, sigma: { ...spSpreadRule.sigma, factor: 0 } };
   // GM-4 (E-GM-22): how often a satellite scene nudges the melt state; an unknown word stops the run here
   const satMode = satNudgeModeOf(opts['sat-nudge'] ?? process.env.GLACIER_SAT_NUDGE);
   // GM-5b (E-GM-9, E-GM-31): factor per measured glacier and its shape per band in the MELT run; an unknown word stops the run here
@@ -665,7 +687,7 @@ export async function main(opts) {
   const stateAgeH = sv.ageH;
   const carry = sv.carry ? (stateIn.g ?? null) : null;
   const pendIn = new Map();   // forcing owner → the stored forcing, read once
-  const pendOf = (id) => { const owner = stateIn.pend.o?.[id] ?? id; if (!pendIn.has(owner)) pendIn.set(owner, forcingOfPend(stateIn.pend.f?.[owner])); return pendIn.get(owner); };
+  const pendOf = (id) => { const owner = stateIn.pend.o?.[id] ?? id; if (!pendIn.has(owner)) pendIn.set(owner, forcingOfPend(stateIn.pend.f?.[owner], meltThree ? stateIn.pend.l?.[owner] : null)); return pendIn.get(owner); };
   const stStat = { replayed: 0, held: 0 };
   // GM-4 (E-GM-22): with `once`, the row date each carried glacier state took last; `satNext` goes into the state file
   const satSeen = satMode === 'once' && carry ? (stateIn.sat ?? {}) : {};
@@ -695,6 +717,22 @@ export async function main(opts) {
       }
     }
   }
+  // GH (audit/gletscher-schneehoehe-gelaende.md): the second chain WITHOUT the precipitation factor — open terrain, what a station measures. It runs where
+  // its own state lies in the read view (the seed of `snowpack-seed.mjs --open=1` begins it); without one nothing is written and nothing is guessed.
+  let so = null;
+  if (sp && !sp.error) {
+    so = { rows: [], skipped: [], next: {}, error: null, state: null, source: null, since: null, ageH: null, replayed: 0, started: 0, ms: 0, spreadMs: 0, rules: { precip: 'open', density: spDensity } };
+    const file = join(dataDir, GLACIER_SNOWPACK_OPEN_STATE_PATH);
+    let st = null;
+    if (!existsSync(file)) so.error = 'kein Zustand (snowpack/open/state.json fehlt): erst den Startzustand ohne Faktor einspielen';
+    else {
+      try { st = J(file); } catch (e) { so.error = `Zustand nicht lesbar: ${String(e?.message ?? e).split('\n')[0]}`; }
+      const pr = st ? snowpackStateProblems(st) : [];
+      if (pr.length) so.error = `Zustand verletzt den Vertrag: ${pr.slice(0, 3).join('; ')}`;
+      else if (st) so.error = stateRefusal(st, so.rules, t0Ms);
+    }
+    if (!so.error) { so.state = st; so.source = st.source === 'seed' ? 'seed' : 'carried'; so.since = st.since; so.ageH = Math.round((t0Ms - st.atMs) / H); }
+  }
   // GM-5c (V-GM-79): only with pairs AND spreads — the elevation of each glacier's snow station, so that the scenarios can be read AT it. A mapping that
   // cannot be read leaves the snowpack as it is; the pairs step after the loop reads it again and names the reason.
   let spAt = null;
@@ -702,12 +740,25 @@ export async function main(opts) {
   if (sp && !sp.error && spPairs && spSpread) { try { spAt = stationLevelsOf(J(join(dataDir, glacierStnMapPath(index?.stations?.map)))); } catch { spAt = null; } }
   const t0H = Math.round(t0Ms / H);
   /** GM-3c: the entry of a glacier that got no row in this run, brought to the run hour with the forcing it carries (then without stored forcing). */
-  const spCarry = (g, z) => {
-    const e = sp.state?.g?.[g.id];
+  const spCarry = (g, z, ch = sp) => {
+    const e = ch.state?.g?.[g.id];
     if (!e) return false;
-    const a = advanceEntry(e, sp.state.atMs, t0Ms, z.map((zz) => ({ TF: params.TF, SRF: params.SRF, aBare: bareAlbedo(zz, g.z[1]) })), spSetup.c);
-    sp.next[g.id] = [e[0], e[1] + a.holes, a.levels.map((lv) => normalizeLevel(lv, spSetup.c)), a.levels.map((lv) => Math.round(lv.aS * 1000)), null];
+    const a = advanceEntry(e, ch.state.atMs, t0Ms, z.map((zz) => ({ TF: params.TF, SRF: params.SRF, aBare: bareAlbedo(zz, g.z[1]) })), spSetup.c);
+    ch.next[g.id] = [e[0], e[1] + a.holes, a.levels.map((lv) => normalizeLevel(lv, spSetup.c)), a.levels.map((lv) => Math.round(lv.aS * 1000)), null];
     return true;
+  };
+  /** The entries of the chain's state that got no row in this run: brought to the run hour; one that left the catalogue is dropped. */
+  const spCarryRest = (ch) => {
+    let carried = 0, dropped = 0;
+    const byId = new Map(catAll.map((g) => [g.id, g]));
+    for (const id of Object.keys(ch.state?.g ?? {})) {
+      if (ch.next[id]) continue;
+      const g = byId.get(id);
+      let ok = false;
+      try { const zb = g ? bandsOf(hypOf(g.region)[g.id]).zb : null; ok = !!zb?.length && spCarry(g, [zb[0], g.z[1], zb[zb.length - 1]], ch); } catch { ok = false; }
+      if (ok) { carried++; ch.skipped.push({ id, reason: 'not-run' }); } else dropped++;
+    }
+    return { carried, dropped };
   };
 
   const ab = catAll.filter((g) => g.klass !== 'C');
@@ -735,7 +786,7 @@ export async function main(opts) {
     forcings.set(g.id, f);
     return f;
   };
-  // Phase GM: the answer of buscosun Fusion at ONE more elevation of the glacier (the same call, flat terrain at `zz`); only the weather part reads it.
+  // Phase GM: the answer of buscosun Fusion at ONE more elevation of the glacier (the same call, flat terrain at `zz`); read by the weather part and, since phase GD, by the melt run.
   const levelOf = async (g, zz) => {
     const io = { ...io0, ...pubTerrain(zz, g), ...pubObs };
     clearCubeForecastCache();
@@ -744,7 +795,26 @@ export async function main(opts) {
     countPub(fc);
     const f = forcingFromForecast(fc, { lat: g.lat, lon: g.lon, zRef: zz, t0Ms });
     for (let h = 0; h < GLACIER_WEATHER_DAYS * 24; h++) if (!Number.isFinite(f.t[h])) throw new Error('Temperaturlücke');
-    return { t: f.t, sg: f.sg, wx: weatherSeriesOf(fc, { t0Ms, hours: GLACIER_MELT_HOURS }) };
+    let wx = null;
+    try { wx = weatherSeriesOf(fc, { t0Ms, hours: GLACIER_MELT_HOURS }); } catch { /* the weather row then stays on the lapse; the melt run needs the temperature only */ }
+    return { t: f.t, sg: f.sg, wx };
+  };
+  // Phase GD: the answers at tongue and top of a forcing owner, asked once — `f.levels` on its forcing (melt run) and the two answers (weather part)
+  const ends = new Map();
+  const levelsOf = async (g) => {
+    if (!meltThree) return null;
+    if (ends.has(g.id)) return ends.get(g.id);
+    const tL = Date.now();
+    let e = null;
+    try {
+      const f = await forcingOf(g), zb = bandsOf(hypOf(g.region)[g.id]).zb, z = [zb[0], g.z[1], zb[zb.length - 1]];
+      const lo = await levelOf(g, z[0]), hi = await levelOf(g, z[2]);
+      e = { lo, hi };
+      f.levels = makeLevels(z, [lo.t, f.t, hi.t], [lo.sg, f.sg, hi.sg]);
+    } catch { e = null; }
+    ends.set(g.id, e);
+    lvStat.ms += Date.now() - tL;
+    return e;
   };
 
   const rows = [], nextState = {};
@@ -795,12 +865,15 @@ export async function main(opts) {
       const hyp = hypOf(g.region)[g.id];
       if (!hyp?.a?.some((v) => v > 0)) { skipped.push({ id: g.id, reason: 'no-hypsometry' }); continue; }
       let f;
+      let owner = g;   // whose answers this glacier runs on
       if (g.klass !== 'C') f = await forcingOf(g);
       else {
         const near = ab.filter((x) => x.region === g.region).map((x) => ({ x, d: km(g.lat, g.lon, x.lat, x.lon) })).sort((a, b) => a.d - b.d)[0];
-        if (near && near.d <= 60) f = { ...(await forcingOf(near.x)), from: near.x.id };
-        else f = await forcingOf(g);
+        if (near && near.d <= 60) owner = near.x;
+        f = await forcingOf(owner);
       }
+      if (f.hoursWithT >= MELT_MIN_HOURS_SHARE * GLACIER_MELT_HOURS) await levelsOf(owner);
+      if (owner !== g) f = { ...f, from: owner.id };
       if (f.hoursWithT < MELT_MIN_HOURS_SHARE * GLACIER_MELT_HOURS) { skipped.push({ id: g.id, reason: 'few-hours' }); continue; }
       const { st, ela } = mk(g, hyp, f);
       // GLACIER_SUN=winter (E-GM-45): the terrain radiation per band for THIS forcing (owner = the glacier whose forcing it is; the sun table is the
@@ -825,6 +898,7 @@ export async function main(opts) {
         }
       }
       const out = runGlacier({ g, hyp, forcing: f, params: pr, state: st, ela, run, unit });
+      if (meltThree) { if (f.levels) tempStat[owner === g ? 'own' : 'neighbour']++; else { out.row.lv = 'lapse'; tempStat.lapse++; } }
       rows.push(out.row);
       if (sunSt?.table && sunSt.mode === 'shadow') {
         const entry = sunEntryOf(sunSt.table, g.id);
@@ -846,6 +920,7 @@ export async function main(opts) {
         const owner = f.from === 'own' ? g.id : f.from;
         if (owner !== g.id) pendOut.o[g.id] = owner;
         pendOut.f[owner] ??= pendOfForcing(f);
+        if (f.levels) { pendOut.l ??= {}; pendOut.l[owner] ??= pendLevelsOf(f); }
       } else nextState[g.id] = [out.next.swe, out.next.aS];
       let wOut = null;   // GM-3c: what the weather row of this glacier was computed from, for the snowpack step below
       if (wxOn && wxPhase) {
@@ -857,14 +932,11 @@ export async function main(opts) {
           const own = (f.from ?? 'own') === 'own';
           let lv = null;
           if (wxHeights === 'three' && own && f.wx) {
-            const tL = Date.now();
-            try {
-              const lo = await levelOf(g, z[0]), hi = await levelOf(g, z[2]);
-              lv = { tz: [lo.t, f.t, hi.t], sg: [lo.sg, f.sg, hi.sg], rh: [lo.wx.rh, f.wx.rh, hi.wx.rh], ps: [lo.wx.ps, f.wx.ps, hi.wx.ps] };
-            } catch { lv = null; }
-            lvStat.ms += Date.now() - tL;
+            const e = await levelsOf(g);
+            if (e?.lo.wx && e.hi.wx) lv = { tz: [e.lo.t, f.t, e.hi.t], sg: [e.lo.sg, f.sg, e.hi.sg], rh: [e.lo.wx.rh, f.wx.rh, e.hi.wx.rh], ps: [e.lo.wx.ps, f.wx.ps, e.hi.wx.ps] };
           }
-          const tzW = lv ? lv.tz : z.map((zz) => tempAt(f, zz));
+          // phase GD: a neighbour's three answers at the own elevations, the temperatures the melt row above and the snowpack below run on
+          const tzW = lv ? lv.tz : own ? z.map((zz) => tempAt(f, zz)) : tempsOf(f, z);
           const w = weatherOfGlacier({ id: g.id, z, tz: tzW, from: f.from ?? 'own', p: f.p, n: f.n, wx: f.wx, sg: f.sg, phase: wxPhase, seed: seedOf(run, g.id), levels: lv ? { sg: lv.sg, rh: lv.rh, ps: lv.ps } : null });
           wOut = { w, z, tz: tzW };
           // GLACIER_COLUMN (shadow): the column of EVERY glacier with a weather answer — also one whose weather row is skipped, since its snowpack row
@@ -922,19 +994,27 @@ export async function main(opts) {
           } else { share3 = ramp(); lapse = true; }
           // V-GM-86: the snowpack runs on the SAME factor as the melt run of this glacier (own or predicted with the factor switch on, else its region)
           const factor = precip ? z.map(() => glacierFactorOf(g) ?? precip.factorOf(g.region)) : z.map((zz) => params.pf * (1 + (MELT.pGrad * (zz - f.zRef)) / 100));
-          const drive = driveOf({ tz: tz3, share: share3, p: f.p, g: f.g, factor, hours: hoursSp });
           const pars = z.map((zz) => ({ TF: params.TF, SRF: params.SRF, aBare: bareAlbedo(zz, g.z[1]) }));
-          const e = sp.state?.g?.[g.id] ?? null;
-          let levels, holes = 0, begin = t0H;
-          if (e) { const a = advanceEntry(e, sp.state.atMs, t0Ms, pars, spSetup.c); levels = a.levels; holes = e[1] + a.holes; begin = e[0]; sp.replayed = Math.max(sp.replayed, a.replayed); }
-          else { levels = levelsOfEntry(null); sp.started++; }
-          const o = snowpackOfGlacier({ id: g.id, z, from: f.from ?? 'own', lapse, levels, drive, pars, c: spSetup.c, t0Ms, begin, holes });
-          if (begin > Math.floor(Date.parse(sp.since) / H)) o.row.from = new Date(begin * H).toISOString().slice(0, 10);
+          /** The row and the state entry of this glacier in one chain, from the forcing of this run and the chain's factor. */
+          const stepChain = (ch, F3) => {
+            const drive = driveOf({ tz: tz3, share: share3, p: f.p, g: f.g, factor: F3, hours: hoursSp });
+            const e = ch.state?.g?.[g.id] ?? null;
+            let levels, holes = 0, begin = t0H;
+            if (e) { const a = advanceEntry(e, ch.state.atMs, t0Ms, pars, spSetup.c); levels = a.levels; holes = e[1] + a.holes; begin = e[0]; ch.replayed = Math.max(ch.replayed, a.replayed); }
+            else { levels = levelsOfEntry(null); ch.started++; }
+            const o = snowpackOfGlacier({ id: g.id, z, from: f.from ?? 'own', lapse, levels, drive, pars, c: spSetup.c, t0Ms, begin, holes });
+            if (begin > Math.floor(Date.parse(ch.since) / H)) o.row.from = new Date(begin * H).toISOString().slice(0, 10);
+            return { o, levels };
+          };
+          const { o, levels } = stepChain(sp, factor);
+          // GH: the chain without the factor, its own try — a failure there never touches the row above
+          let op = null;
+          if (so && !so.error) { try { op = stepChain(so, [1, 1, 1]); } catch (e) { so.skipped.push({ id: g.id, reason: `error: ${String(e?.message ?? e).split('\n')[0]}` }); } }
           if (spSpread) {
             // GM-5a: the spread of the forecast — only on own answers that name a precipitation distribution (E-GM-35); `levels` is the run hour, untouched
             const tQ = Date.now();
-            if (!own) o.row.sq = 'neighbour';
-            else if (!f.wx?.pDist?.some((d) => d)) o.row.sq = 'no-distribution';
+            if (!own) { o.row.sq = 'neighbour'; if (op) op.o.row.sq = 'neighbour'; }
+            else if (!f.wx?.pDist?.some((d) => d)) { o.row.sq = 'no-distribution'; if (op) op.o.row.sq = 'no-distribution'; }
             else {
               const ctx = w.ctx ?? null, fin = Number.isFinite;
               // the temperature of a scenario: the expected one plus the sigma of the answer times the path — per elevation with three answers (the rule
@@ -947,10 +1027,16 @@ export async function main(opts) {
               const { at: atq, ...q } = spreadOfGlacier({ levels, pars, c: spSetup.c, t0Ms, seed: (seedOf(run, g.id) ^ 0x9e3779b9) >>> 0, rule: spSpreadRule, p: f.p, g: f.g, factor, amount: precipAmountOf(f.p, f.wx.pDist, hoursSp), place, ...(zs != null ? { at: { z: o.row.z, zs, days: GLACIER_SNOWPACK_PAIRS_FC_HOURS.length } } : {}) });
               Object.assign(o.row, q);
               if (atq) spAtQ.set(g.id, { zs, q: atq });
+              if (op) {
+                const tO = Date.now();
+                try { Object.assign(op.o.row, spreadOfGlacier({ levels: op.levels, pars, c: spSetup.c, t0Ms, seed: (seedOf(run, g.id) ^ 0x9e3779b9) >>> 0, rule: spOpenSpreadRule, p: f.p, g: f.g, factor: [1, 1, 1], amount: precipAmountOf(f.p, f.wx.pDist, hoursSp), place })); } catch (e) { so.skipped.push({ id: g.id, reason: `error: ${String(e?.message ?? e).split('\n')[0]}` }); op = null; }
+                so.spreadMs += Date.now() - tO;
+              }
             }
             sp.spreadMs += Date.now() - tQ;
           }
           sp.rows.push(o.row); sp.next[g.id] = o.entry;
+          if (op) { so.rows.push(op.o.row); so.next[g.id] = op.o.entry; }
         } catch (e) {
           sp.skipped.push({ id: g.id, reason: `error: ${String(e?.message ?? e).split('\n')[0]}` });
           try { if (wOut) spCarry(g, wOut.z); } catch { /* the entry is dropped; the glacier begins again in a later run and says since when */ }
@@ -972,6 +1058,8 @@ export async function main(opts) {
     gate: { unit, reason: cal.gate?.reason ?? 'ohne Angabe' },
     scenarios: { k: GLACIER_MELT_SCENARIOS, rho: GLACIER_MELT_RHO, origin: 'set', sums: 'scenarios' },
     ref: { dailyMm: GLACIER_MELT_REF_DAILY_MM, origin: 'set' },
+    // phase GD: where the band temperatures came from (absent = one answer and the lapse, `--heights=median` and every run before)
+    ...(meltThree ? { temp: { ...MELT_LEVELS_RULE, rows: tempStat, report: 'audit/gletscher-schmelzlauf-temperatur.md' } } : {}),
     state: { source: carry ? 'carried' : 'cold', ageH: carry ? stateAgeH : null, nudged, ...(stMode === 'run-hour' ? { mode: stMode, replayedH: carry ? sv.replayH : 0, held: stStat.held } : {}), ...(satMode === 'once' ? { sat: { rule: 'once', applied: satStat.applied, held: satStat.held } } : {}), ...(respun.length ? { respun: respun.length } : {}) },
     // E-GM-45: which radiation this run melted with (absent = flat in every hour, as before GM-12)
     ...(sunSt?.mode === 'winter' && sunSt.table ? { sun: { mode: 'winter', months: SUN_WINTER_MONTHS, origin: 'set', rules: SUN_RULES, table: { build: sunSt.table.doc.build ?? null, builtAt: sunSt.table.doc.builtAt ?? null }, applied: sunSt.applied, report: 'audit/gletscher-schneemodell.md §3r' } } : {}),
@@ -1064,15 +1152,7 @@ export async function main(opts) {
     try {
       if (sp.error) throw new Error(sp.error);
       // glaciers of the state that got no row in this run keep their entry (brought to the run hour); one that left the catalogue is dropped
-      let carried = 0, dropped = 0;
-      const byId = new Map(catAll.map((g) => [g.id, g]));
-      for (const id of Object.keys(sp.state?.g ?? {})) {
-        if (sp.next[id]) continue;
-        const g = byId.get(id);
-        let ok = false;
-        try { const zb = g ? bandsOf(hypOf(g.region)[g.id]).zb : null; ok = !!zb?.length && spCarry(g, [zb[0], g.z[1], zb[zb.length - 1]]); } catch { ok = false; }
-        if (ok) { carried++; sp.skipped.push({ id, reason: 'not-run' }); } else dropped++;
-      }
+      const { carried, dropped } = spCarryRest(sp);
       snowpack = writeSnowpack({
         outDir, run, runAt: doc.runAt, t0Ms, engine, cube: cubeRuns, build, rows: sp.rows, skipped: sp.skipped, next: sp.next, catalogIds: new Set(catAll.map((g) => g.id)),
         phase: wxPhase, rules: sp.rules, setup: spSetup, melt: { TF: params.TF, SRF: params.SRF },
@@ -1085,6 +1165,24 @@ export async function main(opts) {
       if (snowpack.spread) snowpack.spread.seconds = Math.round(sp.spreadMs / 1000);
     } catch (e) { snowpack = { error: String(e?.message ?? e).split('\n')[0] }; }
     if (snowpack.error) log(`Schneedecke nicht geschrieben: ${snowpack.error}`);
+  }
+  // GH: the chain without the factor — after the one with it, which is complete at this point; what goes wrong here names its reason and writes nothing
+  let open = null;
+  if (so) {
+    try {
+      if (so.error) throw new Error(so.error);
+      const { carried, dropped } = spCarryRest(so);
+      open = writeSnowpack({
+        outDir, run, runAt: doc.runAt, t0Ms, engine, cube: cubeRuns, build, rows: so.rows, skipped: so.skipped, next: so.next, catalogIds: new Set(catAll.map((g) => g.id)),
+        phase: wxPhase, rules: so.rules, setup: spSetup, melt: { TF: params.TF, SRF: params.SRF },
+        precipBlock: { rule: 'open', factor: 1, gradient: 0, meaning: 'Gelände auf dieser Höhe, ohne Zuschlag für Wind und Lawinen', origin: { factor: 'set' } },
+        state: { source: so.source, since: so.since, ageH: so.ageH, replayedH: so.replayed, started: so.started },
+        ...(spSpread ? { spread: spOpenSpreadRule } : {}), path: glacierSnowpackOpenRunPath, statePath: GLACIER_SNOWPACK_OPEN_STATE_PATH,
+      });
+      open = { run, since: so.since, glaciers: open.glaciers, skipped: open.skipped, coverage: open.coverage, state: open.state, carried, dropped, bytes: open.bytes, stateBytes: open.stateBytes, ...(open.spread ? { spread: { ...open.spread, seconds: Math.round(so.spreadMs / 1000) } } : {}) };
+      if (spPairs) open.check = openCheckOf({ dataDir, index, run, t0Ms, rows: so.rows });
+    } catch (e) { open = { error: String(e?.message ?? e).split('\n')[0] }; }
+    if (open.error) log(`Schneehöhe im Gelände nicht geschrieben: ${open.error}`);
   }
   // GM-4 (E-GM-20): the shadow pairs of this run — only with their switch and a written snowpack; a failure writes no pairs file and names the reason
   let pairs = null;
@@ -1099,12 +1197,13 @@ export async function main(opts) {
   const spStatus = snowpack && (snowpack.error ? { at: doc.runAt, mode: 'shadow', error: snowpack.error }
     : { at: doc.runAt, mode: 'shadow', glaciers: snowpack.glaciers, skipped: snowpack.skipped, coverage: snowpack.coverage, precip: sp.rules.precip, density: sp.rules.density, state: snowpack.state, carried: snowpack.carried, dropped: snowpack.dropped, bytes: snowpack.bytes, stateBytes: snowpack.stateBytes, seconds: snowpack.seconds });
   if (spStatus && snowpack.spread) spStatus.spread = snowpack.spread;
+  if (spStatus && open) spStatus.open = open;
   if (spStatus && pairs) spStatus.pairs =pairs.error ? { error: pairs.error } : { pairs: pairs.pairs, withValue: pairs.withValue, map: pairs.map, slot: pairs.slot, bytes: pairs.bytes, ...(pairs.spread != null ? { spread: pairs.spread } : {}), ...(pairs.temp != null ? { temp: pairs.temp } : {}) };
   mkdirSync(patchDir, { recursive: true });
   writeFileSync(join(patchDir, 'index-patch.json'), JSON.stringify({
     melt: { run, runAt: doc.runAt, engine: { name: engine.name, version: engine.version }, cube: cubeRuns, unit, build },
     ...(weather && !weather.error ? { weather: weather.pointer } : {}),
-    ...(snowpack && !snowpack.error ? { snowpack: snowpack.pointer } : {}),
+    ...(snowpack && !snowpack.error ? { snowpack: { ...snowpack.pointer, ...(open && !open.error ? { open: { run: open.run, since: open.since } } : {}) } } : {}),
   }));
   writeFileSync(join(patchDir, 'status-patch.json'), JSON.stringify({ lines: {
     melt: { at: doc.runAt, glaciers: rows.length, skipped: skipped.length, unit, seconds: Math.round((Date.now() - tStart) / 1000), ...(precip ? { precip: precipRule } : {}), ...(stMode === 'run-hour' ? { state: stMode } : {}), ...(satMode === 'once' ? { sat: satMode } : {}), ...(glTab ? { glacier: { factor: glApplied.factor.length, shape: glApplied.shape.length, ...(predTab ? { predicted: glApplied.predicted.length, predictedShrunk: glApplied['predicted-shrunk'].length } : {}), ...(respun.length ? { respun: respun.length } : {}) } } : respun.length ? { glacier: { respun: respun.length } } : {}), mem: mem.line(), ...(sunLine ? { sun: sunLine } : {}), ...(callBlock ? { call: { member: memberMode, obs: obsMode, ...(obsSt ? { v1: obsSt.v1, v1m: obsSt.v1m } : {}), ...pubStat } } : {}) },
@@ -1126,7 +1225,7 @@ export async function main(opts) {
  * Phase GM (GM-3c) — writes `snowpack/<run>.json` and `snowpack/state.json` into the output tree. Throws with a reason when there is nothing true to
  * write (no stand of buscosun Fusion in the answer, no row, a contract violation); the caller keeps the melt run and the state in the data repo stays.
  */
-export function writeSnowpack({ outDir, run, runAt, t0Ms, engine, cube, build, rows, skipped, next, catalogIds, phase, rules, setup, melt, precipBlock, state, spread = null, nowBases = null }) {
+export function writeSnowpack({ outDir, run, runAt, t0Ms, engine, cube, build, rows, skipped, next, catalogIds, phase, rules, setup, melt, precipBlock, state, spread = null, nowBases = null, path = glacierSnowpackRunPath, statePath = GLACIER_SNOWPACK_STATE_PATH }) {
   if (!Number.isInteger(engine.version)) throw new Error('die Antwort von buscosun Fusion nennt ihren Stand nicht');
   if (!rows.length) throw new Error(`kein Gletscher mit Schneedecke (${skipped.length} übersprungen, z. B. ${skipped[0]?.reason ?? '—'})`);
   const span = newSnowDensitySpan(setup.c), gapped = rows.filter((r) => r.gap != null);
@@ -1147,7 +1246,8 @@ export function writeSnowpack({ outDir, run, runAt, t0Ms, engine, cube, build, r
     coverage,
     // GM-5a: only with the spread switch — how many rows carry a spread, how many do not and why, and the one pair for the run hour (E-GM-33)
     // GM-10b: with predicted factors, next to the one pair the measured pair of every basis (one glacier left out; own: one winter left out)
-    ...(spread ? { spread: spreadCount, now: { factor: GLACIER_SNOWPACK_NOW_FACTOR, ...(nowBases ? { bases: Object.fromEntries(Object.entries(nowBases).map(([b, x]) => [b, { ...x, origin: 'measured', verified: false }])) } : {}) } } : {}),
+    // GH: without a factor there is no uncertainty of one to name
+    ...(spread && rules.precip === 'open' ? { spread: spreadCount } : spread ? { spread: spreadCount, now: { factor: GLACIER_SNOWPACK_NOW_FACTOR, ...(nowBases ? { bases: Object.fromEntries(Object.entries(nowBases).map(([b, x]) => [b, { ...x, origin: 'measured', verified: false }])) } : {}) } } : {}),
     build, glaciers: rows, skipped,
   };
   const problems = snowpackProblems(doc, catalogIds);
@@ -1156,14 +1256,33 @@ export function writeSnowpack({ outDir, run, runAt, t0Ms, engine, cube, build, r
   const sProblems = snowpackStateProblems(stateDoc);
   if (sProblems.length) throw new Error(`Zustand verletzt den Vertrag: ${sProblems.slice(0, 5).join('; ')}`);
   const a = JSON.stringify(doc), b = JSON.stringify(stateDoc);
-  mkdirSync(join(outDir, dirname(GLACIER_SNOWPACK_STATE_PATH)), { recursive: true });
-  writeFileSync(join(outDir, glacierSnowpackRunPath(run)), a);
-  writeFileSync(join(outDir, GLACIER_SNOWPACK_STATE_PATH), b);
+  mkdirSync(join(outDir, dirname(statePath)), { recursive: true });
+  writeFileSync(join(outDir, path(run)), a);
+  writeFileSync(join(outDir, statePath), b);
   return {
     pointer: { run, runAt, engine: { name: engine.name, version: engine.version }, build, since: state.since }, glaciers: rows.length, skipped: skipped.length, coverage,
     state: { source: state.source, since: state.since, ageH: state.ageH, replayedH: state.replayedH, started: state.started, gaps: doc.state.gaps }, bytes: Buffer.byteLength(a), stateBytes: Buffer.byteLength(b),
     ...(spread ? { spread: { k: spread.k, ...spreadCount } } : {}),
   };
+}
+
+/**
+ * GH — the running check of the chain without the factor, for the status line only: its depth at the elevation of each glacier's snow station next to what
+ * the station measures (`pairsOf`, the rules of the shadow pairs), every station once. `{ n, model, measured, bias, mae }` in cm, or the reason there is none.
+ */
+export function openCheckOf({ dataDir, index, run, t0Ms, rows }) {
+  try {
+    const map = J(join(dataDir, glacierStnMapPath(index?.stations?.map)));
+    const slot = [run, stamp(t0Ms - H)].find((s) => existsSync(join(dataDir, glacierStnHourPath(s))));
+    if (!slot) return { error: `kein Stationsslot der Laufstunde oder der Stunde davor (${run})` };
+    const { pairs } = pairsOf({ rows, map, slot: J(join(dataDir, glacierStnHourPath(slot))), t0Ms, windowMin: GLACIER_SNOWPACK_PAIRS_WINDOW_MIN });
+    const by = new Map();
+    // several glaciers may share a station: the nearest one speaks for it; a station outside the elevations of its glacier is no comparison
+    for (const p of pairs) if (p.v != null && p.at === 'inside' && !(by.get(p.s)?.km <= p.km)) by.set(p.s, p);
+    const d = [...by.values()], med = (a) => { const s = [...a].sort((x, y) => x - y), i = s.length >> 1; return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2; };
+    if (!d.length) return { n: 0 };
+    return { n: d.length, model: r1(med(d.map((p) => p.m))), measured: r1(med(d.map((p) => p.v))), bias: r1(d.reduce((s, p) => s + p.m - p.v, 0) / d.length), mae: r1(d.reduce((s, p) => s + Math.abs(p.m - p.v), 0) / d.length) };
+  } catch (e) { return { error: String(e?.message ?? e).split('\n')[0] }; }
 }
 
 /**

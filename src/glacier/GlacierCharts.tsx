@@ -111,7 +111,7 @@ export function LengthChart({ points }: { points: readonly CumPoint[] }) {
 }
 
 // --- projection ----------------------------------------------------------------------------------------------------------------------------
-const SSP_COLOUR: Record<string, string> = { ssp126: '#1E87A8', ssp245: '#B8862F', ssp370: '#B5602C', ssp585: '#7E3C17' };
+export const SSP_COLOUR: Record<string, string> = { ssp126: '#1E87A8', ssp245: '#B8862F', ssp370: '#B5602C', ssp585: '#7E3C17' };
 export function ProjectionChart({ view }: { view: ProjectionView }) {
   const lastYear = view.years[view.years.length - 1];
   const layer = ({ xScale, yScale }: LayerArgs) => (

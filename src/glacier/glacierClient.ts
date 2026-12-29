@@ -31,6 +31,7 @@ import {
   GLACIER_SNOW_DAY_RE, GLACIER_SNOW_STATIC_RE, glacierSnowDayPath, glacierSnowCellsPath, snowDayProblems, snowCellsProblems,
   type GlacierSnowPointer, type SnowDayDoc, type SnowCellsDoc,
 } from './glacierSnowContract';
+import { GLACIER_SNOWPACK_RUN_RE, glacierSnowpackOpenRunPath, snowpackProblems, type GlacierSnowpackDoc } from './glacierSnowpackContract';
 
 export interface GlacierBases {
   cdn: string; raw: string;
@@ -418,6 +419,20 @@ export function loadSnowCells(file: string, bases = glacierBasesFrom()): Promise
     try {
       const d = await fetchGlacier(glacierSnowCellsPath(file), 'json', undefined, bases) as SnowCellsDoc;
       return snowCellsProblems(d).length === 0 && d.file === file ? d : null;
+    } catch (e) { if (isAbort(e)) throw e; return null; }
+  });
+}
+
+/**
+ * Phase GD — the snowpack of one run WITHOUT the precipitation factor (`snowpack/open/<run>.json`: open terrain at the glacier's elevations, what a station
+ * measures; computed), through the contract rules; missing, unreadable or violating ⇒ `null`. The chain with the factor is never shown in its place.
+ */
+export function loadSnowpack(run: string, catalogIds: ReadonlySet<string> | undefined, bases = glacierBasesFrom()): Promise<GlacierSnowpackDoc | null> {
+  return once(`${bases.cdn}|pack|${run}`, async () => {
+    if (!GLACIER_SNOWPACK_RUN_RE.test(run)) return null;
+    try {
+      const d = await fetchGlacier(glacierSnowpackOpenRunPath(run), 'json', undefined, bases) as GlacierSnowpackDoc;
+      return snowpackProblems(d, catalogIds).length === 0 && d.run === run && d.rules.precip.rule === 'open' ? d : null;
     } catch (e) { if (isAbort(e)) throw e; return null; }
   });
 }

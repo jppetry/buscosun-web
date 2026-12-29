@@ -17,6 +17,7 @@
  *   J  GM-5c (V-GM-79): the pairs carry the forecast at the station elevation in a run with spreads — the quantile of the scenario values read at that
  *      elevation (never a mix of two levels' quantiles), the pair by hand, byte identity of every combination of the two switches, missing inputs, the contract
  *
+ *   K  GH (audit/gletscher-schneehoehe-gelaende.md): the chain without the precipitation factor — nothing without its own state, nothing else changed
  * Exit 0 = all green. Last line: `verify:glacier-snowpack n/m`.
  */
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, readdirSync, rmSync } from 'node:fs';
@@ -37,7 +38,7 @@ import { GLACIER_SNOWPACK_PAIRS_NOTE, GLACIER_SNOWPACK_PAIRS_FC_HOURS, GLACIER_S
 import { archivePairs, archiveForcing } from './glacier/glacier-archive.mjs';
 import {
   GLACIER_SNOWPACK_DAYS, GLACIER_SNOWPACK_PEND_H, GLACIER_SNOWPACK_STATE_PATH, GLACIER_SNOWPACK_NOTE, glacierSnowpackRunPath, snowpackProblems, snowpackStateProblems,
-  GLACIER_SNOWPACK_SPREAD_RULE, GLACIER_SNOWPACK_SPREAD_K, GLACIER_SNOWPACK_NOW_FACTOR,
+  GLACIER_SNOWPACK_SPREAD_RULE, GLACIER_SNOWPACK_SPREAD_K, GLACIER_SNOWPACK_NOW_FACTOR, GLACIER_SNOWPACK_OPEN_STATE_PATH, glacierSnowpackOpenRunPath,
 } from '../src/glacier/glacierSnowpackContract.ts';
 import { glacierWeatherRunPath, glacierWeatherHourlyPath, GLACIER_WEATHER_PHASE_PATH } from '../src/glacier/glacierWeatherContract.ts';
 import { main } from './glacier/melt.mjs';
@@ -919,6 +920,58 @@ await block('Jp', async () => {
     eq(f1.written, [R1]) && f1.refused.length === 1 && f1.refused[0].run === R2 && fd && eq(Object.keys(fd.rows).sort(), ['g1', 'g2']) && eq(Object.keys(fd.hourly).sort(), ['g1', 'g2', 'g3'])
       && fd.hourly.g1.w === undefined && fd.hourly.g1.sn && fd.rules.precip.regions['ch-west'] === 1.793 && fd.map === 'm.1' && f2.written.length === 0 && f2.held === 1 && f3.dir === false && f3.written.length === 0,
     JSON.stringify({ f1, f2: { written: f2.written, held: f2.held }, rows: fd && Object.keys(fd.rows), hourly: fd && Object.keys(fd.hourly) }));
+});
+
+// --- K: GH — the chain without the precipitation factor -----------------------------------------------------------------------------------------
+await block('K', async () => {
+  const openOf = (e) => { const rd = (rel) => (existsSync(join(e.outDir, rel)) ? J(join(e.outDir, rel)) : null); return { doc: rd(glacierSnowpackOpenRunPath(e.run)), state: rd(GLACIER_SNOWPACK_OPEN_STATE_PATH), dir: existsSync(join(e.outDir, 'snowpack', 'open')), line: e.status?.lines.snowpack?.open, ptr: e.index?.snowpack?.open }; };
+  const putOpen = (root, st) => { mkdirSync(join(root, 'data', 'snowpack', 'open'), { recursive: true }); writeFileSync(join(root, 'data', 'snowpack', 'open', 'state.json'), typeof st === 'string' ? st : JSON.stringify(st)); };
+  const ids = new Set(['gl_ch_alpha', 'gl_ch_beta', 'gl_ch_gamma', 'gl_ch_far']);
+  const eCold = await runSp(mk('k-cold'), { snowpack: 'shadow', 'snowpack-start': 'cold' }), oCold = openOf(eCold);
+  // an open state of the run hour: three empty snowpacks per glacier, as a cold start would give them, under the rule `open`
+  const base = eCold.state, empty = { ...structuredClone(base), source: 'seed', run: null, rules: { precip: 'open', density: 'board' }, g: Object.fromEntries(Object.entries(base.g).map(([id, e]) => [id, [e[0], 0, [[0, 0], [0, 0], [0, 0]], e[3], null]])) };
+  const rA = mk('k-a'); putState(rA, eCold.stateRaw); putOpen(rA, empty);
+  const eA = await runSp(rA, { snowpack: 'shadow' }), oA = openOf(eA);
+  const rN = mk('k-n'); putState(rN, eCold.stateRaw);
+  const eN = await runSp(rN, { snowpack: 'shadow' }), oN = openOf(eN);
+  add('K1 ohne eigenen Startzustand entsteht nichts unter `snowpack/open/`, auch nicht mit „--snowpack-start=cold“: kein Dokument, kein Zeiger, der Grund steht in der Statuszeile — es wird kein Wert geraten und nicht auf die Rechnung mit Faktor ausgewichen',
+    !eCold.err && !oCold.dir && /kein Zustand/.test(oCold.line?.error ?? '') && oCold.ptr === undefined && !eN.err && !oN.dir && /kein Zustand/.test(oN.line?.error ?? ''), JSON.stringify([oCold.line, oN.line]));
+  add('K2 die zweite Rechnung ändert an der ersten nichts: Schneedecke mit Faktor, ihr Zustand, Schmelzlauf und Wetter sind Byte für Byte die des Laufs ohne Startzustand',
+    !eA.err && !!oA.doc && same(eA.doc, eN.doc) && eA.stateRaw === eN.stateRaw && eA.files.every((f, i) => f != null && f === eN.files[i]), JSON.stringify({ err: eA.err, line: oA.line }));
+  add('K3 das Dokument ohne Faktor: Regel „open“ mit Faktor 1, Dichte 96 kg/m³, dieselben vier Gletscher, dieselben Höhen und Antriebe, Vertrag erfüllt, Zeiger und Statuszeile nennen den Lauf; der Zustand trägt die Regel „open“ und setzt sich im nächsten Lauf fort',
+    oA.doc && !snowpackProblems(oA.doc, ids).length && oA.doc.rules.precip.rule === 'open' && oA.doc.rules.precip.factor === 1 && oA.doc.rules.density.rhoNew === 96 && oA.doc.glaciers.length === 4 && oA.doc.glaciers.every((r) => { const c = rowOf(eA, r.id); return same(r.z, c.z) && r.f === c.f; })
+    && oA.ptr?.run === eA.run && oA.line?.glaciers === 4 && !snowpackStateProblems(oA.state).length && oA.state.rules.precip === 'open' && !('factor' in oA.state.rules), JSON.stringify({ p: oA.doc && snowpackProblems(oA.doc, ids), line: oA.line }));
+  // 18 h later, by hand: the top of Alpha never thaws — it holds the precipitation itself, and the factor is exactly what separates the two chains
+  const rB = mk('k-b'); putState(rB, eCold.stateRaw); putOpen(rB, oA.state ?? '{}');
+  const eB = await runSp(rB, { snowpack: 'shadow' }, { shiftH: 18 }), oB = openOf(eB), top = oB.doc?.glaciers.find((r) => r.id === 'gl_ch_alpha'), withF = rowOf(eB, 'gl_ch_alpha');
+  const want = gWarm.median.p.slice(0, 18).reduce((s, v) => s + Math.round(100 * Math.max(0, v)) / 100, 0);
+  add('K4 von Hand: 18 Stunden nach leerem Beginn trägt die Oberkante, an der es nie taut, genau den gefallenen Niederschlag (Faktor 1, nicht geteilt), die Rechnung mit Faktor genau das F-fache; die Schneehöhe ist niedriger, aber nicht um das F-fache — die dünnere Decke setzt sich weniger',
+    top && Math.abs(top.swe[2] - want) <= 0.15 && Math.abs(withF.swe[2] - F_TEST * want) <= 0.2 && top.hs[2] < withF.hs[2] && top.hs[2] * F_TEST >= withF.hs[2] - 0.2 && oB.doc.state.source === 'carried' && oB.doc.state.ageH === 18, JSON.stringify({ want, top: top?.swe, hs: [top?.hs, withF?.hs] }));
+  const bad = async (name, st) => { const root = mk(name); putState(root, eCold.stateRaw); putOpen(root, st); const e = await runSp(root, { snowpack: 'shadow' }); return { e, o: openOf(e) }; };
+  const b1 = await bad('k-b1', eCold.stateRaw), b2 = await bad('k-b2', '{ kein json'), b3 = await bad('k-b3', { ...empty, atMs: empty.atMs + 6 * H });
+  add('K5 Gegenproben: ein Zustand MIT Faktor am Platz des anderen, ein unlesbarer und einer aus der Zukunft werden abgelehnt — nichts geschrieben, Grund genannt, die Rechnung mit Faktor bleibt Byte für Byte',
+    [b1, b2, b3].every(({ e, o }) => !e.err && !o.dir && !!o.line?.error && e.stateRaw === eN.stateRaw && same(e.doc, eN.doc)) && /anderer Rechnung/.test(b1.o.line.error) && /nicht lesbar/.test(b2.o.line.error) && /Zukunft/.test(b3.o.line.error), JSON.stringify([b1.o.line, b2.o.line, b3.o.line]));
+  // spread
+  const rS = mk('k-s'); putState(rS, eCold.stateRaw); putOpen(rS, empty);
+  const eS = await runSp(rS, { snowpack: 'shadow', 'snowpack-spread': 'scenarios' }), oS = openOf(eS);
+  const rS0 = mk('k-s0'); putState(rS0, eCold.stateRaw);
+  const eS0 = await runSp(rS0, { snowpack: 'shadow', 'snowpack-spread': 'scenarios' });
+  add('K6 Spanne: dieselben Szenarien ohne Unsicherheit eines Faktors (Sigma 0, kein Block `now`), erwartete Werte wie ohne Spanne; die Spanne der Rechnung mit Faktor bleibt Byte für Byte',
+    !eS.err && oS.doc && !snowpackProblems(oS.doc, ids).length && oS.doc.rules.spread.sigma.factor === 0 && !('now' in oS.doc) && same(oS.doc.glaciers.map((r) => [r.hs, r.hsd]), oA.doc.glaciers.map((r) => [r.hs, r.hsd])) && oS.doc.glaciers.every((r) => r.hsq || r.sq) && same(eS.doc, eS0.doc) && eS.stateRaw === eS0.stateRaw, JSON.stringify({ err: eS.err, line: oS.line }));
+  const edits = [(d) => { d.rules.precip.factor = 1.8; }, (d) => { delete d.rules.precip.factor; }, (d) => { d.rules.precip = { rule: 'country', factor: 1 }; }, (d) => { d.rules.precip.rule = 'offen'; }, (d) => { d.now = { factor: GLACIER_SNOWPACK_NOW_FACTOR }; }, (d) => { d.rules.spread.sigma.factor = 0.25; }];
+  const caught = edits.map((f) => { const d = structuredClone(oS.doc); f(d); return snowpackProblems(d, ids).length; });
+  const sOk = structuredClone(empty), sBad = structuredClone(empty); sBad.rules.factor = `on:${'0'.repeat(16)}`;
+  add('K7 Negativkontrollen des Vertrags: „open“ mit einem anderen Faktor oder ohne Faktor, eine unbekannte Regel, die Unsicherheit eines Faktors im Kopf oder in der Spanne und eine Faktorregel im Zustand werden gemeldet',
+    caught.every((n) => n > 0) && !snowpackStateProblems(sOk).length && snowpackStateProblems(sBad).length > 0, JSON.stringify(caught));
+  const now = Date.UTC(2026, 10, 25, 12), list = { 'snowpack/open': ['2026112117.json', '2026112511.json', 'state.json'] };
+  add('K8 Publisher: Laufdokumente unter `snowpack/open/` gehen nach 72 Stunden, der Zustand bleibt; das Startwert-Werkzeug schreibt mit `--open=1` nur dorthin (der laufende Zustand mit Faktor kann nicht ersetzt werden)',
+    same(pruneList((x) => list[x] ?? [], GLACIER_POLICIES.melt, now), ['snowpack/open/2026112117.json']) && /open \? GLACIER_SNOWPACK_OPEN_STATE_PATH : GLACIER_SNOWPACK_STATE_PATH/.test(readFileSync(join(HERE, 'glacier', 'snowpack-seed.mjs'), 'utf8')));
+  // the running check against the stations (status line only)
+  add('K9 laufende Prüfung in der Statuszeile: nur mit den Schattenpaaren, sie nennt Zahl der Stationen, Modell, Messung und Fehler — oder den Grund, warum es keine gibt; ohne Paare fehlt sie', await (async () => {
+    const r = mk('k-p'); putState(r, eCold.stateRaw); putOpen(r, empty);
+    const o = openOf(await runSp(r, { snowpack: 'shadow', 'snowpack-pairs': 'on' }));
+    return oA.line.check === undefined && o.line?.check && (typeof o.line.check.error === 'string' || o.line.check.n >= 0);
+  })());
 });
 
 // --- G: guard ------------------------------------------------------------------------------------------------------------------------------------

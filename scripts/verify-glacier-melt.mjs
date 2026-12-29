@@ -21,9 +21,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MELT, bandsOf, emptyState, simulate, scenarioPaths, quantile } from './glacier/lib/meltcore.mjs';
+import { MELT, bandsOf, emptyState, simulate, scenarioPaths, quantile, rng } from './glacier/lib/meltcore.mjs';
+import { levelTempAt, makeLevels } from './glacier/lib/meltlevels.mjs';
+import { tempAtElevation } from './glacier/lib/weathercore.mjs';
 import {
-  lapseOf, tempAt, fillShortGaps, forcingFromForecast, meltOfForcing, dailySums, impliedSnowline, nudgeState, seedOf, runGlacier, repeatVerdict, assertClima, main,
+  lapseOf, tempAt, fillShortGaps, forcingFromForecast, meltOfForcing, dailySums, impliedSnowline, nudgeState, seedOf, runGlacier, repeatVerdict, assertClima, tempsOf, main as mainRaw,
   MELT_SNOW_NUDGE_MM,
 } from './glacier/melt.mjs';
 import { fusionStageNote, fusionStage, FUSION_CURRENT } from '../src/pointForecast/fusion/fusionRelease.ts';
@@ -31,7 +33,7 @@ import { meltProblems, meltStateProblems, meltIndexOf, GLACIER_MELT_REF_DAILY_MM
 import { meltPrecipProblems } from './glacier/lib/snowcal.mjs';
 import { memWatch } from './glacier/lib/runmem.mjs';
 import { GLACIER_FACTOR_DEFAULT, GLACIER_SHAPE_DEFAULT, glacierFactorModeOf, glacierShapeModeOf } from './glacier/lib/snowcalGlaciers.mjs';
-import { MELT_STATE_MODES, MELT_STATE_DEFAULT, meltStateModeOf, meltStateVerdict, pendOfForcing, forcingOfPend, SAT_NUDGE_MODES, SAT_NUDGE_DEFAULT, satNudgeModeOf, satRowDue } from './glacier/lib/meltstate.mjs';
+import { MELT_STATE_MODES, MELT_STATE_DEFAULT, meltStateModeOf, meltStateVerdict, pendOfForcing, pendLevelsOf, forcingOfPend, SAT_NUDGE_MODES, SAT_NUDGE_DEFAULT, satNudgeModeOf, satRowDue } from './glacier/lib/meltstate.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const H = 3_600_000;
@@ -221,6 +223,17 @@ const mkTree = (root, { runsOld = [] } = {}) => {
   writeFileSync(calFile, JSON.stringify({ schema: 1, fit: { pf: 1.2, TF: 0.05, SRF: 0.008 }, gate: { unit: false, reason: 'Test: Gate C nicht bestanden' }, report: 'test' }));
   return { data, cube, calFile, build };
 };
+/**
+ * Phase GD: the run asks buscosun Fusion at tongue and top as well. The stubs of the blocks up to L answer the same temperature whatever the elevation, and
+ * their hand computations put the standard lapse on it — so the seam moves an answer by that lapse from the median elevation of the asked glacier: the
+ * three answers then lie on the line the hand computations use. Block M asks with answers that do NOT lie on it.
+ */
+const medianOfPoint = (o) => ({ 46.5: 2900, 46.52: 2800, 46.51: 2750, 46.53: 2800, 46: 2750 })[o.lat];
+const main = (opts) => mainRaw(!opts.forecast ? opts : { ...opts, forecast: async (o, io) => {
+  const fc = await opts.forecast(o, io), dz = medianOfPoint(o) - (io?.terrainOverride?.elevationM ?? medianOfPoint(o));
+  if (dz) for (const s of fc.cube?.v2?.axis?.steps ?? []) if (s.vars.t2m?.mean != null) s.vars.t2m = { ...s.vars.t2m, mean: s.vars.t2m.mean + 0.0065 * dz };
+  return fc;
+} });
 const NOW = Date.parse('2026-10-10T04:30:00Z');
 const T0N = Math.floor(NOW / H) * H;
 const calls = [];
@@ -605,9 +618,10 @@ try {
     && JSON.stringify(r6[1].state) === JSON.stringify(a6[0].state) && JSON.stringify(r6[1].doc.glaciers) === JSON.stringify(a6[1].doc.glaciers) && r6[1].doc.glaciers.length === 4,
     JSON.stringify({ ahead: a6[1]?.doc?.state ?? a6[1]?.err, rh: r6[1]?.doc?.state ?? r6[1]?.err }));
   const a15 = await chain('st-ahead-15', [15], 'ahead'), r15 = await chain('st-rh-15', [15], 'run-hour'), r24 = await chain('st-rh-24', [24], 'run-hour'), r49 = await chain('st-rh-49', [49], 'run-hour'), r48 = await chain('st-rh-48', [48], 'run-hour');
+  // the state file carries the answers in 0.01 K (phase GD: tongue and top as well), which over 15 and 18 hours is up to 0.09 mm
   add('I7 längere Abstände: nach 15 h beginnt „run-hour“ mit 15 Stunden Schnee (Alter 0), „ahead“ mit 6 (Alter 9 — neun Stunden fehlen, Gegenprobe); nach 24 h rechnet „run-hour“ die gespeicherten 18 Stunden nach und nennt 6 fehlende (ageH 6), nach 48 h 18 und 30; nach 49 h (31 fehlende) Kaltstart ohne Alter',
-    r15[1]?.doc?.state.ageH === 0 && r15[1].doc.state.replayedH === 15 && allAre(r15[1].state, 15) && a15[1]?.doc?.state.source === 'carried' && a15[1].doc.state.ageH === 9 && !allAre(a15[1].state, 15, 5)
-    && r24[1]?.doc?.state.source === 'carried' && r24[1].doc.state.ageH === 6 && r24[1].doc.state.replayedH === 18 && allAre(r24[1].state, 18) && r48[1]?.doc?.state.ageH === 30 && r48[1].doc.state.replayedH === 18 && allAre(r48[1].state, 18)
+    r15[1]?.doc?.state.ageH === 0 && r15[1].doc.state.replayedH === 15 && allAre(r15[1].state, 15, 0.15) && a15[1]?.doc?.state.source === 'carried' && a15[1].doc.state.ageH === 9 && !allAre(a15[1].state, 15, 5)
+    && r24[1]?.doc?.state.source === 'carried' && r24[1].doc.state.ageH === 6 && r24[1].doc.state.replayedH === 18 && allAre(r24[1].state, 18, 0.15) && r48[1]?.doc?.state.ageH === 30 && r48[1].doc.state.replayedH === 18 && allAre(r48[1].state, 18, 0.15)
     && r49[1]?.doc?.state.source === 'cold' && r49[1].doc.state.ageH === null && r49[1].doc.state.replayedH === 0 && cases.every(([id]) => r49[1].state[id][0].every((x) => x === 0)),
     JSON.stringify([r15[1]?.doc?.state ?? r15[1]?.err, a15[1]?.doc?.state, r24[1]?.doc?.state, r48[1]?.doc?.state, r49[1]?.doc?.state]));
   const r33 = await chain('st-rh-3-3', [3, 6], 'run-hour'), r3333 = await chain('st-rh-3333', [3, 6, 9, 12], 'run-hour');
@@ -760,6 +774,107 @@ try {
   add('L3 Speicherzeile, der HÖCHSTWERT des Prozesses und nicht der Stand von jetzt: ein eigener Prozess belegt 300 MB, gibt sie frei und liest danach die Zeile — `rssMb` nennt weiter den Stand mit den 300 MB (auf 20 MB)',
     cm.during > 300 && cm.line.rssMb >= cm.during - 20, JSON.stringify(cm));
 } catch (e) { add('L0 Block L läuft ohne Absturz durch', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' | ')); }
+// --- M: phase GD — the melt run on the three answers of buscosun Fusion (tongue, median elevation, top) ------------------------------------------
+try {
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b), f64 = (a) => Float64Array.from(a);
+  // M1: the rule of `lib/meltlevels.mjs` is the one the snowpack runs on
+  {
+    const z = [1725, 3147, 4125], rnd = rng(7), zero = [f64([0]), f64([0]), f64([0])];
+    let worst = 0, off = 0;
+    for (let k = 0; k < 4000; k++) {
+      const zz = k % 9 === 0 ? [2600, 2650, 2690] : z, T = [rnd() * 30 - 15, rnd() * 30 - 20, rnd() * 30 - 25], zq = zz[0] - 400 + rnd() * (zz[2] - zz[0] + 800);
+      const want = tempAtElevation(zq, 0, { z: zz, tz: T.map((t) => f64([t])), sg: null, rh: null, c: zero, usePs: [0] });
+      worst = Math.max(worst, Math.abs(levelTempAt(zq, zz, T) - want));
+      off = Math.max(off, Math.abs(T[1] - 0.0065 * (zq - zz[1]) - want));
+    }
+    add('M1 Temperatur zwischen den drei Antworten: an 4 000 zufälligen Höhen (auch unter der Zunge, über der Oberkante und bei eng liegenden Höhen) dieselbe wie `tempAtElevation`, auf der die Schneedecke rechnet; an den drei Höhen genau die Antwort; Gegenprobe: die Umrechnung aus der Mitte weicht davon ab',
+      worst < 1e-9 && off > 5 && [0, 1, 2].every((l) => Math.abs(levelTempAt(z[l], z, [-0.9, -4.9, -6.9]) - [-0.9, -4.9, -6.9][l]) < 1e-12), JSON.stringify({ worst, off }));
+  }
+  // M2: band temperatures handed in — nothing else of the band model moves
+  const bands = bandsOf(hypFx), nbM = bands.zb.length, zMedM = bands.zb[Math.floor(nbM / 2)], tM = forcingFx.t;
+  {
+    const base = { bands, ela: FX.ela, t: tM, g: forcingFx.g, p: forcingFx.p, zT: zMedM, zP: forcingFx.zRef, pf: 1.2, TF: 0.05, SRF: 0.008, state: emptyState(nbM), model: 'eti' };
+    const tb = bands.zb.map((z) => Float64Array.from(tM, (t) => t + MELT.gamma * (z - zMedM)));
+    const a = simulate(base), b = simulate({ ...base, tb }), cold = simulate({ ...base, tb: tb.map((x) => x.map((v) => v - 3)) });
+    let threw = 0; for (const bad of [tb.slice(1), tb.map((x) => x.subarray(0, 5))]) { try { simulate({ ...base, tb: bad }); } catch { threw++; } }
+    add('M2 Schmelzkern mit Temperatur je Band (`tb`): mit der Standardabnahme von Hand als `tb` genau das Ergebnis ohne `tb` (die Eichform bleibt); 3 K kälter schmilzt weniger; eine falsche Bänder- oder Stundenzahl wirft',
+      eq(Array.from(a.meltH), Array.from(b.meltH)) && eq(Array.from(a.state.swe), Array.from(b.state.swe)) && a.meltSum > 0 && cold.meltSum < a.meltSum && threw === 2, JSON.stringify({ a: a.meltSum, b: b.meltSum, cold: cold.meltSum, threw }));
+  }
+  // M3 – M5: a glacier with a cold tongue (Aletsch, 29.12.): the lapse from the middle makes it warm, the answers do not
+  const mkLv = (dTongue, dTop) => ({ ...forcingFx, levels: makeLevels([bands.zb[0], forcingFx.zRef, bands.zb[nbM - 1]], [tM.map((v) => v + dTongue), tM, tM.map((v) => v + dTop)], [forcingFx.sg.map((s) => 2 * s), forcingFx.sg, forcingFx.sg.map(() => 0)]) });
+  {
+    const on = mkLv(0.0065 * (forcingFx.zRef - bands.zb[0]), -0.0065 * (bands.zb[nbM - 1] - forcingFx.zRef));
+    const run = (f, extra = {}) => meltOfForcing({ bands, ela: FX.ela, forcing: f, params: { ...params, ...extra }, state: emptyState(nbM) });
+    const gB = { gBandsOf: () => bands.zb.map(() => forcingFx.g) };
+    const flat = { ...forcingFx, fz: forcingFx.fz.map(() => NaN) }, a = run(flat), b = run({ ...on, fz: flat.fz }), c = run({ ...on, fz: flat.fz }, gB);
+    const inv = run(mkLv(-4, -1)), invB = run(mkLv(-4, -1), gB);
+    add('M3 Gletscherweite Schmelze: liegen Zunge und Oberkante auf der Standardabnahme, ist das Ergebnis das der Umrechnung (auf Rechengenauigkeit); mit kalter Zunge schmilzt es weniger; mit eigener Strahlung je Band (Winter-Sonne) kommt in beiden Fällen dasselbe heraus wie ohne',
+      Math.abs(a.meltSum - b.meltSum) < 1e-6 * a.meltSum && Math.abs(b.meltSum - c.meltSum) < 1e-9 * a.meltSum && a.meltSum > 0 && inv.meltSum < 0.95 * a.meltSum && Math.abs(inv.meltSum - invB.meltSum) < 1e-9 * a.meltSum, JSON.stringify({ a: a.meltSum, b: b.meltSum, c: c.meltSum, inv: inv.meltSum, invB: invB.meltSum }));
+    const nights = { ...mkLv(0, 0), t: tM.map(() => -2), fz: tM.map(() => NaN) }, zT = bands.zb[0];
+    nights.fzEst = nights.t.map((v) => forcingFx.zRef + v / 0.0065); nights.levels = { ...nights.levels, z: [zT, zT + 1400, zT + 2400], t: [tM.map(() => -1), tM.map(() => -2), tM.map(() => -5)] }; nights.zRef = zT + 1400;
+    const go = (f) => runGlacier({ g: gFx, hyp: hypFx, forcing: f, params, state: null, ela: FX.ela, run: '2026122905', unit: false }).row;
+    const cold = go(nights), old = go({ ...nights, levels: undefined });
+    add('M4 der Fall Aletsch: Mitte −2 °C, Zunge 1 400 m tiefer −1 °C — mit den drei Antworten keine Nacht über 0 °C an der Zunge; die Umrechnung aus der Mitte machte daraus +7 °C und jede volle Nacht warm (Gegenprobe)',
+      cold.nf === 0 && old.nf >= 13 && JSON.stringify(cold.zf) === JSON.stringify(old.zf), JSON.stringify({ cold: [cold.nf, cold.zf[0]], old: [old.nf, old.zf[0]], zT }));
+    const prof = { ...mkLv(-4, -1), fz: tM.map((v, h) => (h < 24 ? 3300 : NaN)) }, zfN = go(prof), zfO = go({ ...prof, levels: undefined });
+    add('M5 die Nullgradgrenze bleibt die der freien Luft: mit und ohne die drei Antworten Tag für Tag dieselbe (Druckflächen am ersten Tag: 3 300 m, danach geschätzt), obwohl die Zunge hier 4 K kälter rechnet und die Schmelze eine andere ist',
+      JSON.stringify(zfN.zf) === JSON.stringify(zfO.zf) && zfN.zf[0] === 3300 && zfN.zs === 'mixed' && JSON.stringify(zfN.idx) !== JSON.stringify(zfO.idx), JSON.stringify({ n: zfN.zf.slice(0, 3), o: zfO.zf.slice(0, 3), zs: zfN.zs }));
+    // scenarios: tongue and top move with their own sigma, the median answer is the path itself; an hour without all three answers takes the lapse
+    const lvS = mkLv(-4, -1), path = tM.map((v, h) => v + 1.5 * forcingFx.sg[h]), three = tempsOf(lvS, lvS.levels.z, path);
+    const hole = { ...lvS, levels: { ...lvS.levels, t: [lvS.levels.t[0].map((v, h) => (h === 5 ? NaN : v)), tM, lvS.levels.t[2]] } }, holed = tempsOf(hole, [bands.zb[0]])[0], lap = tempAt(forcingFx, bands.zb[0]);
+    add('M6 Szenarien: die Mitte ist der Pfad, die Zunge weicht um ihre eigene Streuung ab (hier das Doppelte), die Oberkante mit Streuung 0 gar nicht; fehlt eine der drei Antworten in einer Stunde, gilt in genau dieser Stunde die Umrechnung von vorher',
+      [7, 100, 300].every((h) => near(three[1][h], path[h], 1e-9) && near(three[0][h], tM[h] - 4 + 3 * forcingFx.sg[h], 1e-9) && near(three[2][h], tM[h] - 1, 1e-9)) && near(holed[5], lap[5], 1e-12) && near(holed[6], tM[6] - 4, 1e-9) && !near(holed[6], lap[6], 0.5), JSON.stringify({ three: three.map((x) => x[7]), t: tM[7], sg: forcingFx.sg[7], holed: [holed[5], lap[5]] }));
+  }
+  // M7 – M10: end to end on a catalogue whose medians lie inside the bands; the stub answers by elevation, 1.1 °C at the tongue, 0.9 °C at the median, 0.7 °C at the top (a weak gradient, all in the mixed phase and below the melt threshold), and 3 mm/h
+  const MED = { 46.5: 2600, 46.52: 2700, 46.51: 2800, 46: 2800 };
+  const runM = async (name, extra = {}, { fail = null, at = NOW, prev = null } = {}) => {
+    const root = join(tmp, `M-${name}`), tr = mkTree(root), asked = [], cf = join(tr.data, 'static', tr.build, 'catalog.json');
+    const cat = JSON.parse(readFileSync(cf, 'utf8')); for (const g of cat.glaciers) if (MED[g.lat]) g.z = [g.z[0], MED[g.lat], g.z[2]]; writeFileSync(cf, JSON.stringify(cat));
+    if (prev) { mkdirSync(join(tr.data, 'melt'), { recursive: true }); writeFileSync(join(tr.data, 'melt', 'state.json'), prev); }
+    const fc = async (o, io) => {
+      const e = io.terrainOverride.elevationM, zm = MED[o.lat]; asked.push([o.lat, e]);
+      if (fail?.(o, e)) throw new Error('kein Cube-Ergebnis');
+      const x = synthFc({ tOf: () => (e === zm ? 0.9 : e < zm ? 1.1 : 0.7) }); x.cube.v2.axis.steps.forEach((s, i) => { s.validAtMs = Math.floor(at / H) * H + i * H; s.vars.precip.mean = 3; }); return x;
+    };
+    const r = await mainRaw({ data: tr.data, cube: tr.cube, out: join(root, 'out'), calibration: tr.calFile, now: new Date(at).toISOString(), forecast: fc, ioFactory: okIo, always: true, weather: '0', ...GATE_C, ...extra });
+    const raw = (f) => readFileSync(join(root, 'out', 'melt', f), 'utf8');
+    return { doc: JSON.parse(raw(`${r.run}.json`)), stateRaw: raw('state.json'), file: JSON.parse(raw('state.json')), asked };
+  };
+  // by hand, no melt below 1 °C: hours · 3 mm · 1.2 · (1 + 4 % per 100 m from the owner's median) · solid share at the temperature between the owner's answers
+  const TA = [2425, 2600, 2775], TB = [2525, 2700, 2875];
+  const tHand = (z, zs) => (z <= zs[2] ? 1.1 - (0.2 * (z - zs[0])) / 175 : 0.7 - 0.003 * (z - zs[2]));   // above the top answer the weakest gradient allowed, 0.3 K per 100 m
+  const byHand = (z0, zs, hours) => Array.from({ length: 8 }, (_, i) => z0 + 50 * (i + 0.5)).map((z) => hours * 3 * 1.2 * (1 + (0.04 * (z - zs[1])) / 100) * Math.min(1, Math.max(0, (2 - tHand(z, zs)) / 2)));
+  const isRow = (row, want, tol = 0.0500001) => !!row && row[0].length === 8 && row[0].every((x, i) => Math.abs(x - want[i]) <= tol);
+  {
+    const three = await runM('three'), med = await runM('median', { heights: 'median' }), lost = await runM('lost', {}, { fail: (o, e) => o.lat === 46.5 && e > 2700 });
+    const rowsOf = (d) => Object.fromEntries(d.glaciers.map((x) => [x.id, x])), rt = rowsOf(three.doc), rl = rowsOf(lost.doc), rm = rowsOf(med.doc);
+    add('M7 Lauf Ende zu Ende, ohne jede Angabe: drei Abrufe je Gletscher mit eigenem Antrieb (Mitte, Zunge, Oberkante), keiner für den mit Nachbar-Antrieb; das Dokument nennt die Regel und zählt 3 eigene, 1 Nachbar, 0 Rückfälle, der Vertrag nimmt es; der Schnee nach 6 Stunden ist je Band von Hand 6 · 3 mm · 1,2 · Gradient · Schneeanteil bei der Temperatur ZWISCHEN den Antworten — auch am Gletscher mit Nachbar-Antrieb (dessen Antworten, eigene Bänder); Gegenprobe: mit „median“ passt es nicht',
+      three.asked.length === 9 && eq(three.asked.slice(0, 3).map((x) => x[1]), [2600, 2425, 2775]) && !three.asked.some((x) => x[0] === 46.51) && meltProblems(three.doc).length === 0 && three.doc.temp?.rule === 'three-answers' && eq(three.doc.temp.rows, { own: 3, neighbour: 1, lapse: 0 }) && Object.values(rt).every((x) => x.lv === undefined)
+      && isRow(three.file.g.gl_ch_alpha, byHand(2400, TA, 6)) && isRow(three.file.g.gl_ch_beta, byHand(2500, TB, 6)) && isRow(three.file.g.gl_ch_gamma, byHand(2600, TA, 6)) && !isRow(med.file.g.gl_ch_alpha, byHand(2400, TA, 6)) && !isRow(med.file.g.gl_ch_gamma, byHand(2600, TA, 6)),
+      JSON.stringify({ asked: three.asked.length, rows: three.doc.temp?.rows, p: meltProblems(three.doc).slice(0, 2), gamma: three.file.g.gl_ch_gamma?.[0], want: byHand(2600, TA, 6), med: med.file.g.gl_ch_gamma?.[0] }));
+    add('M8 Rückfall: fehlt die Antwort an der Oberkante eines Gletschers, laufen er und der Gletscher mit seinem Antrieb auf der Umrechnung (`lv: lapse`, gezählt), sonst Zeile für Zeile wie mit „median“; die anderen behalten drei Antworten; „median“ fragt einmal je Gletscher, nennt keine Regel und kein `lv`',
+      eq(lost.doc.temp.rows, { own: 2, neighbour: 0, lapse: 2 }) && meltProblems(lost.doc).length === 0 && ['gl_ch_alpha', 'gl_ch_gamma'].every((id) => { const { lv, ...x } = rl[id]; return lv === 'lapse' && eq(x, rm[id]) && eq(lost.file.g[id], med.file.g[id]); }) && eq(rl.gl_ch_beta, rt.gl_ch_beta)
+      && med.asked.length === 3 && med.doc.temp === undefined && med.doc.glaciers.every((x) => x.lv === undefined), JSON.stringify({ rows: lost.doc.temp?.rows, med: med.asked.length }));
+    const bad = [(d) => { d.temp.rule = 'x'; }, (d) => { d.temp.rows.own = 2; }, (d) => { d.temp.rows.lapse = 1; }, (d) => { d.glaciers[0].lv = 'lapse'; }, (d) => { d.glaciers[0].lv = 'median'; }, (d) => { d.temp.outside = [-0.003, -0.009]; }, (d) => { delete d.temp; d.glaciers[0].lv = 'lapse'; }]
+      .map((f) => { const d = structuredClone(three.doc); f(d); return meltProblems(d).length; });
+    add('M9 Vertrag des Schmelzdokuments: sieben Verletzungen der Temperaturregel, jede gemeldet; ein Dokument ohne die Regel (jeder Lauf bis heute) bleibt gültig', bad.every((k) => k > 0) && meltProblems(med.doc).length === 0, JSON.stringify(bad));
+  }
+  {
+    // the replay between two runs reads the three answers from the state file
+    const at = NOW + 3 * H, rh = { 'melt-state': 'run-hour' }, A = await runM('rh-0', rh), B3 = await runM('rh-3', rh, { at, prev: A.stateRaw });
+    const noL = structuredClone(A.file); delete noL.pend.l;
+    const Bo = await runM('rh-3o', rh, { at, prev: JSON.stringify(noL) }), Bm = await runM('rh-3m', { ...rh, heights: 'median' }, { at, prev: A.stateRaw });
+    const badS = [(x) => { x.pend.l.gl_ch_alpha[1].pop(); }, (x) => { x.pend.l.gl_ch_alpha[0][1] = 'x'; }, (x) => { x.pend.l.gl_ch_nirgends = x.pend.l.gl_ch_alpha; }, (x) => { x.pend.l.gl_ch_alpha.pop(); }].map((f) => { const x = structuredClone(A.file); f(x); return meltStateProblems(x).length; });
+    add('M10 Nachrechnen zwischen zwei Läufen: die Zustandsdatei trägt je Antriebsgeber die Antworten an Zunge und Oberkante (3 Geber, je 18 Stunden), der nächste Lauf rechnet die 3 Stunden je Band mit ihnen nach (von Hand, auch am Gletscher mit Nachbar-Antrieb); eine Datei ohne sie (jede bis heute) wird übernommen und wie bisher nachgerechnet, „median“ liest sie nicht; der Vertrag meldet vier Verletzungen',
+      A.file.pend.h === 18 && eq(Object.keys(A.file.pend.l).sort(), ['gl_ch_alpha', 'gl_ch_beta', 'gl_ch_far']) && A.file.pend.l.gl_ch_alpha[1].length === 18 && meltStateProblems(A.file).length === 0 && meltStateProblems(noL).length === 0
+      && B3.doc.state.source === 'carried' && B3.doc.state.replayedH === 3 && isRow(B3.file.g.gl_ch_alpha, byHand(2400, TA, 3)) && isRow(B3.file.g.gl_ch_gamma, byHand(2600, TA, 3)) && Bo.doc.state.replayedH === 3 && !isRow(Bo.file.g.gl_ch_gamma, byHand(2600, TA, 3)) && eq(Bm.file.g, Bo.file.g) && badS.every((k) => k > 0),
+      JSON.stringify({ l: Object.keys(A.file.pend.l ?? {}), got: B3.file.g.gl_ch_gamma?.[0], want: byHand(2600, TA, 3), old: Bo.file.g.gl_ch_gamma?.[0], badS }));
+    // a catalogue median outside the own bands: the order is by elevation, and the state file gives the same levels back
+    const tt = [f64([1]), f64([-4]), f64([-3])], L = makeLevels([2425, 2900, 2775], tt, tt), back = forcingOfPend(pendOfForcing({ zRef: 2900, t: tt[1], fz: [], g: [], p: [], levels: L }, 1), pendLevelsOf({ levels: L }, 1)).levels;
+    add('M11 Katalog-Mitte außerhalb der eigenen Bänder (2 425 / 2 900 / 2 775 m): die drei Antworten werden nach der Höhe geordnet, die Mitte bleibt als solche bekannt, und die Zustandsdatei gibt dieselben Höhen und Werte zurück',
+      eq(L.z, [2425, 2775, 2900]) && L.mid === 2 && L.t[2] === tt[1] && eq(back.z, L.z) && back.mid === 2 && back.t.every((x, i) => x[0] === L.t[i][0]) && near(levelTempAt(2600, L.z, L.t.map((x) => x[0])), -1, 1e-9), JSON.stringify({ z: L.z, mid: L.mid, back: back.z }));
+  }
+} catch (e) { add('M0 Block M läuft ohne Absturz durch', false, String(e?.stack ?? e).split('\n').slice(0, 3).join(' | ')); }
 // protected paths
 {
   let detail = 'kein origin/main (CI-Klon)', ok = true;

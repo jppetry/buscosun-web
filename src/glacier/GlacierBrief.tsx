@@ -84,6 +84,8 @@ export interface SheetProps {
   layout?: 'page' | 'dossier';
   /** Dossier only: opens the full sheet `/gletscher/<slug>`. */
   onOpenSheet?: () => void;
+  /** Phase GD: opens the list of glaciers (new dossier only). */
+  onSwitch?: () => void;
 }
 
 export default function GlacierBrief({ g, build, elevBuild = null, hugBuild = null, byId, satIndex, meltPointer, weatherPointer = null, stationPointer = null, snowPointer = null, official, nowMs, isMobile, bases, state, onState, onBack, allow3d, followed, onFollow, layout = 'page', onOpenSheet }: SheetProps) {

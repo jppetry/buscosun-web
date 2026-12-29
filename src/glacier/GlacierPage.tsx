@@ -35,12 +35,16 @@ import GlacierMetricToggles from './GlacierMetricToggles';
 import GlacierList from './GlacierList';
 import { IcoBarMap, IcoBarLayers, IcoBarSettings } from '../fire/fireIcons';
 import GlacierFilters, { NO_FILTER, passesFilter, type GlacierFilter } from './GlacierFilters';
-const GlacierBrief = lazy(() => import('./GlacierBrief'));
+/** Phase GD: the new dossier is the default, `?gldos=0` loads the former one; both take the same props. */
+const NEW_DOSSIER = glacierDossierFrom();
+const loadDossier = () => (NEW_DOSSIER ? import('./GlacierDossier') : import('./GlacierBrief'));
+const GlacierBrief = lazy(loadDossier);
 import { FollowList } from './GlacierFeedView';
 import { readFavs, writeFavs, toggleFav, readLast, writeLast, newSinceLastVisit } from './glacierFollow';
 import type { GlacierFeedEvent } from './glacierFeedContract';
 import { glacierMeltFresh } from './glacierContract';
 import { OriginChip, LockNote } from './GlacierParts';
+import { glacierDossierFrom } from './glacierFlag';
 import './glacierDeck.css';
 
 export interface GlacierPageProps {
@@ -84,6 +88,8 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
   const [query, setQuery] = useState(initial.q);
   const [filter, setFilter] = useState<GlacierFilter>(NO_FILTER);
   const [mTab, setMTab] = useState<'glacier' | 'layer' | 'settings' | null>(null);
+  /** New dossier, desktop: the list of glaciers as a drawer over the page (the dossier takes the full width). */
+  const [listOpen, setListOpen] = useState(false);
   // a region of another country makes no sense after a country switch
   useEffect(() => { setFilter((f) => (f.region && land !== 'alle' && GLACIER_REGIONS[f.region]?.country.toLowerCase() !== land ? { ...f, region: '' } : f)); }, [land]);
   const [selSeg, setSelSeg] = useState<string | null>(initial.glacier ?? initial.sel);
@@ -225,10 +231,17 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
     setSelSeg(glacierSegmentOf(id));
     // Warm the dossier on the pick: its lazy chunk and the region's outline file (memoised in the client), so "Detailansicht" opens with
     // the map drawable at once instead of fetching both only then.
-    void import('./GlacierBrief').catch(() => null);
+    void loadDossier().catch(() => null);
     const g = d?.cat.byId.get(id);
     if (d && g) void loadOutline(d.build, g.region, 3, undefined, bases).catch(() => null);
   }, [d, bases]);
+  useEffect(() => { setListOpen(false); }, [selSeg, stage]);
+  useEffect(() => {
+    if (!listOpen) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setListOpen(false); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [listOpen]);
   // Map hint: highlight candidates = the largest glaciers currently on the map.
   const hintSpots = useCallback((): HintSpot[] => features.filter((f) => f.name).sort((a, b) => b.km2 - a.km2).slice(0, 40)
     .map((f) => ({ lng: f.lon, lat: f.lat, name: f.name as string, onPick: () => pick(f.id) })), [features, pick]);
@@ -250,7 +263,7 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
 
   // Map card of the picked glacier (shape of the Brandradar's map card): "Detailansicht öffnen" opens the dossier level — in
   // the middle on desktop, over the map on mobile (Jan 26.10.); the sheet `/gletscher/<slug>` is one click further ("Steckbrief").
-  const pill = sel && (
+  const pill = sel && stage === 'map' && (
     <GlacierMapCard
       g={sel} def={def} value={selVal ?? undefined}
       followed={favs.includes(sel.id)} onFollow={() => follow(sel.id)}
@@ -296,7 +309,8 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
       refYears={`CH ${fmtRefYear('2021-2024')} · AT 2021–23 · DE 2025`} defs={defs} />
   );
   const readout = (
-    <aside className="gl-readout" aria-label="Gletscher der Auswahl">
+    <aside className={`gl-readout${listOpen ? ' is-drawer' : ''}`} aria-label="Gletscher der Auswahl">
+      {listOpen && <button autoFocus type="button" className="gl-btn gl-nd-listx" onClick={() => setListOpen(false)}>Schließen</button>}
       <div className="gl-readout-head"><h2>Gletscher</h2><p>Alle Gletscher der Auswahl, jeder Wert mit Herkunft</p></div>
       <div className="gl-readout-scroll">
         {d && <GlacierFilters query={query} onQuery={setQuery} filter={filter} onFilter={setFilter} land={land} count={allRanked.length + allRest.length} glaciers={listGlaciers} onPick={pick} />}
@@ -327,12 +341,12 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
   );
   /** The dossier level of the picked glacier (desktop: in the centre instead of the map; mobile: over the map, above the bottom bar). */
   const dossierStage = (
-    <div className="gl-ds-stage">
+    <div className={`gl-ds-stage${NEW_DOSSIER && sel ? ' is-neu' : ''}`}>
       {sel && d ? (
         <Suspense fallback={<div className="gl-empty" role="status">Dossier wird geladen …</div>}>
           <GlacierBrief key={sel.id} layout="dossier" g={sel} build={d.build} elevBuild={d.elevBuild} hugBuild={d.hugBuild} byId={d.cat.byId} satIndex={d.satIndex} meltPointer={d.melt} weatherPointer={d.weather} stationPointer={d.stations} snowPointer={d.snow} official={d.official} nowMs={nowMs} isMobile={isMobile} bases={bases}
             state={sheet} onState={(patch) => setSheet((s) => ({ ...s, ...patch }))} onBack={() => setStage('map')} allow3d={allow3d} followed={favs.includes(sel.id)} onFollow={() => follow(sel.id)}
-            onOpenSheet={GLACIER_BRIEF_READY ? openBrief : undefined} />
+            onOpenSheet={GLACIER_BRIEF_READY ? openBrief : undefined} onSwitch={NEW_DOSSIER ? () => { if (isMobile) setMTab('glacier'); else setListOpen(true); } : undefined} />
         </Suspense>
       ) : (
         <div className="gl-ds-emptycard">
@@ -358,7 +372,7 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
         ) : !bg ? (
           <div className="gl-main"><div className="gl-empty gl-sheet-state" role="status"><strong>Diesen Gletscher gibt es im Atlas nicht.</strong> <button type="button" className="gl-btn" onClick={closeBrief}>Zur DACH-Lage</button></div></div>
         ) : (
-          <Suspense fallback={<div className="gl-main"><div className="gl-empty gl-sheet-state" role="status">Steckbrief wird geladen …</div></div>}><GlacierBrief key={bg.id} g={bg} build={d!.build} elevBuild={d!.elevBuild} hugBuild={d!.hugBuild} byId={d!.cat.byId} satIndex={d!.satIndex} meltPointer={d!.melt} weatherPointer={d!.weather} stationPointer={d!.stations} official={d!.official} nowMs={nowMs} isMobile={isMobile} bases={bases}
+          <Suspense fallback={<div className="gl-main"><div className="gl-empty gl-sheet-state" role="status">Steckbrief wird geladen …</div></div>}><GlacierBrief key={bg.id} g={bg} build={d!.build} elevBuild={d!.elevBuild} hugBuild={d!.hugBuild} byId={d!.cat.byId} satIndex={d!.satIndex} meltPointer={d!.melt} weatherPointer={d!.weather} stationPointer={d!.stations} snowPointer={d!.snow} official={d!.official} nowMs={nowMs} isMobile={isMobile} bases={bases}
             state={sheet} onState={(patch) => setSheet((s) => ({ ...s, ...patch }))} onBack={closeBrief} allow3d={allow3d} followed={favs.includes(bg.id)} onFollow={() => follow(bg.id)} /></Suspense>
         )}
       </div>
@@ -443,6 +457,8 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
       </div>
     );
   }
+  // The new dossier uses the whole width; the dock colours the map and returns with it, the list opens as a drawer.
+  const wideDossier = NEW_DOSSIER && stage === 'dossier' && !!sel;
   return (
     <div className="gl-root">
       <AppLoader cover {...pageCover} />
@@ -450,7 +466,7 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
       <div className="gl-main">
         {topbar}
         <div className="gl-body">
-          {dock}
+          {!wideDossier && dock}
           <div className="gl-center">
             <section className={`gl-map msl-host${stage === 'dossier' ? ' is-offstage' : ''}`} aria-label="Karte aller Gletscher" aria-hidden={stage === 'dossier' ? true : undefined}>
               {map}{zoom}{viewSeg}{legend}{pill}{note}
@@ -459,7 +475,8 @@ export default function GlacierPage({ initial, onUrlState, onGlacier, popState }
             </section>
             {stage === 'dossier' && dossierStage}
           </div>
-          {readout}
+          {wideDossier && listOpen && <div className="gl-nd-veil" onClick={() => setListOpen(false)} />}
+          {(!wideDossier || listOpen) && readout}
         </div>
       </div>
     </div>

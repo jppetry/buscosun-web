@@ -113,7 +113,7 @@ async function openPage({ path, width = 1440, height = 900, mobile = false, root
     if (msg.method === 'Fetch.requestPaused') {
       const url = msg.params.request.url;
       requested.push(url);
-      const m = /buscosun-data(?:@[^/]+|\/[^/]+)\/glacier\/v1\/(.+?)(?:\?.*)?$/.exec(url);
+      const m = /buscosun-data(?:\.com|@[^/]+|\/[^/]+)\/glacier\/v1\/(.+?)(?:\?.*)?$/.exec(url);
       if (m) {
         const file = join(root, ...m[1].split('/'));
         const ok = existsSync(file);
@@ -340,7 +340,8 @@ if (sheetFx && satFx) {
   writeFileSync(join(sheetSite, 'index.json'), JSON.stringify({ ...ix, melt: { run: sheetFx.melt.run, runAt: sheetFx.melt.runAt, engine: { name: sheetFx.melt.engine.name, version: sheetFx.melt.engine.version }, cube: sheetFx.melt.cube, unit: false, build: sheetFx.build } }));
   const seg = (id) => id.slice(3).replace('_', '-');
   const ids = sheetFx.ids;
-  const SH = (g, q = '') => `/gletscher/${seg(g)}?gl=1${q}`;
+  // Phase GD: T and L test the FORMER sheet, which stays reachable with `gldos=0`; the new dossier has verify:glacier-dossier-neu
+  const SH = (g, q = '') => `/gletscher/${seg(g)}?gl=1&gldos=0${q}`;
   const READYS = `!!document.querySelector('#gl-tabpanel') && !document.querySelector('#gl-tabpanel .gl-empty[role=status]')`;
   const text = (ctx, sel) => ctx.evaluate(`document.querySelector(${JSON.stringify(sel)})?.innerText ?? ''`);
 
@@ -511,7 +512,7 @@ if (sheetFx && satFx) {
     const ix2 = JSON.parse(readFileSync(join(sheetSite, 'index.json'), 'utf8'));
     writeFileSync(join(sheetSite, 'index.json'), JSON.stringify({ ...ix2, feed: { week: '2026-W41', builtAt: new Date(NOW).toISOString(), n: feedDoc.events.length } }));
     const hefSeg = seg(ids.hef);
-    const LP = '/gletscher?gl=1';
+    const LP = '/gletscher?gl=1&gldos=0';
     const storage = (kv) => `(() => { ${Object.entries(kv).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join(' ')} })()`;
 
     {

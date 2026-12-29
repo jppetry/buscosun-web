@@ -150,10 +150,12 @@ export interface GlacierWeatherDoc extends WeatherHead {
     /**
      * Phase GM — present when tongue and top carry their own answer of buscosun Fusion (rows with own forcing and without `lv`): the temperature there
      * is that answer's, the solid share the rule of the run at each answer, never more below than above (`order`), and `slo` is the elevation at which
-     * the share is one half, stated up to `reach` metres outside the glacier's range; the daily `slo` is the median hour. `lapse` below then names the
-     * rule of the rows with a neighbour's forcing and of rows with `lv`.
+     * the share is one half, stated up to `reach` metres outside the glacier's range; the daily `slo` is the median hour. `neighbour` (phase GD): a row with a
+     * neighbour's forcing carries the neighbour's three answers read at its own elevations (linear between them, outside the gradient of the nearest two
+     * within limits); absent = such rows came from the neighbour's median answer by the lapse. `lapse` below then names the rule of rows with `lv` (and of
+     * the neighbour rows of a document without `neighbour`).
      */
-    levels?: { rule: 'answers'; snowline: 'half-share'; reach: number; order: 'not-more-below'; daily: 'median'; origin: 'set' };
+    levels?: { rule: 'answers'; neighbour?: 'placed'; snowline: 'half-share'; reach: number; order: 'not-more-below'; daily: 'median'; origin: 'set' };
     lapse: 'freezing-level';
     sums: 'expected';
     day: 'from-run-hour';
