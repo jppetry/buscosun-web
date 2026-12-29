@@ -5441,3 +5441,4 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen:** `https://buscosun.com/seewetter`, dann auf die Karte tippen, einen Spot öffnen und „Ausfahrt planen“. Auch auf echtem Telefon und Tablet.
 - [x] **Budget:** `totalJs` 2 183,9 KB, Grenze in `budget.json` von 2 151 auf 2 184 KB angehoben (Jan 29.12.).
 - [x] **Commit und Push von `main`:** 29.12.
+- [x] **Nachtrag:** Tab von vor einem Deploy lädt sich einmal selbst neu statt „Importing a module script failed.“; Grenze `totalJs` auf 2 190 KB (Jan 29.12.).

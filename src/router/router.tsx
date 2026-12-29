@@ -8,7 +8,7 @@
  * `main.tsx` VORHER die Legacy-Hash-Migration laufen lässt — der Router liest
  * `window.location` beim Erzeugen.
  */
-import { lazy, Suspense, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { createBrowserRouter, isRouteErrorResponse, Navigate, useLocation, useRouteError, type LoaderFunctionArgs, type RouteObject } from 'react-router';
 import App from '../App';
 import AppLoader from './AppLoader';
@@ -41,7 +41,8 @@ const page = (load: () => Promise<{ default: ComponentType }>, warm?: RouteId) =
       if (warm && typeof window !== 'undefined') {
         try { warmRouteData(warm, window.location.pathname, window.location.search); } catch { /* Frühstart ist Bonus */ }
       }
-      return withSeo((await load()).default);
+      // React Router drops an error of this loader and renders nothing: hand it to `RouteError` instead.
+      try { return withSeo((await load()).default); } catch (e) { return () => { throw e; }; }
     },
   },
 });
@@ -76,9 +77,27 @@ function AliasRedirect({ to }: { to: string }) {
   return <Navigate to={{ pathname: to, search, hash }} replace />;
 }
 
+/**
+ * After a deploy a tab that is still open asks for chunk names that no longer exist (Safari: "Importing a module script
+ * failed."). Loading the page again fetches the new version — once; within a minute of that the error is shown instead.
+ */
+let reloading = false;   // outside the view: React may mount the error view twice
+function staleChunk(msg: string): boolean {
+  if (reloading) return true;
+  if (!navigator.onLine || !/module script|dynamically imported|preload CSS/i.test(msg)) return false;
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('bs-reload')) < 60_000) return false;
+    sessionStorage.setItem('bs-reload', String(Date.now()));
+    return (reloading = true);
+  } catch { return false; }   // no storage, no memory of the first try: never risk a loop
+}
+
 function RouteError() {
   const err = useRouteError();
   const msg = isRouteErrorResponse(err) ? `${err.status} ${err.statusText}` : err instanceof Error ? err.message : 'Unbekannter Fehler';
+  const again = staleChunk(msg);
+  useEffect(() => { if (again) window.location.reload(); }, [again]);
+  if (again) return <p style={{ padding: '40vh 1rem', textAlign: 'center' }}>Neue Version wird geladen …</p>;
   return (
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--cream-50, #FAF6EA)', color: 'var(--ink-900, #2C2A26)', fontFamily: 'var(--font-base, system-ui, sans-serif)', padding: '1.5rem' }}>
       <div style={{ maxWidth: 560 }}>

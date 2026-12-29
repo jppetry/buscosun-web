@@ -49,6 +49,10 @@ Rechnung `seaTripPlan.ts` (rein), `seaGlance.ts` · Laden `useTripPlan.ts` · An
 - **Gefundene Lücke in „Wann los?“:** eine einzelne schraffierte Säule war echt (buscosun Fusion ohne Böenwert an einem Punkt um 11 Uhr). Zusätzlich
   fragt der Lader eine fehlgeschlagene Stunde jetzt bis zu dreimal ab.
 - **Budget:** totalJs 2 183,9 KB; Grenze von 2 151 auf 2 184 KB angehoben (Jan 29.12.).
+- **Nachtrag 29.12., Fehler auf Jans iPhone** („Importing a module script failed.“): ein vor dem Deploy geöffneter Tab fragt nach Programmteilen,
+  die es unter dem alten Namen nicht mehr gibt; fehlte der Routen-Teil selbst, blieb die Seite sogar leer. Jetzt lädt `router.tsx` die Seite dann
+  einmal neu (höchstens einmal je Minute, nicht offline), danach erscheint die Fehlermeldung. Geprüft mit nachgestelltem Update in WebKit, mit und
+  ohne Service Worker: ein Neuladen, dann das Seewetter; bei dauerhaft fehlendem Teil keine Schleife. totalJs 2 183,7 KB, Grenze 2 190 KB (Jan 29.12.).
 
 ## 5. Offen
 

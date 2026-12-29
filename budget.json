@@ -13,8 +13,8 @@
       "limitKb": 302
     },
     "totalJs": {
-      "limitKb": 2184,
-      "note": "2026-12-02 Jan: daylight check + snow ladder texts. 2026-12-29 Jan: 2128 -> 2151, measured 2149.7 - new glacier dossier, one lazy chunk (23.4 KB gzip) next to the previous one kept behind ?gldos=0; eagerJs limit unchanged. Lower it again when the previous dossier goes. 2026-12-29 Jan: 2151 -> 2184, measured 2183.9 - new sea start page card, dossier and trip page, lazy chunks."
+      "limitKb": 2190,
+      "note": "2026-12-02 Jan: daylight check + snow ladder texts. 2026-12-29 Jan: 2128 -> 2151, measured 2149.7 - new glacier dossier, one lazy chunk (23.4 KB gzip) next to the previous one kept behind ?gldos=0; eagerJs limit unchanged. Lower it again when the previous dossier goes. 2026-12-29 Jan: 2151 -> 2184, measured 2183.9 - new sea start page card, dossier and trip page, lazy chunks. 2026-12-29 Jan: 2184 -> 2190, automatic reload when an old tab misses a chunk after a deploy."
     }
   }
 }

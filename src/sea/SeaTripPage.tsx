@@ -218,10 +218,10 @@ export default function SeaTripPage(p: SeaTripPageProps) {
   let verdict: ReactNode = null;
   if (run) {
     const bad = run.rows.find((r) => r.cls === run.cls && !r.at.stop), gx = run.rows.reduce((m, r) => ((r.wind?.gustMs ?? -1) > (m.wind?.gustMs ?? -1) ? r : m));
+    const why = (bad?.reasons[0] ?? 'Wind').replace(/ fehlt$/, '');
     verdict = waiting ? `Vorhersage lädt: Wind an ${load.wind.done} von ${load.wind.of} Punkten, Seegang und Strömung ${load.sea.of ? Math.round((load.sea.done / load.sea.of) * 100) : 100} %.`
       : run.cls === 'see' ? `Böen bis ${windTx(gx.wind?.gustMs, unit)} um ${hourTx(gx.t)}. Für Seen gibt es noch keine Einstufung nach Profil.`
-        : run.cls === 'keine' && bad?.reasons.some((q) => q.includes(SEA_DRY_MISSING)) ? `Keine Einstufung. Um ${hourTx(bad.t)} ist es hier im Wellenmodell trocken.`
-        : run.cls === 'keine' ? `Keine Einstufung. ${bad ? `Um ${hourTx(bad.t)} gibt es ${rt ? 'auf der Strecke' : 'hier'} keinen Wert für: ${(bad.reasons[0] ?? 'Wind').replace(/ fehlt$/, '')}.` : 'Für diesen Teil fehlen Werte.'}`
+        : run.cls === 'keine' ? `Keine Einstufung. Um ${hourTx(bad!.t)} ${why === SEA_DRY_MISSING ? 'ist es hier im Wellenmodell trocken' : `fehlt ein Wert: ${why}`}.`
           : run.cls === 'passt' ? 'Die ganze Zeit innerhalb deiner Grenzen.'
             : `${run.cls === 'knapp' ? 'Knapp' : 'Außerhalb deiner Grenzen'}. Um ${hourTx(bad!.t)}: ${cap(bad!.reasons[0])}.`;
   }
