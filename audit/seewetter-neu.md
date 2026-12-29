@@ -53,6 +53,8 @@ Rechnung `seaTripPlan.ts` (rein), `seaGlance.ts` · Laden `useTripPlan.ts` · An
   die es unter dem alten Namen nicht mehr gibt; fehlte der Routen-Teil selbst, blieb die Seite sogar leer. Jetzt lädt `router.tsx` die Seite dann
   einmal neu (höchstens einmal je Minute, nicht offline), danach erscheint die Fehlermeldung. Geprüft mit nachgestelltem Update in WebKit, mit und
   ohne Service Worker: ein Neuladen, dann das Seewetter; bei dauerhaft fehlendem Teil keine Schleife. totalJs 2 183,7 KB, Grenze 2 190 KB (Jan 29.12.).
+  Zusätzlich gemessen: Netlify schickt `immutable` auch mit einem 404 unter `/assets/`; WebKit behält diese Antwort, teils über „Neu laden“ hinaus.
+  Vor dem Neuladen (automatisch und über „Neu laden“) werden nicht angekommene Skripte und Stile deshalb frisch vom Netz geholt. totalJs 2 184,1 KB.
 
 ## 5. Offen
 

@@ -92,18 +92,32 @@ function staleChunk(msg: string): boolean {
   } catch { return false; }   // no storage, no memory of the first try: never risk a loop
 }
 
+/**
+ * A "not found" answer under `/assets/` carries `immutable` and sticks in the browser, on WebKit even across a reload:
+ * ask the network again for every script and style that did not arrive, then load the page.
+ */
+async function reloadFresh() {
+  const bad = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    .filter((e) => /\/assets\/.+\.(js|css)$/.test(e.name) && !(e.responseStatus >= 200 && e.responseStatus < 400));
+  await Promise.race([
+    Promise.allSettled(bad.map((e) => fetch(e.name, { cache: 'reload' }))),
+    new Promise((done) => setTimeout(done, 5000)),
+  ]);
+  window.location.reload();
+}
+
 function RouteError() {
   const err = useRouteError();
   const msg = isRouteErrorResponse(err) ? `${err.status} ${err.statusText}` : err instanceof Error ? err.message : 'Unbekannter Fehler';
   const again = staleChunk(msg);
-  useEffect(() => { if (again) window.location.reload(); }, [again]);
+  useEffect(() => { if (again) void reloadFresh(); }, [again]);
   if (again) return <p style={{ padding: '40vh 1rem', textAlign: 'center' }}>Neue Version wird geladen …</p>;
   return (
     <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--cream-50, #FAF6EA)', color: 'var(--ink-900, #2C2A26)', fontFamily: 'var(--font-base, system-ui, sans-serif)', padding: '1.5rem' }}>
       <div style={{ maxWidth: 560 }}>
         <h1 style={{ fontSize: '1.6rem', margin: '0 0 .5rem' }}>Diese Ansicht konnte nicht geladen werden.</h1>
         <p style={{ color: 'var(--stone-600, #5C5447)' }}>{msg}</p>
-        <p><a href="/" style={{ color: 'var(--terracotta-700, #A85E2E)' }}>Zur Startseite</a> · <a href={window.location.pathname} style={{ color: 'var(--terracotta-700, #A85E2E)' }}>Neu laden</a></p>
+        <p><a href="/" style={{ color: 'var(--terracotta-700, #A85E2E)' }}>Zur Startseite</a> · <a href={window.location.pathname} onClick={(e) => { e.preventDefault(); void reloadFresh(); }} style={{ color: 'var(--terracotta-700, #A85E2E)' }}>Neu laden</a></p>
       </div>
     </main>
   );
