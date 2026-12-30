@@ -115,7 +115,7 @@ export const WK_MAPS: Record<WkId, WkMap> = {
 export const WK_IDS = Object.keys(WK_MAPS) as WkId[];
 
 export const WK_THEMES: readonly { key: WkTheme; name: string; accent: string; maps: WkId[] }[] = ([
-  ['regen', 'Regen', '#3A6FA8'], ['wind', 'Wind', '#7A9466'], ['boe', 'Böen', '#B0893A'], ['temp', 'Temperatur', '#C97B47'], ['himmel', 'Himmel', '#6B7A8F'],
+  ['regen', 'Regen', '#3A6FA8'], ['wind', 'Wind', '#2F8799'], ['boe', 'Böen', '#B0893A'], ['temp', 'Temperatur', '#C97B47'], ['himmel', 'Himmel', '#6B7A8F'],
   ['gew', 'Gewitter', '#7C6BC4'], ['schnee', 'Schnee', '#5B8DBE'], ['warn', 'Warnungen', '#B5482E'],
 ] as [WkTheme, string, string][]).map(([key, name, accent]) => ({ key, name, accent, maps: WK_IDS.filter((id) => WK_MAPS[id].theme === key) }));
 export const themeOf = (id: WkId) => WK_THEMES.find((t) => t.key === WK_MAPS[id].theme)!;
@@ -179,9 +179,11 @@ const linear = (lo: number, hi: number) => ({
 });
 const tick = (v: number, label: string, word?: string) => ({ v, label, word });
 const RAIN_LO = 0.05, RAIN_HI = 20;
-const WIND = ['#5F8F86', '#5F8F86', '#6FAE8C', '#A2CC86', '#F2D65A', '#EE9A36', '#DB4A32', '#C23A78', '#B45BD0'];
+const GUST = ['#5F8F86', '#5F8F86', '#6FAE8C', '#A2CC86', '#F2D65A', '#EE9A36', '#DB4A32', '#C23A78', '#B45BD0'];
 const WIND_ALPHA = [0, 0.12, 0.6, 0.92, 1, 1, 1, 1, 1];
-const windStops = (kmh: number[], alpha = WIND_ALPHA): Stop[] => kmh.map((v, i) => [v, WIND[i], alpha[i]]);
+/** Mean wind in blue, as on the previous map (navy, teal, then yellow to violet), but bound to fixed speeds. */
+const WIND = ['#1F5592', '#1F5592', '#2C80B4', '#35A9BA', '#5CC79A', '#F2D65A', '#EE9A36', '#DB4A32', '#B45BD0'];
+const windStops = (kmh: number[], colors = GUST, alpha = WIND_ALPHA): Stop[] => kmh.map((v, i) => [v, colors[i], alpha[i]]);
 const DANGER: readonly Stop[] = [[0, '#F7E058', 0], [8, '#F7E058', 0], [22, '#F7E058', 0.6], [35, '#F5B642', 0.95], [55, '#EE7C2C', 1], [78, '#D83838', 1], [100, '#CC3FAE', 1]];
 
 export const WK_SCALES: Record<ScaleId, WkScale> = {
@@ -201,7 +203,7 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
   },
   /** Mean wind near the ground: rarely above 60 km/h, so the colours change earlier than on the gust map. */
   wind: {
-    unit: 'km/h', short: ' km/h', stops: windStops([0, 5, 12, 20, 30, 42, 58, 78, 100], [0, 0.3, 0.75, 0.95, 1, 1, 1, 1, 1]),
+    unit: 'km/h', short: ' km/h', stops: windStops([0, 5, 12, 20, 30, 42, 58, 78, 100], WIND, [0, 0.35, 0.75, 0.95, 1, 1, 1, 1, 1]),
     ticks: [tick(0, '0'), tick(20, '20', 'mäßig'), tick(39, '39', 'stark'), tick(62, '62', 'stürmisch'), tick(89, '89', 'Sturm')],
     format: (v) => de(Math.round(v)), ...linear(0, 100),
   },
@@ -211,7 +213,7 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
     format: (v) => de(Math.round(v)), ...linear(0, 140),
   },
   hoch: {
-    unit: 'km/h', short: ' km/h', stops: windStops([0, 15, 35, 60, 85, 110, 140, 170, 200]),
+    unit: 'km/h', short: ' km/h', stops: windStops([0, 15, 35, 60, 85, 110, 140, 170, 200], WIND),
     ticks: [0, 50, 100, 150, 200].map((v) => tick(v, String(v))),
     format: (v) => de(Math.round(v)), ...linear(0, 200),
   },

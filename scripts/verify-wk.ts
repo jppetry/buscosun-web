@@ -66,6 +66,7 @@ add('D2 station names in capitals are calmed, others stay', calmName('WIEN/HOHE 
 {
   add('G1 wind and gusts each have a tile of their own, wind comes right after rain', WK_THEMES[1].key === 'wind' && WK_THEMES[1].maps[0] === 'w10' && !WK_THEMES[1].maps.includes('gust')
     && WK_THEMES[2].name === 'Böen' && WK_THEMES[2].maps.join() === 'gust' && WK_MAPS.gust.layer === 'gust' && WK_MAPS.w10.layer === 'wind');
+  add('G6 light mean wind is blue at the ground and aloft, gusts are not', ([['wind', 10], ['wind', 20], ['hoch', 35], ['hoch', 60]] as const).every(([k, v]) => { const c = colorOf(WK_SCALES[k], v); return c[2] > c[1] && c[1] > c[0]; }) && ((c) => c[1] > c[2])(colorOf(WK_SCALES.gust, 30)));
   add('G2 every map names its source and says what it shows', WK_IDS.every((id) => WK_MAPS[id].source.length > 9 && WK_MAPS[id].about.length > 40));
   add('G3 own indices carry no percent sign, probabilities do', WK_SCALES.gew.short === ' von 100' && WK_SCALES.rot.short === ' von 100' && WK_SCALES.pop.short === ' %' && WK_SCALES[WK_MAPS.poh.exScale!].short === ' %');
   const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

@@ -73,7 +73,7 @@ export default function WkPlaceCard(c: PlaceCardProps) {
       )}
       <div className="wk-zz">
         {tile('rain', 'rain', 'Regen', '#3A6FA8', q.rain == null ? null : wet ? WK_SCALES.rain.format(q.rain) : '0', ' mm/h', wet ? rainWord(q.rain!) : 'trocken')}
-        {tile('wind', 'w10', 'Wind', '#7A9466', q.wind == null ? null : de(Math.round(q.wind)), ' km/h', q.dir != null && <><svg className="wk-ar" style={{ transform: `rotate(${Math.round(q.dir + 180)}deg)` }} viewBox="0 0 14 14" aria-hidden="true"><path d="M7 12V2M3.6 5.4 7 2l3.4 3.4" /></svg>aus {dirWord(q.dir)}</>)}
+        {tile('wind', 'w10', 'Wind', '#2F8799', q.wind == null ? null : de(Math.round(q.wind)), ' km/h', q.dir != null && <><svg className="wk-ar" style={{ transform: `rotate(${Math.round(q.dir + 180)}deg)` }} viewBox="0 0 14 14" aria-hidden="true"><path d="M7 12V2M3.6 5.4 7 2l3.4 3.4" /></svg>aus {dirWord(q.dir)}</>)}
         {tile('gust', 'gust', 'Böen', '#B0893A', q.gust == null ? null : de(Math.round(q.gust)), ' km/h', gustWord(q.gust ?? 0))}
         {tile('cloud', 'wolk', 'Wolken', '#6B7A8F', q.cloud == null ? null : de(q.cloud), ' %', (q.cloud ?? 0) > 85 ? 'bedeckt' : (q.cloud ?? 0) > 60 ? 'viele' : (q.cloud ?? 0) > 30 ? 'einige' : 'wenige')}
         {tile('thunder', 'thunder', 'Gewitter', '#7C6BC4', q.thunder == null ? null : q.thunder < 15 ? 'keine' : de(Math.round(q.thunder)), q.thunder != null && q.thunder >= 15 ? ' von 100' : '', (q.thunder ?? 0) < 15 ? 'keine Gefahr berechnet' : 'Gefahr')}

@@ -66,6 +66,8 @@ Geprüft: `verify:wk` 28/28, `verify:routing` 281/281, `verify:share` 517/517, `
 
 **Wind und Böen getrennt.** Beim Umbau öffnete die Kachel „Wind“ die Böen. Jetzt acht Kacheln: Wind steht als zweite direkt nach Regen und öffnet immer den Wind in 10 m Höhe (dazu 1.500, 3.000 und 5.500 m), Böen haben eine eigene Kachel. Der Wind hat eine eigene Farbskala bis 100 km/h, weil er selten über 60 km/h liegt und auf der Böenskala blass blieb.
 
+**Wind wieder blau (30.12., Jan: „Ja mach das“).** Bis zum Umbau war schwacher Wind dunkelblau bis blaugrün, danach grün wie die Böen. Jetzt wieder Blau, darüber Gelb, Orange, Rot und Violett, am Boden und in der Höhe. Anders als früher gehört jede Farbe zu einer festen Geschwindigkeit; die alte Rampe richtete sich nach dem stärksten Wind des Bildes. Quelle damals wie heute ICON-D2. Wie früher ohne Windfarbe auf der Regenkarte, nur Windlinien.
+
 **Eine Stelle für Name, Bedeutung und Quelle:** `source` und `about` je Karte in `src/map/wk/wkMaps.ts`, sichtbar hinter „i“ und unter jeder Karte in „Alle Karten“. Geprüft gegen den Code, der die Daten lädt, und gegen die Beschreibung der Kartendienste beim DWD.
 
 | Karte | Falsch oder ungenau | Richtig |
@@ -84,7 +86,7 @@ Berichtigt auch in Regenradar, alter Ansicht, Seitentexten, Teilen-Texten, Zielg
 
 Nicht geändert: Mehrere Seitentexte nennen Vorhersagen bis 12 oder 24 Stunden, der Regler der Karte geht nur bis +2 Stunden (V-WK-3).
 
-Geprüft: `verify:wk` mit fünf neuen Prüfungen (G1–G5), dazu Routing, Teilen, Schnee, Hagel, Geometrie, Regen-Chance, Blitz-Index, Radar; Browser 1440×900, 1366×640, 820×1180, 390×844, 360×640 ohne Seitenfehler. `totalJs` 2 287,5 KB, Grenze 2 287 auf 2 289 KB angehoben.
+Geprüft: `verify:wk` mit sechs neuen Prüfungen (G1–G6), dazu Routing, Teilen, Schnee, Hagel, Geometrie, Regen-Chance, Blitz-Index, Radar; Browser 1440×900, 1366×640, 820×1180, 390×844, 360×640 ohne Seitenfehler. `totalJs` 2 287,5 KB, Grenze 2 287 auf 2 289 KB angehoben.
 
 ## 7. Offen (Jan)
 

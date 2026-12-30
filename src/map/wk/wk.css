@@ -109,7 +109,7 @@
 .wk-pz .wk-pi{color:var(--a)}.wk-pz span{font-size:14.5px;color:var(--soft);padding-top:2px}
 .wk-pz b{grid-column:1/-1;font-size:23px;line-height:1;font-weight:700;margin-top:7px;white-space:nowrap}.wk-pz b i{font-style:normal;font-size:13.5px;font-weight:500;color:var(--soft)}
 .wk-pz small{grid-column:1/-1;font-size:13.5px;line-height:1.15;color:var(--soft)}
-.wk-pz .wk-ar{position:absolute;right:8px;top:9px;width:19px;height:19px;stroke:#5F7A4C;stroke-width:1.7}
+.wk-pz .wk-ar{position:absolute;right:8px;top:9px;width:19px;height:19px;stroke:#2A7787;stroke-width:1.7}
 .wk .wk-bh{margin:8px 2px 0;font-size:15px;color:var(--ter7);font-weight:600}
 .wk .wk-ok{display:flex;align-items:center;gap:8px;margin:10px 2px 0;font-size:15.5px;color:#5F7A4C;font-weight:600}
 .wk .wk-gap{color:#8F2F1B}.wk .wk-wait{color:var(--soft)}
