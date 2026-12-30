@@ -227,6 +227,9 @@ const Scene = memo(function Scene({ steps, map, timing, CW, SH, X, zy, ele, walk
   }, [steps, map, CW, SH, zy, ele]);
   const breaks = timing.milestones.filter((m) => m.departureMs != null).map((m) => ({ x: X((m.arrivalMs + m.departureMs!) / 2), y: zy(ele.at(m.dist / map.len)) - 40 }))
     .filter((b, i, a) => i === 0 || b.x - a[i - 1].x > 34);
+  // the words at the snow line move above the break signs they would run into
+  const lx = g.label ? Math.max(8, g.label.x + 6) : 0;
+  const ly = g.label ? breaks.reduce((y, b) => (b.x > lx - 20 && b.x < lx + 195 && b.y - 20 < y + 4 && b.y + 20 > y - 16 ? b.y - 25 : y), g.label.y - 9) : 0;
   const mixSky = (a: number[], b: number[]) => rgb([0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * g.grey) as [number, number, number]);
   return (
     <svg height={SH} viewBox={`0 0 ${CW} ${SH}`} role="img" aria-label={`Schnitt durch die Tour${ele.known ? `, von ${height(ele.lo)} bis ${height(ele.top)}` : ''}`}>
@@ -250,7 +253,7 @@ const Scene = memo(function Scene({ steps, map, timing, CW, SH, X, zy, ele, walk
       {g.snow && <path d={g.snow} stroke="#fff" strokeWidth="3.4" strokeLinecap="round" opacity=".9" fill="none" />}
       {g.line && <path d={g.line} fill="none" stroke="#fff" strokeWidth="2" strokeDasharray="2 7" strokeLinecap="round" />}
       <rect width={CW} height={SH} fill="url(#td-night)" />
-      {g.label && <text x={Math.max(8, g.label.x + 6)} y={g.label.y - 9} className="td-on">Schneefallgrenze {height(g.label.m)}</text>}
+      {g.label && <text x={lx} y={Math.max(20, ly)} className="td-on">Schneefallgrenze {height(g.label.m)}</text>}
       {breaks.map((b) => <g key={b.x} transform={`translate(${Math.max(20, Math.min(CW - 20, b.x)).toFixed(1)} ${b.y.toFixed(1)})`}><path d="M0 16V34" stroke="#fff" strokeWidth="2.5" /><circle r="16" fill="#143C2E" stroke="#fff" strokeWidth="2.5" /><path d={PAUSE_PATH} transform="scale(.8) translate(-12 -11)" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g>)}
       {ele.known && <><text x="10" y={SH - 10} className="td-on">{height(ele.at(0))}</text><text x={CW - 10} y={SH - 10} textAnchor="end" className="td-on">{height(ele.at(1))}</text></>}
       <g ref={walker} className="td-walker"><circle r="19" fill="#F2C21B" stroke="#fff" strokeWidth="3.5" /><path d={mePath(bike)} transform="scale(1.08) translate(-12.5 -12.5)" fill="none" stroke="#1d2a28" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g>

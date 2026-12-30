@@ -27,7 +27,6 @@
 
 /* the stage in this mode */
 .tl-stage.is-3d { height: min(62vh, 640px); min-height: 400px; }
-.tl-stage.is-3d .tl-sw button { min-width: 0; padding-inline: 13px; }
 .tl-stage.is-3d.is-big { position: fixed; inset: 0; height: auto; max-height: none; min-height: 0; z-index: 1200; }
 
 /* switches below the stage */

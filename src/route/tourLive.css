@@ -225,7 +225,7 @@
   .tl-retry { padding-inline: 16px; }
   .tl-stage, .tl-waitsim { height: min(46vh, 410px); min-height: 300px; }
   .tl-clk { left: 12px; top: 12px; padding: 8px 14px 5px; } .tl-clk b { font-size: 28px; } .tl-clk span { font-size: 15px; }
-  .tl-sw { right: 12px; top: 12px; } .tl-sw button { min-width: 62px; padding-inline: 9px; }
+  .tl-sw { right: 12px; top: 12px; } .tl-sw button { min-width: 0; padding-inline: 13px; }
   .tl-play { left: 12px; bottom: 12px; width: 58px; height: 58px; }
   .tl-cap { right: 12px; left: 82px; bottom: 12px; max-width: none; padding: 9px 13px 7px 9px; gap: 10px; font-size: 15.5px; }
   .tl-cap b { font-size: 18px; } .tl-cap .tl-hz { width: 40px; height: 40px; }
@@ -252,4 +252,6 @@
   .tl-pick { position: relative; left: 0; top: 0; width: auto; max-height: none; border-radius: 24px 24px 0 0; margin-top: -22px; padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 24px #14281e33; flex: 1; align-content: start; }
   .tl-pick h1 { font-size: 30px; } .tl-modes button { min-height: 66px; }
 }
+/* three pictures to choose from: on narrow phones the switch must not touch the clock */
+@media (max-width: 389px) { .tl-sw button { padding-inline: 8px; } }
 @media (prefers-reduced-motion: reduce) { .tl *, .tl-now { transition: none !important; } }
