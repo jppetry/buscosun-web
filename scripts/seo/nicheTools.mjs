@@ -137,7 +137,7 @@ export const ROAD_TOOL = {
   answer:
     'Das Autobahnwetter von buscosun zeigt, was die Glättemeldeanlagen an deutschen Autobahnen messen: Fahrbahntemperatur, Fahrbahnzustand, '
     + 'Wasserfilm, Luft und Taupunkt, alle 15 Minuten aus dem Straßenwetter-System des Deutschen Wetterdienstes, geprüft und je Autobahn als Streckenband. '
-    + 'Dazu kommt eine Wettervorhersage entlang der Strecke. Es ist kein amtliches Warnprodukt und keine Verkehrsmeldung.',
+    + 'Dazu kommt eine Wettervorhersage entlang der Strecke. Es ist kein amtliches Warnprodukt.',
   bullets: [
     'Messwerte der Glättemeldeanlagen im 15-Minuten-Takt, je Autobahn als Band',
     'Prüfregeln gegen defekte Fühler und Gerätefüllwerte, verworfene Werte bleiben als Lücke sichtbar',
@@ -174,7 +174,7 @@ export const ROAD_TOOL = {
       id: 'grenzen', h2: 'Was das Werkzeug nicht kann',
       html:
         '<ul><li><strong>Es warnt nicht.</strong> Amtliche Warnungen vor Glätte gibt der <a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html">Deutsche Wetterdienst</a> heraus. '
-        + 'Baustellen, Sperrungen und Staus meldet die <a href="https://www.autobahn.de/">Autobahn GmbH</a>.</li>'
+        + 'Baustellen, Sperrungen und Stau stammen von der <a href="https://www.autobahn.de/">Autobahn GmbH</a>, die nicht jeden Stau meldet.</li>'
         + '<li><strong>Eine Messstelle ist ein Punkt.</strong> Zwischen zwei Anlagen, auf Brücken und in Senken kann die Fahrbahn anders sein. „Trocken“ an einer Anlage heißt nicht trocken auf der ganzen Strecke.</li>'
         + '<li><strong>Nicht jede Region liefert.</strong> Aus Baden-Württemberg kommen beim DWD keine Reihen; dort ist nur die Vorhersage zu sehen. Österreich und die Schweiz sind nicht enthalten.</li>'
         + '<li><strong>Fühler können ausfallen.</strong> Die Prüfregeln fangen viele Fehler ab, aber nicht jeden. Vor Ort gilt, was du siehst.</li>'
@@ -185,7 +185,7 @@ export const ROAD_TOOL = {
     { q: 'Ist das eine amtliche Glättewarnung?', a: 'Nein. buscosun zeigt Messwerte und eigene Einordnungen. Amtliche Warnungen gibt der Deutsche Wetterdienst heraus; sie stehen auf der Seite nur als wörtliches Zitat.' },
     { q: 'Wie aktuell sind die Werte?', a: 'Die Anlagen melden alle 15 Minuten. Jeder Wert nennt seine Messzeit; fehlt eine Meldung, steht das dort.' },
     { q: 'Warum fehlt an einer Anlage ein Wert?', a: 'Weil er eine Prüfregel nicht bestanden hat oder nicht geliefert wurde. Lieber eine Lücke als ein falscher Wert von einem defekten Fühler.' },
-    { q: 'Zeigt die Seite Staus oder Sperrungen?', a: 'Nein. Dafür ist die Autobahn GmbH des Bundes zuständig.' },
+    { q: 'Zeigt die Seite Staus oder Sperrungen?', a: 'Ja. Stau, Unfälle, Sperrungen und Baustellen stammen von der Autobahn GmbH des Bundes und liegen an der Stelle deiner Strecke, für die sie gemeldet sind. Nicht jeder Stau wird gemeldet.' },
   ],
   relatedExplainers: ['windboeen-sturm', 'schneefallgrenze'],
   datePublished: PUBLISHED, dateModified: '2026-11-02',

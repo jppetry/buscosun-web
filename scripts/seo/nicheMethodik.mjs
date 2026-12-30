@@ -69,7 +69,7 @@ export const ROAD_METHODIK = {
   title: 'Autobahnwetter: Prüfregeln und Grenzen',
   h1: 'Wie buscosun die Messwerte der Glättemeldeanlagen prüft',
   description: 'Gerätefüllwerte, defekte Fühler und Nachbarvergleich: nach welchen Regeln das Autobahnwetter Messwerte verwirft, woher die Daten kommen und wo die Grenzen liegen.',
-  answer: 'Das Autobahnwetter von buscosun zeigt die Messwerte der Glättemeldeanlagen aus dem Straßenwetter-System des Deutschen Wetterdienstes im 15-Minuten-Takt, aber nicht jeden gemeldeten Wert. Prüfregeln verwerfen physikalisch unmögliche Werte, hängende Fühler, Gerätefüllwerte und Fühler, die weder zur eigenen Luft noch zu den Nachbaranlagen passen. Ein verworfener Wert erscheint als Lücke mit Grund. Die Seite ist kein amtliches Warnprodukt und keine Verkehrsmeldung.',
+  answer: 'Das Autobahnwetter von buscosun zeigt die Messwerte der Glättemeldeanlagen aus dem Straßenwetter-System des Deutschen Wetterdienstes im 15-Minuten-Takt, aber nicht jeden gemeldeten Wert. Prüfregeln verwerfen physikalisch unmögliche Werte, hängende Fühler, Gerätefüllwerte und Fühler, die weder zur eigenen Luft noch zu den Nachbaranlagen passen. Ein verworfener Wert erscheint als Lücke mit Grund. Die Seite ist kein amtliches Warnprodukt.',
   sections: [
     { h2: 'Warum Messwerte geprüft werden', html: p('Eine Glättemeldeanlage ist ein Gerät im Freien, und Geräte fallen aus. Beim ersten Durchgang durch die Rohdaten stammten alle „Frostgefahr“-Zustände eines Tages von defekten Fühlern oder Füllwerten, etwa −25 °C Fahrbahn bei +15 °C Luft. Ohne Prüfung hätte die Seite daraus eine Gefahr gemacht. Deshalb gilt die Regel: lieber eine Lücke als ein falscher Wert.') },
     { h2: 'Die Regeln', html: ul([
@@ -86,7 +86,7 @@ export const ROAD_METHODIK = {
       'Der DWD liefert nicht alle Bundesländer; aus Baden-Württemberg kommen keine Reihen.',
       'Österreich und die Schweiz sind nicht enthalten.',
       'Die Prüfregeln fangen nicht jeden Defekt, vor allem nicht, wenn ein Fühler knapp plausibel falsch misst.',
-      'Keine Staus, Sperrungen oder Baustellen; dafür ist die <a href="https://www.autobahn.de/">Autobahn GmbH</a> zuständig. Amtliche Warnungen kommen vom <a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html">Deutschen Wetterdienst</a>.',
+      'Stau, Sperrungen und Baustellen stammen von der <a href="https://www.autobahn.de/">Autobahn GmbH</a> und durchlaufen diese Regeln nicht; nicht jeder Stau wird gemeldet. Amtliche Warnungen kommen vom <a href="https://www.dwd.de/DE/wetter/warnungen/warnWetter_node.html">Deutschen Wetterdienst</a>.',
     ]) },
   ],
   faqs: [

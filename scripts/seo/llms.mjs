@@ -90,7 +90,7 @@ ${link('/gletscher', 'Gletscher-Monitor DACH')}: rund 2 100 Gletscher mit Invent
 ${glacierAtlas ? `${link('/gletscher-atlas/', 'Gletscher-Atlas DACH')}: Zahl der Gletscher je Land, Ranglisten, amtliche Angaben im Wortlaut; ${glacierAtlas.pages} Steckbriefe
   unter ${site.url}/gletscher/<land>-<name>, z. B. ${site.url}/gletscher/ch-grosser-aletschgletscher, ${site.url}/gletscher/at-pasterzen-kees.
 ` : ''}${roadIndexable ? `${link('/autobahnwetter', 'Autobahnwetter')}: Messwerte der Glättemeldeanlagen im 15-Minuten-Takt, geprüft und je Autobahn als Band, dazu Wetter entlang der Strecke. Kein amtliches
-  Warnprodukt und keine Verkehrsmeldung (${site.url}/methodik/autobahnwetter-pruefregeln/).${roadSubs.length ? `
+  Warnprodukt; Stau, Sperrungen und Baustellen stammen von der Autobahn GmbH (${site.url}/methodik/autobahnwetter-pruefregeln/).${roadSubs.length ? `
   Eigene Seite je Autobahn (${roadSubs.length}): ${roadSubs.map((x) => site.url + x.path).join(', ')}` : ''}\n` : ''}${link('/wetterarchiv', 'Wetterarchiv & Klima')}: Rückblick und Veränderung je Ort, Stationen und ERA5-Reanalyse ab 1940.
 ${link('/globus', '3D-Globus')}: globales Wind-, Temperatur- und Druckfeld aus dem aktuellen GFS-Lauf (NOAA).
 ${link('/validierung', 'Validierung')}: Live-Hindcast des Nowcasts gegen gemessenes Radar (Brier Skill Score,

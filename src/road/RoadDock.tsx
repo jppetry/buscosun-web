@@ -171,12 +171,6 @@ export default function RoadDock(p: Props) {
           </div>
         </div>
       ))}
-      <div className="aw-dock-list">
-        <div className="aw-layer is-blocked">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#A89A7A" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
-          <span className="aw-layer-body"><span className="aw-layer-label">Verkehrsmeldungen</span><span className="aw-layer-sub">blockiert · Lizenz der Autobahn-API ungeklärt</span></span>
-        </div>
-      </div>
 
       <div className="aw-dock-countries">
         <div className="aw-eyebrow">Datenlage je Land</div>

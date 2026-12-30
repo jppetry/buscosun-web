@@ -67,6 +67,8 @@ export interface RoadPageProps {
   invalid: string[];
   onUrlState: (s: RoadUrlState) => void;
   onCorridor: (s: RoadUrlState, initial: boolean) => void;
+  /** Back to the simple surface (`src/road/ab/AbShell.tsx`), with the motorway that is open here. */
+  onSimple: (corridor: string | null) => void;
   /** Set on a back/forward navigation: the page takes corridor, station, direction and tab from the URL again. */
   popState?: (RoadUrlState & { key: string }) | null;
   /** AW-8: the hazard rail is on (`ROAD_HZ_LIVE` / `?roadhz=1`); off ⇒ the page of AW-5/AW-6.1b, unchanged. */
@@ -90,7 +92,7 @@ const FC_REFRESH_MS = 10 * 60_000;
 const DEFAULT_LAYERS: RoadMapLayers = { zust: true, temp: true, fog: true, warn: false, bl: false, fc: false, rain: false };
 const EMPTY_FC_BY_ID: ReadonlyMap<string, RoadFcPoint> = new Map();
 
-export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz = false, surface = false, vs = false }: RoadPageProps) {
+export default function RoadPage({ initial, onUrlState, onCorridor, onSimple, popState, hz = false, surface = false, vs = false }: RoadPageProps) {
   const nav = useAppNav();
   const isMobile = useMediaQuery('(max-width: 767px), (max-width: 1439px) and (pointer: coarse)');
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -797,7 +799,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
           {!inDossier && sourceTile}
           <MapGestureHint map={mapInst} feature="autobahn" subject="road" accent="#1F5FAE" pickSpots={hintSpots} always enabled={!inDossier && mobTab === 'map'} />
           <div className="aw-m-top">
-            <button type="button" className="aw-m-brand" aria-label="Zur Startseite" onClick={nav.goHome}><img src="/buscosun-mark.svg" width={22} height={22} alt="" /></button>
+            <button type="button" className="aw-m-brand" aria-label="Zurück zu „Meine Strecke“" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             {inDossier ? <div className="aw-m-top-times">{times}</div> : mPill}<ShareButton className="aw-m-share" compact /></div>
           {!inDossier && <div className="aw-m-times">{times}</div>}
           {!inDossier && emptyMap}
@@ -808,7 +810,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
         {mobTab !== 'map' && (mobTab !== 'hazards' || hz) && (
           <div className="aw-m-dock aw-m-page" role="dialog" aria-label={mobTab === 'roads' ? 'Autobahn wählen' : mobTab === 'hazards' ? 'Gefahren' : mobTab === 'stations' ? 'Messpunkte' : 'Ebenen'}>
             <div className="aw-m-dock-head">
-              <button type="button" className="aw-m-brand" aria-label="Zur Startseite" onClick={nav.goHome}><img src="/buscosun-mark.svg" width={22} height={22} alt="" /></button>
+              <button type="button" className="aw-m-brand" aria-label="Zurück zu „Meine Strecke“" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
               <strong>{mobTab === 'roads' ? 'Autobahn wählen' : mobTab === 'hazards' ? 'Gefahren' : mobTab === 'stations' ? 'Messpunkte' : 'Ebenen'}</strong>
               {mobTab === 'roads' && <button type="button" onClick={() => setDir((d) => (d ? 0 : 1))} aria-label="Fahrtrichtung wechseln">⇄ Richtung</button>}
               <ShareButton className="aw-m-share" compact />
@@ -868,6 +870,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, popState, hz
           <span className="aw-topdiv" aria-hidden="true" />
           <span className="aw-topbar-sub">Autobahnwetter DACH</span>
           <div className="aw-topbar-right">
+            <button type="button" className="aw-back" onClick={() => onSimple(corridor?.id ?? null)}>Zurück zu „Meine Strecke“</button>
             <span className={`aw-live is-${liveTone}`} role="status"><span className="aw-live-dot" aria-hidden="true"><span /><span /></span>{liveTone === 'live' ? 'Live' : liveTone === 'stale' ? 'Veraltet' : loadingObs ? 'Lädt' : 'Keine Daten'}</span>
             <span className="aw-topbar-stand">
               {obs && !noData ? <>Messung <strong>{hm(obs.slotMs)}</strong> · {summary.activeGroups} von {summary.totalGroups} DWD-Reihen</> : loadingObs ? 'Messung lädt …' : 'derzeit keine Messdaten'}

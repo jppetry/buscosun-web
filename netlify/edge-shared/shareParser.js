@@ -775,15 +775,15 @@ var ROUTES = [
     // Description nennen die Suchwörter (Autobahnwetter, Glätte, Fahrbahntemperatur, Straßenwetter; audit/seo-autobahnwetter.md §2).
     id: "autobahnwetter",
     path: "/autobahnwetter",
-    aliases: ["/strassenwetter", "/glaette"],
+    aliases: ["/autobahn", "/strassenwetter", "/glaette"],
     featureId: "road",
     subParam: "road",
     subs: ROAD_INDEXABLE ? roadSeoSubs() : null,
     meta: {
       title: "Autobahnwetter — Glätte und Fahrbahntemperatur aktuell",
-      description: "Wetter und Glätte auf deutschen Autobahnen: Fahrbahntemperatur, Fahrbahnzustand und Wasserfilm der Glättemeldeanlagen alle 15 Minuten vom DWD, je Autobahn als Streckenband, mit Prognose bis 48 h.",
+      description: "Ist deine Strecke frei? Glätte, Wetter, Stau und Sperrungen auf deutschen Autobahnen: Fahrbahntemperatur und Fahrbahnzustand alle 15 Minuten, mit Prognose bis 48 h.",
       h1: "Autobahnwetter: Glätte und Fahrbahnzustand an deutschen Autobahnen",
-      lead: "Das Autobahnwetter von buscosun zeigt, was die Glättemeldeanlagen an deutschen Autobahnen messen: Fahrbahntemperatur, Fahrbahnzustand, Wasserfilm, Luft und Taupunkt, alle 15 Minuten vom Deutschen Wetterdienst, geprüft und je Autobahn als Streckenband. Dazu kommen eine Gefahren-Leiste für Glätte, Aquaplaning, Nebel und Seitenwind von jetzt bis +6 Stunden und das Straßenwetter entlang der Strecke bis 48 Stunden voraus. Kein amtliches Warnprodukt und keine Verkehrsmeldung.",
+      lead: "Das Autobahnwetter von buscosun zeigt, ob deine Strecke frei ist: Fahrbahn und Wetter zur Ankunftszeit an jeder Stelle, dazu Stau, Unfälle, Sperrungen und Baustellen der Autobahn GmbH. Fahrbahntemperatur, Fahrbahnzustand und Wasserfilm messen die Glättemeldeanlagen alle 15 Minuten; dazu kommen eine Gefahren-Leiste für Glätte, Aquaplaning, Nebel und Seitenwind und das Straßenwetter bis 48 Stunden voraus. Kein amtliches Warnprodukt.",
       noindex: !ROAD_INDEXABLE
     }
   },

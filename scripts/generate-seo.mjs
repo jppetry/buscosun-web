@@ -464,8 +464,8 @@ const PRECONNECT_BY_ROUTE = {
 // Liste lädt die Shell nur den kleinen Wrapper vor, Seite und MapLibre kämen erst in einer dritten Runde.
 const PAGE_CHUNKS_BY_ROUTE = {
   gletscher: ['GlacierPage'],
-  // Autobahnwetter: die Seite und die Gefahren-Leiste (lazy in der Seite, `ROAD_HZ_LIVE` ist an).
-  autobahnwetter: ['RoadPage', 'RoadHazardPanel'],
+  // Autobahnwetter: die einfache Ansicht (die Messwerte-Ansicht `RoadPage` öffnet nur mit `?aw=alt` und alten Links).
+  autobahnwetter: ['AbShell'],
   // Seewetter: die Seite (lazy in SeaRoute) mit MapLibre — gemessen kamen SeaRoute, SeaPage und maplibre in drei Runden.
   seewetter: ['SeaPage'],
 };

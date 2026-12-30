@@ -5466,3 +5466,11 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetterkarte`, Kacheln durchtippen, „Alle Karten“, auf einen Ort tippen, abspielen, Griff an der Farbskala ziehen.
 - [x] **Commit und Push von `main`** (Jan 30.12.). Rückweg: je Besucher `?wk=alt`, für alle den Commit zurücknehmen.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 282,6 KB, Grenze in `budget.json` von 2 250 auf 2 285 KB, mit den vier weiteren Karten auf 2 287 KB, mit Quelle und Erklärung je Karte auf 2 289 KB angehoben. Sinkt wieder, wenn die alte Ansicht entfällt.
+
+## 155. AB — Autobahn neu (`audit/autobahn-neu.md`), 2026-12-30
+
+- [ ] **Nutzungsbedingungen klären:** Für `verkehr.autobahn.de/o/autobahn` ist nirgends eine Lizenz angegeben. Jan hat am 30.12. entschieden, die Daten trotzdem gleich zu zeigen. Empfehlung: schriftlich bei der Autobahn GmbH des Bundes anfragen (Nutzung der Meldungen aus der Autobahn App auf buscosun.com, mit Quellenangabe). Ein Teil der Staumeldungen nennt INRIX als Ursprung, danach mitfragen.
+- [ ] **Abschalten, falls nötig:** im Pipeline-Repo die Variable `ROAD_TRAFFIC_KILL` auf `1` setzen und den laufenden Job `road-traffic` abbrechen. Spätestens eine Stunde später zeigt die Seite „keine Daten“ für Stau, Sperrungen und Baustellen; Wetter und Fahrbahn bleiben.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/autobahnwetter`, Start und Ziel wählen, „Strecke abfahren“, „Alle Autobahnen“.
+- [x] **Commit und Push von `main`, Start der Datenleitung** (Jan 30.12.: „Setze um und füge die Daten der Autobahn gmbh auch direkt ein in cloudflare“). Rückweg: je Besucher `?aw=alt`, für alle den Commit zurücknehmen.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 311,8 KB, Grenze in `budget.json` von 2 289 auf 2 313 KB angehoben. Sinkt nur, wenn die Messwerte-Ansicht entfällt.

@@ -365,6 +365,10 @@
   to     = "/waldbrand"
   status = 301
 [[redirects]]
+  from   = "/autobahn"
+  to     = "/autobahnwetter"
+  status = 301
+[[redirects]]
   from   = "/strassenwetter"
   to     = "/autobahnwetter"
   status = 301

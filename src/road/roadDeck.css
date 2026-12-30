@@ -81,6 +81,7 @@
 @keyframes awPulse { 0% { transform: scale(0.6); opacity: 0.7; } 100% { transform: scale(2.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .aw-live.is-live .aw-live-dot span + span { animation: none; } }
 .aw-share { height: 34px; }
+.aw-back { height: 34px; padding: 2px 14px 0; border: 0; border-radius: 17px; background: #1D50A0; color: #fff; font: 600 14px/1 'League Spartan', sans-serif; cursor: pointer; white-space: nowrap; flex: none; }
 
 /* --- Body: dock · map · readout ------------------------------------------------- */
 .aw-body { flex: 1 1 auto; display: flex; min-height: 0; }

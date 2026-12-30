@@ -127,13 +127,13 @@ export function roadSeoText(slug: string): SeoText | null {
   const neighbours = f.meets.flatMap((s) => { const n = rowOf(s); return n ? [{ slug: s, name: n.name }] : []; });
   return {
     h1: `Autobahnwetter ${q}: Was messen die Glättemeldeanlagen?`,
-    lead: `Autobahnwetter für die ${name} (${span}): Was die Glättemeldeanlagen an der ${name} melden, also Fahrbahntemperatur, Fahrbahnzustand, Wasserfilm, Luft und Taupunkt, kommt alle 15 Minuten aus dem Straßenwetter-System des Deutschen Wetterdienstes, wird geprüft und entlang der Strecke als Band gezeigt. Die DWD-Stationsliste führt an der ${name} insgesamt ${de(f.stations)} Anlagen auf rund ${de(f.km)} Kilometern. Dazu kommen die Gefahren-Leiste für jetzt bis +6 Stunden und das Wetter an der Strecke aus buscosun Fusion bis 48 Stunden. Kein amtliches Warnprodukt und keine Verkehrsmeldung.`,
+    lead: `Autobahnwetter für die ${name} (${span}): Was die Glättemeldeanlagen an der ${name} melden, also Fahrbahntemperatur, Fahrbahnzustand, Wasserfilm, Luft und Taupunkt, kommt alle 15 Minuten aus dem Straßenwetter-System des Deutschen Wetterdienstes, wird geprüft und entlang der Strecke als Band gezeigt. Die DWD-Stationsliste führt an der ${name} insgesamt ${de(f.stations)} Anlagen auf rund ${de(f.km)} Kilometern. Dazu kommen die Gefahren-Leiste für jetzt bis +6 Stunden und das Wetter an der Strecke aus buscosun Fusion bis 48 Stunden; Stau, Sperrungen und Baustellen meldet die Autobahn GmbH. Kein amtliches Warnprodukt.`,
     body: [terrainParagraph(slug, name, f), stationsParagraph(name, f), siteParagraph(name, f)],
     facts: [
       { label: 'Quellen', text: 'Glättemeldeanlagen der Straßenbauverwaltungen über das Straßenwetter-System des DWD · buscosun Fusion für die Stunden voraus · Achsen BKG DLM250, Abschnitte und Brücken OpenStreetMap' },
       { label: 'Takt', text: 'Messung alle 15 Minuten, Gefahren-Leiste jetzt bis +6 Stunden, Vorhersage stündlich bis 48 Stunden' },
       { label: 'Abdeckung', text: `${de(f.stations)} Anlagen laut DWD-Stationsliste (${f.byState.map(([s, n]) => `${s} ${n}`).join(', ')}), rund ${de(f.km)} km in Deutschland, ${de(f.segments)} Abschnitte` },
-      { label: 'Grenze', text: `Punktmessungen, vom DWD nicht qualitätsgeprüft${f.noSeries ? '; aus Baden-Württemberg derzeit keine Reihen' : ''}; kein amtliches Warnprodukt, keine Verkehrsmeldung` },
+      { label: 'Grenze', text: `Punktmessungen, vom DWD nicht qualitätsgeprüft${f.noSeries ? '; aus Baden-Württemberg derzeit keine Reihen' : ''}; kein amtliches Warnprodukt; nicht jeder Stau wird gemeldet` },
       { label: 'Stand', text: `Stationsliste abgerufen am ${isoDe(ROAD_SEO_FACTS_STAND.stationList)}, Abschnitte vom ${isoDe(ROAD_SEO_FACTS_STAND.segments)}` },
     ],
     official: { text: 'Baustellen, Sperrungen und Verkehrsmeldungen meldet die', label: 'Autobahn GmbH des Bundes', href: 'https://www.autobahn.de/' },

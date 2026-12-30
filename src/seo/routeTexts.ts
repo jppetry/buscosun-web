@@ -9,15 +9,16 @@ export type RouteText = Pick<SeoText, 'body' | 'facts' | 'official' | 'links' | 
 const ROUTE_TEXTS: Readonly<Record<string, RouteText>> = {
   '/autobahnwetter': {
     body: [
+      'Du wählst Start und Ziel, und die Seite sagt in einem Wort, ob die Strecke frei ist. Darunter fährst du sie in einem gezeichneten Blick durch die Windschutzscheibe ab: mit Regen, Schnee und nasser Fahrbahn, wie sie zur Ankunftszeit an jeder Stelle gemessen oder vorhergesagt sind, und mit Stau, Unfällen, Sperrungen und Baustellen der Autobahn GmbH. Eine Liste vergleicht, wann du am ruhigsten losfährst; die zweite Ansicht zeigt alle Autobahnen auf einer Karte.',
       'Eine Glättemeldeanlage steht an einem Punkt der Strecke und meldet alle 15 Minuten, was ihre Fühler messen. Das Band zeigt diese Messstellen je Autobahn, die Gefahren-Leiste bewertet die Abschnitte mit benannten Schwellen und nennt je Stufe die Herkunft. Die Stunden voraus sind Wetter an der Strecke aus buscosun Fusion und tragen das Wort Prognose; eine Fahrbahnmessung sind sie nicht.',
       'Die Rohwerte kommen aus dem Straßenwetter-System des DWD. Prüfregeln verwerfen physikalisch unmögliche Werte, hängende Fühler, Gerätefüllwerte und Fühler, die weder zur eigenen Luft noch zu den Nachbaranlagen passen. Ein verworfener Wert erscheint als Lücke mit Grund. Das fängt viele Defekte ab, aber nicht jeden: Vor Ort gilt, was du siehst.',
       'Für die 20 Autobahnen mit den meisten Anlagen gibt es eigene Seiten, etwa das Autobahnwetter für die A 7, die A 8 oder die A 1: mit den Teilstrecken, der Zahl der Anlagen je Bundesland, den höchstgelegenen Messstellen und den Ortsmerkmalen der Abschnitte wie Brücken, Wald und Niederungen. Alle anderen Autobahnen wählst du auf der Karte oder in der Liste; dort gelten dieselben Messwerte und Regeln.',
-      'Grenzen: Zwischen zwei Anlagen, auf Brücken und in Senken kann die Fahrbahn anders sein. Aus Baden-Württemberg liefert der DWD keine Reihen, Österreich und die Schweiz sind nicht enthalten. Staus und Sperrungen zeigt die Seite nicht.',
+      'Grenzen: Zwischen zwei Anlagen, auf Brücken und in Senken kann die Fahrbahn anders sein. Aus Baden-Württemberg liefert der DWD keine Reihen, Österreich und die Schweiz sind nicht enthalten. Stau, Unfälle, Sperrungen und Baustellen stammen von der Autobahn GmbH des Bundes; sie meldet nicht jeden Stau.',
     ],
     faq: [
       { q: 'Wie aktuell ist das Autobahnwetter?', a: 'Die Glättemeldeanlagen melden alle 15 Minuten, und buscosun zeigt jede Messung mit ihrer Messzeit. Die Gefahren-Leiste rechnet nach jedem Messtakt neu; die Vorhersage entlang der Strecke aus buscosun Fusion kommt stündlich und reicht 48 Stunden voraus.' },
       { q: 'Was ist eine Glättemeldeanlage?', a: 'Eine Messstation am Rand der Autobahn mit Fühlern in der Fahrbahndecke. Sie misst Fahrbahntemperatur, Fahrbahnzustand (etwa trocken, nass, Reif oder Eis) und Wasserfilm, dazu Lufttemperatur und Taupunkt, je nach Ausstattung auch Wind, Niederschlag und Sicht. Betrieben werden die Anlagen von den Straßenbauverwaltungen, die Daten verteilt der Deutsche Wetterdienst.' },
-      { q: 'Ist das Autobahnwetter eine amtliche Glättewarnung?', a: 'Nein. Die Seite zeigt Messwerte und eine regelbasierte Einschätzung mit benannten Schwellen. Amtliche Warnungen gibt der Deutsche Wetterdienst heraus; buscosun zeigt sie nur im Wortlaut auf der Seite Warnungen. Sperrungen und Baustellen meldet die Autobahn GmbH des Bundes.' },
+      { q: 'Ist das Autobahnwetter eine amtliche Glättewarnung?', a: 'Nein. Die Seite zeigt Messwerte und eine regelbasierte Einschätzung mit benannten Schwellen. Amtliche Warnungen gibt der Deutsche Wetterdienst heraus; buscosun zeigt sie nur im Wortlaut auf der Seite Warnungen. Sperrungen und Baustellen meldet die Autobahn GmbH des Bundes, und die Seite legt sie auf deine Strecke.' },
       { q: 'Warum fehlen Messwerte aus Baden-Württemberg?', a: 'Der DWD liefert die Reihen der baden-württembergischen Anlagen derzeit leer aus. Die Anlagen stehen in der Stationsliste; auf ihren Abschnitten zeigt die Seite die Prognose aus buscosun Fusion und sagt das dazu.' },
       { q: 'Gibt es das Autobahnwetter auch für Österreich und die Schweiz?', a: 'Nein. Die Straßenwetterdaten von ASFINAG und ASTRA sind nicht offen nutzbar, deshalb enden die Strecken an der Grenze. Für das Wetter in Österreich und der Schweiz gibt es die Wetterkarte und die Ortsseiten.' },
     ],
@@ -25,7 +26,7 @@ const ROUTE_TEXTS: Readonly<Record<string, RouteText>> = {
       { label: 'Quellen', text: 'Glättemeldeanlagen über das Straßenwetter-System des DWD · buscosun Fusion für die Stunden voraus' },
       { label: 'Aktualisierung', text: 'Messung alle 15 Minuten, Vorhersage stündlich bis 48 Stunden' },
       { label: 'Abdeckung', text: 'deutsche Autobahnen, außer wo der DWD keine Reihen liefert' },
-      { label: 'Grenze', text: 'kein amtliches Warnprodukt, keine Verkehrsmeldung; Prognose-Stufen gedeckelt' },
+      { label: 'Grenze', text: 'kein amtliches Warnprodukt; nicht jeder Stau wird gemeldet; Prognose-Stufen gedeckelt' },
     ],
     official: { text: 'Amtliche Warnungen gibt der Deutsche Wetterdienst heraus, Baustellen und Sperrungen meldet die', label: 'Autobahn GmbH', href: 'https://www.autobahn.de/' },
     links: [

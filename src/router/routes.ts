@@ -236,13 +236,13 @@ export const ROUTES: readonly RouteDef[] = [
     // Phase AW (audit/autobahnwetter.md): Pfadsegment = Korridor (`/autobahnwetter/a8`), entscheidet die Seite. Die
     // 20 Autobahn-Unterseiten (E-AW-4, `src/road/roadSeo.ts`) hängen an `ROAD_INDEXABLE` (an seit Phase SA). Title, H1 und
     // Description nennen die Suchwörter (Autobahnwetter, Glätte, Fahrbahntemperatur, Straßenwetter; audit/seo-autobahnwetter.md §2).
-    id: 'autobahnwetter', path: '/autobahnwetter', aliases: ['/strassenwetter', '/glaette'], featureId: 'road', subParam: 'road',
+    id: 'autobahnwetter', path: '/autobahnwetter', aliases: ['/autobahn', '/strassenwetter', '/glaette'], featureId: 'road', subParam: 'road',
     subs: ROAD_INDEXABLE ? roadSeoSubs() : null,
     meta: {
       title: 'Autobahnwetter — Glätte und Fahrbahntemperatur aktuell',
-      description: 'Wetter und Glätte auf deutschen Autobahnen: Fahrbahntemperatur, Fahrbahnzustand und Wasserfilm der Glättemeldeanlagen alle 15 Minuten vom DWD, je Autobahn als Streckenband, mit Prognose bis 48 h.',
+      description: 'Ist deine Strecke frei? Glätte, Wetter, Stau und Sperrungen auf deutschen Autobahnen: Fahrbahntemperatur und Fahrbahnzustand alle 15 Minuten, mit Prognose bis 48 h.',
       h1: 'Autobahnwetter: Glätte und Fahrbahnzustand an deutschen Autobahnen',
-      lead: 'Das Autobahnwetter von buscosun zeigt, was die Glättemeldeanlagen an deutschen Autobahnen messen: Fahrbahntemperatur, Fahrbahnzustand, Wasserfilm, Luft und Taupunkt, alle 15 Minuten vom Deutschen Wetterdienst, geprüft und je Autobahn als Streckenband. Dazu kommen eine Gefahren-Leiste für Glätte, Aquaplaning, Nebel und Seitenwind von jetzt bis +6 Stunden und das Straßenwetter entlang der Strecke bis 48 Stunden voraus. Kein amtliches Warnprodukt und keine Verkehrsmeldung.',
+      lead: 'Das Autobahnwetter von buscosun zeigt, ob deine Strecke frei ist: Fahrbahn und Wetter zur Ankunftszeit an jeder Stelle, dazu Stau, Unfälle, Sperrungen und Baustellen der Autobahn GmbH. Fahrbahntemperatur, Fahrbahnzustand und Wasserfilm messen die Glättemeldeanlagen alle 15 Minuten; dazu kommen eine Gefahren-Leiste für Glätte, Aquaplaning, Nebel und Seitenwind und das Straßenwetter bis 48 Stunden voraus. Kein amtliches Warnprodukt.',
       noindex: !ROAD_INDEXABLE,
     },
   },
@@ -573,7 +573,7 @@ export function verifyRoutes(): { checks: RouteCheck[]; passed: number; failed: 
   add('Shell-Dateinamen sind eindeutig und flach', new Set(subs.map((x) => x.shell)).size === subs.length && subs.every((x) => /^\/[a-z]+--[a-z0-9-]+\.html$/.test(x.shell)));
   add('Sitemap trägt lastmod je Eintrag (ISO-Datum)', sitemapPaths().every((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.lastmod)));
   // Phase AW: Route, Aliase, 20 Autobahn-Unterseiten; bis Gate C noindex und ohne Sitemap.
-  add('[AW] /autobahnwetter ist eine Route, /strassenwetter und /glaette sind Aliase', routeForPath('/autobahnwetter')?.def.id === 'autobahnwetter' && aliasTarget('/strassenwetter') === '/autobahnwetter' && aliasTarget('/glaette') === '/autobahnwetter');
+  add('[AW] /autobahnwetter ist eine Route, /autobahn, /strassenwetter und /glaette sind Aliase', aliasTarget('/autobahn') === '/autobahnwetter' && routeForPath('/autobahnwetter')?.def.id === 'autobahnwetter' && aliasTarget('/strassenwetter') === '/autobahnwetter' && aliasTarget('/glaette') === '/autobahnwetter');
   add('[AW] /autobahnwetter/a8 trägt den Korridor als Segment (die Seite entscheidet); noindex bis zur Freigabe', routeForPath('/autobahnwetter/a8')?.subSlug === 'a8' && metaForPath('/autobahnwetter/a8').noindex === !ROAD_INDEXABLE);
   add('[AW] bis zur Freigabe noindex und in keiner Sitemap; danach die Route und 20 Unterseiten', ROAD_INDEXABLE ? sitemapPaths().filter((x) => x.path.startsWith('/autobahnwetter')).length === 21 : !!ROUTE_BY_ID.autobahnwetter.meta.noindex && !sitemapPaths().some((x) => x.path.startsWith('/autobahnwetter')));
   add('[SW] /seewetter ist eine Route, /kuestenwetter, /segelwetter, /wellen sind Aliase', routeForPath('/seewetter')?.def.id === 'seewetter' && aliasTarget('/kuestenwetter') === '/seewetter' && aliasTarget('/segelwetter') === '/seewetter' && aliasTarget('/wellen') === '/seewetter');

@@ -1,4 +1,7 @@
 /**
+ * Two surfaces live here (audit/autobahn-neu.md): „Ist meine Strecke frei?" (`src/road/ab/AbShell.tsx`) is what the address
+ * opens; the measuring view of before opens with `?aw=alt` and with every link it ever wrote (station, hour, tab, segment).
+ *
  * `/autobahnwetter/:road?` — Phase AW (`audit/autobahnwetter.md`). Path segment = corridor (`a8`), the rest of the
  * state in the query (`src/road/roadState.ts`). This wrapper is the only writer of path and query (pattern FireRoute):
  * the page reports its state via `onUrlState` (debounced `replaceState`, no history entry per click) and a corridor
@@ -12,6 +15,7 @@ import { useLocation, useNavigate, useNavigationType, useParams } from 'react-ro
 import NotFoundRoute from './NotFoundRoute';
 import AppLoader from '../AppLoader';
 import { roadFlagFrom, rememberRoadFlag, roadHzFlagFrom, rememberRoadHzFlag, roadSurfaceFlagFrom, rememberRoadSurfaceFlag, roadVsFlagFrom, rememberRoadVsFlag, rememberRoadXsView, rememberRoadXsFx } from '../../road/roadFlag';
+import { abEnabledFrom, abOldUrl } from '../../road/ab/abUrl';
 import { buildRoadUrl, parseRoadUrl, type RoadUrlState } from '../../road/roadState';
 import { roadLinkUrl, roadNormalizeSearch, roadSegIdFromLink } from '../../road/roadLink';
 import StaleLinkNotice from '../../share/StaleLinkNotice';
@@ -20,9 +24,31 @@ import { warmRoadStart } from '../../road/roadClient';
 import { warmRoadHzStart } from '../../road/roadHzClient';
 
 const RoadPage = lazy(() => import('../../road/RoadPage'));
+const AbShell = lazy(() => import('../../road/ab/AbShell'));
 const STATE_DEBOUNCE_MS = 300;
 
 export default function RoadRoute() {
+  const { road, seg } = useParams<{ road?: string; seg?: string }>();
+  const loc = useLocation();
+  const navigate = useNavigate();
+  const enabled = useMemo(() => roadFlagFrom(loc.search), [loc.search]);
+  const simple = abEnabledFrom(loc.search, seg);
+  // The page writes its trip into the address without a history entry; another view is a real navigation (back returns).
+  const onUrl = useCallback((url: string) => {
+    if (window.location.pathname.startsWith('/autobahnwetter') && url !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, '', url);
+  }, []);
+  const onOpen = useCallback((url: string) => { void navigate(url); }, [navigate]);
+  if (!enabled) return <NotFoundRoute />;
+  if (!simple) return <RoadMeasures />;
+  return (
+    <Suspense fallback={<AppLoader />}>
+      <AbShell key={loc.key} corridor={road && /^[a-z0-9-]+$/.test(road) ? road : null} search={loc.search} onUrl={onUrl} onOpen={onOpen} />
+    </Suspense>
+  );
+}
+
+/** The measuring view: map, band, hazards, 48-hour courses, radar, official warnings. */
+function RoadMeasures() {
   const { road, seg: segSlug } = useParams<{ road?: string; seg?: string }>();
   const loc = useLocation();
   const navigate = useNavigate();
@@ -54,7 +80,7 @@ export default function RoadRoute() {
   }, [road, norm.search, hz, segSlug, linkSegId]);
   /** The first parse decides what the arriving visitor is told (the tidy-up navigation clears `invalid` right after). */
   const linkInvalid = useRef(!!segSlug && !linkSegId).current;
-  const urlOf = useCallback((st: RoadUrlState) => roadLinkUrl(st, buildRoadUrl as never, st, nowRef.current), []);
+  const urlOf = useCallback((st: RoadUrlState) => abOldUrl(roadLinkUrl(st, buildRoadUrl as never, st, nowRef.current)), []);
   const stateRef = useRef<RoadUrlState>(parsed.state);
   const timer = useRef<number | null>(null);
   const unmounted = useRef(false);
@@ -81,13 +107,14 @@ export default function RoadRoute() {
     void navigate(url, { replace: initial });
   }, [navigate, urlOf]);
 
+  const onSimple = useCallback((id: string | null) => { void navigate(`/autobahnwetter${id ? `/${id}` : ''}`); }, [navigate]);
+
   // Invalid values (e.g. a forecast hour before Gate D) are dropped once, canonically.
   useEffect(() => {
     if (enabled && parsed.invalid.length) void navigate(urlOf(parsed.state), { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!enabled) return <NotFoundRoute />;
   return (
     <Suspense fallback={<AppLoader />}>
       {/* A shared time that is past / beyond the +6 h window: the page clamps and says so (the same notice as the other pages). */}
@@ -96,7 +123,7 @@ export default function RoadRoute() {
       <RoadLinkNotice invalid={linkInvalid} />
       {/* Back/forward (POP) hands the URL's state to the mounted page — `initial` is read only once (review #6,
           pattern FireRoute `routeView`). */}
-      <RoadPage initial={parsed.state} invalid={parsed.invalid} onUrlState={onUrlState} onCorridor={onCorridor} hz={hz} surface={surface} vs={vs}
+      <RoadPage initial={parsed.state} invalid={parsed.invalid} onUrlState={onUrlState} onCorridor={onCorridor} onSimple={onSimple} hz={hz} surface={surface} vs={vs}
         popState={navType === 'POP' ? { ...parsed.state, key: loc.key } : null} />
     </Suspense>
   );
