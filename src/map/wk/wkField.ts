@@ -23,6 +23,8 @@ export type WindField = (lon: number, lat: number) => WindValue | null;
 
 /** A grid product as the map keeps it (gust, thunder, lightning index, rotation, snow). */
 export interface GridProduct {
+  /** Start of the model run. */
+  runAt?: Date;
   frames: { validAt: Date; stepHours: number; image: HTMLCanvasElement | HTMLImageElement }[];
   uvBounds: [number, number, number, number]; vMin: number; vMax: number;
 }

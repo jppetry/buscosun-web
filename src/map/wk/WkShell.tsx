@@ -1,5 +1,5 @@
 /**
- * The weather map, new surface (`audit/wetterkarte-neu.md`): seven themes with small live maps, one map at a time, one sentence that
+ * The weather map, new surface (`audit/wetterkarte-neu.md`): eight themes with small live maps, one map at a time, one sentence that
  * says what is on it, a colour scale with a handle, the time bar and a card for the tapped place. It lies over the map of `MapView`
  * and owns no weather data: values are read from the pictures the map already holds (`sources`), missing ones are asked for (`want`).
  */
@@ -15,7 +15,7 @@ import { fieldOf, heightAt, type Field, type FieldSources } from './wkField';
 import { loadWkPlaces, nearestTown, readSaved, samePlace, shortName, writeSaved, type SavedPlace, type WkPlace } from './wkPlaces';
 import { say, type Say, type SayInput } from './wkSay';
 import { exampleField } from './wkExample';
-import { EX_CELL, FLASH_AGE, drawCurve, drawMini, drawOverlay, fieldPicture, type MiniInput, type ObsPoint, type OverlayResult } from './wkDraw';
+import { EX_CELL, FLASH, drawCurve, drawMini, drawOverlay, fieldPicture, type MiniInput, type ObsPoint, type OverlayResult } from './wkDraw';
 import { pointAt, valueText, type PointNow } from './wkPoint';
 import { PlayGlyph, UiGlyph } from './wkIcons';
 import WkPlaceCard, { type PlaceWarning } from './WkPlaceCard';
@@ -85,8 +85,8 @@ const OBS = new Set<WkId>(['stat', 'temp', 'rain', 'w10']);
 const CARD_MAPS: WkId[] = ['rain', 'temp', 'w10', 'gust', 'wolk', 'thunder', 'snowd', 'snowf'];
 const NOW_TEXT: Partial<Record<WkId, string>> = {
   stat: 'Messwerte gibt es nur für jetzt, sie erneuern sich von selbst.', sat: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.',
-  welt: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.', light: 'Gemessen, nicht vorhergesagt: die letzten 60 Minuten.',
-  cells: 'Der Pfeil zeigt, wo eine Zelle in einer Stunde sein kann.', hail: 'Hagel wird gemessen und lässt sich nicht vorhersagen.', poh: 'Aus dem Radar der Schweiz, nicht vorhergesagt.',
+  welt: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.', light: 'Vom Satelliten gemessen, ungefähr die letzten fünf Minuten.',
+  cells: 'Der Pfeil zeigt, wo eine Zelle in einer Stunde sein kann.', hail: 'Hagel wird gemessen und lässt sich nicht vorhersagen.', poh: 'Aus dem Radar gemessen, nicht vorhergesagt.',
 };
 /** Minutes ahead that a map shows. */
 const timeOf = (id: WkId, min: number) => (WK_MAPS[id].nowOnly ? 0 : min);
@@ -96,7 +96,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const upper = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-// One small picture per animation frame: a change of the time redraws seven to nineteen of them.
+// One small picture per animation frame: a change of the time redraws eight to twenty-three of them.
 const queue = new Map<object, () => void>();
 let queued = 0;
 function later(key: object, draw: () => void): void {
@@ -220,6 +220,7 @@ const Grid = memo(function Grid(g: { id: WkId | null; example: boolean; time: st
             <button key={id} type="button" className={`wk-c${id === g.id ? ' on' : ''}${s.quiet || s.state ? ' quiet' : ''}`} onClick={() => g.onPick(id)}>
               <Mini input={g.mini(id)} rev={g.rev} /><b>{m.title}</b><p>{m.text}</p>
               <small>{s.kind === 'Beispiel' ? 'Beispiel: ' : ''}{s.head}</small>
+              <em>Quelle: {m.source}</em>
             </button>
           );
         })}
@@ -285,7 +286,7 @@ export default function WkShell(p: WkShellProps) {
     let r = says.get(k);
     if (!r) {
       says.set(k, r = say({
-        id: m, minutes: t, field: ex ? exOf(m, t) : book.field(m, t), places, height: book.height, until: hhmm(MAX), hour: hourOf(t), example: ex, error: p.errorOf(WK_MAPS[m].layer),
+        id: m, minutes: t, field: ex ? exOf(m, t) : book.field(m, t), places, height: book.height, until: hhmm(MAX), hour: hourOf(t), since: m === 'snowf' && !ex && book.s.snowf?.runAt ? clock(book.s.snowf.runAt.getTime()) : undefined, example: ex, error: p.errorOf(WK_MAPS[m].layer),
         stations: p.stations, lightning: { count: p.lightningCount }, cells: p.cells, hail: p.hail, warn: p.warn,
       }));
     }
@@ -413,7 +414,7 @@ export default function WkShell(p: WkShellProps) {
   const obsOn = !!id && OBS.has(id) && (id === 'stat' || p.adds.has('stations')) && !world;
   const obs = useMemo((): ObsPoint[] | null => {
     if (!obsOn || !p.stations) return null;
-    const pick = (s: WkStation): [number | null, keyof typeof WK_SCALES] => (id === 'rain' ? [s.rain, 'rain'] : id === 'w10' ? [s.windKmh, 'gust'] : [s.temperature, 'temp']);
+    const pick = (s: WkStation): [number | null, keyof typeof WK_SCALES] => (id === 'rain' ? [s.rain, 'rain'] : id === 'w10' ? [s.windKmh, 'wind'] : [s.temperature, 'temp']);
     return p.stations.flatMap((s, index) => {
       const [v, k] = pick(s);
       if (v == null || (cut != null && v < cut)) return [];
@@ -591,7 +592,7 @@ export default function WkShell(p: WkShellProps) {
   const legend: WkLegend[] | null = !id || !cur ? []
     : id === 'warn' ? p.warnTiers.map((w) => ({ title: w.country, items: w.tiers.map((t) => ({ color: t.color, label: t.label })) }))
       : id === 'grenze' ? [{ title: 'Wenn etwas fällt', items: [{ color: '#A9CDF2', label: 'als Schnee' }, { color: '#24221E', label: 'als Regen' }, { color: '#FFFFFF', label: 'Grenze' }] }]
-      : id === 'light' ? [example ? { title: 'Minuten her', items: FLASH_AGE.map((q) => ({ color: q[1], label: q[2] })) } : { title: 'Blitze', items: [{ color: '#FFC23A', label: 'letzte 60 Minuten' }] }]
+      : id === 'light' ? [{ title: 'Blitze, letzte 5 Minuten', items: example ? [{ color: FLASH, label: 'ein Blitz' }] : [{ color: '#FEF9BD', label: 'wenige' }, { color: '#FEC862', label: 'viele' }] }]
         : id === 'cells' ? [example ? { title: 'Gewitter', items: [...EX_CELL].reverse().map((q) => ({ color: q[1], label: q[2] })).concat({ color: '#64492A', label: 'mögliche Bahn' }) } : p.cellLegend]
           : cur.exScale ? (example ? [{ title: id === 'hail' ? 'Korngröße' : 'Hagel-Chance', items: WK_SCALES[cur.exScale].ticks.map((t) => ({ color: cssOf(colorOf(WK_SCALES[cur.exScale!], t.v), 1), label: `${t.label}${WK_SCALES[cur.exScale!].short}` })).reverse() }] : p.hailLegend)
             : cur.scale ? null : [];
@@ -629,6 +630,7 @@ export default function WkShell(p: WkShellProps) {
           <button type="button" className="wk-round" aria-label="Schließen" onClick={() => setInfo(false)}><UiGlyph icon="close" /></button>
           {cur && <><h2>{cur.title}</h2><p className="wk-info-lead">{cur.text}</p></>}
           {id && <p className="wk-info-now"><b>{text.head}</b>{text.kind && <em>{text.kind}{stamp && ` ${stamp}`}</em>}{text.more && <span>{upper(text.more)}</span>}</p>}
+          {cur && <><p>{cur.about}</p><p className="wk-info-src"><b>Quelle</b> {cur.source}</p></>}
           {p.info()}
         </section>
       )}

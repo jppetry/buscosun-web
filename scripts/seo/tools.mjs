@@ -45,7 +45,7 @@ export const TOOLS = [
           '<p>Die Karte kombiniert mehrere amtliche Datenquellen zu frei kombinierbaren Layern: das ' +
           '<strong>Windfeld</strong> aus ICON-D2, das <strong>Niederschlagsradar</strong> (in Deutschland ' +
           'RADOLAN-RV, in Österreich INCA, in der Schweiz das MeteoSwiss-Radar), die <strong>höhenkorrigierte ' +
-          'Temperatur</strong>, Bewölkung, Satellitenbild, Blitzortung und Messstationen. So entsteht ein ' +
+          'Temperatur</strong>, Bewölkung, Satellitenbild, Blitze und Messstationen. So entsteht ein ' +
           'einheitliches DACH-Bild über alle Landesgrenzen hinweg.</p>',
       },
       {
@@ -372,8 +372,8 @@ export const TOOLS = [
           'bestimmt — daraus wird die Ankunftszeit am eigenen Standort.</li>' +
           '<li><strong>Auf die Fläche wechseln.</strong> Die <a href="/wetterkarte/niederschlag">Niederschlagskarte</a> ' +
           'zeigt dieselbe Messung als Fläche, <a href="/wetterkarte/zellbahnen">Zellbahnen</a> die amtliche Zugbahn ' +
-          'mit Unsicherheitstrichter und <a href="/wetterkarte/blitze">Blitze</a> die Einschläge der letzten ' +
-          'Stunde.</li>' +
+          'mit Unsicherheitstrichter und <a href="/wetterkarte/blitze">Blitze</a> die Blitze der letzten ' +
+          'Minuten.</li>' +
           '</ol>',
       },
       {

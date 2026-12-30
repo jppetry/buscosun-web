@@ -6,7 +6,7 @@
  *
  * ABGRENZUNG (Verwechslungsgefahr, Spec §0): Dies ist eine **Prognose**, NICHT
  * der bestehende „Blitze"-Layer (`src/sources/dwdLightning.ts`,
- * `Accumulated_Flash_Area`), der GEMESSENE Einschläge der letzten 60 Min zeigt.
+ * `Accumulated_Flash_Area`), der GEMESSENE Blitze (Satellit, ~5 Min) zeigt.
  * Beide koexistieren, optisch getrennt. `dwdLightning.ts` wird NICHT angefasst.
  *
  * Gleiche GRIB2-Pipeline wie Temp/Böen (`resolveLatestRun` + `fetchStepField`

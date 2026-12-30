@@ -63,12 +63,12 @@ const LAYER_INFO: Record<LayerKey, Info> = {
   },
   gust: {
     eyebrow: 'Wind', title: 'Böen', accent: '--steel-600',
-    desc: 'Spitzenböen der nächsten 24 Stunden — sicherheitsrelevant für Drohne, Kran und Höhenarbeit.',    source: 'DWD ICON-D2 · vmax_10m',
+    desc: 'Der stärkste Windstoß der Stunde in 10 m Höhe — wichtig für Drohne, Kran und Höhenarbeit.',    source: 'DWD ICON-D2 · vmax_10m',
     legend: <><Bar css={WIND} /><Scale from="ruhig" to="orkanartig" /></>,
   },
   nowcast: {
     eyebrow: 'Niederschlag', title: 'Niederschlag · jetzt–2 h', accent: '--steel-600',
-    desc: 'Gemessenes Radar/Nowcast über den Zeit-Slider, per Land bis zum Nowcast-Horizont: DE RADOLAN-RV (bis 2 h), AT GeoSphere INCA (bis 3 h), CH MeteoSchweiz. Bewusst kurz & ehrlich — nur die gemessene Nahbereichs-Vorhersage, keine Modell-Extrapolation darüber hinaus.',    source: radarAttributionsPlain(),
+    desc: 'Gemessenes Radar/Nowcast über den Zeit-Slider, per Land bis zum Nowcast-Horizont: DE RADOLAN-RV (bis 2 h), AT GeoSphere INCA (bis 3 h), CH MeteoSchweiz. Bewusst kurz & ehrlich — nur Radar und seine Kurzfrist-Vorhersage, kein Wettermodell darüber hinaus.',    source: radarAttributionsPlain(),
     legend: <><Bar css={PRECIP} /><Scale from="leicht" to="Starkregen" /></>,
   },
   temp: {
@@ -83,7 +83,7 @@ const LAYER_INFO: Record<LayerKey, Info> = {
   },
   sat: {
     eyebrow: 'Satellit', title: 'Satellit', accent: '--slate-500',
-    desc: 'Meteosat-Satellitenbild — Wolken aus dem All, alle 3 Stunden aktualisiert.',    source: 'DWD OpenData',
+    desc: 'Satellitenbild — Wolken aus dem All, alle 3 Stunden aktualisiert.',    source: 'EUMETSAT Meteosat (Welt: mehrere Satelliten) über DWD',
     legend: <><Bar css={SAT} /><Scale from="klar" to="Wolken" /></>,
   },
   thunder: {
@@ -93,17 +93,17 @@ const LAYER_INFO: Record<LayerKey, Info> = {
   },
   lightning: {
     eyebrow: 'Gewitter', title: 'Blitze', accent: '--amber-500',
-    desc: 'Blitzortung der letzten 60 Minuten aus dem DWD-Sferics-Netz.',    source: 'DWD Sferics',
-    legend: <Row swatch={<i className="li-bolt" />} label="Blitz der letzten 60 Min" />,
+    desc: 'Blitze, die der Wettersatellit MTG gesehen hat, ungefähr die letzten fünf Minuten. Er erkennt das Aufleuchten in den Wolken, nicht den Ort des Einschlags.',    source: 'EUMETSAT MTG Lightning Imager über DWD',
+    legend: <Row swatch={<i className="li-bolt" />} label="Blitz der letzten 5 Min" />,
   },
   lightningfc: {
     eyebrow: 'Gewitter', title: 'Blitzprognose', accent: '--violet-600',
-    desc: 'Prognostiziertes Blitzrisiko aus dem ICON-D2 Lightning Potential Index (lpi_max), über den Slider 0–12 h in die Zukunft. Prognose ≠ Messung — die gemessenen Einschläge der letzten Stunde zeigt „Blitze". Ehrlich: nur naher Horizont, am Modellrand ohne Wert.',    source: 'DWD ICON-D2 · lpi_max · 2,2 km',
+    desc: 'Prognostiziertes Blitzrisiko aus dem ICON-D2 Lightning Potential Index (lpi_max), über den Slider 0–12 h in die Zukunft. Prognose ≠ Messung — die gemessenen Blitze zeigt „Blitze". Ehrlich: nur naher Horizont, am Modellrand ohne Wert.',    source: 'DWD ICON-D2 · lpi_max · 2,2 km',
     legend: <><Bar css={LPI} /><Scale from="gering" to="extrem" /></>,
   },
   snow: {
     eyebrow: 'Niederschlag', title: 'Schnee', accent: '--steel-600',
-    desc: 'Schneemenge als Fläche (cm): „Schneedecke" = aktuelle Höhe (ICON-D2 h_snow), „Neuschnee" = Zuwachs über das Vorhersagefenster (snow_gsp+snow_con → cm). Modus im Layer umschaltbar. Die Menge — NICHT die Schneegrenzen-Linie (das ist „Schneegrenze"). Modell, keine Messung; am Modellrand ohne Wert; Schnee-Wasser-Verhältnis ist eine Näherung.',    source: 'DWD ICON-D2 · h_snow · snow_gsp · 2,2 km',
+    desc: 'Schneemenge als Fläche (cm): „Schneedecke" = aktuelle Höhe (ICON-D2 h_snow), „Neuschnee" = Zuwachs seit dem Start des Modelllaufs (snow_gsp+snow_con → cm). Modus im Layer umschaltbar. Die Menge — NICHT die Schneegrenzen-Linie (das ist „Schneegrenze"). Modell, keine Messung; am Modellrand ohne Wert; Schnee-Wasser-Verhältnis ist eine Näherung.',    source: 'DWD ICON-D2 · h_snow · snow_gsp · 2,2 km',
     legend: <><Bar css={SNOW} /><Scale from="~1 cm" to="viel" /></>,
   },
   rotation: {

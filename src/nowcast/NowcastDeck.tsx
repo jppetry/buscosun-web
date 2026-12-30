@@ -98,7 +98,7 @@ const DECK_LAYERS: Array<{ id: RadarLayerId; label: string; sub: string; color: 
   { id: 'cells', label: 'Zellbahnen', sub: 'DWD KONRAD3D · amtliche Zugbahn (DE)', color: '#C97B47', icon: (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M6 12 A3 3 0 0 1 7 6 A4.4 4.4 0 0 1 15 8 A2.8 2.8 0 0 1 14.4 13 H8 A3 3 0 0 1 6 12 Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/><path d="M10.5 17 H19 M16 14 L20 17 L16 20" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
   ) },
-  { id: 'lightning', label: 'Blitze', sub: 'Live-Blitzortung', color: '#C79A3A', icon: (
+  { id: 'lightning', label: 'Blitze', sub: 'Vom Satelliten', color: '#C79A3A', icon: (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M13 2.5 L5.5 13 H11 L10 21.5 L18.5 10.5 H12 Z" fill="currentColor" fillOpacity=".14" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/></svg>
   ) },
   { id: 'snow', label: 'Schnee', sub: 'ICON-D2 Schneedecke / Neuschnee', color: '#4660BE', icon: (

@@ -16,7 +16,7 @@ export const latOf = (y: number) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) 
 type XY = (lon: number, lat: number) => [number, number];
 type Ctx = CanvasRenderingContext2D;
 
-export const FLASH_AGE: readonly [max: number, color: string, label: string][] = [[10, '#FFF6C8', '0 bis 10'], [30, '#FFC23A', '10 bis 30'], [60, '#D9682C', '30 bis 60']];
+export const FLASH = '#FFD25A';
 export const EX_CELL: readonly [max: number, color: string, label: string][] = [[0.55, '#E3BE3A', 'schwach'], [0.8, '#EE8E34', 'mäßig'], [9, '#E2503A', 'kräftig']];
 
 /** Example flashes and cell tracks. */
@@ -24,10 +24,10 @@ export function drawExampleMarks(c: Ctx, id: WkId, xy: XY, k: number): void {
   const w = exampleWeather();
   c.lineJoin = c.lineCap = 'round';
   if (id === 'light') for (const f of w.flashes) {
-    const q = FLASH_AGE.find((z) => f.age <= z[0])!, [x, y] = xy(f.lon, f.lat), r = (q === FLASH_AGE[0] ? 1.25 : 1) * k;
+    const [x, y] = xy(f.lon, f.lat), r = k;
     c.beginPath(); c.moveTo(x + 2 * r, y - 7 * r); c.lineTo(x - 3.6 * r, y + 1.2 * r); c.lineTo(x - 0.2 * r, y + 1.2 * r);
     c.lineTo(x - 2 * r, y + 7 * r); c.lineTo(x + 4 * r, y - 1.6 * r); c.lineTo(x + 0.5 * r, y - 1.6 * r); c.closePath();
-    c.strokeStyle = 'rgba(20,18,15,.8)'; c.lineWidth = 2.2 * k; c.stroke(); c.fillStyle = q[1]; c.fill();
+    c.strokeStyle = 'rgba(20,18,15,.8)'; c.lineWidth = 2.2 * k; c.stroke(); c.fillStyle = FLASH; c.fill();
   }
   if (id === 'cells') for (const z of w.cells) {
     const fill = EX_CELL.find((q) => z.s <= q[0])![1], p0 = cellAt(z, 0), e = cellAt(z, 1), wide = z.kmh * 0.2, P = (p: [number, number]) => xy(p[0], p[1]);

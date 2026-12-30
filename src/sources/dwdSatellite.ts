@@ -29,12 +29,12 @@ const LAYER_NAMES: Record<SatelliteProduct, string> = {
 
 const TITLES: Record<SatelliteProduct, string> = {
   eu_rgb: 'Meteosat Europa (RGB Tag / IR Nacht)',
-  world_ir: 'Meteosat Welt (IR 10.8 µm)',
+  world_ir: 'Mehrere Wettersatelliten (Weltkomposit IR 10.8 µm)',
 };
 
 const ATTRIBUTION =
   'Satellit: <a href="https://www.dwd.de/EN/ourservices/opendata/opendata.html">DWD OpenData</a> ' +
-  '(EUMETSAT Meteosat) · CC BY 4.0';
+  '(EUMETSAT Meteosat; Welt: mehrere Wettersatelliten) · CC BY 4.0';
 
 /** Build the WMS GetMap URL template that MapLibre expands per tile. */
 export function satelliteTileTemplate(product: SatelliteProduct): string {

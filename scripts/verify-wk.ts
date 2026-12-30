@@ -64,6 +64,16 @@ add('D2 station names in capitals are calmed, others stay', calmName('WIEN/HOHE 
   add('F5 hail chance: out of season it says so instead of an error', winter.quiet === true && !winter.state && /Winterpause/.test(winter.head));
 }
 {
+  add('G1 wind and gusts each have a tile of their own, wind comes right after rain', WK_THEMES[1].key === 'wind' && WK_THEMES[1].maps[0] === 'w10' && !WK_THEMES[1].maps.includes('gust')
+    && WK_THEMES[2].name === 'Böen' && WK_THEMES[2].maps.join() === 'gust' && WK_MAPS.gust.layer === 'gust' && WK_MAPS.w10.layer === 'wind');
+  add('G2 every map names its source and says what it shows', WK_IDS.every((id) => WK_MAPS[id].source.length > 9 && WK_MAPS[id].about.length > 40));
+  add('G3 own indices carry no percent sign, probabilities do', WK_SCALES.gew.short === ' von 100' && WK_SCALES.rot.short === ' von 100' && WK_SCALES.pop.short === ' %' && WK_SCALES[WK_MAPS.poh.exScale!].short === ' %');
+  const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const told = ['src/map/wk/wkMaps.ts', 'src/map/wk/wkSay.ts', 'src/map/wk/WkShell.tsx', 'src/map/layerCatalog.ts', 'src/components/LayerInfoPanel.tsx', 'src/router/urlState.ts', 'src/seo/layerSeoTexts.ts',
+    'scripts/seo/audiences.mjs', 'scripts/seo/explainers.mjs', 'scripts/seo/tools.mjs'].filter((f) => /Sferics|Linet|Blitz(ortungs)?netz|Blitz[^.]{0,60}(letzten Stunde|60 Min)|Einschläge der letzten|Österreich folgt/.test(read(f)));
+  add('G4 lightning is told as what it is (satellite, minutes) everywhere, Austria has its warnings', told.length === 0, told.join(', '));
+  const flash = say({ id: 'snowf', minutes: 0, field: () => 12, places: [{ name: 'Oberstdorf', lat: 47.4, lon: 10.3, cc: 'DE', pop: 9900 }] as never, height: null, until: '', since: '04:00', example: false });
+  add('G5 fresh snow names the start of the count', /ab 04:00 Uhr/.test(flash.more), flash.more);
   const src = ['wkSay.ts', 'wkMaps.ts', 'WkShell.tsx', 'WkPlaceCard.tsx'].map((f) => readFileSync(new URL(`../src/map/wk/${f}`, import.meta.url), 'utf8')).join('\n');
   const text = [...src.matchAll(/'([^'\n]{3,})'|`([^`\n]{3,})`/g)].map((m) => m[1] ?? m[2]).join('\n');
   add('E1 wording: never „sicher"/„unsicher", no emoji', !/\b(un)?sicher\b/i.test(text) && !/\p{Extended_Pictographic}/u.test(text));

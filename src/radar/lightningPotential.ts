@@ -9,7 +9,7 @@
  *
  * ABGRENZUNG (§0): `lpi_max` ist eine **Prognose** (0–12 h). Der bestehende
  * „Blitze"-Layer (`dwdLightning.ts`, `Accumulated_Flash_Area`) zeigt GEMESSENE
- * Einschläge der letzten 60 Min — anderes Ding, anderer Layer, andere Palette.
+ * Blitze (Satellit, letzte ~5 Min) — anderes Ding, anderer Layer, andere Palette.
  *
  * Rampen-Reuse: `ramp` kommt aus `convectiveIndex.ts` (piecewise-linear, geklemmt).
  */

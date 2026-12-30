@@ -48,7 +48,7 @@ import {
   satelliteSourceMeta,
   type SatelliteProduct,
 } from './sources/dwdSatellite';
-import { lightningTileTemplate, LIGHTNING_ATTRIBUTION, LIGHTNING_LAYER_LOCAL } from './sources/dwdLightning';
+import { lightningTileTemplate, LIGHTNING_ATTRIBUTION, LIGHTNING_MODEL, LIGHTNING_LAYER_LOCAL } from './sources/dwdLightning';
 import { fetchWmsLatestTime } from './sources/wmsTime';
 // RADOLAN-RV 0–2 h Niederschlags-Nowcast (DWD OpenData, binär dekodiert zu
 // mm/h) — speist den dedizierten "Nowcast"-Button über den Forecast-Slider.
@@ -71,7 +71,7 @@ import { fetchIconD2Gust, type IconD2Gust } from './sources/iconD2GustSource';
 // Index — flächige Vorwarnung 0–12 h vor dem ersten Radarecho. Lazy beim Aktivieren.
 import { fetchIconD2Thunder, type IconD2Thunder } from './sources/iconD2Thunder';
 // Blitz-Vorhersage (Feature F2): ICON-D2 lpi_max als flächiges Blitz-RISIKO
-// (Prognose 0–12 h) — NICHT die gemessenen Blitze der letzten Stunde. Lazy.
+// (Prognose 0–12 h) — NICHT die gemessenen Blitze (Satellit, letzte ~5 min). Lazy.
 import { fetchIconD2Lpi, type IconD2Lpi } from './sources/iconD2Lpi';
 import { fetchIconD2Snow, type IconD2Snow, type SnowMode } from './sources/iconD2Snow';
 import { snowRamp } from './radar/precipPhase';
@@ -510,8 +510,8 @@ const LIGHTNINGFC_LAYER_ID = 'lightning-forecast';
  *  Fünfstufig nach `lpiLevelOf`: transparent unter ~1 J/kg (ruhige Zellen nicht
  *  einfärben — via `visRange`), dann Gelb (gering) → Amber (erhöht) → Rot-Orange
  *  (hoch) → Magenta (sehr hoch) → Elektrik-Violett (extrem). BEWUSST violett-
- *  forciert und damit klar getrennt (a) vom gemessenen „Blitze"-Layer (Sferics-
- *  Bolt, amber) und (b) — bei Überlappung — von der Gewitter-Rampe (endet
+ *  forciert und damit klar getrennt (a) vom gemessenen „Blitze"-Layer (Satellit,
+ *  amber) und (b) — bei Überlappung — von der Gewitter-Rampe (endet
  *  magenta 150,30,110), damit Beobachtung vs. Prognose vs. Fusion optisch
  *  unterscheidbar bleiben. Stützpunkte = J/kg-Bänder 1/3/8/15/30 auf der
  *  0..1-Achse (÷30). */
@@ -2884,7 +2884,7 @@ export default function MapView({
     };
     installRotationRef.current = installRotation;
 
-    // DWD lightning network — accumulated flashes last hour, refreshes ~10 min.
+    // Lightning seen by the MTG satellite (EUMETSAT, served by DWD) — about the last five minutes.
     const installLightningLayer = () => {
       const apply = () => {
         if (map.getLayer(LIGHTNING_LAYER_ID)) map.removeLayer(LIGHTNING_LAYER_ID);
@@ -2914,10 +2914,10 @@ export default function MapView({
           beforeId,
         );
         // keine Referenzzeit: wie beim Satelliten kommt sie erst mit WMS-TIME (s. u.).
-        updateStatus('lightning', { ok: { model: 'DWD Sferics 60 min', fetchedAt: Date.now() } });
+        updateStatus('lightning', { ok: { model: LIGHTNING_MODEL, fetchedAt: Date.now() } });
         // P2-2: echtes Capture-Datum aus WMS-TIME nachladen → „Stand HH:MM".
         void fetchWmsLatestTime(LIGHTNING_LAYER_LOCAL).then((t) => {
-          if (t) updateStatus('lightning', { ok: { model: 'DWD Sferics 60 min', fetchedAt: Date.now(), ref: measuredRef(t.getTime()) } });
+          if (t) updateStatus('lightning', { ok: { model: LIGHTNING_MODEL, fetchedAt: Date.now(), ref: measuredRef(t.getTime()) } });
         });
       };
       if (mapLoadedRef.current || map.isStyleLoaded()) apply();
@@ -3013,10 +3013,10 @@ export default function MapView({
     const t3 = window.setInterval(() => {
       if (satLoadedRef.current) installSatelliteLayer(satProductRef.current);
     }, 30 * 60 * 1000);
-    // Lightning network refreshes every ~10 min on DWD's side.
+    // One picture covers about five minutes: asked for as often, otherwise flashes in between would never show.
     const t4 = window.setInterval(() => {
       if (lightningLoadedRef.current) installLightningLayer();
-    }, 10 * 60 * 1000);
+    }, 5 * 60 * 1000);
     // Stations refresh every 10 min (DWD obs cadence is 10 min; TAWES same).
     const t7 = window.setInterval(() => {
       if (stationsLoadedRef.current) void installStationsLayer();
@@ -5833,7 +5833,7 @@ export default function MapView({
 
   const wkInfo = () => (
     <>
-      {wkMain ? layerCardBody(wkMain) : <p>Wähle links eine Karte, dann steht hier, was sie zeigt und woher die Daten kommen.</p>}
+      {wkMain ? layerCardBody(wkMain, !!wkId) : <p>Wähle links eine Karte, dann steht hier, was sie zeigt und woher die Daten kommen.</p>}
       {wkMain && statuses[wkMain]?.ok && <p className="wk-info-st">{statuses[wkMain].ok!.model}, {statusStamp(statuses[wkMain].ok!).text}</p>}
       {manifestNote && <p className="wk-info-st" title={manifestNote.title}>{manifestNote.text}</p>}
     </>
@@ -5965,7 +5965,7 @@ export default function MapView({
           <>
             {snowMode === 'depth'
               ? <>Aktuelle <b>Schneehöhe</b> (ICON-D2 <b>h_snow</b>, 2,2 km) als Fläche in cm — Modell-Schneedecke, keine Messung.</>
-              : <><b>Neuschnee</b>-Zuwachs (ICON-D2 <b>snow_gsp+snow_con</b> → cm) über das Vorhersagefenster; Summe wächst mit dem Horizont.</>}
+              : <><b>Neuschnee</b>-Zuwachs (ICON-D2 <b>snow_gsp+snow_con</b> → cm) seit dem Start des Modelllaufs bis zur gewählten Uhrzeit.</>}
             {' '}Die <b>Menge</b> als Fläche — NICHT die Schneegrenzen-Linie („Schneegrenze"). Ehrliche Grenzen:
             am Modellrand ohne Wert (transparent); Schnee-Wasser-Verhältnis ist eine <b>Näherung</b>
             (rho_snow bevorzugt); nur naher NWP-Horizont.
@@ -5977,7 +5977,7 @@ export default function MapView({
             Prognostiziertes Blitzrisiko aus dem ICON-D2 <b>Lightning Potential Index</b> (lpi_max,
             2,2 km), über den Slider 0–12 h in die <b>Zukunft</b>. Ehrliche Grenzen: nur naher
             NWP-Horizont (~0–12 h), am Modellrand ohne Wert (transparent), und <b>Prognose ≠ Messung</b> —
-            die gemessenen Einschläge der letzten Stunde zeigt der Layer „Blitze".
+            die gemessenen Blitze zeigt der Layer „Blitze".
           </>
         );
       case 'thunder':
@@ -5995,7 +5995,7 @@ export default function MapView({
             Geglättete Modell-<b>VERDACHTS</b>flächen für rotierende Aufwinde/Superzellen aus
             ICON-D2 <b>uh_max</b> + <b>uh_max_low</b> (Updraft-Helicity) und <b>sdi_2</b> (Supercell-Index),
             0–12 h. <b>Kein amtliches Warnprodukt, kein Warnersatz</b> — maßgeblich sind die
-            <b> DWD-Warnungen</b> (Layer „Blitze"/amtliche Unwetterwarnung). <b>Verdacht ≠ Ereignis</b>,
+            <b> DWD-Warnungen</b> (Layer „Warnungen"). <b>Verdacht ≠ Ereignis</b>,
             <b> hohe Fehlalarmrate</b>; die Felder sind rauschig und werden bewusst geglättet. Nur naher
             NWP-Horizont, am Modellrand ohne Wert (transparent). Nischensignal für Storm-Enthusiasten.
           </>
@@ -6351,12 +6351,12 @@ export default function MapView({
     return next;
   });
   /** Karteninhalt eines Layers (Legende + Beschreibung + „Im Detail"): Readout-Spalte auf Desktop, mobil unter der Layer-Zeile. */
-  const layerCardBody = (k: LayerKey) => {
+  const layerCardBody = (k: LayerKey, own = false) => {   // `own`: the weather map brings title, meaning and source itself (`wkMaps.ts`)
     const ext = layerExtNote(k);
     const extOpen = expandedLayerExt.has(k);
     return (
       <>
-        <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} desc={layerDesc(k)} />
+        {own ? layerNote(k) && <p>{layerNote(k)}</p> : <LayerInfoPanel layer={k} suffix={layerTitleSuffix(k)} note={layerNote(k)} desc={layerDesc(k)} />}
         {ext && (
           <div className="mdk-ro-lext">
             <button
@@ -6918,7 +6918,7 @@ const DECK_GROUPS: {
   {
     title: 'Punkte & Vertrauen', accent: 'violet',
     layers: [
-      { key: 'lightning', sub: 'letzte 60 min', accent: 'amber' },
+      { key: 'lightning', sub: 'letzte 5 min', accent: 'amber' },
       // Blitz-Vorhersage (Feature F2): ICON-D2 lpi_max, Blitz-RISIKO 0–12 h in die
       // Zukunft — direkt neben „Blitze" (Messung), bewusst getrennt beschriftet.
       { key: 'lightningfc', sub: 'Prognose · 0–12 h', accent: 'violet' },

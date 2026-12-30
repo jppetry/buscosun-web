@@ -417,7 +417,7 @@ const EXPLAINERS_BASE = [
           '2,2 km Gitterweite bis <strong>12 Stunden voraus</strong> für DE, AT und CH — und sagt ausdrücklich: ' +
           '<strong>Potenzial ist nicht Auslösung.</strong> Hohes CAPE allein ist noch kein Gewitter.</p>' +
           '<p>Daneben stehen die Messung und die Zugbahn. <a href="/wetterkarte/blitze">Blitze</a> zeigt die ' +
-          'gemessenen Einschläge der letzten 60 Minuten aus dem DWD-Blitzortungsnetz, ' +
+          'Blitze der letzten rund fünf Minuten, gesehen vom Wettersatelliten MTG, ' +
           '<a href="/wetterkarte/blitzprognose">Blitzprognose</a> das Potenzial bis 12 Stunden voraus. ' +
           '<a href="/wetterkarte/zellbahnen">Zellbahnen</a> übernimmt für Deutschland das amtliche Objektprodukt ' +
           'KONRAD3D: gemessener Zellumriss, prognostizierte Spur bis +60 Minuten im Fünf-Minuten-Takt, dazu die ' +

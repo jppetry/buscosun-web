@@ -54,7 +54,7 @@ const DACH = 'Deutschland, Österreich und die Schweiz';
 export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
   wind: {
     h1: `Windkarte für ${DACH}`,
-    lead: `Die Windkarte von buscosun zeigt Richtung und Geschwindigkeit des Windes in 10 Metern Höhe als animierte Partikel über einer Geschwindigkeits-Heatmap — für ${DACH} aus dem DWD-Modell ICON-D2 mit 2,2 Kilometern Auflösung, stündlich bis zwölf Stunden voraus. Die Partikel bewegen sich exakt proportional zur Modellgeschwindigkeit; wer Höhenwind braucht, schaltet im Wind-Panel auf die Druckflächen 850, 700 oder 500 hPa aus ICON-EU um.`,
+    lead: `Die Windkarte von buscosun zeigt Richtung und Geschwindigkeit des Windes in 10 Metern Höhe als animierte Partikel über einer Geschwindigkeits-Heatmap — für ${DACH} aus dem DWD-Modell ICON-D2 mit 2,2 Kilometern Auflösung, stündlich bis zwölf Stunden voraus. Die Partikel bewegen sich exakt proportional zur Modellgeschwindigkeit; wer Höhenwind braucht, schaltet im Wind-Panel auf die Druckflächen 850, 700 oder 500 hPa aus demselben Modell um.`,
     body: [
       'Der Layer ist für alle gebaut, die Wind planen müssen: Segler und Surfer auf den Alpenseen, Drohnen- und Gleitschirmpiloten, Radfahrer mit Gegenwind, Zeltaufbau auf einem Festival. Die Heatmap zeigt die Fläche, die Partikel die Strömung; die Dichte der Partikel lässt sich regeln, und „Aus" behält nur die Heatmap. Der Zeit-Schieber läuft in Zehntelstunden, die angezeigte Stunde ist die Gültigkeitszeit des Modelllaufs, nicht die Uhrzeit des Abrufs.',
       'Grenzen, die die Karte selbst benennt: Ein 2,2-km-Modell kennt keine Böen zwischen Häusern und keine Düsen in engen Tälern; die Böenkarte zeigt Spitzen, die Windkarte den Mittelwind. Außerhalb von DE, AT und CH wird die Fläche abgedunkelt, weil das Modell dort zwar rechnet, buscosun aber nur den DACH-Raum verantwortet. Der Datenstand steht in der Statuspille — bei mehr als 45 Minuten Verzug heißt es „Stand HH:MM" statt „jetzt".',
@@ -73,7 +73,7 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     lead: `Die Böenkarte zeigt die erwartete Spitzenböe in 10 Metern Höhe als Fläche über ${DACH} — aus dem DWD-Modell ICON-D2 (Feld vmax_10m, 2,2 km) für jede Stunde bis 24 Stunden voraus. Sie ist der Layer für alles, was bei Böen gefährlich wird: Kranarbeit, Gerüst, Drohnenflug, Zeltaufbau, Segeln. Die Farbrampe orientiert sich an Beaufort; ab Sturmböen kippt sie ins Rote.`,
     body: [
       'Böen sind nicht der Mittelwind: Das Modell rechnet aus Turbulenz und Schichtung die wahrscheinliche Spitze je Stunde. Für einen Arbeitstag lässt sich damit ablesen, ab wann die Böe in 10 Metern Höhe einen Grenzwert erreicht; auf eine Arbeitshöhe rechnet die Karte sie nicht hoch. Den Wind über dem Gelände in der Höhe zeigt der Vertikalschnitt der Atmosphäre-Ansicht. Die Karte selbst bleibt die Übersicht: Wo baut sich die Böenfront auf, wann erreicht sie den eigenen Ort.',
-      'Ehrliche Grenze: 2,2 km Gitterweite glätten Kuppen und Talausgänge, in denen reale Böen deutlich höher liegen können. Die Karte ist kein amtliches Warnprodukt — für Sturmwarnungen gilt der Layer „Amtliche Warnungen" mit dem wörtlichen DWD- bzw. MeteoSchweiz-Text. Für Österreich fehlt dort weiterhin die amtliche Quelle; die Böenkarte deckt AT trotzdem ab, weil ICON-D2 über die Grenze reicht.',
+      'Ehrliche Grenze: 2,2 km Gitterweite glätten Kuppen und Talausgänge, in denen reale Böen deutlich höher liegen können. Die Karte ist kein amtliches Warnprodukt — für Sturmwarnungen gilt der Layer „Amtliche Warnungen" mit dem wörtlichen Text von DWD, GeoSphere Austria und MeteoSchweiz. Die Böenkarte selbst deckt Österreich und die Schweiz mit ab, weil ICON-D2 über die Grenze reicht.',
     ],
     facts: [
       { label: 'Quelle', text: 'DWD ICON-D2, vmax_10m (Spitzenböe je Stunde)' },
@@ -133,14 +133,14 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     explainer: 'nebel-hochnebel-nebelobergrenze',
   },
   sat: {
-    h1: 'Satellitenbild Europa und Welt — Meteosat über der Wetterkarte',
-    lead: `Der Satellitenlayer legt das Meteosat-Bild über die Wetterkarte: als Europa-Ausschnitt in Echtfarbe am Tag und Infrarot in der Nacht (1 km) oder als Welt-Mosaik im Infrarotkanal 10,8 µm (3 km). Die Bilder kommen über den DWD-OpenData-Kartendienst und werden alle drei Stunden erneuert. Sie zeigen die gemessene Wolkenverteilung über Europa — die Referenz, an der sich jede Wolkenprognose der Modelle messen lassen muss.`,
+    h1: 'Satellitenbild Europa und Welt über der Wetterkarte',
+    lead: `Der Satellitenlayer legt das Bild der Wettersatelliten über die Wetterkarte: als Europa-Ausschnitt von Meteosat in Echtfarbe am Tag und Infrarot in der Nacht (1 km) oder als Welt-Mosaik aus mehreren Satelliten im Infrarotkanal 10,8 µm (3 km). Die Bilder kommen über den DWD-OpenData-Kartendienst und werden alle drei Stunden erneuert. Sie zeigen die gemessene Wolkenverteilung über Europa — die Referenz, an der sich jede Wolkenprognose der Modelle messen lassen muss.`,
     body: [
       'Ein Satellitenbild beantwortet „Wo sind gerade Wolken?" ehrlicher als jedes Modell. In Kombination mit dem Bewölkungslayer lässt sich sehen, ob das Modell die Front richtig legt; in Kombination mit dem Regenradar, ob die Zellen unter dem Wolkenschirm wirklich Niederschlag bringen. Der Umschalter „EU / Welt" wechselt zwischen dem hochaufgelösten Ausschnitt und dem globalen Infrarot-Mosaik.',
-      'Grenzen: Drei Stunden Takt sind für Gewitterlagen zu grob — die Zellbahnen (KONRAD3D) und das Regenradar laufen im Fünf-Minuten-Takt und sind dort die richtige Wahl. Das Infrarotbild zeigt Wolkenoberflächen-Temperaturen: Hohe, kalte Wolken erscheinen hell, tiefe warme Wolken und Nebel bleiben unauffällig. Datenherkunft ist EUMETSAT, die Bereitstellung erfolgt durch den DWD.',
+      'Grenzen: Drei Stunden Takt sind für Gewitterlagen zu grob — die Zellbahnen (KONRAD3D) und das Regenradar laufen im Fünf-Minuten-Takt und sind dort die richtige Wahl. Das Infrarotbild zeigt Wolkenoberflächen-Temperaturen: Hohe, kalte Wolken erscheinen hell, tiefe warme Wolken und Nebel bleiben unauffällig. Das Europabild stammt von EUMETSAT, das Weltbild setzt der DWD aus mehreren Wettersatelliten zusammen; beide stellt der DWD bereit.',
     ],
     facts: [
-      { label: 'Quelle', text: 'EUMETSAT Meteosat über DWD OpenData WMS' },
+      { label: 'Quelle', text: 'EUMETSAT Meteosat (Europa), mehrere Wettersatelliten (Welt), beide über DWD OpenData WMS' },
       { label: 'Auflösung · Takt', text: 'EU RGB/IR 1 km, Welt IR 3 km · alle 3 h' },
       { label: 'Horizont', text: 'nur Messung (kein Vorhersagebild)' },
       { label: 'Abdeckung', text: 'Europa bzw. Welt' },
@@ -149,18 +149,18 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     explainer: null,
   },
   lightning: {
-    h1: 'Blitzkarte — Einschläge der letzten 60 Minuten',
-    lead: `Die Blitzkarte zeigt die gemessenen Blitzeinschläge der letzten Stunde aus dem Blitzortungsnetz des DWD (Linet/Sferics) als Fläche über der Wetterkarte, erneuert etwa alle zehn Minuten. Sie ist die Messung zum Gewitter: Wo es in der letzten Stunde geblitzt hat, ist die Zelle aktiv. Zusammen mit den Zellbahnen (Zugrichtung) und der Blitzprognose (was das Modell erwartet) ergibt sich das vollständige Gewitterbild.`,
+    h1: 'Blitzkarte — wo es gerade blitzt',
+    lead: `Die Blitzkarte zeigt die Blitze der letzten rund fünf Minuten, gesehen vom Lightning Imager des Wettersatelliten MTG (EUMETSAT) und bereitgestellt vom DWD, als Fläche über der Wetterkarte. Sie ist die Messung zum Gewitter: Wo es gerade aufleuchtet, ist die Zelle aktiv, und das gilt in Deutschland, Österreich und der Schweiz gleichermaßen. Zusammen mit den Zellbahnen (Zugrichtung) und der Blitzprognose (was das Modell erwartet) ergibt sich das vollständige Gewitterbild.`,
     body: [
-      'Für Klettersteig, Segeln, Baustelle und Veranstaltung ist die Frage „blitzt es schon?" die wichtigste. Der Layer beantwortet sie mit Messdaten, nicht mit Modellwerten. Die Farbdichte entspricht der Blitzhäufigkeit je Fläche; ein Klick auf die Karte öffnet keinen Blitz-Steckbrief, die Fläche ist ein Aggregat.',
-      'Grenzen: Die Quelle ist ein Kartendienst des DWD mit Schwerpunkt Deutschland; Österreich und die Schweiz sind am Rand abgedeckt, aber nicht mit derselben Dichte. Ein Blitz vor 55 Minuten und einer vor 5 Minuten sehen gleich aus — für die Bewegung der Zelle sind die Zellbahnen zuständig. Die Karte ist kein amtliches Warnprodukt; Gewitterwarnungen stehen im Layer „Amtliche Warnungen".',
+      'Für Klettersteig, Segeln, Baustelle und Veranstaltung ist die Frage „blitzt es schon?" die wichtigste. Der Layer beantwortet sie mit Messdaten, nicht mit Modellwerten. Je kräftiger die Farbe, desto häufiger hat es an dieser Stelle geblitzt; ein Klick auf die Karte öffnet keinen Blitz-Steckbrief, die Fläche ist eine Summe über wenige Minuten.',
+      'Grenzen: Der Satellit erkennt das Aufleuchten in den Wolken aus rund 36 000 Kilometern Höhe. Er unterscheidet nicht, ob ein Blitz den Boden trifft, und nennt keinen genauen Einschlagort. Dafür sieht er Deutschland, Österreich und die Schweiz gleich gut. Ältere Blitze verschwinden nach wenigen Minuten — für die Bewegung der Zelle sind die Zellbahnen zuständig. Die Karte ist kein amtliches Warnprodukt; Gewitterwarnungen stehen im Layer „Amtliche Warnungen".',
     ],
     facts: [
-      { label: 'Quelle', text: 'DWD OpenData WMS „Accumulated Flash Area" (Linet/Sferics)' },
-      { label: 'Auflösung · Takt', text: 'Flächenaggregat · ~10 min' },
-      { label: 'Horizont', text: 'letzte 60 Minuten (Messung)' },
-      { label: 'Abdeckung', text: 'DE vollständig, AT/CH am Rand' },
-      { label: 'Grenze', text: 'kein Zeitverlauf innerhalb der Stunde; kein Warnprodukt' },
+      { label: 'Quelle', text: 'EUMETSAT MTG Lightning Imager über DWD OpenData WMS „Accumulated Flash Area"' },
+      { label: 'Auflösung · Takt', text: 'Fläche statt Einzelblitz · minütlich neue Bilder, Karte lädt alle 5 min' },
+      { label: 'Horizont', text: 'letzte rund 5 Minuten (Messung)' },
+      { label: 'Abdeckung', text: 'DE, AT und CH vollständig' },
+      { label: 'Grenze', text: 'kein Einschlagort, kein Zeitverlauf; kein Warnprodukt' },
     ],
     explainer: 'gewitter-unwetter',
   },
@@ -169,7 +169,7 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     lead: `Die Blitzprognose zeigt, wo das DWD-Modell ICON-D2 in den nächsten zwölf Stunden Blitze für möglich hält: den Lightning Potential Index (lpi_max) als Fläche über ${DACH}, stündlich über den Zeit-Schieber. Der Index misst, wie viel Energie ein Gewitteraufwind in Graupel und Eis umsetzen kann — die physikalische Voraussetzung für Blitze. Die Palette ist bewusst violett, damit sie sich von den gemessenen Blitzen (bernstein) und dem Gewitterpotenzial (magenta) unterscheidet.`,
     body: [
       'Der Layer ist die Vorwarnung vor dem ersten Radarecho: Wer am Nachmittag einen Klettersteig, eine Regatta oder einen Kranhub plant, sieht am Vormittag, ob und wann Blitze im Bereich des Möglichen liegen. Die Bänder 1/3/8/15/30 J/kg sind an der Skala des Modells orientiert; unter dem ersten Band bleibt die Fläche transparent.',
-      'Grenzen: Prognose ist nicht Messung — die gemessenen Einschläge der letzten Stunde zeigt der Layer „Blitze". Der Index sagt, dass ein Gewitter blitzen könnte, nicht, dass es entsteht; deshalb bündelt der Layer „Gewitterpotenzial" LPI mit CAPE und CIN. Am Modellrand ohne Wert, nur im nahen Vorhersagehorizont, kein amtliches Warnprodukt.',
+      'Grenzen: Prognose ist nicht Messung — die gemessenen Blitze zeigt der Layer „Blitze". Der Index sagt, dass ein Gewitter blitzen könnte, nicht, dass es entsteht; deshalb bündelt der Layer „Gewitterpotenzial" LPI mit CAPE und CIN. Am Modellrand ohne Wert, nur im nahen Vorhersagehorizont, kein amtliches Warnprodukt.',
     ],
     facts: [
       { label: 'Quelle', text: 'DWD ICON-D2, lpi_max' },
@@ -278,15 +278,15 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
   },
   snow: {
     h1: `Schneekarte für ${DACH} — Schneedecke und Neuschnee`,
-    lead: `Die Schneekarte zeigt die Schneemenge als Fläche in Zentimetern über ${DACH}, in zwei umschaltbaren Modi: die aktuelle Schneedecke (ICON-D2 h_snow) und den Neuschnee-Zuwachs über das Vorhersagefenster (aus dem Schneewasseräquivalent snow_gsp + snow_con in Zentimeter umgerechnet). Das ist die Schneemenge als Fläche für Ski, Skitour, Pässe und Winterdienst — die Linie zwischen Regen und Schnee ist der eigene Layer „Schneefallgrenze".`,
+    lead: `Die Schneekarte zeigt die Schneemenge als Fläche in Zentimetern über ${DACH}, in zwei umschaltbaren Modi: die aktuelle Schneedecke (ICON-D2 h_snow) und den Neuschnee seit dem Start des Modelllaufs (aus dem Schneewasseräquivalent snow_gsp + snow_con in Zentimeter umgerechnet). Das ist die Schneemenge als Fläche für Ski, Skitour, Pässe und Winterdienst — die Linie zwischen Regen und Schnee ist der eigene Layer „Schneefallgrenze".`,
     body: [
-      'Für Skifahrer, Skitourengeher, Winterdienst und Pässe ist die Karte die schnelle Antwort auf „wie viel liegt, wie viel kommt": Der Decke-Modus zeigt das Ist des Modells, der Neuschnee-Modus summiert, was bis zur eingestellten Stunde dazukommt. Beide Modi nutzen dieselbe Palette, die Sättigung liegt bei 150 cm (Decke) bzw. 50 cm (Neuschnee).',
+      'Für Skifahrer, Skitourengeher, Winterdienst und Pässe ist die Karte die schnelle Antwort auf „wie viel liegt, wie viel kommt": Der Decke-Modus zeigt das Ist des Modells, der Neuschnee-Modus summiert, was seit dem Start des Modelllaufs bis zur eingestellten Stunde fällt. Beide Modi nutzen dieselbe Palette, die Sättigung liegt bei 150 cm (Decke) bzw. 50 cm (Neuschnee).',
       'Grenzen: Modellwerte, keine Messung — das Modell kennt weder Pistenpräparierung noch Windverfrachtung. Die Umrechnung von Schneewasser in Zentimeter ist eine Näherung (Schneedichte bevorzugt aus dem Modell, sonst Standardwert). Für Lawinen gibt es keinen Layer: buscosun modelliert keine Lawinengefahr und verlinkt oberhalb von 1 000 Metern die amtlichen Lageberichte.',
     ],
     facts: [
       { label: 'Quelle', text: 'DWD ICON-D2: h_snow (Decke), snow_gsp + snow_con (Neuschnee), rho_snow' },
       { label: 'Auflösung · Takt', text: '2,2 km · stündlich' },
-      { label: 'Horizont', text: 'Decke jetzt; Neuschnee akkumuliert bis zur gewählten Stunde' },
+      { label: 'Horizont', text: 'Decke jetzt; Neuschnee vom Start des Modelllaufs bis zur gewählten Stunde' },
       { label: 'Abdeckung', text: 'DE, AT, CH' },
       { label: 'Grenze', text: 'Modell, keine Messung; Schnee-Wasser-Verhältnis genähert; keine Lawinenaussage' },
     ],
@@ -341,7 +341,7 @@ export const LAYER_SEO: Readonly<Record<LayerKey, SeoText>> = {
     explainer: 'hagel-meshs-poh',
   },
   warnings: {
-    h1: 'Amtliche Unwetterwarnungen für Deutschland und die Schweiz',
+    h1: 'Amtliche Unwetterwarnungen für Deutschland, Österreich und die Schweiz',
     lead: 'Der Warnlayer zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes (landkreisgenau, CAP), von GeoSphere Austria (Gemeinden) und von MeteoSchweiz (Warnregionen, über MeteoAlarm) als Flächen auf der Karte, alle fünf Minuten aktualisiert. Ein Klick öffnet alle Warnungen des Ortes — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, höchste Stufe zuerst. Es ist der einzige Layer, der ein amtliches Warnprodukt ist; alle anderen verweisen darauf.',
     body: [
       'Die Karte übernimmt die Warntexte als Zitat, fasst nichts zusammen und formuliert nichts um. Die Flächenfarbe ist in Deutschland die amtliche Warnfarbe aus der Meldung; Österreich und die Schweiz führen keine Farbe, dort wird sie aus der amtlichen Warn- bzw. Gefahrenstufe abgeleitet und in der Legende so gekennzeichnet. Die Stufenskalen bleiben getrennt, weil DWD-Stufe 1 und Schweizer Stufe 1 Verschiedenes bedeuten. Der Zeit-Schieber wählt, was zur eingestellten Stunde gilt.',

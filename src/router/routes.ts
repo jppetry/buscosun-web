@@ -135,10 +135,10 @@ export const ROUTES: readonly RouteDef[] = [
   {
     id: 'warnungen', path: '/warnungen', aliases: ['/unwetterwarnungen', '/warnung'], featureId: 'map2d', subs: null, place: true,
     meta: {
-      title: 'Amtliche Unwetterwarnungen DE · CH',
-      description: 'Amtliche Wetterwarnungen von DWD und MeteoSchweiz wortwörtlich auf der Karte — landkreisgenau, alle 5 Minuten, mit Zeit-Schieber. Österreich folgt.',
-      h1: 'Amtliche Unwetterwarnungen für Deutschland und die Schweiz',
-      lead: 'buscosun zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes und von MeteoSchweiz als Flächen auf der Karte — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, alle fünf Minuten aktualisiert, mit dem Zeit-Schieber für die kommenden Stunden. Für Österreich warnt GeoSphere Austria; dieser Layer fehlt noch und wird als Lücke ausgewiesen.',
+      title: 'Amtliche Unwetterwarnungen DE · AT · CH',
+      description: 'Amtliche Wetterwarnungen von DWD, GeoSphere Austria und MeteoSchweiz wortwörtlich auf der Karte — alle 5 Minuten neu, mit Zeit-Schieber.',
+      h1: 'Amtliche Unwetterwarnungen für Deutschland, Österreich und die Schweiz',
+      lead: 'buscosun zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes, von GeoSphere Austria und von MeteoSchweiz als Flächen auf der Karte — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, alle fünf Minuten aktualisiert, mit dem Zeit-Schieber für die kommenden Stunden. Fällt eine Quelle aus, nennt die Karte das fehlende Land.',
     },
   },
   {

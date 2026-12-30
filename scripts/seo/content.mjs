@@ -100,7 +100,7 @@ function isAlpine(place) {
 
 /** Datenquellen je Land (ehrlich, deckungsgleich mit der App). */
 function sourcesFor(country) {
-  if (country === 'DE') return 'DWD (ICON-D2/MOSMIX, RADOLAN-RV, Sferics, UV, Pollen, amtliche Warnungen)';
+  if (country === 'DE') return 'DWD (ICON-D2/MOSMIX, RADOLAN-RV, Satelliten-Blitze, UV, Pollen, amtliche Warnungen)';
   if (country === 'AT') return 'GeoSphere Austria (C-LAEF, INCA, TAWES) + ICON-D2 im Grenzbereich';
   return 'MeteoSwiss (SMN, rzc-Radar) + GeoSphere C-LAEF + ICON-D2 im Grenzbereich';
 }

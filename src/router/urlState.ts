@@ -91,8 +91,8 @@ export const LAYER_SLUG_DESCRIPTION: Record<LayerKey, string> = {
   nowcast: 'Gemessenes Landesradar als DACH-Komposit: RADOLAN-RV (DE, bis 2 h), INCA (AT, bis 3 h), MeteoSchweiz — bewusst ohne Modellverlängerung.',
   temp: '2-m-Temperatur aus DWD ICON-D2, je Pixel auf das echte Gelände höhenkorrigiert — stündlich bis 24 h voraus für DE, AT und CH.',
   clouds: 'Bewölkung in drei Stockwerken (tief, mittel, hoch) aus DWD ICON-D2 — für Foto-Licht, Astro-Nächte und die Frage, ob die Sonne durchkommt.',
-  sat: 'Meteosat-Satellitenbild über der Wetterkarte: Europa in Echtfarbe/Infrarot (1 km) oder Welt-Infrarot (3 km), alle 3 Stunden via DWD OpenData.',
-  lightning: 'Gemessene Blitzeinschläge der letzten 60 Minuten aus dem DWD-Blitzortungsnetz — die Messung zum Gewitter, etwa alle 10 Minuten erneuert.',
+  sat: 'Meteosat-Satellitenbild über der Wetterkarte: Europa in Echtfarbe/Infrarot (1 km) oder Welt-Infrarot mehrerer Satelliten (3 km), alle 3 h via DWD.',
+  lightning: 'Blitze der letzten rund fünf Minuten, gesehen vom Wettersatelliten MTG (EUMETSAT, über DWD) — die Messung zum Gewitter.',
   lightningfc: 'Blitzpotenzial bis 12 h voraus: der Lightning Potential Index (lpi_max) aus DWD ICON-D2 als Fläche über DACH — Prognose, nicht Messung.',
   stations: 'Rund 1 000 amtliche Messstationen in DE, AT und CH mit Live-Werten: DWD, GeoSphere TAWES und MeteoSchweiz SMN — per Klick abrufbar.',
   confidence: 'Wo die Wettervorhersage unsicher ist, als Schraffur: Ensemble-Spread beim Regen (DE) oder Klimatologie mal Laufvergleich bei der Temperatur.',
@@ -104,7 +104,7 @@ export const LAYER_SLUG_DESCRIPTION: Record<LayerKey, string> = {
   rotation: 'Experten-Layer: Modell-Verdachtsflächen für rotierende Gewitter aus ICON-D2 Updraft-Helicity und Supercell-Index — konservativ, kein Warnprodukt.',
   cells: 'Gewitterzellen mit amtlicher Zugbahn, Zeitmarken und Unsicherheitstrichter aus DWD KONRAD3D — alle 5 Minuten, bis 60 Minuten voraus.',
   hail: 'Hagelerkennung aus zwei Radarprodukten: MeteoSchweiz MESHS/POH als Fläche (Apr–Sep) und DWD-KONRAD-Hagelzellen — Ostösterreich ohne Quelle.',
-  warnings: 'Amtliche Wetterwarnungen von DWD und MeteoSchweiz wortwörtlich auf der Karte — landkreisgenau, alle 5 Minuten; Österreich folgt.',
+  warnings: 'Amtliche Wetterwarnungen von DWD, GeoSphere Austria und MeteoSchweiz wortwörtlich auf der Karte — alle 5 Minuten neu.',
 };
 
 export const SLUG_TO_LAYER: Readonly<Record<string, LayerKey>> = Object.fromEntries(

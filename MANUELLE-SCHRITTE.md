@@ -5465,4 +5465,4 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetterkarte`, Kacheln durchtippen, „Alle Karten“, auf einen Ort tippen, abspielen, Griff an der Farbskala ziehen.
 - [x] **Commit und Push von `main`** (Jan 30.12.). Rückweg: je Besucher `?wk=alt`, für alle den Commit zurücknehmen.
-- [ ] **Budget zur Kenntnis:** `totalJs` 2 282,6 KB, Grenze in `budget.json` von 2 250 auf 2 285 KB, mit den vier weiteren Karten auf 2 287 KB angehoben. Sinkt wieder, wenn die alte Ansicht entfällt.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 282,6 KB, Grenze in `budget.json` von 2 250 auf 2 285 KB, mit den vier weiteren Karten auf 2 287 KB, mit Quelle und Erklärung je Karte auf 2 289 KB angehoben. Sinkt wieder, wenn die alte Ansicht entfällt.

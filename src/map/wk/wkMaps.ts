@@ -11,8 +11,8 @@ import { PRECIP_VMAX, precipToU8Log } from '../../scalar/RainLayer';
 export type WkId =
   | 'rain' | 'temp' | 'stat' | 'gust' | 'w10' | 'w850' | 'w700' | 'w500' | 'sat' | 'welt'
   | 'thunder' | 'light' | 'lpi' | 'cells' | 'hail' | 'rot' | 'snowd' | 'snowf' | 'warn' | 'pop' | 'wolk' | 'poh' | 'grenze';
-export type WkTheme = 'regen' | 'temp' | 'wind' | 'himmel' | 'gew' | 'schnee' | 'warn';
-export type ScaleId = 'rain' | 'temp' | 'gust' | 'hoch' | 'gew' | 'lpi' | 'rot' | 'snow' | 'neu' | 'hag' | 'pop' | 'wolk' | 'grenze';
+export type WkTheme = 'regen' | 'temp' | 'wind' | 'boe' | 'himmel' | 'gew' | 'schnee' | 'warn';
+export type ScaleId = 'rain' | 'temp' | 'wind' | 'gust' | 'hoch' | 'gew' | 'poh' | 'lpi' | 'rot' | 'snow' | 'neu' | 'hag' | 'pop' | 'wolk' | 'grenze';
 export type WindLevelChoice = 'surface' | 850 | 700 | 500;
 
 export interface WkMap {
@@ -23,6 +23,10 @@ export interface WkMap {
   title: string;
   /** One line: what the map answers. */
   text: string;
+  /** Who measured or calculated what is on the map — checked against the code that loads it (audit/wetterkarte-neu.md §6). */
+  source: string;
+  /** What exactly is shown, in plain words. */
+  about: string;
   layer: LayerKey;
   scale?: ScaleId;
   /** No time slider: the picture exists only for now. */
@@ -38,34 +42,80 @@ export interface WkMap {
 }
 
 export const WK_MAPS: Record<WkId, WkMap> = {
-  rain: { theme: 'regen', name: 'Regen', title: 'Regen', text: 'Wo es regnet oder schneit und wohin es zieht', layer: 'nowcast', scale: 'rain' },
-  pop: { theme: 'regen', name: 'Regen-Chance', title: 'Regen-Chance', text: 'Wie wahrscheinlich es in dieser Stunde regnet oder schneit', layer: 'poprob', scale: 'pop' },
-  temp: { theme: 'temp', name: 'Vorhersage', title: 'Temperatur', text: 'Lufttemperatur in 2 Metern Höhe', layer: 'temp', scale: 'temp' },
-  stat: { theme: 'temp', name: 'Gemessen', title: 'Messstationen', text: 'Was die Wetterstationen gerade messen', layer: 'stations', scale: 'temp', nowOnly: true },
-  gust: { theme: 'wind', name: 'Böen', title: 'Böen', text: 'Die stärksten Windstöße', layer: 'gust', scale: 'gust' },
-  w10: { theme: 'wind', name: 'Am Boden', title: 'Wind am Boden', text: 'Wie stark und woher es weht', layer: 'wind', scale: 'gust', windLevel: 'surface' },
-  w850: { theme: 'wind', name: 'in 1.500 m', title: 'Wind in 1.500 m', text: 'Für Berge, Drachen und Gleitschirm', layer: 'wind', scale: 'hoch', windLevel: 850 },
-  w700: { theme: 'wind', name: '3.000 m', title: 'Wind in 3.000 m', text: 'Wind auf Höhe der Alpengipfel', layer: 'wind', scale: 'hoch', windLevel: 700 },
-  w500: { theme: 'wind', name: '5.500 m', title: 'Wind in 5.500 m', text: 'Treibt Tiefs und Gewitter an', layer: 'wind', scale: 'hoch', windLevel: 500 },
-  sat: { theme: 'himmel', name: 'Satellit', title: 'Satellit', text: 'Die Wolken von oben', layer: 'sat', sat: 'eu_rgb', nowOnly: true },
-  wolk: { theme: 'himmel', name: 'Wolken', title: 'Wolken', text: 'Wie viel vom Himmel bedeckt ist', layer: 'clouds', scale: 'wolk' },
-  welt: { theme: 'himmel', name: 'Welt', title: 'Satellit Welt', text: 'Wolken rund um die Erde', layer: 'sat', sat: 'world_ir', nowOnly: true },
-  thunder: { theme: 'gew', name: 'Gewittergefahr', title: 'Gewittergefahr', text: 'Wo sich Gewitter bilden können', layer: 'thunder', scale: 'gew', example: true },
-  light: { theme: 'gew', name: 'Blitze jetzt', title: 'Blitze jetzt', text: 'Gemessene Blitze der letzten Stunde', layer: 'lightning', nowOnly: true, example: true },
-  lpi: { theme: 'gew', name: 'Blitze erwartet', title: 'Blitze erwartet', text: 'Wo das Modell Blitze rechnet', layer: 'lightningfc', scale: 'lpi', example: true },
-  cells: { theme: 'gew', name: 'Zugbahnen', title: 'Zugbahnen', text: 'Wohin jede Gewitterzelle zieht', layer: 'cells', nowOnly: true, example: true },
-  hail: { theme: 'gew', name: 'Hagel', title: 'Hagel', text: 'Wo Hagel fällt und wie groß', layer: 'hail', hail: 'meshs', exScale: 'hag', nowOnly: true, example: true },
-  poh: { theme: 'gew', name: 'Hagel-Chance', title: 'Hagel-Chance', text: 'Wie wahrscheinlich gerade Hagel fällt', layer: 'hail', hail: 'poh', exScale: 'gew', nowOnly: true, example: true },
-  rot: { theme: 'gew', name: 'Drehende Gewitter', title: 'Drehende Gewitter', text: 'Verdacht auf besonders heftige Gewitter', layer: 'rotation', scale: 'rot', example: true },
-  snowd: { theme: 'schnee', name: 'Schneedecke', title: 'Schneedecke', text: 'Wie hoch der Schnee liegt', layer: 'snow', scale: 'snow', snow: 'depth' },
-  snowf: { theme: 'schnee', name: 'Neuschnee', title: 'Neuschnee', text: 'Was in den nächsten zwei Stunden dazukommt', layer: 'snow', scale: 'neu', snow: 'fresh', example: true },
-  grenze: { theme: 'schnee', name: 'Schneefallgrenze', title: 'Schneefallgrenze', text: 'Wo es schneit, wenn etwas fällt, und wo es regnet', layer: 'snowline', scale: 'grenze' },
-  warn: { theme: 'warn', name: 'Warnungen', title: 'Warnungen', text: 'Amtliche Warnungen für dein Gebiet', layer: 'warnings' },
+  rain: { theme: 'regen', name: 'Regen', title: 'Regen', text: 'Wo es regnet oder schneit und wohin es zieht', layer: 'nowcast', scale: 'rain',
+    source: 'Wetterradar von DWD, GeoSphere Austria und MeteoSchweiz',
+    about: 'Bei „jetzt“ gemessen, danach zwei Stunden in die Zukunft gerechnet, wie der Regen weiterzieht. Deutschland, die Nordschweiz und Westösterreich kommen vom DWD, das übrige Österreich von GeoSphere. Für die übrige Schweiz rechnet buscosun aus dem Radar von MeteoSchweiz.' },
+  pop: { theme: 'regen', name: 'Regen-Chance', title: 'Regen-Chance', text: 'Wie wahrscheinlich es in dieser Stunde regnet oder schneit', layer: 'poprob', scale: 'pop',
+    source: 'buscosun Fusion',
+    about: 'Die Chance auf Regen oder Schnee in der vollen Stunde. buscosun Fusion mischt dafür mehrere Wettermodelle.' },
+  w10: { theme: 'wind', name: 'Am Boden', title: 'Wind', text: 'Wie stark und woher es weht', layer: 'wind', scale: 'wind', windLevel: 'surface',
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der mittlere Wind in 10 Metern Höhe. Einzelne Windstöße sind deutlich stärker, die zeigt die Karte „Böen“.' },
+  w850: { theme: 'wind', name: 'in 1.500 m', title: 'Wind in 1.500 m', text: 'Für Berge, Drachen und Gleitschirm', layer: 'wind', scale: 'hoch', windLevel: 850,
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der mittlere Wind auf der Druckfläche 850 hPa, das sind rund 1.500 Meter über dem Meer. Höhere Berge ragen darüber hinaus.' },
+  w700: { theme: 'wind', name: '3.000 m', title: 'Wind in 3.000 m', text: 'Wind auf Höhe der Alpengipfel', layer: 'wind', scale: 'hoch', windLevel: 700,
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der mittlere Wind auf der Druckfläche 700 hPa, das sind rund 3.000 Meter über dem Meer.' },
+  w500: { theme: 'wind', name: '5.500 m', title: 'Wind in 5.500 m', text: 'Treibt Tiefs und Gewitter an', layer: 'wind', scale: 'hoch', windLevel: 500,
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der mittlere Wind auf der Druckfläche 500 hPa, das sind rund 5.500 Meter über dem Meer.' },
+  gust: { theme: 'boe', name: 'Böen', title: 'Böen', text: 'Die stärksten Windstöße der Stunde', layer: 'gust', scale: 'gust',
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der stärkste Windstoß der Stunde in 10 Metern Höhe. Der Wind dazwischen ist schwächer, den zeigt die Karte „Wind“.' },
+  temp: { theme: 'temp', name: 'Vorhersage', title: 'Temperatur', text: 'Lufttemperatur in 2 Metern Höhe', layer: 'temp', scale: 'temp',
+    source: 'DWD, Modell ICON-D2. Zahlen an größeren Orten: buscosun Fusion',
+    about: 'Die Farben zeigen das Modell, umgerechnet auf die echte Höhe des Geländes. Die Zahlen an größeren Orten sind dieselben wie in der Ortsvorhersage.' },
+  stat: { theme: 'temp', name: 'Gemessen', title: 'Messstationen', text: 'Was die Wetterstationen gerade messen', layer: 'stations', scale: 'temp', nowOnly: true,
+    source: 'Wetterstationen von DWD, GeoSphere Austria und MeteoSchweiz',
+    about: 'Echte Messwerte, keine Vorhersage. Tippe eine Station an, dann siehst du alle Werte und die Uhrzeit.' },
+  sat: { theme: 'himmel', name: 'Satellit', title: 'Satellit', text: 'Die Wolken von oben', layer: 'sat', sat: 'eu_rgb', nowOnly: true,
+    source: 'Wettersatellit Meteosat von EUMETSAT, aufbereitet vom DWD',
+    about: 'Ein echtes Bild aus dem All, alle drei Stunden neu. Am Tag in Farbe, nachts aus der Wärmestrahlung der Wolken.' },
+  wolk: { theme: 'himmel', name: 'Wolken', title: 'Wolken', text: 'Wie viel vom Himmel bedeckt ist', layer: 'clouds', scale: 'wolk',
+    source: 'DWD, Modell ICON-D2',
+    about: 'Tiefe, mittlere und hohe Wolken aus dem Modell, zusammengerechnet zu einem Wert für den ganzen Himmel.' },
+  welt: { theme: 'himmel', name: 'Welt', title: 'Satellit Welt', text: 'Wolken rund um die Erde', layer: 'sat', sat: 'world_ir', nowOnly: true,
+    source: 'Mehrere Wettersatelliten, zusammengesetzt vom DWD',
+    about: 'Die Wärmestrahlung der Wolken, alle drei Stunden neu. Je kälter eine Wolke ist, desto höher reicht sie.' },
+  thunder: { theme: 'gew', name: 'Gewittergefahr', title: 'Gewittergefahr', text: 'Wo sich Gewitter bilden können', layer: 'thunder', scale: 'gew', example: true,
+    source: 'buscosun, berechnet aus dem DWD-Modell ICON-D2',
+    about: 'Ein eigener Wert von 0 bis 100 aus Energie, Sperrschicht und Blitzbereitschaft der Luft. Er ist keine Wahrscheinlichkeit in Prozent.' },
+  light: { theme: 'gew', name: 'Blitze jetzt', title: 'Blitze jetzt', text: 'Wo es in den letzten Minuten geblitzt hat', layer: 'lightning', nowOnly: true, example: true,
+    source: 'Wettersatellit MTG von EUMETSAT, aufbereitet vom DWD',
+    about: 'Der Satellit sieht das Aufleuchten der Blitze in den Wolken. Die Karte zeigt ungefähr die letzten fünf Minuten. Wo genau ein Blitz einschlägt, erkennt er nicht.' },
+  lpi: { theme: 'gew', name: 'Blitze erwartet', title: 'Blitze erwartet', text: 'Wo das Modell Blitze rechnet', layer: 'lightningfc', scale: 'lpi', example: true,
+    source: 'DWD, Modell ICON-D2',
+    about: 'Der Blitz-Index des Modells, eine Vorhersage. Gemessene Blitze zeigt die Karte „Blitze jetzt“.' },
+  cells: { theme: 'gew', name: 'Zugbahnen', title: 'Zugbahnen', text: 'Wohin jede Gewitterzelle zieht', layer: 'cells', nowOnly: true, example: true,
+    source: 'DWD, Verfahren KONRAD3D aus dem Wetterradar',
+    about: 'Der Umriss einer Zelle ist gemessen, ihre Bahn für die nächste Stunde vorhergesagt. Beides kommt vom DWD, alle fünf Minuten neu.' },
+  hail: { theme: 'gew', name: 'Hagel', title: 'Hagel', text: 'Wo Hagel fällt und wie groß', layer: 'hail', hail: 'meshs', exScale: 'hag', nowOnly: true, example: true,
+    source: 'Wetterradar von MeteoSchweiz (Fläche) und DWD (Zellen)',
+    about: 'Die Fläche zeigt die größte zu erwartende Korngröße, von April bis September. Die Zellen zeigen, wo das deutsche Radar Hagel erkennt.' },
+  poh: { theme: 'gew', name: 'Hagel-Chance', title: 'Hagel-Chance', text: 'Wie wahrscheinlich gerade Hagel fällt', layer: 'hail', hail: 'poh', exScale: 'poh', nowOnly: true, example: true,
+    source: 'Wetterradar von MeteoSchweiz (Fläche) und DWD (Zellen)',
+    about: 'Wie wahrscheinlich in einer Gewitterwolke Hagel ist, von April bis September aus dem Schweizer Radar. Es reicht ein Stück über die Grenze.' },
+  rot: { theme: 'gew', name: 'Drehende Gewitter', title: 'Drehende Gewitter', text: 'Verdacht auf besonders heftige Gewitter', layer: 'rotation', scale: 'rot', example: true,
+    source: 'buscosun, berechnet aus dem DWD-Modell ICON-D2',
+    about: 'Ein eigener Wert von 0 bis 100 dafür, wie stark sich die Aufwinde im Modell drehen. Er ist nur ein Verdacht, keine Wahrscheinlichkeit in Prozent und keine Warnung.' },
+  snowd: { theme: 'schnee', name: 'Schneedecke', title: 'Schneedecke', text: 'Wie hoch der Schnee liegt', layer: 'snow', scale: 'snow', snow: 'depth',
+    source: 'DWD, Modell ICON-D2',
+    about: 'Die Schneehöhe, wie das Modell sie rechnet. Sie ist nicht gemessen und kann in Tälern und an Graten abweichen.' },
+  snowf: { theme: 'schnee', name: 'Neuschnee', title: 'Neuschnee', text: 'Was seit dem Start der Vorhersage dazukommt', layer: 'snow', scale: 'neu', snow: 'fresh', example: true,
+    source: 'DWD, Modell ICON-D2',
+    about: 'Aller Schnee, der seit dem Start der Modellrechnung bis zur gewählten Uhrzeit fällt. Das Modell startet alle drei Stunden neu.' },
+  grenze: { theme: 'schnee', name: 'Schneefallgrenze', title: 'Schneefallgrenze', text: 'Wo es schneit, wenn etwas fällt, und wo es regnet', layer: 'snowline', scale: 'grenze',
+    source: 'buscosun, berechnet aus dem DWD-Modell ICON-D2',
+    about: 'Aus Temperatur und Geländehöhe berechnet und an Messungen von DWD-Stationen angepasst.' },
+  warn: { theme: 'warn', name: 'Warnungen', title: 'Warnungen', text: 'Amtliche Warnungen für dein Gebiet', layer: 'warnings',
+    source: 'DWD, GeoSphere Austria und MeteoSchweiz',
+    about: 'Die amtlichen Warnungen der drei Wetterdienste, im Wortlaut und alle fünf Minuten neu.' },
 };
 export const WK_IDS = Object.keys(WK_MAPS) as WkId[];
 
 export const WK_THEMES: readonly { key: WkTheme; name: string; accent: string; maps: WkId[] }[] = ([
-  ['regen', 'Regen', '#3A6FA8'], ['temp', 'Temperatur', '#C97B47'], ['wind', 'Wind', '#7A9466'], ['himmel', 'Himmel', '#6B7A8F'],
+  ['regen', 'Regen', '#3A6FA8'], ['wind', 'Wind', '#7A9466'], ['boe', 'Böen', '#B0893A'], ['temp', 'Temperatur', '#C97B47'], ['himmel', 'Himmel', '#6B7A8F'],
   ['gew', 'Gewitter', '#7C6BC4'], ['schnee', 'Schnee', '#5B8DBE'], ['warn', 'Warnungen', '#B5482E'],
 ] as [WkTheme, string, string][]).map(([key, name, accent]) => ({ key, name, accent, maps: WK_IDS.filter((id) => WK_MAPS[id].theme === key) }));
 export const themeOf = (id: WkId) => WK_THEMES.find((t) => t.key === WK_MAPS[id].theme)!;
@@ -131,7 +181,8 @@ const tick = (v: number, label: string, word?: string) => ({ v, label, word });
 const RAIN_LO = 0.05, RAIN_HI = 20;
 const WIND = ['#5F8F86', '#5F8F86', '#6FAE8C', '#A2CC86', '#F2D65A', '#EE9A36', '#DB4A32', '#C23A78', '#B45BD0'];
 const WIND_ALPHA = [0, 0.12, 0.6, 0.92, 1, 1, 1, 1, 1];
-const windStops = (kmh: number[]): Stop[] => kmh.map((v, i) => [v, WIND[i], WIND_ALPHA[i]]);
+const windStops = (kmh: number[], alpha = WIND_ALPHA): Stop[] => kmh.map((v, i) => [v, WIND[i], alpha[i]]);
+const DANGER: readonly Stop[] = [[0, '#F7E058', 0], [8, '#F7E058', 0], [22, '#F7E058', 0.6], [35, '#F5B642', 0.95], [55, '#EE7C2C', 1], [78, '#D83838', 1], [100, '#CC3FAE', 1]];
 
 export const WK_SCALES: Record<ScaleId, WkScale> = {
   rain: {
@@ -148,9 +199,15 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
     ticks: [tick(-20, '−20'), tick(-10, '−10'), tick(0, '0', 'Frost'), tick(10, '10'), tick(20, '20'), tick(30, '30')],
     format: (v) => de(Math.round(v)), ...linear(-20, 35),
   },
+  /** Mean wind near the ground: rarely above 60 km/h, so the colours change earlier than on the gust map. */
+  wind: {
+    unit: 'km/h', short: ' km/h', stops: windStops([0, 5, 12, 20, 30, 42, 58, 78, 100], [0, 0.3, 0.75, 0.95, 1, 1, 1, 1, 1]),
+    ticks: [tick(0, '0'), tick(20, '20', 'mäßig'), tick(39, '39', 'stark'), tick(62, '62', 'stürmisch'), tick(89, '89', 'Sturm')],
+    format: (v) => de(Math.round(v)), ...linear(0, 100),
+  },
   gust: {
     unit: 'km/h', short: ' km/h', stops: windStops([0, 10, 25, 40, 55, 75, 100, 120, 140]),
-    ticks: [tick(0, '0'), tick(40, '40', 'frisch'), tick(62, '62', 'stürmisch'), tick(89, '89', 'Sturm'), tick(118, '118', 'Orkan')],
+    ticks: [tick(0, '0'), tick(40, '40', 'stark'), tick(62, '62', 'stürmisch'), tick(89, '89', 'Sturm'), tick(118, '118', 'Orkan')],
     format: (v) => de(Math.round(v)), ...linear(0, 140),
   },
   hoch: {
@@ -158,9 +215,15 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
     ticks: [0, 50, 100, 150, 200].map((v) => tick(v, String(v))),
     format: (v) => de(Math.round(v)), ...linear(0, 200),
   },
+  /** An index of its own, no probability: never with a percent sign. */
   gew: {
-    unit: 'Prozent', short: ' %',
-    stops: [[0, '#F7E058', 0], [8, '#F7E058', 0], [22, '#F7E058', 0.6], [35, '#F5B642', 0.95], [55, '#EE7C2C', 1], [78, '#D83838', 1], [100, '#CC3FAE', 1]],
+    unit: 'Index 0 bis 100', short: ' von 100', stops: DANGER,
+    ticks: [tick(20, '20', 'gering'), tick(50, '50', 'möglich'), tick(80, '80', 'hoch'), tick(100, '100')],
+    format: (v) => de(Math.round(v)), ...linear(0, 100),
+  },
+  /** Only for the example weather, like `hag`. */
+  poh: {
+    unit: 'Prozent', short: ' %', stops: DANGER,
     ticks: [tick(20, '20', 'gering'), tick(50, '50', 'möglich'), tick(80, '80', 'hoch'), tick(100, '100')],
     format: (v) => de(Math.round(v)), ...linear(0, 100),
   },
@@ -171,7 +234,7 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
     format: (v) => de(Math.round(v)), ...linear(0, 30),
   },
   rot: {
-    unit: 'Verdacht', short: ' %',
+    unit: 'Index 0 bis 100', short: ' von 100',
     stops: [[0, '#7D6CB4', 0], [14, '#7D6CB4', 0], [24, '#7D6CB4', 0.7], [40, '#957CD2', 0.95], [60, '#B58CEB', 1], [80, '#DDB2F8', 1], [100, '#FFFFFF', 1]],
     ticks: [tick(20, '20', 'gering'), tick(50, '50', 'erhöht'), tick(80, '80', 'hoch'), tick(100, '100')],
     format: (v) => de(Math.round(v)), ...linear(0, 100),

@@ -6,7 +6,7 @@ import type { Field } from './wkField';
 import type { WkId } from './wkMaps';
 
 export interface ExCell { lon: number; lat: number; dir: number; kmh: number; s: number; shape: [km: number, deg: number][] }
-export interface ExFlash { lon: number; lat: number; age: number }
+export interface ExFlash { lon: number; lat: number }
 
 const SEEDS: [number, number, number, number, number][] = [
   [9.35, 48.55, 58, 52, 1], [11.6, 49.35, 52, 46, 0.86], [8.1, 47.25, 60, 38, 0.62], [10.9, 47.95, 55, 44, 0.74],
@@ -27,12 +27,11 @@ export function exampleWeather() {
     lon, lat, dir, kmh, s, shape: Array.from({ length: 14 }, (_, i) => [(9 + 15 * s) * (0.72 + 0.5 * rnd()), i * 360 / 14] as [number, number]),
   }));
   const flashes: ExFlash[] = [];
-  for (const c of cells) for (let i = 0; i < Math.round(75 * c.s * c.s); i++) {
-    const age = Math.min(59, rnd() ** 1.3 * 60), p = cellAt(c, -age / 60), r = c.s * 13;
-    const [lon, lat] = offset(...offset(...p, gauss() * r, c.dir), gauss() * r, c.dir + 90);
-    flashes.push({ lon, lat, age });
+  for (const c of cells) for (let i = 0; i < Math.round(26 * c.s * c.s); i++) {   // about five minutes, like the satellite picture
+    const r = c.s * 13;
+    const [lon, lat] = offset(...offset(c.lon, c.lat, gauss() * r, c.dir), gauss() * r, c.dir + 90);
+    flashes.push({ lon, lat });
   }
-  flashes.sort((a, b) => b.age - a.age);
   const W = 64, H = 40, nz = Array.from({ length: W * H }, rnd);
   const n1 = (x: number, y: number) => {
     x = ((x % 62) + 62) % 62; y = ((y % 38) + 38) % 38;

@@ -62,11 +62,36 @@ Befunde:
 
 Geprüft: `verify:wk` 28/28, `verify:routing` 281/281, `verify:share` 517/517, `verify:regenchance` 44/44, `verify:radar-nc` 39/39, `verify:snow`, `verify:hail`, `verify:layer-geometry` grün; Browser 1440×900, 820×1180, 390×844, 360×640 ohne Seitenfehler. `totalJs` 2 285,6 KB, Grenze 2 285 auf 2 287 KB angehoben.
 
-## 6. Offen (Jan)
+## 6. Namen und Quellen (30.12., Jan: „dass überall bei den Layern die Quelle und die Bezeichnung stimmen“)
+
+**Wind und Böen getrennt.** Beim Umbau öffnete die Kachel „Wind“ die Böen. Jetzt acht Kacheln: Wind steht als zweite direkt nach Regen und öffnet immer den Wind in 10 m Höhe (dazu 1.500, 3.000 und 5.500 m), Böen haben eine eigene Kachel. Der Wind hat eine eigene Farbskala bis 100 km/h, weil er selten über 60 km/h liegt und auf der Böenskala blass blieb.
+
+**Eine Stelle für Name, Bedeutung und Quelle:** `source` und `about` je Karte in `src/map/wk/wkMaps.ts`, sichtbar hinter „i“ und unter jeder Karte in „Alle Karten“. Geprüft gegen den Code, der die Daten lädt, und gegen die Beschreibung der Kartendienste beim DWD.
+
+| Karte | Falsch oder ungenau | Richtig |
+|---|---|---|
+| Blitze jetzt | „DWD Sferics/Linet“, „letzte 60 Minuten“, Schwerpunkt Deutschland | Wettersatellit MTG (EUMETSAT, Lightning Imager) über den DWD, rund 5 Minuten, DE/AT/CH gleich. Beleg: Abstract des Layers `Accumulated_Flash_Area`; Dauer gemessen an 48 Minutenbildern (ein Blitz bleibt 3 bis 5 Minuten, Bilder mit 30 Minuten Abstand teilen nichts) |
+| Satellit Welt | „Meteosat“ | Weltkomposit mehrerer Satelliten |
+| Neuschnee | „in den nächsten zwei Stunden“ | Summe seit dem Start des Modelllaufs, Startzeit steht dabei |
+| Gewittergefahr, Drehende Gewitter | Prozent | eigener Index 0 bis 100, „von 100“ |
+| Temperatur | nur ICON-D2 | Fläche ICON-D2, Zahlen an größeren Orten buscosun Fusion |
+| Regen | „keine Modell-Extrapolation“ | Radar bei „jetzt“, danach Kurzfrist-Vorhersage je Land |
+| Böen-Skala | 40 km/h „frisch“ | „stark“ (Beaufort 6) |
+| Warnungen (Seitentexte) | „Österreich folgt“ | DWD, GeoSphere Austria, MeteoSchweiz |
+| Windkarte (Seitentext) | Höhenwind aus ICON-EU | ICON-D2 |
+
+Berichtigt auch in Regenradar, alter Ansicht, Seitentexten, Teilen-Texten, Zielgruppenseiten, Methodik und Lizenzen. Die Blitze laden jetzt alle 5 statt 10 Minuten nach, sonst fielen Blitze dazwischen heraus.
+
+Nicht geändert: Mehrere Seitentexte nennen Vorhersagen bis 12 oder 24 Stunden, der Regler der Karte geht nur bis +2 Stunden (V-WK-3).
+
+Geprüft: `verify:wk` mit fünf neuen Prüfungen (G1–G5), dazu Routing, Teilen, Schnee, Hagel, Geometrie, Regen-Chance, Blitz-Index, Radar; Browser 1440×900, 1366×640, 820×1180, 390×844, 360×640 ohne Seitenfehler. `totalJs` 2 287,5 KB, Grenze 2 287 auf 2 289 KB angehoben.
+
+## 7. Offen (Jan)
 
 - V-WK-1: Auf echtem iPhone/Safari ansehen, besonders Flüssigkeit beim Abspielen.
 - V-WK-2: Wann die alte Ansicht (`?wk=alt`) entfallen soll.
+- V-WK-3: Seitentexte mit „bis 12 h“ und „bis 24 h“ an den Regler (+2 h) anpassen?
 
-## 7. Rückweg
+## 8. Rückweg
 
 Je Besucher `?wk=alt`. Für alle: Commit zurücknehmen.

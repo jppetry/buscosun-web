@@ -1,10 +1,13 @@
 /**
- * DWD GeoServer — accumulated lightning strikes WMS layer.
+ * DWD GeoServer — lightning seen from space.
  *
- * The layer `Accumulated_Flash_Area` aggregates cloud-to-ground + cloud-to-
- * cloud strokes detected by DWD's lightning network (Linet/Sferics) over the
- * last hour, rendered as a coloured raster: brighter = denser strike rate.
- * CC BY 4.0, commercial OK, no API key. Updates every ~10 min.
+ * The layer `Accumulated_Flash_Area` is, in the words of its own abstract, „the
+ * Accumulated Flash Area based on the MTG Lightning Imager": the optical sensor
+ * of EUMETSAT's weather satellite, NOT a ground network (no Sferics/Linet, no
+ * strike positions). One picture per minute; measured on 30.12.2026 a flash
+ * stays in it for 3–5 minutes, so one picture covers about five minutes.
+ * Coverage: the whole field of view, DE, AT and CH alike.
+ * CC BY 4.0, commercial OK, no API key.
  */
 
 const WMS_BASE = 'https://maps.dwd.de/geoserver/dwd/wms';
@@ -27,4 +30,6 @@ export function lightningTileTemplate(): string {
 
 export const LIGHTNING_ATTRIBUTION =
   'Blitze: <a href="https://www.dwd.de/EN/ourservices/opendata/opendata.html">DWD OpenData</a> ' +
-  '(Sferics/Linet) · CC BY 4.0';
+  '(Satellit MTG, EUMETSAT) · CC BY 4.0';
+/** Status line of the layer. */
+export const LIGHTNING_MODEL = 'MTG Lightning Imager, EUMETSAT/DWD';

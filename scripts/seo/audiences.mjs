@@ -63,7 +63,7 @@ export const AUDIENCES = [
         'Keine Startplatz-Datenbank, keine Fluggebiets-Regeln, keine Luftraumdaten. ' + NO_WARNING,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Der Höhenwind im Schnitt kommt für Deutschland, Österreich und die Schweiz gleichermaßen aus ICON-D2 (DWD, CC BY 4.0), ebenso die Druckflächen der Windkarte. Damit gibt es hier keine Länderlücke im Profil selbst. Unterschiede entstehen erst bei den Zusatzinformationen: Amtliche Warnungen erscheinen als Flächen nur für Deutschland (DWD) und die Schweiz (MeteoSchweiz über MeteoAlarm); Österreich hat im Layer noch keine Flächen, das Panel nennt stattdessen GeoSphere Austria. Die Blitzkarte stammt vom DWD-Blitznetz und ist auf Deutschland fokussiert. Live-Stationen decken DE (DWD), AT (TAWES) und CH (SMN) ab.') },
+        p('Der Höhenwind im Schnitt kommt für Deutschland, Österreich und die Schweiz gleichermaßen aus ICON-D2 (DWD, CC BY 4.0), ebenso die Druckflächen der Windkarte. Damit gibt es hier keine Länderlücke im Profil selbst. Unterschiede entstehen erst bei den Zusatzinformationen: Amtliche Warnungen erscheinen als Flächen für Deutschland (DWD), Österreich (GeoSphere Austria) und die Schweiz (MeteoSchweiz über MeteoAlarm). Die Blitzkarte stammt vom Wettersatelliten MTG (EUMETSAT, über den DWD) und deckt alle drei Länder ab. Live-Stationen decken DE (DWD), AT (TAWES) und CH (SMN) ab.') },
     ],
     faqs: [
       { q: 'Zeigt buscosun die Thermik-Stärke in m/s?', a: 'Nein. Es gibt keine Thermik-Prognose und keinen Steigwert. Der Vertikalschnitt zeigt Höhenwind, Böen, Windscherung und die Wolkenbasis als Näherung; die Einschätzung der Thermik bleibt bei dir und bei Flugwetter-Diensten.' },
@@ -104,7 +104,7 @@ export const AUDIENCES = [
         'Kein Lawinenlagebericht: buscosun modelliert keine Lawinengefahr, sondern verlinkt ab 1 000 m die amtliche Quelle. Die Bulletins sind saisonal; im Sommer gibt es keines.',
         'Keine Sichtweite, keine Hütten-, Lift- oder Wegzustandsdaten, kein Wegtyp-Faktor (der OSM-Faktor ist vorbereitet, aber 1,0).',
         'Die Wetterpunkte liegen 6 bis 14 km auseinander, nicht 2 km; die App nennt den echten Radius. Zwischen den Punkten wird interpoliert.',
-        'Blitzkarte und Zellbahnen sind Deutschland-fokussiert (DWD-Blitznetz, KONRAD3D); amtliche Warnungen erscheinen im Ergebnis nur für Deutschland, die Schneefallgrenze nur für AT und CH.',
+        'Die Zellbahnen sind Deutschland-fokussiert (KONRAD3D), die Blitzkarte zeigt nur die letzten rund fünf Minuten (Satellit); amtliche Warnungen erscheinen im Ergebnis nur für Deutschland, die Schneefallgrenze nur für AT und CH.',
         'Kein Bergführer-Briefing, keine Bergrettungs-Funktion. ' + NO_WARNING,
         NO_PUSH,
       ]) },
@@ -115,7 +115,7 @@ export const AUDIENCES = [
       { q: 'Wie berechnet buscosun die Gehzeit?', a: 'Nach DIN 33466/SAC: horizontale und vertikale Teilzeit, die größere voll, die kleinere halb. Wandern rechnet 350 Hm/h auf und 500 ab, Bergwandern T3 300/400 mit Steilstufen-Aufschlag über 25 %.' },
       { q: 'Zeigt buscosun die Lawinengefahr?', a: 'Nein. Ab 1 000 m Ortshöhe verlinkt der Punktforecast den amtlichen Lagebericht (SLF, lawinen.report, Lawinenwarndienst Bayern, EAWS). Eine eigene Lawinenstufe gibt es bewusst nicht.' },
       { q: 'Warum gibt es keine Sichtweite in der 3D-Ansicht?', a: 'Weil keine Quelle der Punkt-Kette eine Sichtweite führt. Aus Bewölkung geschätzt wäre sie eine erfundene Zahl; die Ansicht sagt, warum der Grenzwert fehlt.' },
-      { q: 'Gilt die Gewitterwarnung auch in Österreich und der Schweiz?', a: 'Das Gewitterpotenzial (ICON-D2) deckt DACH ab. Blitzkarte und KONRAD-Zellbahnen sind Deutschland-fokussiert; amtliche Warnflächen gibt es für DE und CH, für AT nennt das Panel GeoSphere Austria.' },
+      { q: 'Gilt die Gewitterwarnung auch in Österreich und der Schweiz?', a: 'Das Gewitterpotenzial (ICON-D2) deckt DACH ab. Die Blitzkarte (Satellit) und die amtlichen Warnflächen gibt es für DE, AT und CH; die KONRAD-Zellbahnen sind Deutschland-fokussiert.' },
     ],
     related: ['/tourenplanung', '/methodik/tourenplanung-zeitmodell/', '/methodik/hoehenkorrektur/', '/wissen/schneefallgrenze/', '/wissen/gewitter-unwetter/', '/fuer/wintersport/'],
   },
@@ -208,8 +208,8 @@ export const AUDIENCES = [
   },
   // ---------------------------------------------------------------------------
   // Belege: FEATURE-INVENTAR A1 (Wind 10 m 0–12 h), src/sources/iconD2GustSource.ts
-  // (MAX_STEP 24), src/sources/dwdLightning.ts (letzte Stunde, ~10 min, Linet/
-  // Sferics), radar/konrad3d.ts + cellLayers (KONRAD3D DE, 5 min), foehn.ts,
+  // (MAX_STEP 24), src/sources/dwdLightning.ts (Satellit MTG, letzte ~5 min,
+  // DE/AT/CH), radar/konrad3d.ts + cellLayers (KONRAD3D DE, 5 min), foehn.ts,
   // capAlerts.ts (DE DWD, CH MeteoAlarm), grep „Seegang/Welle" in src: kein
   // Treffer — kein Wellenmodell, keine Sturmwarnleuchten.
   // ---------------------------------------------------------------------------
@@ -218,13 +218,13 @@ export const AUDIENCES = [
     title: 'Für Segler',
     h1: 'buscosun für Segler, Surfer und Kiter auf Bodensee, Alpenseen und Küste: Wind, Böen, Zellen, Blitze',
     description: 'Windkarte aus ICON-D2, Böen bis +24 h, KONRAD-Zellbahnen mit Ankunftszeit und Blitzkarte für Bodensee, Alpenseen und Küste — ohne Sturmwarnleuchten.',
-    answer: 'buscosun zeigt Seglern, Surfern und Kitern den Wind als Partikelfeld aus ICON-D2 mit Richtung und Stärke, die Böenspitzen bis 24 Stunden voraus, für Deutschland die amtlichen KONRAD3D-Gewitterzellen mit Zugbahn, Unsicherheitstrichter und Ankunftszeit sowie die Blitze der letzten Stunde. An der deutschen Nord- und Ostseeküste kommen Seegang und Wasserstand über das Seewetter dazu; für Binnenseen gibt es weder Wellenhöhe noch die Sturmwarnleuchten.',
+    answer: 'buscosun zeigt Seglern, Surfern und Kitern den Wind als Partikelfeld aus ICON-D2 mit Richtung und Stärke, die Böenspitzen bis 24 Stunden voraus, für Deutschland die amtlichen KONRAD3D-Gewitterzellen mit Zugbahn, Unsicherheitstrichter und Ankunftszeit sowie die Blitze der letzten Minuten. An der deutschen Nord- und Ostseeküste kommen Seegang und Wasserstand über das Seewetter dazu; für Binnenseen gibt es weder Wellenhöhe noch die Sturmwarnleuchten.',
     jsonLdType: 'WebPage',
     sections: [
       { h2: 'Was du hier bekommst', html:
         p('Die <strong>Windkarte</strong> zeichnet den 10-m-Wind aus ICON-D2 (DWD, 2,2 km Gitter) als Partikel und Heatmap — die Partikelgeschwindigkeit ist exakt aus dem Modellfeld gerechnet, nicht dekorativ —, 0 bis 12 Stunden voraus, mit Dichte-Regler. Die <strong>Böenkarte</strong> (Feld vmax_10m) reicht 24 Stunden und ist für die Ausfahrt oft die wichtigere Zahl. Der Zeit-Schieber läuft in Zehntelstunden; der Datenstand steht als „Stand · HH:MM" daneben, nicht als „jetzt".') +
-        p('Für Gewitterlagen liefert Deutschland das amtliche Objektprodukt <strong>KONRAD3D</strong> des DWD: Zellen im 5-Minuten-Takt mit Zugbahn, Unsicherheitstrichter und einem Satz zur Ankunftszeit am gewählten Punkt. Die <strong>Blitzkarte</strong> zeigt die vom DWD-Blitznetz (Linet/Sferics) erfassten Entladungen der letzten Stunde, alle etwa zehn Minuten aktualisiert; das <strong>Gewitterpotenzial</strong> (CAPE × CIN × LPI aus ICON-D2) und die Blitzprognose reichen 12 Stunden voraus. Live-Stationen (DWD, TAWES, SMN) zeigen den gemessenen Wind am Ufer daneben.') +
-        p('Für Bodensee, Walensee, Urnersee oder Attersee zählt der Föhn. Einen eigenen Föhn-Index hat buscosun nicht; wie stark der Wind über dem Kamm weht, zeigt der <strong>Vertikalschnitt</strong> der Atmosphäre-Ansicht, wenn die Linie quer über den Kamm läuft. Amtliche Warnungen erscheinen für Deutschland und die Schweiz als Flächen, der Text im Popup wörtlich zitiert.') },
+        p('Für Gewitterlagen liefert Deutschland das amtliche Objektprodukt <strong>KONRAD3D</strong> des DWD: Zellen im 5-Minuten-Takt mit Zugbahn, Unsicherheitstrichter und einem Satz zur Ankunftszeit am gewählten Punkt. Die <strong>Blitzkarte</strong> zeigt die Blitze der letzten rund fünf Minuten, gesehen vom Wettersatelliten MTG; das <strong>Gewitterpotenzial</strong> (CAPE × CIN × LPI aus ICON-D2) und die Blitzprognose reichen 12 Stunden voraus. Live-Stationen (DWD, TAWES, SMN) zeigen den gemessenen Wind am Ufer daneben.') +
+        p('Für Bodensee, Walensee, Urnersee oder Attersee zählt der Föhn. Einen eigenen Föhn-Index hat buscosun nicht; wie stark der Wind über dem Kamm weht, zeigt der <strong>Vertikalschnitt</strong> der Atmosphäre-Ansicht, wenn die Linie quer über den Kamm läuft. Amtliche Warnungen erscheinen für Deutschland, Österreich und die Schweiz als Flächen, der Text im Popup wörtlich zitiert.') },
       { h2: 'So nutzt du buscosun als Segler', html: ol([
         `Öffne die ${a('/wetterkarte/wind', 'Windkarte')} auf deinem Revier — etwa ${a('/wetter/konstanz/', 'Konstanz')}, ${a('/wetter/bregenz/', 'Bregenz')} oder ${a('/wetter/kiel/', 'Kiel')} — und fahre den Zeit-Schieber durch die nächsten 12 Stunden.`,
         `Wechsle auf die ${a('/wetterkarte/boeen', 'Böenkarte')} für die Spitzen bis morgen; die Stationen (${a('/wetterkarte/stationen', 'Wetterstationen')}) zeigen den gemessenen Wind am Ufer.`,
@@ -237,16 +237,16 @@ export const AUDIENCES = [
         'Keine Strömung und außerhalb der deutschen Küste kein Seegang; Binnenseen wie der Bodensee haben kein Wellenmodell.',
         'Keine Sturmwarnleuchten und keine eigene Starkwind- oder Sturmwarnung. Die Warnsysteme der Seen (Bodensee, Schweizer Seen) sind eigene amtliche Dienste, die buscosun nicht abbildet; für die deutsche Küste steht der Warnstatus des Seewetterdienstes Hamburg im Wortlaut auf der Seewetter-Seite.',
         'Das 2,2-km-Gitter glättet Land-Wasser-Übergänge, Düsen zwischen Ufern und Thermikwinde am See; der Modellwind über dem Wasser ist eine Fläche, keine Messung.',
-        'Blitzkarte und KONRAD-Zellbahnen sind Deutschland-fokussiert; für Österreich und die Schweiz bleibt das Gewitterpotenzial aus ICON-D2.',
+        'Die KONRAD-Zellbahnen sind Deutschland-fokussiert; für Österreich und die Schweiz bleiben Blitzkarte (Satellit) und Gewitterpotenzial aus ICON-D2.',
         'Kein Tidenkalender und keine Hafeninformationen; Wasserstände nur an den BSH-Pegeln der Küste. ' + NO_WARNING,
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Wind und Böen kommen für DE, AT und CH aus ICON-D2 (DWD). KONRAD3D-Zellbahnen und die Blitzkarte sind DWD-Produkte mit Deutschland-Fokus; am Bodensee decken sie das deutsche Ufer und den Verbundbereich ab, am Attersee oder Zürichsee nicht. Amtliche Warnungen erscheinen als Flächen für Deutschland (DWD CAP) und die Schweiz (MeteoSchweiz über MeteoAlarm); für Österreich nennt das Panel GeoSphere Austria, ohne Fläche. Live-Stationen: DWD (via BrightSky), TAWES, SMN.') },
+        p('Wind und Böen kommen für DE, AT und CH aus ICON-D2 (DWD). Die KONRAD3D-Zellbahnen sind ein DWD-Produkt mit Deutschland-Fokus; am Bodensee decken sie das deutsche Ufer und den Verbundbereich ab, am Attersee oder Zürichsee nicht. Die Blitzkarte kommt vom Satelliten und gilt an allen Seen. Amtliche Warnungen erscheinen als Flächen für Deutschland (DWD), Österreich (GeoSphere Austria) und die Schweiz (MeteoSchweiz über MeteoAlarm). Live-Stationen: DWD (via BrightSky), TAWES, SMN.') },
     ],
     faqs: [
       { q: 'Zeigt buscosun die Wellenhöhe auf dem Bodensee?', a: 'Nein. Das Seegangsmodell deckt nur die deutsche Nord- und Ostseeküste ab; auf dem Bodensee zeigt buscosun Wind, Böen, Gewitterzellen und Blitze.' },
-      { q: 'Ersetzt buscosun die Sturmwarnleuchten?', a: 'Nein. Die Sturmwarnung der Seen ist ein eigener amtlicher Dienst. buscosun zitiert amtliche Wetterwarnungen für DE und CH wörtlich, gibt aber keine eigenen heraus.' },
+      { q: 'Ersetzt buscosun die Sturmwarnleuchten?', a: 'Nein. Die Sturmwarnung der Seen ist ein eigener amtlicher Dienst. buscosun zitiert amtliche Wetterwarnungen für DE, AT und CH wörtlich, gibt aber keine eigenen heraus.' },
       { q: 'Wie weit voraus reicht die Böenkarte?', a: '24 Stunden ab Modelllauf (ICON-D2 vmax_10m); die Windkarte reicht 12 Stunden.' },
       { q: 'Gibt es die Zellbahnen auch in Österreich und der Schweiz?', a: 'Nein. KONRAD3D ist ein DWD-Produkt für Deutschland. Für AT und CH bleiben Gewitterpotenzial und Blitzprognose aus ICON-D2.' },
     ],
@@ -286,7 +286,7 @@ export const AUDIENCES = [
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Böen und Wind kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, CC BY 4.0), die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Höhenwind der Druckflächen auf der Windkarte stammt ebenfalls aus ICON-D2. Amtliche Warnungen erscheinen als Flächen nur für Deutschland und die Schweiz; für Österreich nennt das Panel GeoSphere Austria. Das Regenradar reicht in Deutschland 2 Stunden (RADOLAN-RV), in Österreich 3 Stunden (INCA), in der Schweiz nur bis jetzt.') },
+        p('Böen und Wind kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, CC BY 4.0), die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Höhenwind der Druckflächen auf der Windkarte stammt ebenfalls aus ICON-D2. Amtliche Warnungen erscheinen als Flächen für Deutschland (DWD), Österreich (GeoSphere Austria) und die Schweiz (MeteoSchweiz über MeteoAlarm). Das Regenradar reicht in Deutschland 2 Stunden (RADOLAN-RV), in Österreich 3 Stunden (INCA), in der Schweiz nur bis jetzt.') },
     ],
     faqs: [
       { q: 'Welchen Windgrenzwert soll ich ansetzen?', a: 'Den aus der Betriebsanleitung deines Geräts. buscosun kennt dein Modell nicht und prüft keinen Grenzwert; du vergleichst den Modellwert selbst.' },
@@ -328,7 +328,7 @@ export const AUDIENCES = [
         'Kein B2B-Produkt: kein Konto, keine API, kein Dokumentations-Export, keine Verfügbarkeitszusage (SLA).',
         'Die Modellwerte kennen keine Gebäude, Baugruben oder Nachbargerüste; lokale Düsen und Turbulenz im Lee fehlen, das 2,2-km-Gitter glättet die Stadt.',
         'Kein Glätte- oder Streumodell, keine Betonier-Empfehlung — nur Temperatur, Tmin und Niederschlagsart.',
-        'Amtliche Warnungen als Flächen nur für Deutschland und die Schweiz; Österreich nur als Verweis auf GeoSphere. ' + NO_WARNING,
+        'Amtliche Warnungen in Österreich gelten nur für den Dauersiedlungsraum, nicht für hochalpine Lagen. ' + NO_WARNING,
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
@@ -377,7 +377,7 @@ export const AUDIENCES = [
         'Für Österreich gibt es weder ein offenes Hagelprodukt noch amtliche Warnflächen im Layer. ' + NO_WARNING,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Hagel: MeteoSchweiz (CC BY 4.0) für die Schweiz, DWD KONRAD3D für Deutschland, für Österreich keine Quelle. Bodentrockenheit und relative Feuchte: ICON-D2 des DWD für DE, AT und CH. Archiv-Indizes: Meteostat-Stationstageswerte (DWD-Tageswerte als Standardquelle) und ERA5 (Open-Meteo Archive, bis 1940) für Lücken, modellgefüllte Anteile ausgewiesen. Regenradar: RADOLAN-RV (DE, 2 h), INCA (AT, 3 h), MeteoSchweiz-Radar (CH, Analyse). Blitze: DWD-Blitznetz mit Deutschland-Fokus. Amtliche Warnungen als Flächen nur für DE und CH.') },
+        p('Hagel: MeteoSchweiz (CC BY 4.0) für die Schweiz, DWD KONRAD3D für Deutschland, für Österreich keine Quelle. Bodentrockenheit und relative Feuchte: ICON-D2 des DWD für DE, AT und CH. Archiv-Indizes: Meteostat-Stationstageswerte (DWD-Tageswerte als Standardquelle) und ERA5 (Open-Meteo Archive, bis 1940) für Lücken, modellgefüllte Anteile ausgewiesen. Regenradar: RADOLAN-RV (DE, 2 h), INCA (AT, 3 h), MeteoSchweiz-Radar (CH, Analyse). Blitze: Wettersatellit MTG (EUMETSAT, über den DWD). Amtliche Warnungen als Flächen für DE, AT und CH.') },
     ],
     faqs: [
       { q: 'Zeigt buscosun Hagel für Österreich?', a: 'Nein. Es gibt kein offenes Hagelprodukt von GeoSphere; die Karte weist die Lücke aus, statt Nachbarwerte zu übertragen.' },
@@ -419,7 +419,7 @@ export const AUDIENCES = [
         '<strong>MoWaS/NINA werden nur verlinkt, nicht ausgewertet</strong> (Lizenz). Auch Alertswiss und die Landes-Einsatzübersichten sind reine Links.',
         '<strong>Hotspots sind unbestätigt</strong>, bis EFFIS, Copernicus EMS oder eine amtliche Warnung im selben Satz stehen. Ein Punkt ist eine Satellitenmessung, keine Einsatzmeldung; kleine Bodenfeuer unter der Pixelgröße bleiben unsichtbar — „keine Hotspots" heißt nicht „keine Brände".',
         'Keine Brandursache (keine Quelle liefert sie), kein Frontverlauf, keine Ausbreitungsprognose; die Verschiebung ist nur die Wanderung des Strahlungsschwerpunkts zwischen Überflügen.',
-        'Amtliche Warnflächen nur für Deutschland und die Schweiz; Zellbahnen und Blitzkarte Deutschland-fokussiert; Österreich ohne offene Waldbrandstufe. ' + NO_WARNING,
+        'Zellbahnen Deutschland-fokussiert; Blitzkarte nur für die letzten rund fünf Minuten; Österreich ohne offene Waldbrandstufe. ' + NO_WARNING,
         NO_PUSH + ' Kein Konto, keine API, keine Verfügbarkeitszusage.',
       ]) },
       { h2: 'Datenquellen und Länder', html:
@@ -467,7 +467,7 @@ export const AUDIENCES = [
         NO_PUSH,
       ]) },
       { h2: 'Datenquellen und Länder', html:
-        p('Wind und Böen kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, 2,2 km), ebenso die Druckflächen der Windkarte, die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Punktforecast nutzt die nächsten Messstationen (DWD, TAWES, SMN). Der Föhnverdacht der Tourenplanung ist auf Alpen-Südföhn ausgelegt, also Nordtirol, Vorarlberg, Ostschweiz und das Bayerische Oberland. Amtliche Warnungen, etwa Sturmwarnungen bei Föhnsturm, erscheinen als Flächen nur für Deutschland und die Schweiz.') },
+        p('Wind und Böen kommen für Deutschland, Österreich und die Schweiz aus ICON-D2 (DWD, 2,2 km), ebenso die Druckflächen der Windkarte, die Werte je Höhe im Vertikalschnitt aus dem Höhen-Cube mit den ICON-D2-Modellflächen. Der Punktforecast nutzt die nächsten Messstationen (DWD, TAWES, SMN). Der Föhnverdacht der Tourenplanung ist auf Alpen-Südföhn ausgelegt, also Nordtirol, Vorarlberg, Ostschweiz und das Bayerische Oberland. Amtliche Warnungen, etwa Sturmwarnungen bei Föhnsturm, erscheinen als Flächen für Deutschland, Österreich und die Schweiz.') },
     ],
     faqs: [
       { q: 'Sagt buscosun, ob ich heute Föhn-Kopfschmerzen bekomme?', a: 'Nein. buscosun macht keine Gesundheitsaussagen und hat kein Biowetter.' },

@@ -146,8 +146,8 @@ var LAYER_SLUG_DESCRIPTION = {
   nowcast: "Gemessenes Landesradar als DACH-Komposit: RADOLAN-RV (DE, bis 2 h), INCA (AT, bis 3 h), MeteoSchweiz — bewusst ohne Modellverlängerung.",
   temp: "2-m-Temperatur aus DWD ICON-D2, je Pixel auf das echte Gelände höhenkorrigiert — stündlich bis 24 h voraus für DE, AT und CH.",
   clouds: "Bewölkung in drei Stockwerken (tief, mittel, hoch) aus DWD ICON-D2 — für Foto-Licht, Astro-Nächte und die Frage, ob die Sonne durchkommt.",
-  sat: "Meteosat-Satellitenbild über der Wetterkarte: Europa in Echtfarbe/Infrarot (1 km) oder Welt-Infrarot (3 km), alle 3 Stunden via DWD OpenData.",
-  lightning: "Gemessene Blitzeinschläge der letzten 60 Minuten aus dem DWD-Blitzortungsnetz — die Messung zum Gewitter, etwa alle 10 Minuten erneuert.",
+  sat: "Meteosat-Satellitenbild über der Wetterkarte: Europa in Echtfarbe/Infrarot (1 km) oder Welt-Infrarot mehrerer Satelliten (3 km), alle 3 h via DWD.",
+  lightning: "Blitze der letzten rund fünf Minuten, gesehen vom Wettersatelliten MTG (EUMETSAT, über DWD) — die Messung zum Gewitter.",
   lightningfc: "Blitzpotenzial bis 12 h voraus: der Lightning Potential Index (lpi_max) aus DWD ICON-D2 als Fläche über DACH — Prognose, nicht Messung.",
   stations: "Rund 1 000 amtliche Messstationen in DE, AT und CH mit Live-Werten: DWD, GeoSphere TAWES und MeteoSchweiz SMN — per Klick abrufbar.",
   confidence: "Wo die Wettervorhersage unsicher ist, als Schraffur: Ensemble-Spread beim Regen (DE) oder Klimatologie mal Laufvergleich bei der Temperatur.",
@@ -159,7 +159,7 @@ var LAYER_SLUG_DESCRIPTION = {
   rotation: "Experten-Layer: Modell-Verdachtsflächen für rotierende Gewitter aus ICON-D2 Updraft-Helicity und Supercell-Index — konservativ, kein Warnprodukt.",
   cells: "Gewitterzellen mit amtlicher Zugbahn, Zeitmarken und Unsicherheitstrichter aus DWD KONRAD3D — alle 5 Minuten, bis 60 Minuten voraus.",
   hail: "Hagelerkennung aus zwei Radarprodukten: MeteoSchweiz MESHS/POH als Fläche (Apr–Sep) und DWD-KONRAD-Hagelzellen — Ostösterreich ohne Quelle.",
-  warnings: "Amtliche Wetterwarnungen von DWD und MeteoSchweiz wortwörtlich auf der Karte — landkreisgenau, alle 5 Minuten; Österreich folgt."
+  warnings: "Amtliche Wetterwarnungen von DWD, GeoSphere Austria und MeteoSchweiz wortwörtlich auf der Karte — alle 5 Minuten neu."
 };
 var SLUG_TO_LAYER = Object.fromEntries(
   Object.entries(LAYER_SLUGS).map(([k, s]) => [s, k])
@@ -634,10 +634,10 @@ var ROUTES = [
     subs: null,
     place: true,
     meta: {
-      title: "Amtliche Unwetterwarnungen DE · CH",
-      description: "Amtliche Wetterwarnungen von DWD und MeteoSchweiz wortwörtlich auf der Karte — landkreisgenau, alle 5 Minuten, mit Zeit-Schieber. Österreich folgt.",
-      h1: "Amtliche Unwetterwarnungen für Deutschland und die Schweiz",
-      lead: "buscosun zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes und von MeteoSchweiz als Flächen auf der Karte — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, alle fünf Minuten aktualisiert, mit dem Zeit-Schieber für die kommenden Stunden. Für Österreich warnt GeoSphere Austria; dieser Layer fehlt noch und wird als Lücke ausgewiesen."
+      title: "Amtliche Unwetterwarnungen DE · AT · CH",
+      description: "Amtliche Wetterwarnungen von DWD, GeoSphere Austria und MeteoSchweiz wortwörtlich auf der Karte — alle 5 Minuten neu, mit Zeit-Schieber.",
+      h1: "Amtliche Unwetterwarnungen für Deutschland, Österreich und die Schweiz",
+      lead: "buscosun zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes, von GeoSphere Austria und von MeteoSchweiz als Flächen auf der Karte — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, alle fünf Minuten aktualisiert, mit dem Zeit-Schieber für die kommenden Stunden. Fällt eine Quelle aus, nennt die Karte das fehlende Land."
     }
   },
   {
@@ -907,15 +907,15 @@ var LAYER_CATALOG = {
   },
   sat: {
     label: "Satellit",
-    title: "Meteosat (DWD OpenData, alle 3 h)"
+    title: "Satellitenbild: Europa von Meteosat, Welt aus mehreren Satelliten (EUMETSAT/DWD, alle 3 h)"
   },
   lightning: {
     label: "Blitze",
-    title: "Blitzortung letzte 60 Min (DWD Sferics)"
+    title: "Blitze der letzten ~5 Min, gesehen vom Satelliten MTG (EUMETSAT über DWD)"
   },
   lightningfc: {
     label: "Blitzprognose",
-    title: 'Blitz-Vorhersage — ICON-D2 Lightning Potential Index (lpi_max, 2,2 km, 0–12 h). Prognostiziertes Blitzrisiko über den Slider — NICHT die gemessenen Blitze der letzten Stunde (das ist der Layer „Blitze"). Prognose ≠ Messung. DACH, near-NWP-Horizont.'
+    title: 'Blitz-Vorhersage — ICON-D2 Lightning Potential Index (lpi_max, 2,2 km, 0–12 h). Prognostiziertes Blitzrisiko über den Slider — NICHT die gemessenen Blitze (das ist der Layer „Blitze"). Prognose ≠ Messung. DACH, near-NWP-Horizont.'
   },
   stations: {
     label: "Stationen",

@@ -26,6 +26,8 @@ export interface SayInput {
   until: string;
   /** The clock hour of the slider, "16 bis 17 Uhr". */
   hour?: string;
+  /** hh:mm of the model start: fresh snow is counted from there. */
+  since?: string;
   example: boolean;
   /** Error text of the layer. */
   error?: string | null;
@@ -108,7 +110,7 @@ export function say(i: SayInput): Say {
 function sayExample(i: SayInput): Say {
   const w = exampleWeather();
   const near = (lon: number, lat: number) => { const n = nearestTown(i.places, lon, lat); return n ? shortName(n.place.name) : 'Stuttgart'; };
-  if (i.id === 'light') return { head: `${w.flashes.length} Blitze in der letzten Stunde`, more: `Die meisten bei ${near(w.cells[0].lon, w.cells[0].lat)}`, short: `${w.flashes.length} Blitze`, kind: 'Beispiel' };
+  if (i.id === 'light') return { head: `${w.flashes.length} Blitze in fünf Minuten`, more: `Die meisten bei ${near(w.cells[0].lon, w.cells[0].lat)}`, short: `${w.flashes.length} Blitze`, kind: 'Beispiel' };
   if (i.id === 'cells') return { head: `${w.cells.length} Gewitter ziehen nach Nordost`, more: `Das kräftigste bei ${near(w.cells[0].lon, w.cells[0].lat)} mit ${de(w.cells[0].kmh)} km/h`, short: `${w.cells.length} Gewitter`, kind: 'Beispiel' };
   if (i.id === 'hail') {
     const m = i.field && overArea(i.field, i.places);
@@ -136,9 +138,9 @@ function sayReal(i: SayInput): Say {
     }
     case 'light': {
       const n = i.lightning?.count;
-      if (n == null) return { head: 'Blitze der letzten Stunde', more: 'Jeder Punkt ist ein gemessener Blitz', short: 'letzte Stunde', kind: 'gemessen' };
-      return n === 0 ? { head: 'Gerade blitzt es nirgends', more: 'In der letzten Stunde wurde kein Blitz gemessen', short: 'gerade keine', quiet: true, kind: 'gemessen' }
-        : { head: 'Es blitzt', more: 'Jeder Punkt ist ein Blitz der letzten Stunde', short: 'es blitzt', kind: 'gemessen' };
+      if (n == null) return { head: 'Blitze der letzten Minuten', more: 'Vom Satelliten erkannt, ungefähr die letzten fünf Minuten', short: 'letzte 5 Minuten', kind: 'gemessen' };
+      return n === 0 ? { head: 'Gerade blitzt es nirgends', more: 'Der Satellit sieht gerade keinen Blitz', short: 'gerade keine', quiet: true, kind: 'gemessen' }
+        : { head: 'Es blitzt', more: 'Vom Satelliten erkannt, ungefähr die letzten fünf Minuten', short: 'es blitzt', kind: 'gemessen' };
     }
     case 'cells': {
       if (!i.cells) return i.error ? missing(i.error) : LOADING;
@@ -189,7 +191,7 @@ function sayReal(i: SayInput): Say {
   if (id === 'grenze') return saySnowline(i, f);
   const e = overTowns(f, places);
   if (!e) return i.error ? missing(i.error) : LOADING;
-  const fmt = WK_SCALES[WK_MAPS[id].scale!].format;
+  const fmt = WK_SCALES[WK_MAPS[id].scale!].format, since = i.since ? `, gerechnet ab ${i.since} Uhr` : '';
   switch (id) {
     case 'temp': {
       const top = overArea(f, places, true);
@@ -223,20 +225,20 @@ function sayReal(i: SayInput): Say {
     }
     case 'thunder': return e.hi.v < 25
       ? { head: 'Keine Gewitter in Sicht', more: `${i.minutes ? 'Dann' : 'Jetzt'} nirgends mehr als geringe Gefahr`, short: 'gerade ruhig', quiet: true, kind: forecast }
-      : { head: `Gewitter möglich bei ${e.hi.name}`, more: `Gefahr bis ${fmt(e.hi.v)} %`, short: `bis ${fmt(e.hi.v)} %`, kind: forecast };
+      : { head: `Gewitter möglich bei ${e.hi.name}`, more: `Gefahr bis ${fmt(e.hi.v)} von 100`, short: `bis ${fmt(e.hi.v)} von 100`, kind: forecast };
     case 'lpi': return e.hi.v < 2
       ? { head: 'Keine Blitze erwartet', more: 'Das Modell rechnet zu dieser Zeit keine', short: 'keine erwartet', quiet: true, kind: forecast }
       : { head: `Blitze möglich bei ${e.hi.name}`, more: '', short: `bei ${e.hi.name}`, kind: forecast };
     case 'rot': return e.hi.v < 30
       ? { head: 'Keine drehenden Gewitter', more: 'Kein Verdacht zu dieser Zeit', short: 'gerade ruhig', quiet: true, kind: forecast }
-      : { head: `Drehendes Gewitter möglich bei ${e.hi.name}`, more: `Verdacht bis ${fmt(e.hi.v)} %`, short: `bei ${e.hi.name}`, kind: forecast };
+      : { head: `Drehendes Gewitter möglich bei ${e.hi.name}`, more: `Verdacht bis ${fmt(e.hi.v)} von 100`, short: `bei ${e.hi.name}`, kind: forecast };
     case 'snowd': {
       const r = regions(shares(f, 2), 0.18);
       return { head: r.length ? `Schnee liegt ${list(r)}` : 'Kaum Schnee', more: e.hi.v >= 1 ? `Unter den Orten am meisten in ${e.hi.name}: ${fmt(e.hi.v)} cm` : 'In den Orten liegt keiner', short: r[0] ?? 'kaum Schnee', kind: forecast };
     }
     case 'snowf': return e.hi.v < 1
-      ? { head: 'Kaum Neuschnee', more: 'In den Orten weniger als 1 cm', short: 'kaum etwas', quiet: true, kind: forecast }
-      : { head: `Bis ${fmt(e.hi.v)} cm Neuschnee`, more: `Am meisten bei ${e.hi.name}`, short: `bis ${fmt(e.hi.v)} cm`, kind: forecast };
+      ? { head: 'Kaum Neuschnee', more: `In den Orten weniger als 1 cm${since}`, short: 'kaum etwas', quiet: true, kind: forecast }
+      : { head: `Bis ${fmt(e.hi.v)} cm Neuschnee`, more: `Am meisten bei ${e.hi.name}${since}`, short: `bis ${fmt(e.hi.v)} cm`, kind: forecast };
     default: return LOADING;
   }
 }
