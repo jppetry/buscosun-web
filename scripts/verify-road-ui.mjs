@@ -166,6 +166,8 @@ const browser = await openBrowser(chrome, { timeoutMs: 90_000, extraArgs: ['--us
 async function openPage({ path, width = 1440, height = 900, mobile = false, offsetMin = 12, root = site, fcRoot = fcLive.dir, radarPng = null, initScript = null, blockAssets = false, hz = false }) {
   // V-AW-68: since ROAD_HZ_LIVE = true the page carries the hazard rail by default. Blocks A–T describe the page WITHOUT
   // the rail (the page of AW-5/AW-6.1b) and open it with `roadhz=0`; block U passes `hz: true` and says itself what it wants.
+  // This suite checks the measuring view; the address without a mark opens „Meine Strecke“ (audit/autobahn-neu.md, verify:ab).
+  if (/^\/autobahnwetter(?:[/?]|$)/.test(path) && !/[?&]aw=/.test(path)) path += `${path.includes('?') ? '&' : '?'}aw=alt`;
   if (!hz && /^\/autobahnwetter(?:[/?]|$)/.test(path) && !/[?&]roadhz=/.test(path)) path += `${path.includes('?') ? '&' : '?'}roadhz=0`;
   const ctx = await browser.newContext({ width, height, mobile });
   const errors = [];
@@ -175,7 +177,7 @@ async function openPage({ path, width = 1440, height = 900, mobile = false, offs
     if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description?.split('\n')[0] ?? msg.params.exceptionDetails?.text);
     if (msg.method === 'Fetch.requestPaused') {
       const url = msg.params.request.url;
-      const fcm = /(?:buscosun-data@main|buscosun-data\/main)\/road\/fc\/v1\/(.+?)(?:\?.*)?$/.exec(url);
+      const fcm = /(?:buscosun-data@main|buscosun-data\/main|cdn\.buscosun-data\.com)\/road\/fc\/v1\/(.+?)(?:\?.*)?$/.exec(url);
       if (fcm) {
         const file = join(fcRoot, ...fcm[1].split('/'));
         served.push(`fc/${fcm[1]}`);
@@ -183,7 +185,7 @@ async function openPage({ path, width = 1440, height = 900, mobile = false, offs
         await ctx.send('Fetch.fulfillRequest', { requestId: msg.params.requestId, responseCode: ok ? 200 : 404, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'access-control-allow-origin', value: '*' }], body: ok ? readFileSync(file).toString('base64') : '' }).catch(() => {});
         return;
       }
-      const m = /(?:buscosun-data@main|buscosun-data\/main)\/road\/v1\/(.+?)(?:\?.*)?$/.exec(url);
+      const m = /(?:buscosun-data@main|buscosun-data\/main|cdn\.buscosun-data\.com)\/road\/v1\/(.+?)(?:\?.*)?$/.exec(url);
       if (m) {
         const file = join(root, ...m[1].split('/'));
         served.push(m[1]);
@@ -200,7 +202,7 @@ async function openPage({ path, width = 1440, height = 900, mobile = false, offs
         return;
       }
       // V-AW-14: the radar mirror's RV analysis frames (f000.png) — served from a fixture when given, else 404.
-      if (/buscosun-data(?:@main|\/main)\/radar\/img\/v1\/rv\//.test(url)) {
+      if (/buscosun-data(?:@main|\/main|\.com)\/radar\/img\/v1\/rv\//.test(url)) {
         served.push(`radar/${url.split('/rv/')[1]}`);
         const ok = !!radarPng && /\/f000\.png(?:\?|$)/.test(url);
         await ctx.send('Fetch.fulfillRequest', { requestId: msg.params.requestId, responseCode: ok ? 200 : 404, responseHeaders: [{ name: 'content-type', value: ok ? 'image/png' : 'text/plain' }, { name: 'access-control-allow-origin', value: '*' }], body: ok ? Buffer.from(radarPng).toString('base64') : '' }).catch(() => {});

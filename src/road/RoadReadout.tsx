@@ -36,7 +36,7 @@ const DIR_TEXT: Record<string, string> = { N: 'Fahrtrichtung Nord', S: 'Fahrtric
 const RULE_TEXT: Partial<Record<RoadRuleId, string>> = {
   placeholder: 'Platzhalter', stuck: 'hängender Sensor', limit: 'außerhalb der Grenzen', dwdSuspect: 'DWD: zweifelhaft',
   dewAboveAir: 'über der Lufttemperatur', gustBelowWind: 'unter dem Mittelwind', stateNoTemp: 'ohne Fahrbahntemperatur', iceWarm: 'Eis-Code bei Plusgraden',
-  roadAir: 'Fühler defekt, Abgleich mit Nachbaranlagen', fillValue: 'Gerätefüllwert', dewSpread: 'Feuchtefühler defekt', gustNoWind: 'Böe ohne Wind',
+  roadAir: 'Fühler defekt, Abgleich mit Nachbaranlagen', fillValue: 'Gerätefüllwert', dewSpread: 'Feuchtefühler defekt', gustNoWind: 'Böe ohne Wind', windLone: 'Windmesser defekt, Abgleich mit Nachbaranlagen',
   precipFill: 'Füllwert, kein Niederschlag gemeldet',
 };
 /** M2: observe-mode rules that keep a value but mark it („auffällig“). */
@@ -710,7 +710,7 @@ const SOURCES: ReadonlyArray<{ cc: string; name: string; what: string; status: '
   { cc: 'DE', name: ROAD_VS_NAME, what: 'Fahrbahntemperatur und -zustand 0 … 48 h an jedem Punkt — Schattenbetrieb bis Gate G', status: 'geplant' },
   { cc: 'AT', name: 'GeoSphere TAWES + Warnungen', what: 'Luft, 5-cm- und Bodentemperatur als Anker der Prognosepunkte · CC BY 4.0', status: 'geplant' },
   { cc: 'CH', name: 'MeteoSchweiz SwissMetNet', what: 'Luft, 5-cm- und Bodentemperatur als Anker der Prognosepunkte · CC BY 4.0', status: 'geplant' },
-  { cc: 'DE', name: 'Autobahn GmbH API', what: 'Sperrungen, Baustellen, Webcams · keine Lizenz angegeben', status: 'blockiert' },
+  { cc: 'DE', name: 'Die Autobahn GmbH des Bundes', what: 'Stau, Unfälle, Sperrungen, Baustellen · in der Ansicht „Meine Strecke“', status: 'aktiv' },
   { cc: 'AT', name: 'ASFINAG Content Portal', what: 'Verkehrsmeldungen · Registrierung nötig, Zusatzpflichten', status: 'blockiert' },
   { cc: 'CH', name: 'ASTRA Strassenwetter / Traffic Situations', what: 'nicht offen · API-Key, Weitergabeverbot', status: 'blockiert' },
 ];
@@ -738,7 +738,7 @@ function QuellenTab({ file, hz = false, surface = false, vs = false }: { file: R
       </div>
       <p className="aw-note aw-fc-source">{file?.source || ROAD_FC_SOURCE_TEXT}</p>
       <div className="aw-box is-frost">
-        <strong>Verkehrslage nur als Link:</strong>{' '}
+        <strong>Verkehrslage beim Betreiber:</strong>{' '}
         <a href="https://www.autobahn.de/" target="_blank" rel="noopener noreferrer">Autobahn GmbH</a> · <a href="https://www.asfinag.at/" target="_blank" rel="noopener noreferrer">ASFINAG</a> · <a href="https://www.astra.admin.ch/" target="_blank" rel="noopener noreferrer">ASTRA</a>. Blockierte Quellen bleiben sichtbar, werden aber nicht umgangen.
       </div>
     </>

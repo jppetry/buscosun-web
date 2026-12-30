@@ -167,7 +167,7 @@ export function roadLatestUrl(g: RoadGroup): string {
 
 export type RoadRuleId =
   | 'limit' | 'placeholder' | 'dewAboveAir' | 'gustBelowWind' | 'dwdSuspect' | 'stuck' | 'stateNoTemp' | 'iceWarm' | 'jump' | 'roadAir' | 'unknownCode'
-  | 'fillValue' | 'dewSpread' | 'gustNoWind' | 'precipFill'
+  | 'fillValue' | 'dewSpread' | 'gustNoWind' | 'windLone' | 'precipFill'
   | 'catalog' | 'outsideDE' | 'cube' | 'neighbours' | 'time' | 'spread' | 'duplicate'
   | 'slotGroups' | 'slotShare' | 'slotSchema';
 
@@ -208,6 +208,7 @@ export const ROAD_RULES: Readonly<Record<RoadRuleId, RoadRule>> = Object.freeze(
   fillValue: { id: 'fillValue', level: 'value', mode: 'hard', text: 'Gerätefüllwert: Fahrbahn 0,00/−1,00 °C (±0,01) bei mindestens 5 K wärmerer Luft, oder Fahrbahn = Luft = Taupunkt dort, oder Fahrbahn = Luft dort ohne Taupunkt (M1, V-AW-48)' },
   dewSpread: { id: 'dewSpread', level: 'value', mode: 'hard', text: 'Taupunkt mehr als 25 K (Mai–Sep. 30 K) unter der Luft — Feuchtefühler defekt (M2)' },
   gustNoWind: { id: 'gustNoWind', level: 'value', mode: 'hard', text: 'Böe über 40 m/s bei Mittelwind unter 10 m/s (M2)' },
+  windLone: { id: 'windLone', level: 'value', mode: 'hard', text: 'Mittelwind ab 17 m/s, während keine Böe im Umkreis von 60 km auch nur die Hälfte davon erreicht — Windmesser defekt' },
   precipFill: { id: 'precipFill', level: 'value', mode: 'hard', text: 'Niederschlagsrate ohne Niederschlag: Intensität (0 20 024) „keine“ und keine Art (0 20 021) gemeldet (M3), oder Kanalkonstante 20,16/21,6 mm/h ohne nasse Fahrbahn, oder ab 5 mm/h auf trockener Fahrbahn ohne Wasserfilm' },
   unknownCode: { id: 'unknownCode', level: 'value', mode: 'flag', text: 'unbekannter Zustandscode — Zustand unbekannt, nie trocken' },
   catalog: { id: 'catalog', level: 'station', mode: 'observe', text: 'keine Zeile im Stationskatalog (E-AW-7)' },
@@ -255,6 +256,11 @@ export const ROAD_FILL = Object.freeze({ valuesC: [0, -1] as readonly number[], 
 export const ROAD_DEW_SPREAD_K = Object.freeze({ cold: 25, warm: 30, warmMonths: [5, 6, 7, 8, 9] as readonly number[] });
 /** M2 gust without wind (`set`): 57.6 / 56.5 m/s at 0.4 / 0.9 m/s mean wind on 06.10. 19:00 UTC. */
 export const ROAD_GUST_NO_WIND = Object.freeze({ gustMs: 40, windMs: 10 });
+/** Broken anemometer that reports wind AND gust far too high (E267 Bockel, A 1, 30.12.2026: mean 35.8, gust 54.1 m/s while the
+ *  six stations around had gusts of 2–7 m/s — three segments stood on the highest wind level). Judged by the MEAN wind: a real
+ *  thunderstorm gust can hit one station alone, a sustained gale (≥ `windMs`, 8 Bft) with every gust of at least `minNeighbours`
+ *  stations within `radiusKm` below `share` of it cannot (`set`). Without enough neighbours the value stays. */
+export const ROAD_WIND_LONE = Object.freeze({ windMs: 17, radiusKm: 60, minNeighbours: 4, share: 0.5 });
 /** E-AW-11: an ice code (rime, snow, ice, glaze) needs a road surface at most this warm (`set`: melting surfaces stay
  *  near 0 °C; +3 K margin for sensor offset and the 15-min interval). */
 export const ROAD_ICE_MAX_C = 3;
@@ -652,6 +658,13 @@ export function validateRoadSlot(input: RoadSlotInput): RoadSlotResult {
     const roads = s.sensors.map((z) => z.roadT).filter((v): v is number => ok(v, ROAD_LIMITS.rs));
     nbCands.push({ id: s.id, lat: s.lat, lon: s.lon, h: s.elevM, rs: roads.length ? Math.min(...roads) : null, ta: ok(s.airT, ROAD_LIMITS.ta) ? s.airT : null });
   }
+  const gusts = [...byId.values()].filter((s) => s.lat != null && s.lon != null && s.gustMs != null && inRange(s.gustMs, ROAD_LIMITS.wg));
+  /** Highest gust around a station, `null` with too few neighbours to judge (`ROAD_WIND_LONE`). */
+  const gustAround = (me: RoadRawStation): number | null => {
+    const cosLat = Math.cos(((me.lat as number) * Math.PI) / 180);
+    const nb = gusts.filter((s) => s.id !== me.id && Math.hypot(((s.lat as number) - (me.lat as number)) * 111.2, ((s.lon as number) - (me.lon as number)) * 111.2 * cosLat) <= ROAD_WIND_LONE.radiusKm);
+    return nb.length < ROAD_WIND_LONE.minNeighbours ? null : Math.max(...nb.map((s) => s.gustMs as number));
+  };
   const dewSpreadK = ROAD_DEW_SPREAD_K.warmMonths.includes(new Date(input.slotMs).getUTCMonth() + 1) ? ROAD_DEW_SPREAD_K.warm : ROAD_DEW_SPREAD_K.cold;
   const isFill = (v: number | null): v is number => v != null && ROAD_FILL.valuesC.some((f) => Math.abs(v - f) < ROAD_FILL.eps);
   const same = (a: number, b: number) => Math.abs(a - b) < ROAD_FILL.eps;
@@ -716,7 +729,7 @@ export function validateRoadSlot(input: RoadSlotInput): RoadSlotResult {
     let td = scalar('td', s.dewT, ROAD_LIMITS.td, true);
     let rh = scalar('rh', s.rh, ROAD_LIMITS.rh, false);
     const vis = scalar('vis', s.visM, ROAD_LIMITS.vis, false);
-    const ws = scalar('ws', s.windMs, ROAD_LIMITS.ws, false);
+    let ws = scalar('ws', s.windMs, ROAD_LIMITS.ws, false);
     let wg = scalar('wg', s.gustMs, ROAD_LIMITS.wg, false);
     const wd = scalar('wd', s.windDir, [0, 360], false);
     let pt = s.precipType;
@@ -727,6 +740,14 @@ export function validateRoadSlot(input: RoadSlotInput): RoadSlotResult {
     if (wg != null && ws != null && wg < ws) { reject('wg', wg, 'gustBelowWind', `Wind ${ws}`); x.wg = 'gustBelowWind'; nRejected++; wg = null; }
     // M2: a gust of a storm under a calm mean wind is a broken anemometer channel.
     if (wg != null && ws != null && wg > ROAD_GUST_NO_WIND.gustMs && ws < ROAD_GUST_NO_WIND.windMs) { reject('wg', wg, 'gustNoWind', `Wind ${ws}`); x.wg = 'gustNoWind'; nRejected++; wg = null; }
+    if (ws != null && ws >= ROAD_WIND_LONE.windMs) {
+      const around = gustAround(s);
+      if (around != null && around < ws * ROAD_WIND_LONE.share) {
+        const why = `höchste Böe im Umkreis ${round(around, 1)}`;
+        reject('ws', ws, 'windLone', why); x.ws = 'windLone'; nRejected++; ws = null;
+        if (wg != null) { reject('wg', wg, 'windLone', why); x.wg = 'windLone'; nRejected++; wg = null; }
+      }
+    }
     // M3: KO-RP/RP-RP send 0.006 kg m⁻² s⁻¹ (21.6 mm/h) with intensity "no phenomena" and no type — a fill value. A rate
     // counts only with an intensity > 0 or a precipitation type. Callers without the field (before M3) are not judged.
     if (pr != null && pr > 0 && s.precipIntensity !== undefined && !(s.precipIntensity != null && s.precipIntensity > 0) && !(pt != null && pt > 0)) {
