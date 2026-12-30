@@ -85,6 +85,8 @@ import {
 import { loadPointList, PROFILE_WHY } from './points.mjs';
 import { loadExtraList } from './points-extra.mjs';
 
+import { LIVE_BUDGET_MS, TRUTH_BUDGET_MS, INCA_BUDGET_MS, truthDueMs, smnDayStart, mapUntil, withRetry } from './lib/budget.mjs';
+
 const H = 3_600_000;
 const PRODUCER = 'buscosun-web/scripts/punktarchiv/collect.mjs';
 const round2 = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
@@ -491,6 +493,11 @@ async function collectIncaAnalysis(points, slot, slotAtMs) {
   for (let i = 0; i < at.length; i += INCA_BATCH_MAX) batches.push(at.slice(i, i + INCA_BATCH_MAX));
   slot.incaAnalysis.stats.requests = batches.length; slot.incaAnalysis.stats.batchMax = INCA_BATCH_MAX; slot.incaAnalysis.stats.httpErrors = 0;
   for (const [bi, batch] of batches.entries()) {
+    if (Date.now() - t0 > INCA_BUDGET_MS) {
+      slot.stats.errors.push(`incaAnalysis/batch ${bi + 1}/${batches.length}: Zeitbudget (${INCA_BUDGET_MS / 60_000} min) erschöpft — nicht abgerufen`);
+      for (const p of batch) slot.incaAnalysis.byPoint[p.id] = null;
+      continue;
+    }
     try {
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), 90_000);
@@ -746,18 +753,36 @@ async function collectLive(allPoints, slot, opts) {
   ];
   let ok = 0;
   const elevOff = [];
-  await mapLimit(points, opts.liveConcurrency, async (p, i) => {
-    const hours = i < opts.liveFull ? 372 : opts.liveHours;
+  // 30.12.2026: the live path has a time budget. On 29.12. it took 47 min and the job was cancelled before the slot was written;
+  // a point without a live series costs that point one baseline sample, a cancelled job costs the whole day.
+  const budgetMs = opts.liveBudgetMs ?? LIVE_BUDGET_MS;
+  const fullIds = new Set(points.slice(0, opts.liveFull).map((p) => p.id));
+  // Only AT/CH points ask GeoSphere, the source that hung on 29.12.: they go last, so a hanging source cannot use up the budget
+  // of the points that do not need it (list order otherwise; the as-of of every point is its own fetchedAtMs).
+  const viaGeosphere = (p) => (p.profile ?? p.country) !== 'DE';
+  const queue = [...points.filter((p) => !viaGeosphere(p)), ...points.filter(viaGeosphere)];
+  const late = await mapUntil(queue, opts.liveConcurrency, t0 + budgetMs, async (p, stop, expired) => {
+    const hours = fullIds.has(p.id) ? 372 : opts.liveHours;
     try {
-      const fc = await getPointForecast({ ...liveCallOptions(p, hours), signal: AbortSignal.timeout(180_000) });
+      const fc = await getPointForecast({ ...liveCallOptions(p, hours), signal: AbortSignal.any([AbortSignal.timeout(180_000), stop]) });
+      if (expired()) return;
       slot.live.byPoint[p.id] = encodeLive(fc);
       // PA4: with elevationM passed, `query.elevation` MUST be the station height — a deviation means
       // the option was not honoured (regression guard; the DEM-vs-station gap itself is points[].demM).
       const d = fc.query.elevation - p.elev;
       if (Number.isFinite(d) && Math.abs(d) > 1) elevOff.push(`${p.id} ${Math.round(d) > 0 ? '+' : ''}${Math.round(d)}`);
       ok++;
-    } catch (e) { slot.stats.errors.push(`live/${p.id}: ${e.message}`); slot.live.byPoint[p.id] = { error: String(e.message) }; }
+    } catch (e) {
+      if (expired()) return;   // named once below, not as an error per point
+      slot.stats.errors.push(`live/${p.id}: ${e.message}`); slot.live.byPoint[p.id] = { error: String(e.message) };
+    }
   });
+  slot.live.budget = { ms: budgetMs, missed: late.length };
+  if (late.length) {
+    const why = `Zeitbudget des Live-Pfads (${Math.round(budgetMs / 60_000)} min) erschöpft — nicht abgerufen`;
+    for (const p of late) slot.live.byPoint[p.id] = { error: why };
+    warn(slot, 'liveBudget', `${late.length} von ${points.length} Punkten ohne Live-Reihe: ${why}: ${late.map((p) => p.id).join(' ')}`);
+  }
   const fetched = points.map((p) => slot.live.byPoint[p.id]?.fetchedAtMs).filter((v) => Number.isFinite(v));
   if (fetched.length) { slot.live.asOf.fetchedAtMinMs = Math.min(...fetched); slot.live.asOf.fetchedAtMaxMs = Math.max(...fetched); }
   if (elevOff.length) warn(slot, 'liveElevation', `${elevOff.length} Punkte, an denen der Live-Pfad NICHT mit der uebergebenen Stationshoehe rechnet (id Δm = query.elevation − elev; seit PA4 muss das 0 sein): ${elevOff.join(' ')}`);
@@ -770,6 +795,9 @@ const POI_VALUE_COLS = ['t', 'rh', 'ff', 'p', 'n'];
 
 async function collectTruth(points, slot, slotAtMs) {
   const t0 = Date.now();
+  // 30.12.2026: every truth request is tried up to three times (a POI hour that is missed here is gone with the 24-h window),
+  // all of them together within TRUTH_BUDGET_MS.
+  const read = (url, timeoutMs, range) => withRetry(() => fetchText(url, timeoutMs, range), { deadlineMs: t0 + TRUTH_BUDGET_MS });
   // PA3: from the HOUR FLOOR of slot − 24 h. The old window [slot − 24 h, slot] began at
   // 23:20 of the previous day and so dropped its 23:00 hour — which the next slot could not
   // see either (POI holds 25 rows, TAWES answers any window). Every day's 23-UTC hour was lost.
@@ -782,7 +810,7 @@ async function collectTruth(points, slot, slotAtMs) {
   await mapLimit(poiPoints, 6, async (p) => {
     const rec = slot.truth.byPoint[p.id];
     try {
-      const txt = await fetchText(POI_URL(p.id));
+      const txt = await read(POI_URL(p.id));
       if (txt) {
         const rows = parsePoi(txt);
         const s = poiSeries(rows, fromMs, slotAtMs);
@@ -809,7 +837,7 @@ async function collectTruth(points, slot, slotAtMs) {
   for (let i = 0; i < tawesIds.length; i += 100) {
     const ids = tawesIds.slice(i, i + 100);
     try {
-      const txt = await fetchText(`${TAWES_HISTORY_URL}?parameters=${Object.values(TAWES_10MIN).join(',')}&station_ids=${ids.join(',')}&start=${iso(fromMs - H)}&end=${iso(slotAtMs)}`, 60_000);
+      const txt = await read(`${TAWES_HISTORY_URL}?parameters=${Object.values(TAWES_10MIN).join(',')}&station_ids=${ids.join(',')}&start=${iso(fromMs - H)}&end=${iso(slotAtMs)}`, 60_000);
       if (txt) for (const [id, rec] of parseTawes10min(JSON.parse(txt))) tenMin.set(`tawes:${id}`, rec);
     } catch (e) { slot.stats.errors.push(`truth/tawes-10min: ${e.message}`); }
   }
@@ -818,16 +846,18 @@ async function collectTruth(points, slot, slotAtMs) {
   // the END of the year file (Range); the day file wins on a shared stamp. The regular 23:20 slot (window from 23:00 of the
   // day before) does not fetch it ⇒ byte-identical. The year file only holds the previous day from ≈ 12 UTC on: a slot at
   // 00:01 still misses it — then the warning `smnTruthShort` names the gap and `truth-supplement.mjs` fetches it later.
-  const smnDayStartMs = Math.floor(slotAtMs / (24 * H)) * 24 * H;
+  // 30.12.2026: „running" is the day of the FETCH: a 23:20 slot read after midnight finds the next day in the day file (29.12.:
+  // all 159 stations with 0 hours).
+  const smnDayStartMs = smnDayStart(slotAtMs, t0);
   const smnNeedsRecent = fromMs < smnDayStartMs - H;
   const smnTailBytes = (Math.ceil((smnDayStartMs - fromMs) / (24 * H)) + 1) * SMN_RECENT_TAIL_BYTES_PER_DAY;
   await mapLimit(smnAbbrs, 6, async (abbr) => {
     try {
-      const txt = await fetchText(SMN_NOW_URL(abbr));
+      const txt = await read(SMN_NOW_URL(abbr));
       let s = txt ? parseSmn10min(txt) : null;
       if (smnNeedsRecent) {
-        const head = await fetchText(SMN_RECENT_URL(abbr), 30_000, 'bytes=0-4095');
-        const tail = head ? await fetchText(SMN_RECENT_URL(abbr), 60_000, `bytes=-${smnTailBytes}`) : null;
+        const head = await read(SMN_RECENT_URL(abbr), 30_000, 'bytes=0-4095');
+        const tail = head ? await read(SMN_RECENT_URL(abbr), 60_000, `bytes=-${smnTailBytes}`) : null;
         if (head && tail) s = mergeSmn10min(parseSmn10min(joinCsvRangeTail(head, tail)), s);
       }
       if (s) tenMin.set(`smn:${abbr}`, s);
@@ -966,7 +996,19 @@ async function main() {
 
   // PA4: the live path FIRST — its as-of is its fetch time (live.asOf), so it runs as close to the
   // slot as it can; everything else is pinned to the index commit read above and does not move.
-  if (!flags['no-live']) await collectLive(points, slot, { liveHours, liveFull, liveConcurrency: Number(flags['live-concurrency'] ?? 3) });
+  // 30.12.2026: the measurements wait for the rest of the slot as before, but not past `truthDueMs` (slot + 20 min, at the latest
+  // 12 min before midnight UTC): is the live path still running then, they are fetched next to it. The timer only acts during the
+  // live path — the cube decoding blocks the event loop and would run the requests into their timeouts.
+  let truth = null;
+  if (!flags['no-live']) {
+    const timer = flags['no-truth'] ? null : setTimeout(() => {
+      console.log('[collect] truth: Live-Pfad läuft noch — Messwerte jetzt, vor Mitternacht UTC');
+      truth = collectTruth(points, slot, slotAtMs).then(() => null, (e) => e);
+    }, Math.max(0, truthDueMs(slotAtMs) - Date.now()));
+    await collectLive(points, slot, { liveHours, liveFull, liveConcurrency: Number(flags['live-concurrency'] ?? 3), liveBudgetMs: flags['live-budget-min'] ? Number(flags['live-budget-min']) * 60_000 : LIVE_BUDGET_MS });
+    clearTimeout(timer);
+  }
+  if (truth) { const e = await truth; if (e) { slot.stats.errors.push(`truth: neben dem Live-Pfad gescheitert (${e.message}) — zweiter Versuch`); truth = null; } }
   if (!flags['no-cube']) {
     await collectCube(store, index, points, slot, slotAtMs, { block: !flags['no-block'] });
     // Das statische Produkt aendert sich IN PLACE (static.json UND Chunks, viermal taeglich):
@@ -979,7 +1021,7 @@ async function main() {
     await collectStations(store, index, points, slot, slotAtMs, STATIONS_S);
   }
   if (!flags['no-nowcast'] && !flags['no-cube']) await collectNowcast(store, points, slot, slotAtMs);
-  if (!flags['no-truth']) await collectTruth(points, slot, slotAtMs);
+  if (!flags['no-truth'] && !truth) await collectTruth(points, slot, slotAtMs);
   // schema 4 (AX-10 / E-AX-10): the INCA analysis at the AT points (the anchor "measurement" of `incaAnchor`)
   if (!flags['no-inca']) await collectIncaAnalysis(points, slot, slotAtMs);
 
@@ -1010,5 +1052,6 @@ async function main() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main().catch((e) => { console.error(e); process.exitCode = 1; });
+  // A source that ignores its abort signal may keep a socket open; the workflow must still reach its commit step.
+  main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => setTimeout(() => process.exit(process.exitCode ?? 0), 10_000).unref());
 }

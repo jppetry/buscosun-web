@@ -54,8 +54,10 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     # Gemessen lokal (Probelauf 2026-09-14, s. audit/punktdaten-umsetzungsplan.md §4): der Slot
-    # dauert Minuten, nicht Viertelstunden. 60 min ist die Obergrenze, nicht die Erwartung.
-    timeout-minutes: 60
+    # dauert Minuten, nicht Viertelstunden. Obergrenze 90 min (30.12.2026): am 29.12. brach der Job bei 60 min ab,
+    # als alles geholt, aber noch nichts geschrieben war. Der Sammler begrenzt seine Netzphasen selbst
+    # (Live 30 min, Messwerte 15 min, INCA 8 min — scripts/punktarchiv/lib/budget.mjs).
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:

@@ -18,6 +18,7 @@ import { truthSelfTest } from './punktarchiv/lib/truth.mjs';
 import { nodeShimsSelfTest } from './punktarchiv/lib/nodeShims.mjs';
 import { pointsSelfTest, selectPoints, countryOfWmo, inCubeBox, COLOCATE, DACH, PROFILE_OF } from './punktarchiv/points.mjs';
 import { extraSelfTest, EXTRA_KIND, SAME_SITE } from './punktarchiv/points-extra.mjs';
+import { LIVE_BUDGET_MS, TRUTH_BUDGET_MS, INCA_BUDGET_MS, truthDueMs, smnDayStart, mapUntil, withRetry } from './punktarchiv/lib/budget.mjs';
 import { TIERS, CUBE_STEP_COUNT } from '../src/point/cubeFormat.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -314,6 +315,37 @@ const suite = (label, r) => { for (const c of r.checks) add(`(${label}) ${c.name
     && src.includes('warn(slot, `${key}Unreadable`'));
   const asrc = readFileSync(join(ROOT, 'scripts/fusionfit/lib/archiveAdapter.mjs'), 'utf8');
   add('(9) Leser-Adapter der Bewerter liest Schema 5 (sonst bricht jeder Lauf am ersten neuen Slot — die Falle V-AX-4)', asrc.includes('ARCHIVE_SCHEMAS_READABLE = Object.freeze([1, 2, 3, 4, 5]);'));
+}
+
+// (10) 30.12.2026 (audit/punktarchiv-robust.md): Zeitbudgets — keine Netzphase darf den Slot mitreißen (Ausfall 29.12.).
+{
+  const at = (d, h, m) => Date.UTC(2026, 11, d, h, m), MIN = 60_000;
+  add('(10) Messwerte: Slot 23:20 ⇒ spätestens 23:40, Slot 23:40 ⇒ 23:48 (12 min vor Mitternacht), Slot 23:55 ⇒ sofort, Slot 00:01 ⇒ 00:21',
+    truthDueMs(at(29, 23, 20)) === at(29, 23, 40) && truthDueMs(at(29, 23, 40)) === at(29, 23, 48) && truthDueMs(at(29, 23, 55)) === at(29, 23, 55) && truthDueMs(at(30, 0, 1)) === at(30, 0, 21));
+  const from = at(28, 23, 0), H1 = 3_600_000;
+  add('(10) SMN: die Tagesdatei gehört zum Tag des ABRUFS — 23:20-Slot um 23:40 gelesen ohne Jahresdatei, um 00:05 oder am Folgetag gelesen mit',
+    !(from < smnDayStart(at(29, 23, 20), at(29, 23, 40)) - H1) && from < smnDayStart(at(29, 23, 20), at(30, 0, 5)) - H1 && from < smnDayStart(at(29, 23, 20), at(30, 12, 0)) - H1);
+  const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+  const seen = [];
+  const t0 = Date.now();
+  const late = await mapUntil([1, 2, 3, 4, 5, 6], 2, t0 + 150, async (i, stop, expired) => { if (i === 3) await nap(5_000).then(() => {}); else await nap(10); if (!expired()) seen.push(i); });
+  add('(10) Budget: ein Abruf, der sein Abbruchsignal ignoriert, hält den Slot nicht auf; die übrigen Punkte laufen durch, der hängende ist benannt',
+    Date.now() - t0 < 2_000 && late.join() === '3' && seen.join() === '1,2,4,5,6', `offen ${late.join() || '—'} · ${Date.now() - t0} ms`);
+  const hang = await mapUntil([1, 2, 3, 4], 2, Date.now() + 60, () => nap(5_000));
+  add('(10) Budget: nach Ablauf wird nichts Neues begonnen — alle vier Punkte offen, in Listenfolge', hang.join() === '1,2,3,4');
+  add('(10) Negativkontrolle: ohne Zeitnot bleibt kein Punkt offen', (await mapUntil([1, 2, 3], 2, Date.now() + 5_000, () => nap(1))).length === 0);
+  let n = 0;
+  const r3 = await withRetry(async () => { if (++n < 3) throw new Error('HTTP 429'); return 'da'; }, { waits: [1, 1] });
+  let gaveUp = 0; const failed = await withRetry(async () => { gaveUp++; throw new Error('HTTP 503'); }, { waits: [1, 1] }).catch((e) => e.message);
+  let after = 0; const tooLate = await withRetry(async () => { after++; }, { deadlineMs: Date.now() - 1 }).catch((e) => e.message);
+  add('(10) Messwerte: bis zu drei Versuche, dann der letzte Fehler; nach dem Zeitbudget kein Versuch mehr', r3 === 'da' && n === 3 && gaveUp === 3 && failed === 'HTTP 503' && after === 0 && /Zeitbudget/.test(tooLate));
+  const src = readFileSync(join(ROOT, 'scripts/punktarchiv/collect.mjs'), 'utf8');
+  add('(10) Sammler: Live-Pfad über mapUntil mit Budget (liveBudget benannt), Messwerte neben dem Live-Pfad ab truthDueMs, jeder Messwert-Abruf mit Wiederholung, INCA mit Budget',
+    src.includes('await mapUntil(queue, opts.liveConcurrency, t0 + budgetMs') && src.includes('const queue = [...points.filter((p) => !viaGeosphere(p)), ...points.filter(viaGeosphere)];') && src.includes("warn(slot, 'liveBudget'") && src.includes('truthDueMs(slotAtMs) - Date.now()') && !/await fetchText\((POI_URL|SMN_|`\$\{TAWES)/.test(src) && src.includes('> INCA_BUDGET_MS'));
+  const wfText = readFileSync(join(ROOT, 'scripts/punktarchiv-repo/workflow-punktarchiv.yml'), 'utf8');
+  const jobMin = Number(/timeout-minutes:\s*(\d+)/.exec(wfText)?.[1]);
+  const budgets = (LIVE_BUDGET_MS + TRUTH_BUDGET_MS + INCA_BUDGET_MS) / MIN;
+  add('(10) die Obergrenze des Jobs lässt neben allen Budgets mindestens 30 min für Cube, Stationen, Radar und Schreiben (gemessen ≈ 10 min)', jobMin - budgets >= 30, `${jobMin} min − ${budgets} min`);
 }
 
 console.log(`\n${passed}/${total} Prüfungen bestanden.`);
