@@ -260,6 +260,21 @@ add('A0 Fixture-Station V164 aus dem echten Slot (FN-BY, A95)', base && base.hig
   add('M2d Böe 57,6 m/s bei Mittelwind 0,4 (P415 Rügland) ⇒ gustNoWind', pt(p415).wg === null && pt(p415).x.wg === 'gustNoWind');
   const storm = run([raw({ windMs: 14, gustMs: 41 })]);
   add('M2e Gegenprobe Sturm 41 m/s bei Mittelwind 14 m/s bleibt', pt(storm).wg === 41);
+  // Anemometer that reports mean wind and gust far too high (E267 Bockel, 30.12.2026 19:00 UTC).
+  {
+    const at = (r) => r.obs.points.find((p) => p.id === 'T1');
+    const around = (gusts, step = 0.2) => gusts.map((g, i) => ({ ...raw({ windMs: g / 2, gustMs: g }), id: `W${i}`, lat: base.lat + step * (i + 1) / gusts.length * 2 }));
+    const me = (w) => ({ ...raw(w), id: 'T1', lat: base.lat });
+    const e267 = run([me({ windMs: 35.8, gustMs: 54.1 }), ...around([2.3, 3.3, 4, 7, 4.9, 3.9])]);
+    add('WL1 E267 Bockel: Mittelwind 35,8 und Böe 54,1 m/s, ringsum höchstens 7 ⇒ beide windLone, Nachbarn behalten ihre Werte',
+      at(e267).ws === null && at(e267).wg === null && at(e267).x.wg === 'windLone' && at(e267).x.ws === 'windLone' && e267.obs.points.filter((p) => p.id !== 'T1').every((p) => p.wg != null));
+    const sturm = run([me({ windMs: 22, gustMs: 36 }), ...around([14, 19, 23, 17])]);
+    add('WL2 Gegenprobe Sturm: Mittelwind 22, ringsum Böen bis 23 m/s ⇒ bleibt', at(sturm).ws === 22 && at(sturm).wg === 36);
+    const cell = run([me({ windMs: 13, gustMs: 33 }), ...around([4, 5, 6, 5])]);
+    add('WL3 Gegenprobe Gewitterböe: Böe 33 bei Mittelwind 13, ringsum ruhig ⇒ bleibt', at(cell).wg === 33);
+    const few = run([me({ windMs: 25, gustMs: 34 }), ...around([4, 5, 6])]);
+    add('WL4 nur drei Nachbarn mit Böe ⇒ kein Urteil, Wert bleibt', at(few).wg === 34);
+  }
   // SEO-Nischen 01.11.2026: V528 (D-1), E237 (D-2), the channel constants 20.16/21.6 mm/h (D-3). Values from the live slots of that day.
   {
     const ring = [['S1', 0.02], ['S2', 0.04], ['S3', -0.03], ['S4', 0.05]];
@@ -336,7 +351,7 @@ add('A0 Fixture-Station V164 aus dem echten Slot (FN-BY, A95)', base && base.hig
   add('E7 statistische Regeln stehen im Beobachtungsmodus, harte sind hart (seit M1–M3: roadAir, fillValue, dewSpread, gustNoWind, precipFill hart)',
     ['jump', 'neighbours', 'cube', 'catalog'].every((r) => ROAD_RULES[r].mode === 'observe')
     && ['limit', 'placeholder', 'dewAboveAir', 'gustBelowWind', 'dwdSuspect', 'stuck', 'stateNoTemp', 'iceWarm', 'time', 'outsideDE',
-      'roadAir', 'fillValue', 'dewSpread', 'gustNoWind', 'precipFill'].every((r) => ROAD_RULES[r].mode === 'hard'));
+      'roadAir', 'fillValue', 'dewSpread', 'gustNoWind', 'windLone', 'precipFill'].every((r) => ROAD_RULES[r].mode === 'hard'));
 }
 
 // --- F: classes and client ----------------------------------------------------------------------
