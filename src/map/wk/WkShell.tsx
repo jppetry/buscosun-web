@@ -88,6 +88,7 @@ const NOW_TEXT: Partial<Record<WkId, string>> = {
   welt: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.', light: 'Gemessen, nicht vorhergesagt: die letzten 60 Minuten.',
   cells: 'Der Pfeil zeigt, wo eine Zelle in einer Stunde sein kann.', hail: 'Hagel wird gemessen und lässt sich nicht vorhersagen.',
 };
+const LAND: Record<string, string> = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz' };
 const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const clock = (ms: number) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -609,24 +610,20 @@ export default function WkShell(p: WkShellProps) {
   ];
   const pct = at / MAX * 100, card = open && place && !world;
   const bubble = at ? `${hhmm(at)}, in ${at < 60 ? `${at} min` : `${Math.floor(at / 60)} h${at % 60 ? ` ${at % 60}` : ''}`}` : `jetzt, ${hhmm(0)}`;
+  /** Only what must not go unseen: a source that is missing. */
+  const lost = id === 'warn' && p.warnLost.length ? `Warnungen fehlen: ${p.warnLost.map((c) => LAND[c] ?? c).join(', ')}` : text.state === 'fehlt' ? text.head : null;
   const gap = place && p.warnLost.includes(place.country) ? 'fehlt' as const : place && p.warnPending.includes(place.country) ? 'laden' as const : null;
 
   return (
     <div ref={root} className={`wk${card ? ' has-card' : ''}${cur?.nowOnly ? ' now-only' : ''}${floatHead ? ' is-float' : ''}`}>
       <canvas ref={canvas} className="wk-ov" aria-hidden="true" />
 
-      <div className="wk-say" data-wk-panel="say" aria-live={playing ? 'off' : 'polite'}>
-        <div className="wk-say-row"><h1>{text.head}</h1>
-          <button type="button" className="wk-i" aria-label="Was zeigt diese Karte?" aria-expanded={info} onClick={() => setInfo((o) => !o)}>i</button></div>
-        {(text.kind || text.more) && <p>{text.kind && <em className={text.kind === 'Vorhersage' ? 'fc' : text.kind === 'Beispiel' ? 'bs' : ''}>{text.kind}{stamp && ` ${stamp}`}</em>}<span>{text.kind === 'Beispiel' ? 'Erfundenes Wetter. ' : ''}{upper(text.more)}</span></p>}
-        {cur?.example && (text.quiet || example) && (
-          <button type="button" className="wk-ex" aria-pressed={example} onClick={() => p.onExample(!example)}>{example ? 'Echtes Wetter' : 'Beispiel ansehen'}</button>
-        )}
-      </div>
+      <h1 className="wk-sr" aria-live={playing ? 'off' : 'polite'}>{text.head}</h1>
       {info && (
         <section className="wk-info" data-wk-panel="info" aria-label="Über diese Karte">
           <button type="button" className="wk-round" aria-label="Schließen" onClick={() => setInfo(false)}><UiGlyph icon="close" /></button>
           {cur && <><h2>{cur.title}</h2><p className="wk-info-lead">{cur.text}</p></>}
+          {id && <p className="wk-info-now"><b>{text.head}</b>{text.kind && <em>{text.kind}{stamp && ` ${stamp}`}</em>}{text.more && <span>{upper(text.more)}</span>}</p>}
           {p.info()}
         </section>
       )}
@@ -638,7 +635,11 @@ export default function WkShell(p: WkShellProps) {
         <button type="button" aria-label="Ganze Karte zeigen" onClick={() => fit()}><UiGlyph icon="fit" /></button>
       </div>
       {tip && <div className="wk-tip" style={{ left: tip.x + 16, top: tip.y + 14 }}>{tip.text}</div>}
-      {hint && ready && !place && !world && <div className="wk-hint" data-wk-panel="hint"><UiGlyph icon="tap" />Tippe auf einen Ort</div>}
+      {lost ? <div className="wk-hint" data-wk-panel="hint" role="status">{lost}</div>
+        : cur?.example && (text.quiet || example) ? (
+          <div className="wk-hint wk-ex" data-wk-panel="hint">{example ? 'Erfundenes Wetter' : text.head}
+            <button type="button" aria-pressed={example} onClick={() => p.onExample(!example)}>{example ? 'Echtes Wetter' : 'Beispiel ansehen'}</button></div>
+        ) : hint && ready && !place && !world && <div className="wk-hint" data-wk-panel="hint"><UiGlyph icon="tap" />Tippe auf einen Ort</div>}
 
       <nav className="wk-pick" data-wk-panel="pick" aria-label="Was möchtest du sehen?">
         <div className="wk-tiles" ref={strip}>
@@ -659,7 +660,7 @@ export default function WkShell(p: WkShellProps) {
       {phone && pills && <div className="wk-pillrow" ref={pillRow} data-wk-panel="pills">{pills}</div>}
 
       <section className="wk-dock" data-wk-panel="dock" aria-label="Zeit">
-        {cur?.nowOnly || !id ? <p className="wk-now">{id ? NOW_TEXT[id] : ''}</p> : (
+        {cur?.nowOnly || !id ? <p className="wk-now">{id ? NOW_TEXT[id] : `${text.head}. ${text.more}`}</p> : (
           <>
             <button type="button" className="wk-play" aria-label={playing ? 'Anhalten' : 'Abspielen'} onClick={play}><PlayGlyph on={playing} /></button>
             <div className="wk-track">
@@ -671,7 +672,8 @@ export default function WkShell(p: WkShellProps) {
           </>
         )}
         <div className="wk-plus"><span>Dazu zeigen</span>
-          <div className="wk-chips">{chips.map((c) => <button key={c.key} type="button" className={c.own || (p.adds.has(c.key) && !c.no) ? 'on' : ''} disabled={c.own || c.no} aria-pressed={c.own || (p.adds.has(c.key) && !c.no)} onClick={() => p.onAdd(c.key, !p.adds.has(c.key))}>{c.name}</button>)}</div>
+          <div className="wk-chips">{chips.map((c) => <button key={c.key} type="button" className={c.own || (p.adds.has(c.key) && !c.no) ? 'on' : ''} disabled={c.own || c.no} aria-pressed={c.own || (p.adds.has(c.key) && !c.no)} onClick={() => p.onAdd(c.key, !p.adds.has(c.key))}>{c.name}</button>)}
+            <button type="button" className="wk-i" aria-label="Was zeigt diese Karte?" aria-expanded={info} onClick={() => setInfo((o) => !o)}>i</button></div>
         </div>
       </section>
 

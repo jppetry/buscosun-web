@@ -84,7 +84,7 @@ export function mainLayer(keys: readonly LayerKey[]): LayerKey | null {
 export const WK_BOX: [[number, number], [number, number]] = [[5.75, 45.75], [17.25, 55.1]];
 /** Free edges of the map between the panels, for framing (container size in px; `floatHead` = the floating head of touch devices). */
 export function wkInsets(w: number, h: number, floatHead: boolean): { top: number; right: number; bottom: number; left: number } {
-  if (w <= 640) return h < 720 ? { top: 122, right: 4, bottom: 262, left: 4 } : { top: 142, right: 4, bottom: 286, left: 4 };
+  if (w <= 640) return h < 720 ? { top: 70, right: 4, bottom: 262, left: 4 } : { top: 76, right: 4, bottom: 286, left: 4 };
   const top = floatHead ? 76 : 14;
   return w <= 960 ? { top, right: 20, bottom: 170, left: 196 } : { top, right: 110, bottom: 122, left: w < 1240 ? 252 : 342 };
 }
