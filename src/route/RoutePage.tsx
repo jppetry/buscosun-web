@@ -21,10 +21,14 @@ import { getFormat, sniffFormat, type RouteFormat } from './routeFormats';
 import { validateFileSize, validatePointCount } from './routeValidation';
 import { useIsMobile } from '../mobile/useIsMobile';
 import type { ParsedFile } from './routeModel';
+import { tourLiveOn } from './tourResultFlag';
+import { modeOf, type TourMode } from './tourMode';
 import '../mobile/safeArea.css';
 import './routeDeck.css';
 
 const DachMapBackground = lazy(() => import('../DachMapBackground'));
+/** Phase TN: the simple start page (`?tourv=3`, default) — own chunk. */
+const TourStart = lazy(() => import('./TourStart'));
 
 /** Ansichtsmodus des Ergebnis-Screens — `3d` spiegelt sich als `/tourenplanung/3d`. */
 export type TourViewMode = '2d' | '3d';
@@ -81,6 +85,8 @@ type Status =
 export default function RoutePage({ onBack, onOpenFeature, view = '2d', onView, initialUrl, onUrlState }: Props) {
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const isMobile = useIsMobile();
+  const [live] = useState(tourLiveOn);
+  const [mode, setMode] = useState<TourMode>(() => (initialUrl?.typeId ? modeOf(initialUrl.typeId) : 'fuss'));
 
   // Zuletzt geplante Tour anbieten (V-R3D-1, `audit/route-3d.md` §15.4).
   // Nur, solange nichts anderes läuft — ein frischer Upload schlägt den Speicher.
@@ -140,6 +146,12 @@ export default function RoutePage({ onBack, onOpenFeature, view = '2d', onView, 
     }
   }
 
+  // Phase TN: an example or a drawing takes the way of a parsed file (checks, heights, weather are the same).
+  const openPoints = (name: string, pts: Array<[number, number]>) => setStatus({
+    kind: 'ready', file: new File([], name), format: getFormat('gpx'),
+    parsed: { name, tracks: [{ name, points: pts.map(([lon, lat]) => ({ lat, lon })) }], waypoints: [] },
+  });
+
   // „Andere Datei" wirft auch den gespeicherten Eintrag weg — sonst käme er
   // beim nächsten Aufruf zurück, obwohl der Nutzer ihn gerade verlassen hat.
   const reset = () => { void clearTour(); setStatus({ kind: 'idle' }); };
@@ -165,7 +177,7 @@ export default function RoutePage({ onBack, onOpenFeature, view = '2d', onView, 
 
   // Planung/Ergebnis bringt seine eigene Shell mit (RouteResult → TourView).
   if (status.kind === 'ready') {
-    return <RouteResult file={status.file} format={status.format} parsed={status.parsed} onReset={reset} onHome={onBack} onOpenFeature={onOpenFeature} isMobile={isMobile} view={view} onView={onView}   initialUrl={initialUrl}
+    return <RouteResult file={status.file} format={status.format} parsed={status.parsed} onReset={reset} onHome={onBack} onOpenFeature={onOpenFeature} isMobile={isMobile} view={view} onView={onView} initialUrl={initialUrl} mode={live ? mode : null}
         onUrlState={onUrlState}
       />;
   }
@@ -183,6 +195,20 @@ export default function RoutePage({ onBack, onOpenFeature, view = '2d', onView, 
       <span className="rd-m-live"><span className="rd-live-dot" /><span className="rd-m-live-txt">Live</span></span>
     </div>
   );
+
+  if (live) {
+    return (
+      <RouteDeckShell isMobile={isMobile} onHome={onBack} onOpenFeature={onOpenFeature} crumb={crumb} right={right} mobileHeader={mobileHeader} contentClass="rd-content--deck" flush>
+        <Suspense fallback={<p className="rd-status rd-status--busy" role="status">Wird geladen …</p>}>
+          <TourStart
+            mode={mode} onMode={setMode} onFile={handleFile} onPoints={openPoints} isMobile={isMobile} hint3d={view === '3d'}
+            error={status.kind === 'error' ? { fileName: status.fileName, message: status.message } : null}
+            busy={status.kind === 'parsing' ? status.fileName : null}
+          />
+        </Suspense>
+      </RouteDeckShell>
+    );
+  }
 
   return (
     <RouteDeckShell isMobile={isMobile} onHome={onBack} onOpenFeature={onOpenFeature} crumb={crumb} right={right} mobileHeader={mobileHeader} step={0} contentClass={status.kind === 'idle' ? 'rd-content--deck' : undefined}>

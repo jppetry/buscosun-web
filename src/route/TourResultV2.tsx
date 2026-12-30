@@ -13,12 +13,8 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { createPortal } from 'react-dom';
 import RouteMap, { type MapBreak, type WeatherMarker } from './RouteMap';
 import RouteSlider from './RouteSlider';
-import SpeedProfileConfig from './SpeedProfileConfig';
-import StartTimeConfig from './StartTimeConfig';
-import BreaksConfig from './BreaksConfig';
-import EbikeBatteryPanel from './EbikeBatteryPanel';
 import TourWeatherStrip from './TourWeatherStrip';
-import { MOVEMENT_TYPES, type MovementId, type MovementType } from './movementTypes';
+import type { MovementId, MovementType } from './movementTypes';
 import type { SpeedProfile } from './speedModel';
 import { formatHM } from './speedModel';
 import type { BreakConfig } from './breaks';
@@ -32,6 +28,7 @@ import { clock, fmt1 } from './tourUi';
 import { IconBookmark, IconCalendar, IconLoop, IconRoute, IconWarning } from './routeIcons';
 import { QualityRow, QuellenOverlay, TimeOverview, Timeline, WindLegend, type WeatherState, type WindState } from './tourResultParts';
 import type { ResultTab } from './tourResultTabs';
+import { PlanControls, type PlanSection } from './tourPlanControls';
 import {
   confidenceWord, flagNotes, nearestSampleIndex, sampleStand, startFinishDelta, summarizeStartWindow, tourStand,
   weatherChanges, windRelationAt, windShares, TOUR_WET_MMH, WIND_REL_COLOR, WIND_REL_WORD,
@@ -46,7 +43,6 @@ const RouteTerrainPanel = lazy(() => import('./route3d/RouteTerrainPanel'));
 const WeatherProfile = lazy(() => import('./WeatherProfile'));
 
 type Direction = 'forward' | 'reverse';
-type PlanSection = 'start' | 'type' | 'tempo' | 'more';
 
 export interface TourResultV2Props {
   isMobile: boolean;
@@ -808,56 +804,6 @@ function PlanPills({ type, profile, startMs, loop, direction, onDirection, rende
         : <button type="button" className="te-pill" onClick={() => onDirection(direction === 'forward' ? 'reverse' : 'forward')} title="Richtung umkehren">⇄ {direction === 'forward' ? 'Hinweg' : 'Rückwärts'}</button>}
       {pill('more', <span aria-hidden="true">⚙</span>, 'Pausen und weitere Einstellungen')}
       {open && <div className="te-pop" role="dialog" aria-label="Plan ändern">{render(open)}</div>}
-    </div>
-  );
-}
-
-function PlanControls(p: {
-  section: PlanSection | 'all'; type: MovementType; profile: SpeedProfile; breakCfg: BreakConfig; ebikeCfg: EbikeConfig;
-  ebikeResult: EbikeResult | null; track: TourTrack; loop: boolean; direction: Direction; startMs: number;
-  onStart: (ms: number) => void; onType: (id: MovementId) => void; onProfile: (pr: SpeedProfile) => void;
-  onBreaks: (c: BreakConfig) => void; onEbike: (c: EbikeConfig) => void; onDirection: (d: Direction) => void;
-}) {
-  const [typeOpen, setTypeOpen] = useState(p.section === 'type');
-  const all = p.section === 'all';
-  const show = (s: PlanSection) => all || p.section === s;
-  const types = (
-    <div className="te-types" role="radiogroup" aria-label="Bewegungsart">
-      {MOVEMENT_TYPES.map((m) => (
-        <button key={m.id} type="button" role="radio" aria-checked={p.type.id === m.id} className={`te-chip${p.type.id === m.id ? ' is-on' : ''}`} onClick={() => { p.onType(m.id); setTypeOpen(false); }}>
-          <span className="te-pill-ic">{m.icon}</span>{m.label}
-        </button>
-      ))}
-    </div>
-  );
-  return (
-    <div className="te-plan">
-      {show('start') && <div className="te-plan-sec tp"><StartTimeConfig value={p.startMs} onChange={p.onStart} /></div>}
-      {show('type') && <div className="te-plan-sec"><span className="te-lbl">Bewegungsart</span>{types}<p className="te-mute te-small">Eine andere Art setzt Tempo und Pausen auf ihre Vorgaben.</p></div>}
-      {show('tempo') && (
-        <div className="te-plan-sec tp">
-          {typeOpen && !all ? types : (
-            <SpeedProfileConfig type={p.type} profile={p.profile} track={p.track} onChange={p.onProfile} onChangeType={() => setTypeOpen(true)} showHead={false} />
-          )}
-        </div>
-      )}
-      {all && (
-        <div className="te-plan-sec tp">
-          <span className="te-lbl">Richtung</span>
-          {p.loop ? <p className="te-mute"><IconLoop size={14} /> Rundtour erkannt — Richtung egal</p> : (
-            <div className="tp-seg" role="group">
-              <button type="button" className={`tp-seg-btn${p.direction === 'forward' ? ' is-active' : ''}`} onClick={() => p.onDirection('forward')}>Hinweg</button>
-              <button type="button" className={`tp-seg-btn${p.direction === 'reverse' ? ' is-active' : ''}`} onClick={() => p.onDirection('reverse')}>Rückwärts</button>
-            </div>
-          )}
-        </div>
-      )}
-      {show('more') && (
-        <div className="te-plan-sec tp">
-          <BreaksConfig track={p.track} cfg={p.breakCfg} onChange={p.onBreaks} />
-          {p.type.id === 'ebike' && p.ebikeResult && <div className="rd-ebike-panel"><EbikeBatteryPanel cfg={p.ebikeCfg} onChange={p.onEbike} result={p.ebikeResult} /></div>}
-        </div>
-      )}
     </div>
   );
 }

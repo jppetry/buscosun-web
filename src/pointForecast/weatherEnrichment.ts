@@ -37,6 +37,7 @@ import { classifyPrecipitation, type PrecipitationType } from './precipType';
 import { apparentTemperatureC } from './apparentTemperature';
 import { uvClearSky } from './uvClearSky';
 import { detectFoehn } from './foehnDetector';
+import { sampleFusionAt } from './sampleFusion';
 import {
   pickCountry, radiusForTerrain, clusterSamples, clusterRepIndex, windElevationFactor,
   DEFAULT_ELEV_BAND_M,
@@ -150,8 +151,27 @@ export interface EnrichmentMeta {
   radar: RadarHorizon[];
   /** Alternative Startzeiten — leer, wenn `startOffsetsMin` nicht gesetzt war. */
   startWindow: StartWindowEntry[];
+  /** Phase TN: the tour at other absolute start times — empty unless `startTimesMs` was set. */
+  startSeries: StartSeries[];
   elapsedMs: number;
 }
+
+/**
+ * Phase TN: one sample of the tour at another start time. Same way as the main values (radar before model, height-corrected);
+ * travel times stay fixed (B12), "take this start" computes them again.
+ */
+export interface StartSeriesPoint {
+  temperatureC: number | null;
+  apparentTempC: number | null;
+  windSpeedMps: number | null;
+  gustMps: number | null;
+  precipitationMmH: number | null;
+  precipitationType: PrecipitationType;
+  cloudCoverPct: number | null;
+  /** An official warning is in force at this place and time. */
+  warned: boolean;
+}
+export interface StartSeries { startMs: number; points: StartSeriesPoint[] }
 
 export interface EnrichmentOptions {
   signal?: AbortSignal;
@@ -167,6 +187,13 @@ export interface EnrichmentOptions {
    * reine Rechnung auf bereits geladenen Daten (audit/route-3d.md B11).
    */
   startOffsetsMin?: number[];
+  /**
+   * Phase TN: absolute start times to read the whole tour at (day tiles of the new view). Unlike `startOffsetsMin` this widens
+   * the horizon of the point forecasts to the last of them.
+   */
+  startTimesMs?: number[];
+  /** Phase TN: smallest horizon to ask for (h) — the wind sampler's, so both share one forecast per cluster. */
+  minHours?: number;
 }
 
 /** Hauptzugang: nimmt Samples (mit ETA) entgegen, liefert sie mit weather angereichert. */
@@ -221,7 +248,8 @@ export async function enrichSampleWeather(
 
   await runBounded(concurrency, clusterMeta, async (c, i) => {
     const now = Date.now();
-    const neededHours = Math.max(1, Math.ceil((c.maxEta - now) / HOUR_MS) + 2);
+    const lastEta = Math.max(c.maxEta, ...(opts.startTimesMs ?? []).map((t) => t + c.maxEta - samples[0].etaMs));
+    const neededHours = Math.max(1, opts.minHours ?? 1, Math.ceil((lastEta - now) / HOUR_MS) + 2);
     horizonHrs[i] = neededHours;
     pfCalls++;
     try {
@@ -234,6 +262,9 @@ export async function enrichSampleWeather(
       forecasts[i] = null;
     }
   });
+
+  // The distribution arithmetic lives in the cube chunk, which these forecasts have already loaded.
+  const exceed = forecasts.some((f) => f?.cube) ? (await import('./cubeSource')).exceedance : null;
 
   // 5) Pro Sample: Interpolation + Höhenkorrektur + Radar-Override + Warnungen.
   let radarOverrides = 0;
@@ -345,6 +376,10 @@ export async function enrichSampleWeather(
         sourcesUsed: pf?.sourcesAvailable ?? [],
         isInterpolated: interp?.isInterpolated ?? false,
         validityFlags: flags,
+        fusion: sampleFusionAt(pf, s.etaMs, {
+          dT: corr.temperatureC != null && interp?.temperatureC != null ? corr.temperatureC - interp.temperatureC : 0,
+          windFactor: corr.windFactor, dhM: corr.dhM, temperatureC: corr.temperatureC,
+        }, exceed),
       };
       s.weather = weather;
     }
@@ -359,6 +394,9 @@ export async function enrichSampleWeather(
   // Alternative Startzeiten — nur hier moeglich (B11).
   const startWindow = opts.startOffsetsMin?.length
     ? evaluateStartOffsets(opts.startOffsetsMin, out, clusterMeta, forecasts, radarByCountry)
+    : [];
+  const startSeries = opts.startTimesMs?.length
+    ? await readStartSeries(opts.startTimesMs, out, clusterMeta, forecasts, radarByCountry, warnByCountry)
     : [];
 
   return {
@@ -381,6 +419,7 @@ export async function enrichSampleWeather(
       },
       radar: radarHorizons,
       startWindow,
+      startSeries,
       elapsedMs: Math.round(performance.now() - t0),
     },
   };
@@ -482,6 +521,45 @@ function evaluateStartOffsets(
     });
   }
   return out.sort((a, b) => a.offsetMin - b.offsetMin);
+}
+
+/** Phase TN: the tour at each of `startsMs`, from the forecasts at hand. Values that are missing stay `null`. */
+async function readStartSeries(
+  startsMs: number[],
+  samples: SampleETA[],
+  clusterMeta: Array<{ country: Country; sampleIndices: number[] }>,
+  forecasts: Array<PointForecast | null>,
+  radarByCountry: Map<Country, RadarNowcastSampler | null>,
+  warnByCountry: Map<Country, WarningChecker>,
+): Promise<StartSeries[]> {
+  if (!samples.length) return [];
+  const t0 = samples[0].etaMs;
+  return Promise.all(startsMs.map(async (startMs) => {
+    const points = new Array<StartSeriesPoint>(samples.length);
+    await Promise.all(clusterMeta.map(async (c, ci) => {
+      const pf = forecasts[ci];
+      const radar = radarByCountry.get(c.country) ?? null;
+      const warner = warnByCountry.get(c.country);
+      for (const sIdx of c.sampleIndices) {
+        const s = samples[sIdx];
+        const t = startMs + s.etaMs - t0;
+        const h = pf ? interpolateForecastAt(pf, t) : null;
+        const mmH = radar?.sample(s.lat, s.lon, t) ?? h?.precipitationMmH ?? null;
+        const corr = correctForElevation(
+          h?.windSpeedMps ?? null, h?.gustMps ?? null, h?.relativeHumidityPct ?? null, h?.temperatureC ?? null, mmH,
+          pf?.query.elevation ?? null, s.ele, pf?.lapseRatePerM ?? STD_LAPSE_PER_M,
+        );
+        points[sIdx] = {
+          temperatureC: corr.temperatureC, apparentTempC: corr.apparentTempC, windSpeedMps: corr.windSpeedMps, gustMps: corr.gustMps,
+          precipitationMmH: mmH,
+          precipitationType: classifyPrecipitation(corr.temperatureC, mmH, { sampleElevM: s.ele, snowLineM: h?.snowLineM ?? null }),
+          cloudCoverPct: h?.cloudCoverPct ?? null,
+          warned: warner ? (await warner.check(s.lat, s.lon, t)).length > 0 : false,
+        };
+      }
+    }));
+    return { startMs, points };
+  }));
 }
 
 /**
@@ -693,7 +771,7 @@ function emptyMeta(elapsedMs: number): EnrichmentMeta {
     clusterCount: 0, pointForecastCalls: 0, pointForecastFailed: 0,
     radarOverrides: 0, warningHits: 0, beyondHorizonCount: 0,
     elevationCorrected: 0, uvEstimated: 0, countries: [], pointSource: null, coverage: { snowLine: false, uvIndex: false },
-    radar: [], startWindow: [], clusterFusion: [],
+    radar: [], startWindow: [], startSeries: [], clusterFusion: [],
     elapsedMs,
   };
 }

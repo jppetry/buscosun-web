@@ -5442,3 +5442,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Budget:** `totalJs` 2 183,9 KB, Grenze in `budget.json` von 2 151 auf 2 184 KB angehoben (Jan 29.12.).
 - [x] **Commit und Push von `main`:** 29.12.
 - [x] **Nachtrag:** Tab von vor einem Deploy lädt sich einmal selbst neu statt „Importing a module script failed.“; Grenze `totalJs` auf 2 190 KB (Jan 29.12.).
+
+## 151. TN — Tourenplaner neu: Wetter der Tour als Simulation (`audit/tourenplaner-neu.md`), 2026-12-30
+
+- [ ] **Ansehen:** `https://buscosun.com/tourenplanung`, ein Beispiel antippen oder eine eigene Datei öffnen. Zum Vergleich `?tourv=2`. Auch auf echtem Telefon und Tablet.
+- [x] **Budget:** `totalJs` 2 217,1 KB, Grenze in `budget.json` von 2 190 auf 2 220 KB angehoben (Jan 30.12.).
+- [x] **Commit und Push von `main`:** 30.12. Rückweg: `TOUR_LIVE` in `src/route/tourResultFlag.ts` auf `false`, je Besucher `?tourv=2`.

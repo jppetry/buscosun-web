@@ -31,12 +31,15 @@ import { WeatherStatGrid, WarningBanner, FoehnBanner, tourVerdict } from './Weat
 import TourWeatherStrip from './TourWeatherStrip';
 import RouteScrubber from './RouteScrubber';
 import { QuellenOverlay, QualityRow, TimeOverview, Timeline, WindLegend, type WeatherState, type WindState } from './tourResultParts';
-import { tourResultV2On } from './tourResultFlag';
+import { tourLiveOn, tourResultV2On } from './tourResultFlag';
+import { kindFor, LIVE_HOURS, liveStartTimes, modeOf, type TourMode } from './tourMode';
 import { RESULT_TABS, type ResultTab } from './tourResultTabs';
 import { summarizeStartWindow, weatherChanges } from './tourResultModel';
 /** Phase TE: the new result (`?tourv=2`) is its own chunk — with the switch off nothing of it loads. */
 const V2_FETCH_DEBOUNCE_MS = 400;
 const TourResultV2 = lazy(() => import('./TourResultV2'));
+/** Phase TN: the simple view with the simulation (`?tourv=3`, default) — own chunk. */
+const TourLive = lazy(() => import('./TourLive'));
 // Die 3D-Ansicht lädt erst beim Umschalten (eigener Chunk) — das 2D-Ergebnis
 // zahlt nichts dafür. Muster wie `EventZoneMap` (EZ, Entscheidung E7).
 const Route3DView = lazy(() => import('./route3d/Route3DView'));
@@ -88,7 +91,7 @@ export interface RestoredTour {
   onDiscard: () => void;
 }
 
-export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeature, isMobile: isMobileProp, view = '2d', onView, restore, initialUrl, onUrlState }: { track: TourTrack; fileLabel?: string; onBack?: () => void; onHome?: () => void; onOpenFeature?: (id: RailFeature) => void; isMobile?: boolean; view?: TourViewMode; onView?: (v: TourViewMode) => void; restore?: RestoredTour; initialUrl?: TourUrlState | null; onUrlState?: (s: TourUrlState) => void }) {
+export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeature, isMobile: isMobileProp, view = '2d', onView, restore, initialUrl, onUrlState, mode }: { track: TourTrack; fileLabel?: string; onBack?: () => void; onHome?: () => void; onOpenFeature?: (id: RailFeature) => void; isMobile?: boolean; view?: TourViewMode; onView?: (v: TourViewMode) => void; restore?: RestoredTour; initialUrl?: TourUrlState | null; onUrlState?: (s: TourUrlState) => void; /** Phase TN: the activity chosen on the start page; it beats the address. */ mode?: TourMode | null }) {
   const isMobileHook = useIsMobile();
   const isMobile = isMobileProp ?? isMobileHook;
   const loop = useMemo(() => isLoop(track), [track]);
@@ -101,16 +104,23 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
    * Bewegungsart; s. Kopfkommentar von `tourUrl.ts`.
    */
   const [direction, setDirection] = useState<Direction>(initialUrl?.direction ?? restore?.plan.direction ?? 'forward');
-  const [typeId, setTypeId] = useState<MovementId | null>(initialUrl?.typeId ?? restore?.plan.typeId ?? null);
+  // Phase TN: the simple view shows the tour at once — a movement type is always set, a start is picked unless somebody chose one.
+  const live = useMemo(() => tourLiveOn(), []);
+  const typeId0: MovementId | null = (live && mode && !(initialUrl?.typeId && modeOf(initialUrl.typeId) === mode) ? kindFor(mode, track.meta) : null) ?? initialUrl?.typeId ?? restore?.plan.typeId ?? (live ? kindFor('fuss', track.meta) : null);
+  const [typeId, setTypeId] = useState<MovementId | null>(typeId0);
   const [profile, setProfile] = useState<SpeedProfile | null>(
-    restore?.plan.profile ?? (initialUrl?.typeId ? { ...getMovementType(initialUrl.typeId).defaults } : null),
+    restore?.plan.profile ?? (typeId0 && (live || initialUrl?.typeId) ? { ...getMovementType(typeId0).defaults } : null),
   );
   const [breakCfg, setBreakCfg] = useState<BreakConfig | null>(
-    restore?.plan.breakCfg ?? (initialUrl?.typeId ? defaultBreakConfig(BREAK_DEFAULTS[initialUrl.typeId]) : null),
+    restore?.plan.breakCfg ?? (typeId0 && (live || initialUrl?.typeId) ? defaultBreakConfig(BREAK_DEFAULTS[typeId0]) : null),
   );
-  const [startMs, setStartMs] = useState<number>(() => initialUrl?.startMs ?? restore?.plan.startMs ?? Date.now());
+  const [autoStart, setAutoStart] = useState(() => live && initialUrl?.startMs == null && (!restore || restore.startMoved));
+  const [startMs, setStartMs] = useState<number>(() => initialUrl?.startMs ?? (autoStart ? liveStartTimes(Date.now())[0] : restore?.plan.startMs) ?? Date.now());
   const [ebikeCfg, setEbikeCfg] = useState<EbikeConfig>(() => ({ ...(restore?.plan.ebikeCfg ?? DEFAULT_EBIKE_CONFIG) }));
-  const [weatherRequested, setWeatherRequested] = useState(restore?.plan.weatherRequested ?? false);
+  const [weatherRequested, setWeatherRequested] = useState(live || (restore?.plan.weatherRequested ?? false));
+  /** Phase TN: the detailed result of phase TE, opened from the simple view. */
+  const [detail, setDetail] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [noteOpen, setNoteOpen] = useState(true);
   const [scrubPos, setScrubPos] = useState<{ lat: number; lon: number } | null>(null);
   // Gekoppelte Scrub-Distanz: Wetter-Strip-Klick ↔ Scrubber-Marker (Mockup 03).
@@ -131,11 +141,11 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
     setWindState({ kind: 'pending' });
     const ctrl = new AbortController();
     let cancelled = false;
-    createWindSampler(eff, { terrain: eff.meta.terrain, signal: ctrl.signal })
+    createWindSampler(eff, { terrain: eff.meta.terrain, signal: ctrl.signal, ...(live ? { hours: LIVE_HOURS } : {}) })
       .then((s) => { if (!cancelled) setWindState(s ? { kind: 'ready', sampler: s } : { kind: 'unavailable' }); })
       .catch(() => { if (!cancelled) setWindState({ kind: 'unavailable' }); });
     return () => { cancelled = true; ctrl.abort(); };
-  }, [eff]);
+  }, [eff, live, attempt]);
 
   // SH5: Zustand ⇒ Wrapper (der schreibt die URL). Nur die drei Werte, die
   // etwas über die TOUR sagen und lesbar sind — nicht die Zahlenprofile.
@@ -199,6 +209,8 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
   const [weatherState, setWeatherState] = useState<WeatherState>({ kind: 'idle' });
   useEffect(() => {
     if (!weatherRequested || enrichedSamples.length === 0) { setWeatherState({ kind: 'idle' }); return; }
+    // Phase TN: the wind shapes the travel times, and both ask for the same forecasts — first the wind, then one fetch for the settled plan.
+    if (live && (windState.kind === 'pending' || fetchKey !== sampleFingerprint)) { setWeatherState({ kind: 'loading' }); return; }
     let cancelled = false;
     const ctrl = new AbortController();
     setWeatherState({ kind: 'loading' });
@@ -209,12 +221,13 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       signal: ctrl.signal,
       terrain: eff.meta.terrain,
       startOffsetsMin: START_OFFSETS_MIN,
+      ...(live ? { startTimesMs: liveStartTimes(Date.now()), minHours: LIVE_HOURS } : {}),
     })
       .then(({ samples, meta }) => { if (!cancelled) setWeatherState({ kind: 'ready', samples, meta, fp: sampleFingerprint }); })
       .catch((err) => { if (!cancelled) setWeatherState({ kind: 'error', message: err instanceof Error ? err.message : String(err) }); });
     return () => { cancelled = true; ctrl.abort(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fetchKey, weatherRequested]);
+  }, [fetchKey, weatherRequested, live && windState.kind !== 'pending', attempt]);
 
   // Plan im Geraetespeicher halten (V-R3D-1). Entprellt, weil jeder Reglerzug
   // sonst eine eigene Transaktion auslöst; das Wetter bleibt außen vor.
@@ -276,6 +289,8 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
   // Karte des Ergebnisses. Ohne berechnetes Wetter gibt es keine Szene — dann
   // bleibt es bei der flachen Karte, ohne dass der Umschalter etwas verspricht.
   const [resultMap, setResultMap] = useState<ResultMap>(() => loadResultMap());
+  // phase TN: the simple, the detailed and the 3D view share one scroll container — each opens at its top
+  useEffect(() => { if (live) for (const e of document.querySelectorAll('.rd-scroll')) e.scrollTop = 0; }, [live, detail, view]);
   useEffect(() => { try { localStorage.setItem(RESULT_MAP_KEY, resultMap); } catch { /* privat */ } }, [resultMap]);
   const canTerrain = weatherState.kind === 'ready';
   const showTerrain = canTerrain && resultMap === 'terrain';
@@ -302,6 +317,7 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       <button type="button" className="r3-restore-x" aria-label="Hinweis ausblenden" onClick={() => setNoteOpen(false)}>&#10005;</button>
     </div>
   ) : null;
+  const pickStart = useCallback((ms: number | null) => { setAutoStart(false); if (ms != null) setStartMs(ms); }, []);
   const distKm = (eff.meta.totalDistanceM / 1000).toFixed(1).replace('.', ',');
   const homeFn = onHome ?? onBack ?? (() => {});
   const backToPrev = onBack ?? (() => {});
@@ -385,6 +401,47 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       />
     </Suspense>
   ) : null;
+
+  /* ===== Phase TN: the simple view with the simulation (audit/tourenplaner-neu.md) ===== */
+  const liveView = live && !detail && type && profile && breakCfg && timing ? (
+    <Suspense fallback={<p className="rd-status rd-status--busy" role="status">Deine Tour wird geladen …</p>}>
+      <TourLive
+        tourName={tourName}
+        type={type}
+        profile={profile}
+        breakCfg={breakCfg}
+        ebikeCfg={ebikeCfg}
+        ebikeResult={ebikeResult}
+        track={eff}
+        loop={loop}
+        direction={direction}
+        startMs={startMs}
+        timing={timing}
+        weatherState={weatherState}
+        fresh={wxFresh}
+        autoStart={autoStart}
+        onAutoStart={pickStart}
+        mapBreaks={mapBreaks}
+        mapWaypoints={mapWaypoints}
+        weatherMarkers={weatherMarkers}
+        onStart={pickStart}
+        onType={selectType}
+        onProfile={setProfile}
+        onBreaks={setBreakCfg}
+        onEbike={setEbikeCfg}
+        onDirection={flipDirection}
+        onReplan={() => setWeatherRequested(false)}
+        onDetail={() => setDetail(true)}
+        on3d={onView ? () => onView('3d') : undefined}
+        onShare={() => { void shareTour(); }}
+        shareDone={shareDone}
+        onNew={backToPrev}
+        onRetry={() => setAttempt((n) => n + 1)}
+        savedMs={restore?.savedMs ?? null}
+      />
+    </Suspense>
+  ) : null;
+  const showLive = showResult && !in3d && liveView != null;
 
   /* ===== Richtungs-Umschalter / Startzeit (geteilt Desktop + Mobile) ===== */
   const directionBlock = loop ? (
@@ -623,7 +680,7 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
     // Rahmen bleibt stehen, die Szene wartet — kein Rückfall auf 2D.
     body = <ThreeDStandby state={weatherState} onBack2d={() => onView?.('2d')} />;
   } else if (showResult) {
-    body = resultV2 ?? resultBody;
+    body = liveView ?? resultV2 ?? resultBody;
   } else if (isMobile) {
     body = (
       <>
@@ -692,6 +749,16 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       <button type="button" className="rd-back" onClick={() => onView?.('2d')}><IconChevLeft size={14} /> Ergebnis</button>
       <span className="rd-crumb-txt">· 3D-Ansicht{type ? ` · ${type.label}` : ''}</span>
     </div>
+  ) : showLive ? (
+    <div className="rd-crumb">
+      <button type="button" className="rd-back" onClick={backToPrev}><IconChevLeft size={14} /> Neue Strecke</button>
+      <span className="rd-crumb-txt">· {tourName}</span>
+    </div>
+  ) : live && detail && showResult ? (
+    <div className="rd-crumb">
+      <button type="button" className="rd-back" onClick={() => setDetail(false)}><IconChevLeft size={14} /> Zur Simulation</button>
+      <span className="rd-crumb-txt">· Ausführliche Ansicht</span>
+    </div>
   ) : showResult ? (
     <div className="rd-crumb">
       <button type="button" className="rd-back" onClick={() => setWeatherRequested(false)}><IconChevLeft size={14} /> Planung anpassen</button>
@@ -714,6 +781,16 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
         <div className="rd-m-title">{tourName}</div>
       </div>
       {viewToggle}
+    </>
+  ) : showLive || (live && detail && showResult) ? (
+    <>
+      <button type="button" className="rd-m-back" onClick={showLive ? backToPrev : () => setDetail(false)} aria-label={showLive ? 'Neue Strecke' : 'Zur Simulation'}><IconChevLeft /></button>
+      <div className="rd-m-htext"><div className="rd-m-title">{showLive ? 'Wetter deiner Tour' : tourName}</div></div>
+      {!showLive && (
+        <button type="button" className="te-m-plan" onClick={() => setPlanOpen(true)} aria-haspopup="dialog" aria-label="Plan ändern" title="Plan ändern">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="M13.5 6.5l4 4" /></svg>
+        </button>
+      )}
     </>
   ) : showResult && resultV2 && timing ? (
     // Like the mobile views of the other features: the buscosun mark on the left (home), the subject in the middle, one
@@ -768,16 +845,17 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       crumb={crumb}
       right={showResult ? <DeckLive /> : undefined}
       mobileHeader={mobileHeader}
-      contentClass={showResult ? 'rd-content--result' : deckScreen ? 'rd-content--deck' : undefined}
-      step={isMobile && showResult && resultV2 && !in3d ? undefined : showResult ? 3 : type ? 2 : 1}
-      mobileBar={showResult && !in3d && resultV2 ? (
+      flush={showLive}
+      contentClass={showLive ? 'rd-content--deck' : showResult ? 'rd-content--result' : deckScreen ? 'rd-content--deck' : undefined}
+      step={showLive || (live && detail && showResult) ? undefined : isMobile && showResult && resultV2 && !in3d ? undefined : showResult ? 3 : type ? 2 : 1}
+      mobileBar={showLive ? undefined : showResult && !in3d && resultV2 ? (
         <>
           <div ref={setDockEl} className="te-m-dock" />
           <DeckTabBar items={RESULT_TABS} active={tab} onSelect={(id) => setTab(id as ResultTab)} badges={{ chg: v2Badges?.changes ? String(v2Badges.changes) : undefined, start: v2Badges?.betterStart ? 'dot' : undefined }} />
         </>
       ) : showResult && !in3d && weatherState.kind === 'ready' && timing ? <DeckSectionBar items={RESULT_SECTIONS} /> : undefined}
     >
-      {!deckScreen && restoreNote}
+      {!deckScreen && !showLive && restoreNote}
       {body}
     </RouteDeckShell>
   );

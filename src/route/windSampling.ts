@@ -57,7 +57,7 @@ interface ClusterWind {
 
 export async function createWindSampler(
   track: TourTrack,
-  opts: { terrain?: Terrain; signal?: AbortSignal } = {},
+  opts: { terrain?: Terrain; signal?: AbortSignal; hours?: number } = {},
 ): Promise<WindSampler | null> {
   const pts = track.samples;
   if (pts.length === 0) return null;
@@ -69,7 +69,8 @@ export async function createWindSampler(
   await Promise.all(clusters.map(async (c) => {
     const rep = pts[clusterRepIndex(c.sampleIndices, pts)];
     const country = pickCountry(rep.lat, rep.lon);
-    const hours = COUNTRY_PROFILES[country].forecastHours ?? 24;
+    // phase TN: a start on another day needs the wind of that day, not the last hour of a short series
+    const hours = Math.max(opts.hours ?? 0, COUNTRY_PROFILES[country].forecastHours ?? 24);
     let fc;
     try {
       fc = await getFusionForecast({ lat: rep.lat, lng: rep.lon, country, hours, signal: opts.signal }, 'route');

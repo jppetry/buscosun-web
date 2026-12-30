@@ -156,10 +156,12 @@ interface ShellProps {
   step?: number;
   /** Bottom-Bar unter der Scroll-Fläche (nur mobil). */
   mobileBar?: ReactNode;
+  /** Phase TN: the content brings its own margins (mobile; desktop uses `rd-content--deck`). */
+  flush?: boolean;
   children: ReactNode;
 }
 
-export default function RouteDeckShell({ isMobile, onHome, onOpenFeature, crumb, right, mobileHeader, contentClass, step, mobileBar, children }: ShellProps) {
+export default function RouteDeckShell({ isMobile, onHome, onOpenFeature, crumb, right, mobileHeader, contentClass, step, mobileBar, flush, children }: ShellProps) {
   if (isMobile) {
     return (
       <div className="rd-m-root">
@@ -169,7 +171,7 @@ export default function RouteDeckShell({ isMobile, onHome, onOpenFeature, crumb,
             {ROUTE_STEPS.map((label, i) => <i key={label} className={i <= step ? 'is-on' : undefined} />)}
           </div>
         )}
-        <div className="rd-m-scroll rd-scroll">{children}</div>
+        <div className="rd-m-scroll rd-scroll" style={flush ? { padding: 0 } : undefined}>{children}</div>
         {mobileBar}
       </div>
     );

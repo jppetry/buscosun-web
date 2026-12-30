@@ -19,3 +19,22 @@ export function tourResultV2From(search: string, base: boolean = TOUR_RESULT_V2)
 export function tourResultV2On(): boolean {
   return tourResultV2From(typeof window !== 'undefined' ? window.location?.search ?? '' : '');
 }
+
+/**
+ * Phase TN (`audit/tourenplaner-neu.md`): the simple view with the simulation — start page and result. On since Jan 30.12.
+ * Fallback per visitor: `?tourv=2` = the result of phase TE with the four planning steps, `?tourv=1` = the oldest result.
+ */
+export const TOUR_LIVE = true;
+
+/** Pure (no `window`) for the verifier. */
+export function tourLiveFrom(search: string, base: boolean = TOUR_LIVE): boolean {
+  let v: string | null = null;
+  try { v = new URLSearchParams(search).get(TOUR_RESULT_QUERY_KEY); } catch { v = null; }
+  if (v === '3') return true;
+  if (v === '1' || v === '2') return false;
+  return base;
+}
+
+export function tourLiveOn(): boolean {
+  return tourLiveFrom(typeof window !== 'undefined' ? window.location?.search ?? '' : '');
+}

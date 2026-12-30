@@ -52,11 +52,13 @@ interface Props {
   onPickPoint?: (dist: number) => void;
   /** Live-Position des Zeit-Scrubbers (pulsierender Marker). */
   scrubMarker?: { lat: number; lon: number } | null;
+  /** Phase TN: the line in the colours of the weather, drawn over the plain one. */
+  segments?: Array<{ color: string; coords: Array<[number, number]> }>;
 }
 
 const WIND_ARROW_MIN_MPS = 4;            // Pfeil erst ab nennenswertem Wind
 
-export default function RouteMap({ points, samples = [], breaks = [], waypoints = [], weatherSamples = [], onPickPoint, scrubMarker = null }: Props) {
+export default function RouteMap({ points, samples = [], breaks = [], waypoints = [], weatherSamples = [], onPickPoint, scrubMarker = null, segments }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const scrubMarkerRef = useRef<maplibregl.Marker | null>(null);
@@ -65,6 +67,8 @@ export default function RouteMap({ points, samples = [], breaks = [], waypoints 
   const onPickRef = useRef(onPickPoint);
   pointsRef.current = points;
   onPickRef.current = onPickPoint;
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
 
   // Init (nur bei Geometrie-Änderung, z. B. Richtungswechsel).
   useEffect(() => {
@@ -102,6 +106,11 @@ export default function RouteMap({ points, samples = [], breaks = [], waypoints 
       });
       map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 7, 'line-opacity': 0.9 } });
       map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#c6633b', 'line-width': 4 } });
+
+      if (segmentsRef.current) {
+        map.addSource('route-segments', { type: 'geojson', data: segmentsToFC(segmentsRef.current) });
+        map.addLayer({ id: 'route-segments', type: 'line', source: 'route-segments', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+      }
 
       map.addSource('route-samples', {
         type: 'geojson',
@@ -148,7 +157,7 @@ export default function RouteMap({ points, samples = [], breaks = [], waypoints 
         id: 'weather-cond', type: 'symbol', source: 'route-weather',
         layout: {
           'icon-image': ['concat', 'wx-', ['get', 'cond']],
-          'icon-size': 0.34,
+          'icon-size': segmentsRef.current ? 0.6 : 0.34,
           'icon-allow-overlap': false,
           'symbol-sort-key': ['get', 'sortKey'],
         },
@@ -164,7 +173,7 @@ export default function RouteMap({ points, samples = [], breaks = [], waypoints 
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-offset': [0, -26],
-          'icon-size': ['interpolate', ['linear'], ['get', 'windSpeed'], 4, 0.4, 16, 0.8],
+          'icon-size': segmentsRef.current ? ['interpolate', ['linear'], ['get', 'windSpeed'], 4, 0.9, 16, 1.5] : ['interpolate', ['linear'], ['get', 'windSpeed'], 4, 0.4, 16, 0.8],
         },
       });
 
@@ -265,7 +274,16 @@ export default function RouteMap({ points, samples = [], breaks = [], waypoints 
     if (map && readyRef.current) syncSource(map, 'route-weather', weatherToFC(weatherSamples));
   }, [weatherSamples]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && readyRef.current && segments) syncSource(map, 'route-segments', segmentsToFC(segments));
+  }, [segments]);
+
   return <div className="route-map" ref={containerRef} />;
+}
+
+function segmentsToFC(segments: Array<{ color: string; coords: Array<[number, number]> }>): GeoJSON.FeatureCollection {
+  return { type: 'FeatureCollection', features: segments.map((s) => ({ type: 'Feature', properties: { color: s.color }, geometry: { type: 'LineString', coordinates: s.coords } })) };
 }
 
 function pointFeature(p: LngLat, props: Record<string, unknown> = {}): GeoJSON.Feature {

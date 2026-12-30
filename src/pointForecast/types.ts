@@ -205,6 +205,40 @@ export interface SampleWeather {
   isInterpolated: boolean;
   /** Status-Flags: 'ok' | 'beyond_horizon' | 'fusion_failed' | 'radar_override' | … */
   validityFlags: string[];
+  /**
+   * Phase TN: the further quantities of buscosun Fusion at this sample (`sampleFusion.ts`, pass-through). `null` = the
+   * forecast came over the live path, which has none of them.
+   */
+  fusion?: SampleFusion | null;
+}
+
+/** Phase TN (`audit/tourenplaner-neu.md`): see `sampleFusion.ts` for the height each value holds for. */
+export interface SampleFusion {
+  dewPointC: number | null;
+  cloudLowPct: number | null;
+  cloudMidPct: number | null;
+  cloudHighPct: number | null;
+  /** Air pressure at the height of the sample. */
+  pressureHpa: number | null;
+  /** Probability of any precipitation in the hour (0..1), `exceedance(dist, 0)`. */
+  precipChance: number | null;
+  /** Probability that precipitation falls as snow (0..1). */
+  snowChance: number | null;
+  /** 10 % and 90 % quantile per quantity. */
+  range: {
+    temperatureC: [number, number] | null;
+    dewPointC: [number, number] | null;
+    relativeHumidityPct: [number, number] | null;
+    windSpeedMps: [number, number] | null;
+    gustMps: [number, number] | null;
+    precipitationMmH: [number, number] | null;
+    cloudCoverPct: [number, number] | null;
+  };
+  snowLineM: number | null;
+  /** A layer that gets warmer with height (m a.s.l.); `null` with `hasProfile` = no inversion. */
+  inversion: { baseM: number; topM: number; deltaK: number } | null;
+  hasProfile: boolean;
+  upper: { t925C: number | null; t850C: number | null; t700C: number | null; rh925Pct: number | null; rh850Pct: number | null; rh700Pct: number | null };
 }
 
 /**

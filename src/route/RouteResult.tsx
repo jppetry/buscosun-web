@@ -15,6 +15,8 @@ import type { ParsedFile, ParsedRoute } from './routeModel';
 import type { TourViewMode } from './RoutePage';
 import type { TourUrlState } from './tourUrl';
 import { IconArrowRight } from './routeIcons';
+import { tourLiveOn } from './tourResultFlag';
+import type { TourMode } from './tourMode';
 
 type Selection = 'all' | number;
 type TourState =
@@ -37,9 +39,11 @@ interface Props {
   /** SH5: Bewegungsart, Startzeit, Richtung aus der Query — nicht die Strecke. */
   initialUrl?: TourUrlState | null;
   onUrlState?: (s: TourUrlState) => void;
+  /** Phase TN: the activity chosen on the start page. */
+  mode?: TourMode | null;
 }
 
-export default function RouteResult({ file, format, parsed, onReset, onHome, onOpenFeature, isMobile, view = '2d', onView, initialUrl, onUrlState }: Props) {
+export default function RouteResult({ file, format, parsed, onReset, onHome, onOpenFeature, isMobile, view = '2d', onView, initialUrl, onUrlState, mode }: Props) {
   const multi = parsed.tracks.length > 1;
   const [selection, setSelection] = useState<Selection>(multi ? 'all' : 0);
   // Schritt-Flow: erst Parse-Vorschau (T2), dann Planung/Ergebnis (TourView).
@@ -65,9 +69,11 @@ export default function RouteResult({ file, format, parsed, onReset, onHome, onO
     return () => { cancelled = true; ctrl.abort(); };
   }, [route, validation, format.id]);
 
+  // Phase TN: one track needs no preview — the simple view opens at once, „Neue Strecke“ leads back to the start page.
+  const direct = !multi && tourLiveOn();
   // Planung/Ergebnis: TourView übernimmt die Shell (Vorlage T3–T5).
-  if (tour.kind === 'done' && started) {
-    return <TourView track={tour.track} fileLabel={file.name} onBack={() => setStarted(false)} onHome={onHome} onOpenFeature={onOpenFeature} isMobile={isMobile} view={view} onView={onView} initialUrl={initialUrl} onUrlState={onUrlState} />;
+  if (tour.kind === 'done' && (started || direct)) {
+    return <TourView track={tour.track} fileLabel={file.name} onBack={direct ? onReset : () => setStarted(false)} onHome={onHome} onOpenFeature={onOpenFeature} isMobile={isMobile} view={view} onView={onView} initialUrl={initialUrl} onUrlState={onUrlState} mode={mode} />;
   }
 
   const crumb = (
