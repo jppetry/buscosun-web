@@ -19,7 +19,7 @@ import { DATA_BASE } from '../../src/sources/dataBase.ts';
 import { loadRoadCorridors, loadRoadFc, loadRoadFcIndex, loadRoadSlot } from '../../src/road/roadClient.ts';
 import { loadRoadHz, loadRoadSegments } from '../../src/road/roadHzClient.ts';
 import { AB_DEAD_MS, AB_LATEST_PATH, AB_NET_PATH, AB_NOW_PATH, AB_REPO_DIR, AB_SERVICES, parseAbLatest, parseAbNet, parseAbNow } from '../../src/road/ab/abNet.ts';
-import { abFcOf, abHazardsOf, abNowRow, abStationsOf } from '../../src/road/ab/abWeather.ts';
+import { abFcOf, abHazardsOf, abNowMore, abNowRow, abStationsOf } from '../../src/road/ab/abWeather.ts';
 import { buildAbNet, mapAbMessages } from '../../src/road/ab/abBuild.ts';
 
 const API = 'https://verkehr.autobahn.de/o/autobahn/';
@@ -163,10 +163,13 @@ async function main() {
       if (!bad) fc.run = top;
       log(`forecast ${top}: ${ix.net.c.length - bad} of ${ix.net.c.length}`);
     }
-    const byId = new Map(o.obs.points.map((p) => [p.id, p])), c = {};
-    for (const q of ix.net.c) c[q.id] = abNowRow(q, { fc: fc.byId.get(q.id) ?? null, st: abStationsOf(q, byId), z: abHazardsOf(q, hz.file?.seg ?? null), slotMs: hz.file?.slotMs ?? o.obs.slotMs }, nowMs);
-    const doc = { schema: 1, product: 'road-tr-now', slotMs: o.obs.slotMs, c };
-    if (!parseAbNow(doc)) throw new Error('road states do not pass the client check');
+    const byId = new Map(o.obs.points.map((p) => [p.id, p])), c = {}, x = {};
+    for (const q of ix.net.c) {
+      const d = { fc: fc.byId.get(q.id) ?? null, st: abStationsOf(q, byId), z: abHazardsOf(q, hz.file?.seg ?? null), slotMs: hz.file?.slotMs ?? o.obs.slotMs };
+      c[q.id] = abNowRow(q, d, nowMs); x[q.id] = abNowMore(q, d, nowMs);
+    }
+    const doc = { schema: 1, product: 'road-tr-now', slotMs: o.obs.slotMs, at: nowMs, c, x };
+    if (!parseAbNow(doc)?.x) throw new Error('road states do not pass the client check');
     write(root, AB_NOW_PATH, doc);
     slot = o.obs.slotMs;
     return true;

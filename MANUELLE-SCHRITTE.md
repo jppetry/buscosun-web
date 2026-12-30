@@ -5474,3 +5474,10 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/autobahnwetter`, Start und Ziel wählen, „Strecke abfahren“, „Alle Autobahnen“.
 - [x] **Commit und Push von `main`, Start der Datenleitung** (Jan 30.12.: „Setze um und füge die Daten der Autobahn gmbh auch direkt ein in cloudflare“). Rückweg: je Besucher `?aw=alt`, für alle den Commit zurücknehmen.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 311,8 KB, Grenze in `budget.json` von 2 289 auf 2 313 KB angehoben. Sinkt nur, wenn die Messwerte-Ansicht entfällt.
+
+## 156. AB — Autobahn in vier Stufen (`audit/autobahn-neu.md` Abschnitt 7), 2026-12-30
+
+- [x] **Commit und Push von `main`** (Jan 30.12.: „Setze es so um, mache es übersichtlich und modern“; danach: „Hauptaugenmerk sind die Wetterdaten“, Stau nur als Nebeninfo). Rückweg: je Besucher `?aw=alt`, für alle den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/autobahnwetter`, Karte mit zwei Fingern vergrößern, ein Schild antippen, einen Abschnitt, einen Messpunkt.
+- [ ] **Stunden auf der Karte:** erscheinen, sobald der laufende Job `road-traffic` von seinem Nachfolger abgelöst ist (in der Nacht zum 31.12.). Fehlen sie danach noch, den Job im Pipeline-Repo ansehen.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 336 KB, Grenze in `budget.json` von 2 313 auf 2 338 KB angehoben. Sinkt nur, wenn die Messwerte-Ansicht entfällt.

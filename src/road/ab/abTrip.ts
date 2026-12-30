@@ -3,8 +3,8 @@
  * Pure, tested by `verify:ab`.
  */
 import { AB_CITIES } from './abCities';
-import { abRoute, abRouteKm, abShort, clamp, kmApart, kmPoint, type AbKind, type AbLeg, type AbMsg, type AbNet, type AbPlace, type LonLat } from './abNet';
-import { abWxAt, type AbCorrWx, type AbHazard, type AbRoadState, type AbWx } from './abWeather';
+import { abOnce, abRoute, abRouteKm, abShort, clamp, kmApart, kmPoint, type AbKind, type AbLeg, type AbMsg, type AbNet, type AbPlace, type LonLat } from './abNet';
+import { AB_HAZARDS, AB_NAMED, abWxAt, type AbCorrWx, type AbHazard, type AbRoadState, type AbWx } from './abWeather';
 
 const HR = 3_600_000;
 /** Reckoned speed, km/h. */
@@ -59,7 +59,7 @@ export function abBetween(t: AbTrip, a: number, b: number): string {
 export function abEvents(t: AbTrip, msg: readonly AbMsg[]): AbEvent[] {
   const out: AbEvent[] = [];
   const by = new Map<string, AbMsg[]>();
-  for (const m of msg) { const a = by.get(m.c); if (a) a.push(m); else by.set(m.c, [m]); }
+  for (const m of abOnce(msg)) { const a = by.get(m.c); if (a) a.push(m); else by.set(m.c, [m]); }
   for (const l of t.legs) {
     const lo = Math.min(l.a, l.b), hi = Math.max(l.a, l.b);
     for (const m of by.get(t.net.c[l.c].id) ?? []) {
@@ -89,12 +89,9 @@ export interface AbDay {
   delayH: number;
 }
 
-/** From which level on a hazard is worth naming. */
-const NAMED: Readonly<Record<AbHazard, number>> = Object.freeze({ g: 1, s: 1, n: 1, b: 1, r: 2, w: 2 });
-
 export function abRoadOn(t: AbTrip, wx: (id: string) => AbCorrWx | undefined, at: (r: number) => number, now: number): AbDay['w'] {
   const w: AbDay['w'] = [];
-  for (let r = 0; r <= t.len; r += AB_STEP_KM) { const s = abSpot(t, r), c = t.net.c[s.c]; w.push({ r, ...abWxAt(c, wx(c.id), s.k, at(r), now) }); }
+  for (let r = 0; r <= t.len; r += AB_STEP_KM) { const s = abSpot(t, r), c = t.net.c[s.c]; const q = { r, ...abWxAt(c, wx(c.id), s.k, at(r), now) }; if (q.ld && q.ld !== s.dir) delete q.z.l; w.push(q); }
   return w;
 }
 
@@ -103,11 +100,11 @@ export function abDay(t: AbTrip, all: readonly AbEvent[], wx: (id: string) => Ab
   const at = (r: number) => now + dep * HR + (r / AB_SPEED) * HR + jams.reduce((s, e) => s + (e.r1 < r ? (e.m as number) : 0), 0) * 60_000;
   const ev = all.filter((e) => (abIsLive(e.k) ? !dep : !e.t || e.t.some(([a, b]) => { const x = at(e.r0); return x >= a && x < b; })));
   const w = abRoadOn(t, wx, at, now), patches: AbPatch[] = [];
-  for (const g of Object.keys(NAMED) as AbHazard[]) {
+  for (const g of AB_HAZARDS) {
     let o: AbPatch | null = null;
     for (const x of w) {
       const v = x.z[g] ?? 0;
-      if (v < NAMED[g]) continue;
+      if (v < AB_NAMED[g]) continue;
       if (o && x.r - o.r1 <= 10) { o.r1 = x.r + AB_STEP_KM; o.v = Math.max(o.v, v); } else patches.push((o = { g, r0: x.r, r1: x.r + AB_STEP_KM, v }));
     }
   }

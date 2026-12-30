@@ -1,6 +1,7 @@
 /**
- * Two surfaces live here (audit/autobahn-neu.md): „Ist meine Strecke frei?" (`src/road/ab/AbShell.tsx`) is what the address
- * opens; the measuring view of before opens with `?aw=alt` and with every link it ever wrote (station, hour, tab, segment).
+ * Two surfaces live here (audit/autobahn-neu.md): the Autobahn page (`src/road/ab/AbShell.tsx`: overview, motorway, segment,
+ * measuring point, own trip) is what the address opens; the measuring view of before opens with `?aw=alt` and with every query
+ * it ever wrote (station, hour, tab, segment).
  *
  * `/autobahnwetter/:road?` — Phase AW (`audit/autobahnwetter.md`). Path segment = corridor (`a8`), the rest of the
  * state in the query (`src/road/roadState.ts`). This wrapper is the only writer of path and query (pattern FireRoute):
@@ -32,17 +33,17 @@ export default function RoadRoute() {
   const loc = useLocation();
   const navigate = useNavigate();
   const enabled = useMemo(() => roadFlagFrom(loc.search), [loc.search]);
-  const simple = abEnabledFrom(loc.search, seg);
+  const simple = abEnabledFrom(loc.search);
   // The page writes its trip into the address without a history entry; another view is a real navigation (back returns).
   const onUrl = useCallback((url: string) => {
     if (window.location.pathname.startsWith('/autobahnwetter') && url !== window.location.pathname + window.location.search) window.history.replaceState(window.history.state, '', url);
   }, []);
-  const onOpen = useCallback((url: string) => { void navigate(url); }, [navigate]);
+  const onOpen = useCallback((url: string, replace = false) => { void navigate(url, { replace }); }, [navigate]);
   if (!enabled) return <NotFoundRoute />;
   if (!simple) return <RoadMeasures />;
   return (
     <Suspense fallback={<AppLoader />}>
-      <AbShell key={loc.key} corridor={road && /^[a-z0-9-]+$/.test(road) ? road : null} search={loc.search} onUrl={onUrl} onOpen={onOpen} />
+      <AbShell road={road && /^[a-z0-9-]+$/.test(road) ? road : null} seg={seg ?? null} search={loc.search} visit={loc.key} onUrl={onUrl} onOpen={onOpen} />
     </Suspense>
   );
 }

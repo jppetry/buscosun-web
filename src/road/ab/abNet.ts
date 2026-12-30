@@ -96,7 +96,13 @@ export interface AbNow {
   /** Measured slot the letters belong to (ms). */
   slotMs: number;
   c: Record<string, string>;
+  /** The next hours and the other views, since 30.12.2026: written at `at` (ms); per corridor four rows (road, temperature, sight,
+   *  gusts), each with the cells of hour 0, then of hour 1 … up to +6 (`AB_MORE_H`). Absent in older files. */
+  at?: number;
+  x?: Record<string, [string, string, string, string]>;
 }
+/** Last forecast hour of the overview map. */
+export const AB_MORE_H = 6;
 export const AB_CELL_KM = 4;
 /** Older than this ⇒ the overview shows no road states. */
 export const AB_NOW_DEAD_MS = 3 * 3_600_000;
@@ -138,7 +144,19 @@ export function parseAbLatest(j: unknown): AbLatest | null {
 export function parseAbNow(j: unknown): AbNow | null {
   const o = obj(j);
   const c = obj(o?.c);
-  return o && o.schema === 1 && o.product === 'road-tr-now' && num(o.slotMs) && c && Object.values(c).every((s) => typeof s === 'string') ? (o as unknown as AbNow) : null;
+  return o && o.schema === 1 && o.product === 'road-tr-now' && num(o.slotMs) && c && Object.values(c).every((s) => typeof s === 'string') ? nowMore(o as unknown as AbNow) : null;
+}
+/** Rows that do not fit their corridor are left out as a whole: the map then shows the present state only. */
+function nowMore(o: AbNow): AbNow {
+  const { at, x, ...base } = o;
+  const ok = num(at) && obj(x) && Object.entries(x as object).every(([id, r]) => Array.isArray(r) && r.length === 4 && r.every((s) => typeof s === 'string' && s.length === (o.c[id]?.length ?? -1) * (AB_MORE_H + 1)));
+  return ok ? o : base;
+}
+
+/** The operator reports a queue once as a whole and once more in parts: a part inside a longer one does not count twice. */
+export function abOnce(msg: readonly AbMsg[]): AbMsg[] {
+  const jams = msg.filter((m) => m.k === 'stau');
+  return msg.filter((m) => m.k !== 'stau' || !jams.some((o) => o !== m && o.c === m.c && o.d === m.d && o.a <= m.a && o.b >= m.b && (o.m ?? 0) >= (m.m ?? 0) && (o.a < m.a || o.b > m.b)));
 }
 
 /** Can the messages of a service be shown? Too old, never read or switched off = "keine Daten", never "frei". */

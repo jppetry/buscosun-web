@@ -1,9 +1,8 @@
 /** Autobahn page — symbols and the two flat pictures: the strip of the trip and the map of all motorways. */
-import { AB_CELL_KM, abRoad, clamp, kmPoint, type AbMsg, type AbNet, type AbNow, type LonLat } from './abNet';
-import { abCity } from './abCities';
+import { abOnce, abRoad, clamp, type AbMsg, type AbNet } from './abNet';
 import { abAcute, abIsLive, type AbDay, type AbTrip } from './abTrip';
 import { AB_PATCH, abTime, type AbIcon } from './abSay';
-import { abStateOf, type AbRoadState } from './abWeather';
+import type { AbRoadState } from './abWeather';
 
 export type G = CanvasRenderingContext2D;
 export const AB_FONT = "'League Spartan',system-ui,sans-serif";
@@ -13,9 +12,10 @@ export const AB_ICON: Readonly<Record<AbIcon, readonly [string, string]>> = Obje
   zu: ['#C8261C', 'M5 12h14'], stau: ['#C8261C', 'M7 15.5v-3l1.5-3.5h7l1.5 3.5v3zM8.5 15.5v1.8M15.5 15.5v1.8M7 12.5h10'], unfall: ['#C8261C', 'M12 6v7.5M12 17v.4'], hin: ['#D9731A', 'M12 6v7.5M12 17v.4'],
   bau: ['#EDA21B', 'M6 18h12M9 18l3-12 3 12M10 13.5h4'], as: ['#EDA21B', 'M7 17 17 7M10 7h7v7'], rain: ['#2F74B5', 'M8 7 6.5 11M13 7l-1.5 4M18 7l-1.5 4M10 13l-1.5 4M15 13l-1.5 4'],
   snow: ['#5C86A8', 'M12 5v14M6 8.5l12 7M18 8.5l-12 7'], ice: ['#8B4CB4', 'M12 5v14M6 8.5l12 7M18 8.5l-12 7'], fog: ['#6E7885', 'M6 9h12M6 12.5h12M6 16h12'], wind: ['#2E7D74', 'M5 10h9a2 2 0 1 0-2-2M5 14h12a2 2 0 1 1-2 2'],
+  sun: ['#F2B63C', 'M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM12 4.6v1.2M12 18.2v1.2M4.6 12h1.2M18.2 12h1.2M6.800 6.800l.9.9M16.300 16.300l.9.9M6.800 17.200l.9-.9M16.300 7.700l.9-.9'], heat: ['#C2542A', 'M12 5.500v8M12 13.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM15 7h2M15 10h2'],
   storm: ['#5B3F9A', 'M13 5 8 13h4l-1 6 5-8h-4z'], ok: ['#2B7048', 'M6.5 12.5l3.7 3.7L17.5 8.5'], none: ['#7B7466', 'M9 9.5a3 3 0 1 1 4.2 2.7c-.8.4-1.2.900-1.2 1.8M12 17v.3'],
 });
-export const abIconInk = (k: AbIcon): string => (k === 'bau' || k === 'as' ? '#2C2A26' : '#fff');
+export const abIconInk = (k: AbIcon): string => (k === 'bau' || k === 'as' || k === 'sun' ? '#2C2A26' : '#fff');
 const paths = new Map<AbIcon, Path2D>();
 export function glyph(g: G, k: AbIcon, x: number, y: number, r: number): void {
   let p = paths.get(k);
@@ -74,48 +74,12 @@ export function drawStrip(cv: HTMLCanvasElement, t: AbTrip, d: AbDay, at: number
   g.fillStyle = '#fff'; g.fillRect(x - 5, y + 2, 10, 6); g.fillStyle = '#F05A3C'; g.fillRect(x - 6, y + h - 3, 4, 4); g.fillRect(x + 2, y + h - 3, 4, 4);
 }
 
-/** A place on the map that can be tapped: x, y, corridor index. */
-export type AbHit = [number, number, number];
-const BOX = [5.7, 47.15, 15.2, 55.1] as const;
-const ORDER = ['hin', 'unfall', 'zu', 'stau'];
-export function drawMap(cv: HTMLCanvasElement, net: AbNet, now: AbNow | null, msg: readonly AbMsg[], border: ReadonlyArray<readonly LonLat[]>, nowMs: number): AbHit[] {
-  const f = fit(cv), hit: AbHit[] = [];
-  if (!f) return hit;
-  const [g, w, h] = f, [x0, y0, x1, y1] = BOX, sc = Math.min(w / ((x1 - x0) * 70), h / ((y1 - y0) * 111.2));
-  const X = (p: readonly number[]) => w / 2 + (p[0] - (x0 + x1) / 2) * 70 * sc, Y = (p: readonly number[]) => h / 2 - (p[1] - (y0 + y1) / 2) * 111.2 * sc;
-  const way = (ps: ReadonlyArray<readonly number[]>) => ps.forEach((p, i) => (i ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))));
-  g.fillStyle = '#FBF8EF'; g.beginPath(); for (const r of border) { way(r); g.closePath(); } g.fill(); g.strokeStyle = '#CFC4A8'; g.lineWidth = 1.2; g.stroke();
-  const wd = Math.max(2.6, sc * 3.2);
-  g.lineCap = 'round'; g.strokeStyle = '#fff'; g.lineWidth = wd + 2.5;
-  for (const c of net.c) { g.beginPath(); way(c.line); g.stroke(); }
-  g.lineWidth = wd;
-  net.c.forEach((c, ci) => {
-    const row = now?.c[c.id];
-    for (let k = 0, i = 0; k < c.len; k += AB_CELL_KM, i++) {
-      const s = abStateOf(row?.[i]), q = kmPoint(c, Math.min(c.len, k + AB_CELL_KM / 2));
-      g.setLineDash(AB_COLOR[s] ? [] : [2, 5]); g.strokeStyle = s === 'snow' ? '#9FBFD8' : AB_COLOR[s] ?? '#A79F8E';
-      g.beginPath(); way([kmPoint(c, k), q, kmPoint(c, Math.min(c.len, k + AB_CELL_KM))]); g.stroke();
-      hit.push([X(q), Y(q), ci]);
-    }
-  });
-  g.setLineDash([]);
-  g.font = `500 14px ${AB_FONT}`; g.textAlign = 'center'; g.lineJoin = 'round';
-  for (const n of ['Berlin', 'Hamburg', 'München', 'Köln', 'Frankfurt am Main', 'Stuttgart', 'Leipzig', 'Hannover', 'Nürnberg', 'Rostock']) {
-    const p = abCity(n)?.p, t = n.replace(' am Main', '');
-    if (!p) continue;
-    g.lineWidth = 4; g.strokeStyle = '#FBF8EFe0'; g.strokeText(t, X(p), Y(p) - 9); g.fillStyle = '#2C2A26'; g.fillText(t, X(p), Y(p) - 9);
-  }
-  const at = new Map(net.c.map((c) => [c.id, c]));
-  for (const m of msg.filter((x) => ORDER.includes(x.k) && abAcute(x, nowMs)).sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k))) { const c = at.get(m.c); if (c) { const p = kmPoint(c, (m.a + m.b) / 2); glyph(g, m.k as AbIcon, X(p), Y(p), w < 500 ? 9 : 12); } }
-  return hit;
-}
-
 export interface AbShield { road: string; tone: 'zu' | 'warn' | 'none' | ''; word: string }
 /** One sign per motorway number, the troubled ones first. `closed`/`live` = were these messages read? */
 export function abShields(net: AbNet, msg: readonly AbMsg[], known: { live: boolean; closed: boolean; gap: string[] }, nowMs: number): AbShield[] {
   const roadOf = new Map(net.c.map((c) => [c.id, c.road])), R = new Map<string, { zu: number; jam: number; min: number; other: number }>();
   for (const c of net.c) if (!R.has(c.road)) R.set(c.road, { zu: 0, jam: 0, min: 0, other: 0 });
-  for (const m of msg) {
+  for (const m of abOnce(msg)) {
     const r = R.get(roadOf.get(m.c) ?? '');
     if (!r || (m.t && !m.t.some(([a, b]) => nowMs >= a && nowMs < b))) continue;
     if (m.k === 'zu') r.zu++; else if (m.k === 'stau') { r.jam++; r.min += m.m ?? 0; } else if ((m.k === 'unfall' || m.k === 'hin') && abAcute(m, nowMs)) r.other++;

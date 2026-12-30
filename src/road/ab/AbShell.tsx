@@ -1,7 +1,8 @@
 /**
- * Autobahn page (audit/autobahn-neu.md) — "Ist meine Strecke frei?": choose a way, read one word, drive it through the windscreen,
- * compare departures; second tab: all motorways of Germany. Jams, accidents, closures and roadworks come from Die Autobahn GmbH
- * through our own data line (`road/tr/v1/`), road and weather from the measured slot, the hazards and buscosun Fusion.
+ * Autobahn page (audit/autobahn-neu.md). First the overview: all motorways on a dark map and as signs, from there in levels to one
+ * motorway, a segment and a measuring point (`AbLevels.tsx`). Beside it "Meine Strecke": choose a way, read one word, drive it
+ * through the windscreen, compare departures. Jams, accidents, closures and roadworks come from Die Autobahn GmbH through our own
+ * data line (`road/tr/v1/`), road and weather from the measured slot, the hazards and buscosun Fusion.
  * The measuring view of before (`RoadPage`, 48-hour courses, hazard table, radar, official warnings) is the third tab.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -10,135 +11,152 @@ import { useAppNav } from '../../router/useAppNav';
 import ShareButton from '../../share/ShareButton';
 import { roadSegPath } from '../roadLink';
 import { FUSION_NAME } from '../../pointForecast/fusion/fusionRelease';
+import { AbPointPage, AbRoadPage, AbSegPage, AbStart } from './AbLevels';
 import AbPicker from './AbPicker';
 import { abCity } from './abCities';
-import { useAbData } from './abData';
-import { AB_COLOR, AB_ICON, abIconInk, abShields, drawBand, drawMap, drawStrip, fit, type AbHit } from './abDraw';
-import { AB_NOW_DEAD_MS, abRoad, abServiceOk, abShort, clamp, type AbMsg, type AbNet, type AbPlace } from './abNet';
-import { AB_WORD, abAhead, abAnswer, abBest, abDur, abItems, abNum, abShares, abTime, type AbIcon, type AbItem, type AbKnown } from './abSay';
+import { useAbData, useAbRings, type AbData } from './abData';
+import { AB_COLOR, drawBand, drawStrip, fit } from './abDraw';
+import { abLook } from './abLook';
+import { AB_NOW_DEAD_MS, abRoad, abServiceOk, clamp, type AbMsg, type AbPlace } from './abNet';
+import { abMotorwayOf, abMotorways, abPoints, abSegName, type AbModel } from './abRoads';
+import { AB_WORD, abAhead, abAnswer, abBest, abDur, abItems, abNum, abShares, abTime, type AbItem, type AbKnown } from './abSay';
 import { abHere, abSigns, drawScene } from './abScene';
-import { AB_SPEED, abAcute, abDay, abEvents, abNameAt, abRoadOn, abSpot, abTrip, type AbDay, type AbTrip } from './abTrip';
-import { AB_DEPARTURES, AB_OLD, buildAbUrl, parseAbUrl } from './abUrl';
+import { AB_SPEED, abDay, abEvents, abNameAt, abRoadOn, abSpot, abTrip, type AbDay, type AbTrip } from './abTrip';
+import { AbOpen, Go, Icon, useSize } from './abUi';
+import { AB_DEPARTURES, AB_OLD, AB_TRIP_URL, abLevelOf, abPointUrl, abRoadUrl, abSegUrl, abStartUrl, buildAbUrl, parseAbUrl } from './abUrl';
 import { abWxAt } from './abWeather';
 import './ab.css';
 
 const HR = 3_600_000;
 const KEEP = 'ab.trip';
-const LIVE = ['stau', 'zu', 'unfall', 'hin'];
+const LIVE = ['stau', 'unfall', 'hin'];
 const NONE: AbMsg[] = [];
+const NO_IDS: string[] = [];
 
-function Icon({ k, size = 40 }: { k: AbIcon; size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill={AB_ICON[k][0]} /><path d={AB_ICON[k][1]} fill="none" stroke={abIconInk(k)} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-const saved = (): { from: AbPlace; to: AbPlace } | null => {
+interface Ends { from: AbPlace; to: AbPlace }
+const saved = (): Ends | null => {
   // This visit's trip first (also one from a shared link), then the last chosen one.
   try { const u = parseAbUrl(sessionStorage.getItem(KEEP) ?? localStorage.getItem(KEEP) ?? ''); return u.from && u.to ? { from: u.from, to: u.to } : null; } catch { return null; }
 };
-/** Redraws when the width or the web font changes. */
-function useSize(): number {
-  const [n, set] = useState(0);
-  useEffect(() => {
-    let w = window.innerWidth;
-    const f = () => { if (window.innerWidth !== w) { w = window.innerWidth; set((x) => x + 1); } };
-    window.addEventListener('resize', f);
-    void document.fonts?.load("600 16px 'League Spartan'").then(() => set((x) => x + 1), () => { /* system font stays */ });
-    return () => window.removeEventListener('resize', f);
-  }, []);
-  return n;
-}
+const example = (): Ends => ({ from: abCity('München') as AbPlace, to: abCity('Nürnberg') as AbPlace });
 
-export interface AbShellProps { corridor: string | null; search: string; onUrl: (url: string) => void; onOpen: (url: string) => void }
-export default function AbShell({ corridor, search, onUrl, onOpen }: AbShellProps) {
+export interface AbShellProps { road: string | null; seg: string | null; search: string; /** changes with every navigation */ visit: string; onUrl: (url: string) => void; onOpen: (url: string, replace?: boolean) => void }
+export default function AbShell({ road: roadSlug, seg: segSlug, search, visit, onUrl, onOpen }: AbShellProps) {
   const nav = useAppNav(), size = useSize();
-  const first = useRef(parseAbUrl(search)).current;
-  const start = useRef(first.from && first.to ? { from: first.from, to: first.to } : corridor ? null : saved()).current;
-  /** `null` = the trip follows from the corridor in the address, once the net is there. */
-  const [ends, setEnds] = useState<{ from: AbPlace; to: AbPlace } | null>(start ?? (corridor ? null : { from: abCity('München') as AbPlace, to: abCity('Nürnberg') as AbPlace }));
-  const [example, setExample] = useState(!start && !corridor);
-  const [viaPath, setViaPath] = useState<string | null>(start ? null : corridor);
-  const [all, setAll] = useState(first.all), [dep, setDep] = useState(first.dep), [side, setSide] = useState<'A' | 'B' | null>(null);
+  const place = useMemo(() => abLevelOf(roadSlug, segSlug, search), [roadSlug, segSlug, search]);
+  const [ids, setIds] = useState<string[]>(NO_IDS), [back, setBack] = useState(false), turn = useCallback(() => setBack((b) => !b), []);
+  const data = useAbData(ids, place.level === 'start' || place.level === 'road'), { net, now, tr, obs } = data;
+  const known: AbKnown = useMemo(() => ({ live: abServiceOk(tr ?? null, 'warning', now), closed: abServiceOk(tr ?? null, 'closure', now), works: abServiceOk(tr ?? null, 'roadworks', now), gap: tr?.gap ?? [] }), [tr, now]);
+  const msg = useMemo(() => (tr && !tr.killed ? tr.msg.filter((m) => (LIVE.includes(m.k) ? known.live : m.k === 'bau' || m.k === 'tag' ? known.works : known.closed)) : NONE), [tr, known]);
 
-  // --- the way -----------------------------------------------------------------------------------
-  const [ids, setIds] = useState<string[]>([]);
-  const data = useAbData(ids, all), { net, now } = data;
-  const known: AbKnown = useMemo(() => ({ live: abServiceOk(data.tr ?? null, 'warning', now), closed: abServiceOk(data.tr ?? null, 'closure', now), works: abServiceOk(data.tr ?? null, 'roadworks', now), gap: data.tr?.gap ?? [] }), [data.tr, now]);
-  const msg = useMemo(() => (data.tr && !data.tr.killed ? data.tr.msg.filter((m) => (LIVE.includes(m.k) && m.k !== 'zu' ? known.live : m.k === 'bau' || m.k === 'tag' ? known.works : known.closed)) : NONE), [data.tr, known]);
-  const msgRef = useRef(msg);
-  msgRef.current = msg;
-  /** A whole motorway: driven the way that has the trouble, else in the direction of the corridor. */
-  const along = useCallback((n: AbNet, id: string) => {
-    const c = n.c.find((q) => q.id === id);
-    if (!c) return null;
-    const back = msgRef.current.find((m) => m.c === id && LIVE.includes(m.k) && m.d)?.d === -1;
-    const x: AbPlace = { n: abShort(c.from), c: c.id, k: 0 }, y: AbPlace = { n: abShort(c.to), c: c.id, k: c.len };
-    return back ? { from: y, to: x } : { from: x, to: y };
-  }, []);
-  useEffect(() => {
-    if (ends || !net || !viaPath || data.tr === undefined) return;
-    const e = along(net, viaPath);
-    if (e) setEnds(e); else { setViaPath(null); setExample(true); setEnds({ from: abCity('München') as AbPlace, to: abCity('Nürnberg') as AbPlace }); }
-  }, [ends, net, viaPath, along, data.tr]);
+  // --- the motorways ---------------------------------------------------------------------------------
+  const st = useMemo(() => (net ? abPoints(net, obs?.points ?? []) : new Map()), [net, obs]);
+  const roads = useMemo(() => (net ? abMotorways(net, msg, known, st, now) : []), [net, msg, known, st, now]);
+  const M: AbModel | null = useMemo(() => (net ? { net, now, slot: obs?.slotMs ?? null, msg, roads, st, wx: data.wx, fcOf: data.fcOf, hz: data.hz } : null), [net, now, obs, msg, roads, st, data.wx, data.fcOf, data.hz]);
+  const onPoint = place.level === 'point' ? place.point : null, asked = place.level === 'start' || place.level === 'trip' ? null : place.road;
+  const road = useMemo(() => {
+    const named = abMotorwayOf(roads, asked);
+    return onPoint && !named?.st.some((p) => p.id === onPoint) ? roads.find((r) => r.st.some((p) => p.id === onPoint)) ?? named : named;
+  }, [roads, asked, onPoint]);
+  const segment = place.level === 'segment' ? road?.seg.find((s) => s.id === place.seg) ?? null : null;
+  const point = onPoint ? road?.st.find((p) => p.id === onPoint) ?? null : null;
+  const roadIds = road?.cs.map((x) => x.c.id).join(',') ?? '';
+  useEffect(() => { if (roadIds) setIds(roadIds.split(',')); }, [roadIds]);
+  const rings = useAbRings(segment ? segment.st : point ? [point] : [], obs?.slot ?? null);
+  const tone = useMemo(() => (M && road ? abLook(M, data.overview && now - data.overview.slotMs <= AB_NOW_DEAD_MS ? data.overview : null, road).tone : ''), [M, road, data.overview, now]);
+  const loading = !data.ready || roadIds !== ids.join(',');
+  // A segment that is not on this net (a short carriageway beside the line, a federal road) still has its page in the measuring view.
+  const lost = place.level === 'segment' && !!net && !segment ? `${abSegUrl(place.seg)}?${AB_OLD}` : null;
+  useEffect(() => { if (lost) onOpen(lost, true); }, [lost, onOpen]);
 
-  const trip = useMemo(() => (net && ends ? abTrip(net, ends.from, ends.to) : null), [net, ends]);
-  useEffect(() => { if (trip) setIds([...new Set(trip.legs.map((l) => trip.net.c[l.c].id))]); }, [trip]);
-  const events = useMemo(() => (trip ? abEvents(trip, msg) : []), [trip, msg]);
-  const day = useMemo(() => (trip ? abDay(trip, events, data.wx, dep, now) : null), [trip, events, data.wx, dep, now]);
-  const loading = !trip || !data.ready || data.tr === undefined || ids.some((i) => !trip.legs.some((l) => trip.net.c[l.c].id === i));
-
-  // --- address -------------------------------------------------------------------------------------
-  useEffect(() => { if (ends) onUrl(example && !dep && !all ? '/autobahnwetter' : buildAbUrl({ ...ends, dep, all }, viaPath)); }, [ends, dep, all, viaPath, example, onUrl]);
-  useEffect(() => { if (ends && !example && !viaPath) try { sessionStorage.setItem(KEEP, buildAbUrl({ ...ends, dep: 0, all: false }, null).split('?')[1] ?? ''); } catch { /* private mode */ } }, [ends, example, viaPath]);
-  const choose = useCallback((e: { from: AbPlace; to: AbPlace }, path: string | null = null) => {
-    setEnds(e); setViaPath(path); setExample(false); setDep(0);
-    if (!path) try { localStorage.setItem(KEEP, buildAbUrl({ ...e, dep: 0, all: false }, null).split('?')[1] ?? ''); } catch { /* private mode */ }
-  }, []);
-  const swap = () => { if (ends) { const e = { from: ends.to, to: ends.from }; if (viaPath) choose(e); else { setEnds(e); setDep(0); if (!example) choose(e); } } };
-  const openRoad = useCallback((ci: number) => { if (!net) return; const e = along(net, net.c[ci].id); if (e) { choose(e, net.c[ci].id); setAll(false); window.scrollTo(0, 0); } }, [net, along, choose]);
-
-  const old = (id: string | null) => `/autobahnwetter${id ? `/${id}` : ''}?${AB_OLD}`;
-  const go = (url: string) => (e: React.MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onOpen(url); };
-  const stand = data.tr && known.live ? `Verkehr ${abTime(data.tr.src.warning as number)} Uhr` : data.tr === undefined ? '' : 'Verkehr: keine Daten';
-  const measured = data.obs ? `Fahrbahn ${abTime(data.obs.slotMs)} Uhr` : data.obs === undefined ? '' : 'Fahrbahn: keine Messung';
+  const mine = useMemo(() => saved(), [visit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tripUrl = mine ? buildAbUrl(mine) : AB_TRIP_URL, oldUrl = `${abStartUrl}${road ? `/${road.cs[0].c.id}` : ''}?${AB_OLD}`;
+  const stand = tr && known.live ? `Verkehr ${abTime(tr.src.warning as number)} Uhr` : tr === undefined ? '' : 'Verkehr: keine Daten';
+  const measured = obs ? `Fahrbahn ${abTime(obs.slotMs)} Uhr` : obs === undefined ? '' : 'Fahrbahn: keine Messung';
+  const deep = place.level !== 'start' && place.level !== 'trip', here = segment ?? (point ? road?.seg.find((s) => s.st.some((p) => p.id === point.id)) ?? null : null);
+  const wait = <main className="abx-wait"><p role="status">Wird geladen …</p></main>;
+  const nothing = (text: string) => <main className="abx-wait"><h1>{text}</h1><p>Wähle eine Autobahn auf der Karte oder über ihr Schild.</p><Go to={abStartUrl} className="ab-btn">Alle Autobahnen</Go></main>;
 
   return (
-    <div className="ab">
-      <FeatureRail active={'road' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={nav.goHome} navClass="ab-rail" btnClass="ab-rail-btn" activeClass="is-active" spacerClass="ab-rail-spacer" />
-      <div className="ab-page">
-        <header className="ab-head">
-          <a className="ab-brand" href="/" onClick={(e) => { e.preventDefault(); nav.goHome(); }} aria-label="Zur Startseite"><img src="/buscosun-mark.svg" width={26} height={26} alt="" /><span>Autobahn</span></a>
-          <nav aria-label="Ansichten">
-            <button type="button" aria-pressed={!all} onClick={() => setAll(false)}>Meine Strecke</button>
-            <button type="button" aria-pressed={all} onClick={() => setAll(true)}>Alle Autobahnen</button>
-            <a href={old(viaPath)} onClick={go(old(viaPath))}>Messwerte</a>
-          </nav>
-          <span className="ab-stand">{[stand, measured].filter(Boolean).join(', ')}</span>
-          <ShareButton className="ab-share" compact />
-        </header>
-        {data.netFailed && !net ? (
-          <main className="ab-fail"><h1>Die Strecken sind nicht ladbar</h1><p>Prüfe die Verbindung und versuch es noch einmal.</p><button type="button" className="ab-btn" onClick={data.retryNet}>Noch einmal laden</button></main>
-        ) : all ? (
-          <AllRoads net={net} msg={msg} known={known} overview={data.overview} now={now} size={size} onOpen={openRoad} />
-        ) : (
-          <main className="ab-trip">
-            <section className="ab-ask" aria-label="Strecke">
-              <div className="ab-sign">
-                <button type="button" onClick={() => setSide('A')} disabled={!net}><small>Von</small><span>{ends?.from.n ?? '…'}</span></button>
-                <button type="button" className="ab-swap" aria-label="Richtung tauschen" onClick={swap} disabled={!ends}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
-                <button type="button" onClick={() => setSide('B')} disabled={!net}><small>Nach</small><span>{ends?.to.n ?? '…'}</span></button>
-                {trip && <div className="ab-via">über {roadsOf(trip).slice(0, 7).map((r, i) => <span key={i} className="ab-sh">{abRoad(r)}</span>)}{roadsOf(trip).length > 7 && ' …'}</div>}
-              </div>
-              {example && <p className="ab-hint">Eine Beispielstrecke. Tippe auf „Von“ oder „Nach“ und wähle deine.</p>}
-              <div className="ab-ans" aria-live="polite">
-                {net && ends && !trip ? <><h1><Icon k="none" size={42} />Kein Weg</h1><p>Zwischen diesen Orten führt keine durchgehende Autobahn. Wähle einen anderen Start oder ein anderes Ziel.</p></>
-                  : loading || !day || !trip ? <p className="ab-load" role="status">Strecke wird geprüft …</p> : <Answer trip={trip} day={day} known={known} />}
-              </div>
-            </section>
-            {trip && day && <Drive key={`${trip.A.n}|${trip.B.n}|${trip.len}`} trip={trip} day={day} wx={data.wx} now={now} loading={loading} size={size} known={known} dep={dep} setDep={setDep} go={go} />}
-          </main>
-        )}
+    <AbOpen.Provider value={onOpen}>
+      <div className="ab">
+        <FeatureRail active={'road' as RailFeature} onOpenFeature={(id) => nav.openFeature(id)} onHome={nav.goHome} navClass="ab-rail" btnClass="ab-rail-btn" activeClass="is-active" spacerClass="ab-rail-spacer" />
+        <div className="ab-page">
+          <header className={`ab-head${deep ? ' is-deep' : ''}`}>
+            <a className="ab-brand" href="/" onClick={(e) => { e.preventDefault(); nav.goHome(); }} aria-label="Zur Startseite"><img src="/buscosun-mark.svg" width={26} height={26} alt="" /><span>Autobahn</span></a>
+            <nav aria-label="Ansichten">
+              <Go to={abStartUrl} aria-current={place.level === 'trip' ? undefined : 'true'}>Alle Autobahnen</Go>
+              <Go to={tripUrl} aria-current={place.level === 'trip' ? 'true' : undefined}>Meine Strecke</Go>
+              <Go to={oldUrl}>Messwerte</Go>
+            </nav>
+            <span className="ab-stand">{[measured, stand].filter(Boolean).join(', ')}</span>
+            <ShareButton className="ab-share" compact />
+          </header>
+          {deep && road && <nav className="abx-path" aria-label="Wo du bist">
+            <Go to={abStartUrl}>Alle Autobahnen</Go><i />
+            <Go to={abRoadUrl(road.id)} className={`is-sign ${tone ? `is-${tone}` : ''}`} aria-current={place.level === 'road' ? 'page' : undefined}>{road.road}</Go>
+            {here && <><i /><Go to={abSegUrl(here.id)} aria-current={segment ? 'page' : undefined}>{abSegName(here, back)}</Go></>}
+            {point && <><i /><Go to={abPointUrl(road.id, point.id)} aria-current="page">{point.n}</Go></>}
+          </nav>}
+          {data.netFailed && !net ? (
+            <main className="ab-fail"><h1>Die Strecken sind nicht ladbar</h1><p>Prüfe die Verbindung und versuch es noch einmal.</p><button type="button" className="ab-btn" onClick={data.retryNet}>Noch einmal laden</button></main>
+          ) : place.level === 'trip' ? (
+            <Trip key={visit} data={data} known={known} msg={msg} size={size} search={search} ids={ids} setIds={setIds} onUrl={onUrl} />
+          ) : place.level === 'start' ? (
+            M ? <AbStart M={M} known={known} size={size} overview={data.overview} loading={tr === undefined || obs === undefined} trip={{ url: tripUrl, text: mine ? `${mine.from.n} nach ${mine.to.n}` : 'Start und Ziel wählen' }} /> : <AbStartWait />
+          ) : !M || tr === undefined || lost ? wait
+            : !road ? nothing('Diese Autobahn gibt es hier nicht')
+              : place.level === 'point' ? (point ? <AbPointPage key={point.id} M={M} known={known} size={size} road={road} back={back} loading={loading} point={point} rings={rings} /> : obs === undefined ? wait : nothing(obs ? 'Diesen Messpunkt gibt es hier nicht' : 'Messwerte sind gerade nicht verfügbar'))
+                : segment ? <AbSegPage key={segment.id} M={M} known={known} size={size} road={road} back={back} onTurn={turn} loading={loading} seg={segment} rings={rings} />
+                  : <AbRoadPage key={road.id} M={M} known={known} size={size} road={road} back={back} onTurn={turn} loading={loading} overview={data.overview} />}
+          {deep && road && <footer className="abx-foot"><Sources /></footer>}
+        </div>
       </div>
-      {side && net && <AbPicker net={net} side={side} onClose={() => setSide(null)} onPick={(p) => { setSide(null); if (ends) choose(side === 'A' ? { from: p, to: ends.to } : { from: ends.from, to: p }); }} />}
-    </div>
+    </AbOpen.Provider>
+  );
+}
+const AbStartWait = () => <main className="abx-start"><section className="abx-map"><canvas aria-hidden="true" /></section><section className="abx-roads"><h1 role="status">Autobahnen werden geladen …</h1></section></main>;
+
+const Sources = () => (
+  <details><summary>Woher die Angaben kommen</summary>
+    <p>Fahrbahn und Luft: Glättemeldeanlagen, Deutscher Wetterdienst, alle 15 Minuten. Prognose: {FUSION_NAME}, alle 5 km, stündlich. Glätte, Nebel, Seitenwind und die anderen Gefahren rechnet buscosun daraus nach festen Schwellen, tiefe Sonne aus Sonnenstand, Fahrtrichtung und Bewölkung.</p>
+    <p>Stau, Unfall, Sperrung, Baustelle: Die Autobahn GmbH des Bundes (Autobahn App), alle 3 bis 60 Minuten neu gelesen und auf die Strecken gelegt. Sie meldet nicht jeden Stau. Strecken: © OpenStreetMap-Mitwirkende (ODbL) und © GeoBasis-DE / BKG (dl-de/by-2.0). Fahrzeit gerechnet mit Tempo {AB_SPEED} plus gemeldetem Zeitverlust.</p>
+    <p>Die Bilder sind aus diesen Daten gezeichnet, es sind keine Kameras. Kein amtliches Warnprodukt. Messungen gelten für ihre Stelle, dazwischen kann es anders sein. Fahr so, wie du es vor dir siehst.</p></details>
+);
+
+/** "Meine Strecke": the way from A to B. */
+function Trip({ data, known, msg, size, search, ids, setIds, onUrl }: { data: AbData; known: AbKnown; msg: readonly AbMsg[]; size: number; search: string; ids: readonly string[]; setIds: (ids: string[]) => void; onUrl: (url: string) => void }) {
+  const { net, now } = data, first = useRef(parseAbUrl(search)).current;
+  const start = useRef(first.from && first.to ? { from: first.from, to: first.to } : saved()).current;
+  const [ends, setEnds] = useState<Ends>(start ?? example()), [sample, setSample] = useState(!start), [dep, setDep] = useState(first.dep), [side, setSide] = useState<'A' | 'B' | null>(null);
+  const trip = useMemo(() => (net ? abTrip(net, ends.from, ends.to) : null), [net, ends]);
+  useEffect(() => { if (trip) setIds([...new Set(trip.legs.map((l) => trip.net.c[l.c].id))]); }, [trip, setIds]);
+  const events = useMemo(() => (trip ? abEvents(trip, msg) : []), [trip, msg]);
+  const day = useMemo(() => (trip ? abDay(trip, events, data.wx, dep, now) : null), [trip, events, data.wx, dep, now]);
+  const loading = !trip || !data.ready || data.tr === undefined || trip.legs.some((l) => !ids.includes(trip.net.c[l.c].id));
+
+  useEffect(() => { onUrl(sample && !dep ? AB_TRIP_URL : buildAbUrl({ ...ends, dep })); }, [ends, dep, sample, onUrl]);
+  useEffect(() => { if (!sample) try { sessionStorage.setItem(KEEP, buildAbUrl(ends).split('?')[1]); } catch { /* private mode */ } }, [ends, sample]);
+  const choose = (e: Ends) => { setEnds(e); setSample(false); setDep(0); try { localStorage.setItem(KEEP, buildAbUrl(e).split('?')[1]); } catch { /* private mode */ } };
+  const swap = () => { const e = { from: ends.to, to: ends.from }; if (sample) { setEnds(e); setDep(0); } else choose(e); };
+  return (
+    <main className="ab-trip">
+      <section className="ab-ask" aria-label="Strecke">
+        <div className="ab-sign">
+          <button type="button" onClick={() => setSide('A')} disabled={!net}><small>Von</small><span>{ends.from.n}</span></button>
+          <button type="button" className="ab-swap" aria-label="Richtung tauschen" onClick={swap}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 4v15m0 0-4-4m4 4 4-4M16 20V5m0 0-4 4m4-4 4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+          <button type="button" onClick={() => setSide('B')} disabled={!net}><small>Nach</small><span>{ends.to.n}</span></button>
+          {trip && <div className="ab-via">über {roadsOf(trip).slice(0, 7).map((r, i) => <Go key={i} to={abRoadUrl(r.toLowerCase())} className="ab-sh">{abRoad(r)}</Go>)}{roadsOf(trip).length > 7 && ' …'}</div>}
+        </div>
+        {sample && <p className="ab-hint">Eine Beispielstrecke. Tippe auf „Von“ oder „Nach“ und wähle deine.</p>}
+        <div className="ab-ans" aria-live="polite">
+          {net && !trip ? <><h1><Icon k="none" size={42} />Kein Weg</h1><p>Zwischen diesen Orten führt keine durchgehende Autobahn. Wähle einen anderen Start oder ein anderes Ziel.</p></>
+            : loading || !day || !trip ? <p className="ab-load" role="status">Strecke wird geprüft …</p> : <Answer trip={trip} day={day} known={known} />}
+        </div>
+      </section>
+      {trip && day && <Drive key={`${trip.A.n}|${trip.B.n}|${trip.len}`} trip={trip} day={day} wx={data.wx} now={now} loading={loading} size={size} known={known} dep={dep} setDep={setDep} />}
+      {side && net && <AbPicker net={net} side={side} onClose={() => setSide(null)} onPick={(p) => { setSide(null); choose(side === 'A' ? { from: p, to: ends.to } : { from: ends.from, to: p }); }} />}
+    </main>
   );
 }
 
@@ -146,14 +164,14 @@ const roadsOf = (t: AbTrip): string[] => t.legs.map((l) => t.net.c[l.c].road).fi
 
 function Answer({ trip, day, known }: { trip: AbTrip; day: AbDay; known: AbKnown }) {
   const a = abAnswer(trip, day, known);
-  return <><h1><Icon k={a.icon} size={42} />{a.head}</h1><p>{a.why}</p><p>{a.road}</p><p className="ab-sum">{a.sum}</p></>;
+  return <><h1><Icon k={a.icon} size={42} />{a.head}</h1><p>{a.why}</p><p className="abx-tr">{a.traffic.icon !== 'ok' && <Icon k={a.traffic.icon} size={24} />}<span>{a.traffic.icon !== 'ok' && <b>{a.traffic.head}. </b>}{a.traffic.why}</span></p><p className="ab-sum">{a.sum}</p></>;
 }
 
 const KEY: ReadonlyArray<readonly [string, string]> = [[AB_COLOR.dry as string, 'trocken'], [AB_COLOR.wet as string, 'nass'], [AB_COLOR.heavy as string, 'starker Regen'], [AB_COLOR.snow as string, 'Schnee'], [AB_COLOR.ice as string, 'Glätte möglich'], ['#C8261C', 'Stau, gesperrt'], ['#EDA21B', 'Baustelle']];
 const Legend = () => <div className="ab-key">{KEY.map(([c, t]) => <span key={t}><i style={{ background: c, outline: t === 'Schnee' ? '1px solid #9FB3C4' : undefined }} />{t}</span>)}<span><i className="ab-nd" />keine Daten</span></div>;
 
-interface DriveProps { trip: AbTrip; day: AbDay; wx: Parameters<typeof abRoadOn>[1]; now: number; loading: boolean; size: number; known: AbKnown; dep: number; setDep: (d: number) => void; go: (url: string) => (e: React.MouseEvent) => void }
-function Drive({ trip, day, wx, now, loading, size, known, dep, setDep, go }: DriveProps) {
+interface DriveProps { trip: AbTrip; day: AbDay; wx: Parameters<typeof abRoadOn>[1]; now: number; loading: boolean; size: number; known: AbKnown; dep: number; setDep: (d: number) => void }
+function Drive({ trip, day, wx, now, loading, size, known, dep, setDep }: DriveProps) {
   const cv = useRef<HTMLCanvasElement>(null), strip = useRef<HTMLCanvasElement>(null), scene = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState(0), [playing, setPlaying] = useState(false);
   const still = useMemo(() => window.matchMedia('(prefers-reduced-motion:reduce)').matches, []);
@@ -218,16 +236,13 @@ function Drive({ trip, day, wx, now, loading, size, known, dep, setDep, go }: Dr
           <Cell name="Böen" value={cur.fx == null ? '–' : `${cur.fx} km/h`} />
           <Cell name="Sicht" value={cur.vs == null ? '–' : cur.vs >= 9.9 ? 'über 10 km' : cur.vs < 1 ? `${Math.round(cur.vs * 1000)} m` : `${abNum(cur.vs, cur.vs < 3 ? 1 : 0)} km`} />
         </div>
-        {detail && <a className="ab-link" href={detail} onClick={go(detail)}>Alles zu dieser Stelle: Gefahren, 48 Stunden, amtliche Warnungen</a>}
+        {detail && <Go to={detail} className="ab-link">Diesen Abschnitt genauer ansehen</Go>}{detail && <Go to={`${detail}?${AB_OLD}`} className="ab-link">Gefahren, 48 Stunden, amtliche Warnungen</Go>}
       </section>
       <section className="ab-stops"><h2>Auf deiner Strecke</h2>{loading ? <p>Wird geladen …</p> : <Stops items={items} known={known} dep={dep} time={day.at} onJump={jump} />}</section>
       <section className="ab-when"><h2>Wann losfahren?</h2><Departures trip={trip} wx={wx} now={now} dep={dep} setDep={setDep} size={size} loading={loading} /></section>
       <section className="ab-more">
         <details><summary>Alle Messstellen auf der Strecke</summary><Stations trip={trip} wx={wx} /></details>
-        <details><summary>Woher die Angaben kommen</summary>
-          <p>Stau, Unfall, Sperrung, Baustelle: Die Autobahn GmbH des Bundes (Autobahn App), alle 3 bis 60 Minuten neu gelesen und auf die Strecken gelegt. Sie meldet nicht jeden Stau.</p>
-          <p>Fahrbahn und Luft: Glättemeldeanlagen, Deutscher Wetterdienst, alle 15 Minuten. Prognose: {FUSION_NAME}, alle 5 km, stündlich. Strecken: © OpenStreetMap-Mitwirkende (ODbL) und © GeoBasis-DE / BKG (dl-de/by-2.0). Fahrzeit gerechnet mit Tempo {AB_SPEED} plus gemeldetem Zeitverlust.</p>
-          <p>Das Bild ist aus diesen Daten gezeichnet, es ist keine Kamera. Kein amtliches Warnprodukt. Messungen gelten für ihre Stelle, dazwischen kann es anders sein. Fahr so, wie du es vor dir siehst.</p></details>
+        <Sources />
       </section>
     </>
   );
@@ -286,41 +301,5 @@ function Stations({ trip, wx }: { trip: AbTrip; wx: Parameters<typeof abRoadOn>[
     <div className="ab-scroll"><table><thead><tr><th>Stelle</th><th>Fahrbahn</th><th>Belag</th><th>Luft</th><th>Böe</th></tr></thead><tbody>
       {rows.map(({ r, road, s }) => <tr key={`${s.id}-${r}`}><td>{abRoad(road)} {s.n}</td><td>{CLS[s.cls] ?? 'keine Daten'}</td><td>{s.rs == null ? '–' : `${abNum(s.rs, 1)} °C`}</td><td>{s.ta == null ? '–' : `${abNum(s.ta, 1)} °C`}</td><td>{s.wg == null ? '–' : `${s.wg} km/h`}</td></tr>)}
     </tbody></table></div>
-  );
-}
-
-function AllRoads({ net, msg, known, overview, now, size, onOpen }: { net: AbNet | null; msg: readonly AbMsg[]; known: AbKnown; overview: ReturnType<typeof useAbData>['overview']; now: number; size: number; onOpen: (ci: number) => void }) {
-  const cv = useRef<HTMLCanvasElement>(null), hits = useRef<AbHit[]>([]), [tip, setTip] = useState('');
-  const states = overview && now - overview.slotMs <= AB_NOW_DEAD_MS ? overview : null;
-  const alive = useMemo(() => msg.filter((m) => !m.t || m.t.some(([a, b]) => now >= a && now < b)), [msg, now]);
-  useLayoutEffect(() => { if (cv.current && net) hits.current = drawMap(cv.current, net, states, alive, net.de ?? [], now); }, [net, states, alive, now, size]);
-  const shields = useMemo(() => (net ? abShields(net, msg, known, now) : []), [net, msg, known, now]);
-  const find = (e: React.MouseEvent, max: number): number => {
-    const b = e.currentTarget.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
-    let best = max, ci = -1;
-    for (const [u, v, c] of hits.current) { const d = Math.hypot(u - x, v - y); if (d < best) { best = d; ci = c; } }
-    return ci;
-  };
-  const openNumber = (road: string) => {
-    if (!net) return;
-    const own = net.c.map((c, i) => ({ c, i })).filter((x) => abRoad(x.c.road) === road);
-    const hot = LIVE.map((k) => alive.find((m) => m.k === k && abAcute(m, now) && own.some((x) => x.c.id === m.c))).find(Boolean);
-    onOpen(hot ? net.c.findIndex((c) => c.id === hot.c) : own.reduce((a, x) => (x.c.len > a.c.len ? x : a)).i);
-  };
-  const busy = shields.filter((s) => s.tone === 'zu' || s.tone === 'warn').length, ok = known.live && known.closed;
-  return (
-    <main className="ab-all">
-      <section className="ab-mapbox">
-        <canvas ref={cv} role="img" aria-label="Karte aller Autobahnen in Deutschland" onClick={(e) => { const i = find(e, 26); if (i >= 0) onOpen(i); }} onMouseMove={(e) => { const i = find(e, 20); setTip(i < 0 || !net ? '' : `${abRoad(net.c[i].road)} ${net.c[i].from} bis ${net.c[i].to}`); }} onMouseLeave={() => setTip('')} />
-        {tip && <div className="ab-tip">{tip}</div>}
-      </section>
-      <section className="ab-roads">
-        <h1>{!net ? 'Autobahnen werden geladen …' : ok ? (busy ? `Auf ${busy} von ${shields.length} Autobahnen hakt es` : 'Auf keiner Autobahn hakt es') : 'Fahrbahn auf allen Autobahnen'}</h1>
-        <p>{ok ? 'Frei heißt: kein Stau, kein Unfall, keine Sperrung gemeldet. ' : known.live ? 'Sperrungen: keine Daten. ' : known.closed ? 'Stau und Unfälle: keine Daten. ' : 'Stau und Sperrungen: keine Daten. '}Tippe eine Autobahn an, hier oder auf der Karte.</p>
-        <Legend />
-        {overview !== undefined && !states && <p>Der Zustand der Fahrbahnen ist gerade nicht verfügbar.</p>}
-        <div className="ab-shields">{shields.map((s) => <button key={s.road} type="button" className={s.tone ? `is-${s.tone}` : ''} onClick={() => openNumber(s.road)}>{s.road}<small>{s.word}</small></button>)}</div>
-      </section>
-    </main>
   );
 }

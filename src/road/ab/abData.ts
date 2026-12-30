@@ -1,13 +1,15 @@
 /** Autobahn page — reading the data: net, messages, measured slot, hazards, forecast of the trip's corridors, overview states. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DATA_BASE } from '../../sources/dataBase';
-import { loadRoadFc, loadRoadFcIndex, loadRoadSlot, roadRetry } from '../roadClient';
+import { loadRoadFc, loadRoadFcIndex, loadRoadH24, loadRoadSlot, roadRetry } from '../roadClient';
 import { loadRoadHz } from '../roadHzClient';
 import { ROAD_FC_DEAD_MS, type RoadFcIndex } from '../roadFc';
 import type { RoadHzFile } from '../roadHazards';
-import type { RoadObsFile, RoadPoint } from '../roadContract';
+import { roadStampToMs, type RoadObsFile, type RoadPoint } from '../roadContract';
 import { AB_LATEST_PATH, AB_NET_PATH, AB_NOW_PATH, AB_REPO_DIR, parseAbLatest, parseAbNet, parseAbNow, type AbLatest, type AbNet, type AbNow } from './abNet';
-import { abFcOf, abHazardsOf, abStationsOf, type AbCorrWx, type AbFc } from './abWeather';
+import type { AbRing } from './abPics';
+import type { AbHz } from './abRoads';
+import { abFcOf, abHazardsOf, abStationFcOf, abStationsOf, type AbCorrWx, type AbFc, type AbStationFc } from './abWeather';
 
 const MIN = 60_000;
 /** Measured slot or hazards older than this say nothing about the road any more (`roadContract.ts`: > 3 h dead). */
@@ -52,6 +54,10 @@ export interface AbData {
   obs: RoadObsFile | null | undefined;
   /** Weather of a corridor; `undefined` while its forecast is loading. */
   wx: (id: string) => AbCorrWx | undefined;
+  /** Own forecast of a measuring point, once its corridor is loaded. */
+  fcOf: (id: string) => AbStationFc | undefined;
+  /** Hazards of the whole net, without any forecast file. */
+  hz: AbHz | null;
   /** All forecasts of the asked corridors have answered. */
   ready: boolean;
 }
@@ -62,7 +68,7 @@ export function useAbData(corridors: readonly string[], overviewOn: boolean): Ab
   const [tr, setTr] = useState<AbLatest | null | undefined>(undefined), [overview, setOverview] = useState<AbNow | null | undefined>(undefined);
   const [obs, setObs] = useState<RoadObsFile | null | undefined>(undefined), [hz, setHz] = useState<RoadHzFile | null | undefined>(undefined);
   const [index, setIndex] = useState<RoadFcIndex | null | undefined>(undefined);
-  const [fc, setFc] = useState<ReadonlyMap<string, { run: string | null; fc: AbFc | null }>>(new Map());
+  const [fc, setFc] = useState<ReadonlyMap<string, { run: string | null; fc: AbFc | null; st?: ReadonlyMap<string, AbStationFc> }>>(new Map());
 
   useEvery(() => setNow(Date.now()), MIN);
   const loadNet = useCallback(() => { setNetFailed(false); read(AB_NET_PATH, parseAbNet).then(setNet, () => setNetFailed(true)); }, []);
@@ -85,9 +91,9 @@ export function useAbData(corridors: readonly string[], overviewOn: boolean): Ab
     const ac = new AbortController(), run = index?.runs?.[0]?.run ?? null;
     for (const id of want.split(',')) {
       if (fc.get(id)?.run === run && fc.get(id)?.fc) continue;
-      const put = (f: AbFc | null) => { if (!ac.signal.aborted) setFc((m) => new Map(m).set(id, { run, fc: f ?? m.get(id)?.fc ?? null })); };
+      const put = (f: AbFc | null, st?: ReadonlyMap<string, AbStationFc>) => { if (!ac.signal.aborted) setFc((m) => new Map(m).set(id, { run, fc: f ?? m.get(id)?.fc ?? null, st: st ?? m.get(id)?.st })); };
       if (!index) { put(null); continue; }
-      loadRoadFc('corridor', id, Date.now(), ac.signal, index).then((l) => put(abFcOf(l.file)), () => put(null));
+      loadRoadFc('corridor', id, Date.now(), ac.signal, index).then((l) => put(abFcOf(l.file), new Map(abStationFcOf(l.file))), () => put(null));
     }
     return () => ac.abort();
     // `fc` is only looked at to skip what is there.
@@ -106,5 +112,36 @@ export function useAbData(corridors: readonly string[], overviewOn: boolean): Ab
       return v;
     };
   }, [net, o, z, fc]);
-  return { now, net, netFailed, retryNet: loadNet, tr, overview, obs: obs === undefined ? undefined : o, wx, ready: !!want && hz !== undefined && obs !== undefined && want.split(',').every((id) => fc.has(id)) };
+  const fcOf = useMemo(() => { const m = new Map<string, AbStationFc>(); for (const f of fc.values()) for (const [id, v] of f.st ?? []) if (Date.now() - v.t0 <= ROAD_FC_DEAD_MS) m.set(id, v); return (id: string) => m.get(id); }, [fc]);
+  const hazards = useMemo((): AbHz | null => {
+    if (!z || !net) return null;
+    const store = new Map<string, AbCorrWx['z']>(), by = new Map(net.c.map((c) => [c.id, c]));
+    return { slotMs: z.slotMs, fc: !z.missing.includes('fc'), of: (id) => { let v = store.get(id); if (!v) { const c = by.get(id); store.set(id, (v = c ? abHazardsOf(c, z.seg) : [])); } return v; } };
+  }, [net, z]);
+  return { hz: hazards, now, net, netFailed, retryNet: loadNet, tr, overview, obs: obs === undefined ? undefined : o, wx, fcOf, ready: !!want && hz !== undefined && obs !== undefined && want.split(',').every((id) => fc.has(id)) };
+}
+
+const EMPTY: ReadonlyMap<string, AbRing> = new Map();
+/** The last 24 hours of the given points, one file per DWD series; `undefined` while loading. */
+export function useAbRings(points: ReadonlyArray<Pick<RoadPoint, 'id' | 'g'>>, slot: string | null): ReadonlyMap<string, AbRing> | undefined {
+  const [ring, setRing] = useState<{ key: string; m: ReadonlyMap<string, AbRing> } | null>(null);
+  const groups = [...new Set(points.map((p) => p.g))].sort().join(','), key = `${groups}@${slot ?? ''}`;
+  useEffect(() => {
+    if (!groups || !slot) return;
+    const ac = new AbortController();
+    void Promise.all(groups.split(',').map((g) => loadRoadH24(g, slot, ac.signal).catch(() => null))).then((files) => {
+      if (ac.signal.aborted) return;
+      const m = new Map<string, AbRing>();
+      for (const f of files) if (f) {
+        // Quarter hours in the file; every second one, counted from the newest, is enough for the pictures.
+        const n = f.slots.length, end = roadStampToMs(f.slots[n - 1] ?? f.slot), half = <T,>(a: ReadonlyArray<T>) => a.filter((_, i) => (n - 1 - i) % 2 === 0);
+        for (const [id, v] of Object.entries(f.stations)) m.set(id, { end, rs: half(v.rs), ta: half(v.ta), td: half(v.td), k: half([...(v.k ?? '')]).join('') });
+      }
+      setRing({ key, m });
+    });
+    return () => ac.abort();
+  }, [groups, slot, key]);
+  if (!groups || !slot) return EMPTY;
+  // A new slot keeps the old course on screen until its own has arrived.
+  return ring?.key === key ? ring.m : ring?.key.split('@')[0] === groups ? ring.m : undefined;
 }

@@ -17,7 +17,7 @@ Die bisherige Ansicht (Gefahren je Abschnitt, 48 Stunden, Radar, amtliche Warnun
 ## 2. Aufbau
 
 - `src/road/ab/` (nachgeladener Baustein, rund 23 KB): `abNet.ts` (Netz, Prüfung der Dateien, Weg), `abTrip.ts` (Fahrt, Meldungen auf dem Weg, Ankunftszeiten), `abWeather.ts` (Fahrbahn an einer Stelle zu einer Zeit), `abSay.ts` (alle Sätze), `abScene.ts` (Bild), `abDraw.ts` (Streifen, Bänder, Karte), `AbShell.tsx`, `AbPicker.tsx`, `abUrl.ts`.
-- Adresse: `/autobahnwetter?von=Hamburg&nach=München&ab=3`, `/autobahnwetter/a8`, `?ansicht=alle`.
+- Adresse: `/autobahnwetter?von=Hamburg&nach=München&ab=3`, `/autobahnwetter/a8`, `?ansicht=strecke`; alle Stufen in Abschnitt 7.
 - Tests: `npm run verify:ab`.
 
 ## 3. Datenleitung
@@ -54,3 +54,30 @@ Der Browser fragt nie bei der Autobahn GmbH an, nur bei der eigenen Adresse. Kos
 - `verify:road-ui` (Browsertest der Messwerte-Ansicht) bricht ab: schon der erste Block ohne Karte meldet eine Zeitüberschreitung, danach kommen die Testdaten nicht an. Ursache offen. Stattdessen wurde die Messwerte-Ansicht mit der Live-Seite von vorher verglichen: gleiche Zahl an Messpunkten (30) und Gefahrenzeilen (463), gleicher Stand.
 - Je zwei Fehlschläge in `verify:road-derive` (J1, J3) und `verify:road-fc` (E6, H7) gab es unverändert schon vorher.
 - V-AB-1: echtes iPhone. V-AB-2: Browsertest `verify:road-ui` erneuern.
+
+## 7. Vier Stufen: Übersicht, Autobahn, Abschnitt, Messpunkt (30.12., zweiter Schritt)
+
+Auftrag Jan: „Setze es so um, mache es übersichtlich und modern“ (nach dem klickbaren Vorschlag).
+
+**Leitsatz (Jan, 30.12.): Das Wetter auf der Autobahn ist die Hauptsache, Stau und Sperrungen sind eine gute Nebeninfo.** „Wir wollen etwas anderes bieten als Google Maps.“ Daraus folgt:
+
+- Farbe und Wort eines Schildes, Überschriften und große Zeichen kommen nur vom Wetter (`abLook.ts`). Verkehr steht als kleines Zeichen am Schild, als dünner Strich neben der Fahrbahn und als eigene Zeile „Verkehr“.
+- Rot: Glätte, Schnee, Gewitter, Nebel oder Hitze ab Stufe 2, Seitenwind oder viel Wasser ab Stufe 3. Gelb: darunter, sobald benannt. Blau: nichts benannt. Tiefe Sonne wird nie rot.
+- Wetter-Check mit fünf Fragen (`abChecks`): Glätte, Nässe, Wind, Sicht, Sonne, je mit Wort, Zahl und sieben Balken von jetzt bis +6 Stunden.
+- Tiefe Sonne (Gefahr `sonne`) zählt nur in der Fahrtrichtung, in der sie blendet; ohne Prognose in der Gefahrendatei steht „keine Daten“.
+- Nichts gefunden heißt „Kein auffälliges Wetter“ mit dem Zusatz „Das ist keine Entwarnung“.
+- „Meine Strecke“ antwortet zuerst mit dem Wetter, danach mit dem Verkehr.
+
+| Stufe | Adresse | Was dort steht |
+|---|---|---|
+| Übersicht | `/autobahnwetter` | dunkle Karte aller Autobahnen (Fahrbahn, Temperatur, Sicht, Wind, Sonne; jetzt bis +6 h) mit Zeichen für Glätte, Schnee, Nebel, Wind, Sonne, dazu die Schilder in der Farbe des Wetters und Knöpfe zum Eingrenzen (Glätte, Nebel, Wind, Nass, Verkehr …) |
+| Autobahn | `/autobahnwetter/a8` | Wetter-Check, Höhenprofil mit Zustand und Messpunkten, darunter Abschnitt für Abschnitt, Filter „Nur Auffälliges“ |
+| Abschnitt | `/autobahnwetter/a8/km-034` | Blick auf die Fahrbahn, sieben Stunden, Wetter-Check, Verkehr, Lageplan mit Messpunkten, davor und danach |
+| Messpunkt | `/autobahnwetter/a8?punkt=P871` | Messmast mit allen Werten, Abstand zum Gefrieren, 24 Stunden zurück und 48 voraus, Nachbarn |
+
+- „Meine Strecke“ liegt unter `?ansicht=strecke` und mit `?von=&nach=` wie bisher. Gefahren-Tabelle, 48-Stunden-Verlauf, Radar und amtliche Warnungen stehen weiter in der bisherigen Ansicht (`?aw=alt`), die jeder Abschnitt und jeder Messpunkt verlinkt. Alte Adressen mit ihren Parametern öffnen sie direkt.
+- Code: `abRoads.ts` (reines Modell), `abLook.ts` (Wetter je Autobahn und Wetter-Check), `abBigMap.ts` (Karte), `abPics.ts` (Profil, Lageplan, Mast, Kurven), `AbLevels.tsx`, `abLevels.css`, `abUi.tsx`.
+- **Stau doppelt gezählt, behoben:** Die Autobahn GmbH meldet manchen Stau zweimal, einmal ganz und einmal als Teilstück. `abOnce` lässt das Teilstück weg (A 61 am 30.12.: +34 statt +48 Minuten).
+- **Stunden auf der Karte:** `now.json` trägt dafür zusätzlich `at` und `x` (109 KB, gepackt 7,7 KB). Der laufende Job schreibt noch die alte Form, sein Nachfolger übernimmt den neuen Stand von `main` selbst. Bis dahin zeigt die Karte nur „Jetzt“.
+- Budget: `totalJs` 2 336 KB, Grenze von 2 313 auf 2 338 KB angehoben.
+- Geprüft: `verify:ab` 95/95, Klickweg durch alle Stufen, zehn alte und ungültige Adressen, fehlende Daten je Datei, Desktop, Tablet und Handy im Browser, dazu ein künstlicher Wintertag mit Schnee, Glätte, Nebel, Wind und tiefer Sonne. Nicht auf einem echten Telefon.

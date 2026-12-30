@@ -1,12 +1,12 @@
 /**
- * Autobahn page — everything it says in words. Rules: "Frei" only when jams AND closures were read; a service without data is
+ * Autobahn page — everything it says in words. The weather of the road leads, the traffic follows. Rules: "Frei" only when jams AND closures were read; a service without data is
  * named, never taken for "nothing there"; "möglich" for every hazard that is computed. Tested by `verify:ab`.
  */
 import { abRoad, abShort } from './abNet';
 import { AB_SPEED, abAcute, abBetween, abCost, abIsLive, type AbDay, type AbEvent, type AbTrip } from './abTrip';
 import type { AbHazard, AbRoadState } from './abWeather';
 
-export type AbIcon = 'zu' | 'stau' | 'unfall' | 'hin' | 'bau' | 'as' | 'rain' | 'snow' | 'ice' | 'fog' | 'wind' | 'storm' | 'ok' | 'none';
+export type AbIcon = 'zu' | 'stau' | 'unfall' | 'hin' | 'bau' | 'as' | 'rain' | 'snow' | 'ice' | 'fog' | 'wind' | 'storm' | 'sun' | 'heat' | 'ok' | 'none';
 
 const HM = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 export const abTime = (ms: number): string => HM.format(ms);
@@ -23,15 +23,18 @@ const tight = (x: string): string => x.replace(/(\d|\bA) (?=km|min|h\b|Uhr|%|\d)
 export interface AbKnown { live: boolean; closed: boolean; works: boolean; gap: string[] }
 
 export const AB_PATCH: Readonly<Record<AbHazard, readonly [AbIcon, string]>> = Object.freeze({
-  g: ['ice', 'Glätte möglich'], s: ['snow', 'Schnee auf der Fahrbahn'], r: ['rain', 'Viel Wasser, Gischt'], n: ['fog', 'Nebel'], w: ['wind', 'Starker Seitenwind'], b: ['storm', 'Gewitter'],
+  g: ['ice', 'Glätte möglich'], s: ['snow', 'Schnee auf der Fahrbahn'], r: ['rain', 'Viel Wasser, Gischt'], n: ['fog', 'Nebel möglich'], w: ['wind', 'Starker Seitenwind'], b: ['storm', 'Gewitter'],
+  l: ['sun', 'Tiefe Sonne kann blenden'], h: ['heat', 'Hitzeschäden möglich'],
 });
 export const AB_WORD: Readonly<Record<AbRoadState, string>> = Object.freeze({ none: 'Keine Daten', dry: 'Trocken', wet: 'Nass', heavy: 'Sehr nass', snow: 'Schnee', ice: 'Glätte möglich' });
 
 const list = (e: AbEvent): string[] => (e.e?.length ? [...e.e].reverse() : ['Behinderung gemeldet']);
 
-export interface AbAnswer { icon: AbIcon; head: string; why: string; road: string; sum: string }
+export interface AbTraffic { icon: AbIcon; head: string; why: string }
+/** `head`/`why` = the weather on the way in one word and one sentence, then the traffic. */
+export interface AbAnswer extends AbTraffic { traffic: AbTraffic; sum: string }
 
-export function abAnswer(t: AbTrip, d: AbDay, known: AbKnown): AbAnswer {
+export function abTraffic(t: AbTrip, d: AbDay, known: AbKnown): AbTraffic {
   const on = (e: AbEvent) => `${abRoad(t.net.c[e.ci].road)} ${abBetween(t, e.r0, e.r1)}`;
   const shut = d.ev.filter((e) => e.k === 'zu'), jam = d.ev.filter((e) => e.k === 'stau'), other = d.ev.filter((e) => (e.k === 'unfall' || e.k === 'hin') && abAcute(e, d.now)), min = jam.reduce((s, e) => s + (e.m ?? 0), 0);
   const gapKm = new Map<string, number>();
@@ -42,17 +45,20 @@ export function abAnswer(t: AbTrip, d: AbDay, known: AbKnown): AbAnswer {
   if (shut.length) { icon = 'zu'; head = 'Gesperrt'; why = `${on(shut[0])}${shut[0].u ? `, bis ${shut[0].u}` : ''}.`; }
   else if (jam.length) { icon = 'stau'; head = min ? `+${min} min Stau` : 'Stau'; why = `${on(jam[0])}.`; }
   else if (other.length) { icon = other[0].k as AbIcon; head = 'Es hakt'; why = `${list(other[0]).join(', ')}. ${on(other[0])}.`; }
-  else if (!known.live && !known.closed) {
-    const bad = d.patches.filter((s) => s.v > 1 || s.g === 'g' || s.g === 's'), none = d.w.every((w) => w.s === 'none');
-    icon = none ? 'none' : bad.length ? AB_PATCH[bad[0].g][0] : 'ok'; head = none ? 'Keine Daten' : bad.length ? 'Aufpassen' : 'Ruhiges Wetter'; why = 'Stau und Sperrungen: keine Daten.';
-  } else if (gap.length && long) { icon = 'none'; head = 'Lückenhaft'; why = `Für die ${gap.map(abRoad).join(', ')} fehlen die Meldungen. Sonst ist nichts gemeldet.`; }
+  else if (!known.live && !known.closed) { icon = 'none'; head = 'Keine Daten'; why = 'Stau und Sperrungen: keine Daten.'; }
+  else if (gap.length && long) { icon = 'none'; head = 'Lückenhaft'; why = `Für die ${gap.map(abRoad).join(', ')} fehlen die Meldungen. Sonst ist nichts gemeldet.`; }
   else if (d.dep) { icon = known.closed ? 'ok' : 'none'; head = known.closed ? 'Keine Sperrung' : 'Keine Daten'; why = known.closed ? 'Staus sind nur für jetzt bekannt.' : 'Sperrungen sind gerade nicht bekannt.'; }
   else if (!known.live) { icon = 'ok'; head = 'Keine Sperrung'; why = 'Stau und Unfälle: keine Daten.'; }
   else if (!known.closed) { icon = 'ok'; head = 'Kein Stau'; why = 'Sperrungen: keine Daten.'; }
   else { icon = 'ok'; head = 'Frei'; why = 'Kein Stau und keine Sperrung gemeldet.'; }
 
   if (icon === 'ok' && (known.live || known.closed)) why += aside;
+  return { icon, head: tight(head), why: tight(up(why)) };
+}
 
+/** Which hazard of the way gives the headline. */
+const LEAD: readonly AbHazard[] = ['g', 's', 'b', 'n', 'w', 'r', 'l', 'h'];
+export function abAnswer(t: AbTrip, d: AbDay, known: AbKnown): AbAnswer {
   const n: Partial<Record<AbRoadState, number>> = {};
   for (const w of d.w) n[w.s] = (n[w.s] ?? 0) + 2;
   const wet = (n.wet ?? 0) + (n.heavy ?? 0), q: string[] = [];
@@ -60,8 +66,11 @@ export function abAnswer(t: AbTrip, d: AbDay, known: AbKnown): AbAnswer {
   if (n.snow) q.push(`Schnee auf ${n.snow} km`);
   if (wet > t.len * 0.8) q.push('Fahrbahn fast überall nass'); else if (wet >= 4) q.push(`nasse Fahrbahn auf ${Math.round(wet)} km`);
   else if (!q.length) q.push((n.none ?? 0) > t.len * 0.6 ? 'Fahrbahn: keine Daten' : (n.none ?? 0) > t.len * 0.15 ? `Fahrbahn trocken, auf ${n.none} km keine Daten` : 'Fahrbahn trocken');
-  for (const [g, word] of [['w', 'Seitenwind'], ['n', 'Nebel'], ['b', 'Gewitter']] as const) { const p = d.patches.find((x) => x.g === g); if (p) q.push(`${word} ${abBetween(t, p.r0, p.r1)}`); }
-  return { icon, head: tight(head), why: tight(up(why)), road: tight(`${up(q.join(', '))}.`), sum: tight(`${Math.round(t.len)} km, ${abDur(t.len / AB_SPEED + d.delayH)}, an um ${abTime(d.at(t.len))} Uhr`) };
+  for (const [g, word] of [['n', 'Nebel möglich'], ['w', 'Seitenwind'], ['b', 'Gewitter'], ['r', 'viel Wasser'], ['l', 'tiefe Sonne'], ['h', 'Hitze']] as const) { const p = d.patches.find((x) => x.g === g); if (p) q.push(`${word} ${abBetween(t, p.r0, p.r1)}`); }
+  const g = LEAD.find((x) => d.patches.some((p) => p.g === x)), none = (n.none ?? 0) > t.len * 0.6;
+  const icon: AbIcon = g ? AB_PATCH[g][0] : n.ice ? 'ice' : n.snow ? 'snow' : none ? 'none' : wet > t.len * 0.3 ? 'rain' : 'ok';
+  const head = g ? { g: 'Glätte möglich', s: 'Schnee', b: 'Gewitter', n: 'Nebel möglich', w: 'Seitenwind', r: 'Viel Wasser', l: 'Tiefe Sonne', h: 'Hitze' }[g] : n.ice ? 'Glätte möglich' : n.snow ? 'Schnee' : none ? 'Keine Daten' : wet > t.len * 0.8 ? 'Nass' : wet > t.len * 0.3 ? 'Teils nass' : wet >= 4 ? 'Meist trocken' : 'Trocken';
+  return { icon, head, why: tight(`${up(q.join(', '))}.`), traffic: abTraffic(t, d, known), sum: tight(`${Math.round(t.len)} km, ${abDur(t.len / AB_SPEED + d.delayH)}, an um ${abTime(d.at(t.len))} Uhr`) };
 }
 
 export interface AbItem { r: number; icon: AbIcon; head: string; sub: string }
