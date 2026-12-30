@@ -953,7 +953,8 @@ console.log('\n— „Startzeit uebernehmen" faellt nicht mehr auf 2D zurueck (V
   const tv = readFileSync(join(ROOT, 'src', 'route', 'TourView.tsx'), 'utf8');
   const tvCode = codeOnly(tv);
   add('die aktive Ansicht haengt NICHT am Wetterzustand',
-    /const in3d = showResult && view === '3d';/.test(tvCode));
+    /const in3d = showResult && view === '3d' && !liveReady;/.test(tvCode)
+    && /const liveReady = [^;]*;/.test(tvCode) && !/const liveReady = [^;]*[wW]eather/.test(tvCode));
   add('die Szene haengt am Wetterzustand — und nur sie',
     /const show3d = in3d && weatherState\.kind === 'ready';/.test(tvCode));
   add('Krume und Mobil-Kopf folgen der Ansicht',

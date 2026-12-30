@@ -118,7 +118,7 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
   const [startMs, setStartMs] = useState<number>(() => initialUrl?.startMs ?? (autoStart ? liveStartTimes(Date.now())[0] : restore?.plan.startMs) ?? Date.now());
   const [ebikeCfg, setEbikeCfg] = useState<EbikeConfig>(() => ({ ...(restore?.plan.ebikeCfg ?? DEFAULT_EBIKE_CONFIG) }));
   const [weatherRequested, setWeatherRequested] = useState(live || (restore?.plan.weatherRequested ?? false));
-  /** Phase TN: the detailed result of phase TE, opened from the simple view. */
+  /** Phase TD: „Die Tour im Detail“, opened from the simple view. */
   const [detail, setDetail] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [noteOpen, setNoteOpen] = useState(true);
@@ -296,7 +296,9 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
   const showTerrain = canTerrain && resultMap === 'terrain';
 
   const showResult = weatherRequested;
-  const in3d = showResult && view === '3d';
+  // phase TD: the simple view holds the 3D picture itself (`/tourenplanung/3d`); the older one stays behind `?tourv=2`
+  const liveReady = live && !!type && !!profile && !!breakCfg && !!timing;
+  const in3d = showResult && view === '3d' && !liveReady;
   const show3d = in3d && weatherState.kind === 'ready';
   // Phase TE: with the new view the fetch waits for the plan to settle — until then the 3D scene waits too (V-R3D-3).
   const scene3dFresh = !v2 || wxFresh;
@@ -403,7 +405,7 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
   ) : null;
 
   /* ===== Phase TN: the simple view with the simulation (audit/tourenplaner-neu.md) ===== */
-  const liveView = live && !detail && type && profile && breakCfg && timing ? (
+  const liveView = live && type && profile && breakCfg && timing ? (
     <Suspense fallback={<p className="rd-status rd-status--busy" role="status">Deine Tour wird geladen …</p>}>
       <TourLive
         tourName={tourName}
@@ -431,8 +433,10 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
         onEbike={setEbikeCfg}
         onDirection={flipDirection}
         onReplan={() => setWeatherRequested(false)}
-        onDetail={() => setDetail(true)}
-        on3d={onView ? () => onView('3d') : undefined}
+        detail={detail}
+        onDetail={setDetail}
+        view={view}
+        onView={onView}
         onShare={() => { void shareTour(); }}
         shareDone={shareDone}
         onNew={backToPrev}
@@ -441,7 +445,8 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       />
     </Suspense>
   ) : null;
-  const showLive = showResult && !in3d && liveView != null;
+  const showLive = showResult && liveView != null;
+  const showDetail = showLive && detail;
 
   /* ===== Richtungs-Umschalter / Startzeit (geteilt Desktop + Mobile) ===== */
   const directionBlock = loop ? (
@@ -749,15 +754,15 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       <button type="button" className="rd-back" onClick={() => onView?.('2d')}><IconChevLeft size={14} /> Ergebnis</button>
       <span className="rd-crumb-txt">· 3D-Ansicht{type ? ` · ${type.label}` : ''}</span>
     </div>
+  ) : showDetail ? (
+    <div className="rd-crumb">
+      <button type="button" className="rd-back" onClick={() => setDetail(false)}><IconChevLeft size={14} /> Zurück zur Tour</button>
+      <span className="rd-crumb-txt">· {tourName}</span>
+    </div>
   ) : showLive ? (
     <div className="rd-crumb">
       <button type="button" className="rd-back" onClick={backToPrev}><IconChevLeft size={14} /> Neue Strecke</button>
       <span className="rd-crumb-txt">· {tourName}</span>
-    </div>
-  ) : live && detail && showResult ? (
-    <div className="rd-crumb">
-      <button type="button" className="rd-back" onClick={() => setDetail(false)}><IconChevLeft size={14} /> Zur Simulation</button>
-      <span className="rd-crumb-txt">· Ausführliche Ansicht</span>
     </div>
   ) : showResult ? (
     <div className="rd-crumb">
@@ -782,15 +787,10 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       </div>
       {viewToggle}
     </>
-  ) : showLive || (live && detail && showResult) ? (
+  ) : showLive ? (
     <>
-      <button type="button" className="rd-m-back" onClick={showLive ? backToPrev : () => setDetail(false)} aria-label={showLive ? 'Neue Strecke' : 'Zur Simulation'}><IconChevLeft /></button>
-      <div className="rd-m-htext"><div className="rd-m-title">{showLive ? 'Wetter deiner Tour' : tourName}</div></div>
-      {!showLive && (
-        <button type="button" className="te-m-plan" onClick={() => setPlanOpen(true)} aria-haspopup="dialog" aria-label="Plan ändern" title="Plan ändern">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z" /><path d="M13.5 6.5l4 4" /></svg>
-        </button>
-      )}
+      <button type="button" className="rd-m-back" onClick={showDetail ? () => setDetail(false) : backToPrev} aria-label={showDetail ? 'Zurück zur Tour' : 'Neue Strecke'}><IconChevLeft /></button>
+      <div className="rd-m-htext"><div className="rd-m-title">{showDetail ? tourName : 'Wetter deiner Tour'}</div></div>
     </>
   ) : showResult && resultV2 && timing ? (
     // Like the mobile views of the other features: the buscosun mark on the left (home), the subject in the middle, one
@@ -847,7 +847,7 @@ export default function TourView({ track, fileLabel, onBack, onHome, onOpenFeatu
       mobileHeader={mobileHeader}
       flush={showLive}
       contentClass={showLive ? 'rd-content--deck' : showResult ? 'rd-content--result' : deckScreen ? 'rd-content--deck' : undefined}
-      step={showLive || (live && detail && showResult) ? undefined : isMobile && showResult && resultV2 && !in3d ? undefined : showResult ? 3 : type ? 2 : 1}
+      step={showLive ? undefined : isMobile && showResult && resultV2 && !in3d ? undefined : showResult ? 3 : type ? 2 : 1}
       mobileBar={showLive ? undefined : showResult && !in3d && resultV2 ? (
         <>
           <div ref={setDockEl} className="te-m-dock" />

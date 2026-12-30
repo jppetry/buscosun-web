@@ -219,7 +219,7 @@ add('Satz: Wind ab 45 km/h', sent(() => ({ ...calm, gustMps: 44.9 / 3.6 })) === 
 {
   const live = src('src/route/TourLive.tsx'), view = src('src/route/TourView.tsx'), page = src('src/route/RoutePage.tsx'), start = src('src/route/TourStart.tsx');
   add('Amtliche Warnungen: Überschrift und Text im Wortlaut', /headline/.test(live) && /tl-warn/.test(live));
-  add('Funktionserhalt: ausführliche Ansicht, 3D-Karte, Teilen und neue Strecke erreichbar', /Ausführliche Ansicht/.test(live) && /3D-Karte/.test(live) && /Teilen/.test(live) && /Neue Strecke/.test(live));
+  add('Funktionserhalt: Detailseite, 3D, Teilen und neue Strecke erreichbar', /Die Tour im Detail/.test(live) && />3D</.test(live) && /Teilen/.test(live) && /Neue Strecke/.test(live));
   add('Funktionserhalt: beide alten Ergebnisse und der alte Planer sind noch eingebunden', /TourResultV2/.test(view) && /RouteResult/.test(page));
   add('Startseite nennt alle Dateiarten', ['GPX', 'TCX', 'FIT', 'KML', 'KMZ'].every((x) => start.includes(x)));
   const ex = JSON.parse(src('public/tour-beispiele.json'));

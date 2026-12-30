@@ -1,0 +1,55 @@
+/* Phase TD — 3D picture on the stage of the route view (`TourStage3D.tsx`). Prefix `.t3-`, inside `.tl` (its tokens). */
+.t3-map { isolation: isolate; position: absolute !important; inset: 0; background: linear-gradient(#8FA6B4, #C4D0D1 48%, #D9DBCF); font-family: var(--tl-font); }
+.t3-map .maplibregl-canvas { cursor: grab; } .t3-map .maplibregl-canvas:active { cursor: grabbing; }
+/* one finger sideways turns, up and down scrolls the page; in full screen both turn */
+.t3-map .maplibregl-canvas-container.maplibregl-interactive { touch-action: pan-y; }
+.t3-map.is-big .maplibregl-canvas-container.maplibregl-interactive { touch-action: none; }
+.t3-map .maplibregl-ctrl-bottom-right { left: 104px; right: auto; bottom: 0; }
+.t3-map .maplibregl-ctrl-attrib { font: 12px/1.35 var(--tl-font); max-width: min(440px, 70vw); }
+.t3-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.t3-wait { position: absolute; inset: 45% auto auto 50%; transform: translateX(-50%); margin: 0; padding: 12px 18px 9px; border-radius: 13px; background: var(--tl-card); font-weight: 600; white-space: nowrap; z-index: 2; }
+.t3-none { position: absolute; inset: 0; display: grid; place-items: center; padding: 90px 28px; text-align: center; background: #DCE3DF; }
+.t3-pin { display: grid; justify-items: center; pointer-events: none; }
+.t3-pin::after { content: ''; width: 3px; height: var(--h, 16px); background: #fff; margin-top: -1px; box-shadow: 0 0 2px #14281e66; }
+.t3-pin .tl-hz { pointer-events: auto; cursor: pointer; position: relative; }
+.t3-pin button.tl-hz::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+.t3-me { z-index: 6; }
+.t3-me .tl-hz { width: 46px; height: 46px; border-width: 4px; background: #F2C21B; color: #1d2a28; pointer-events: none; }
+.t3-me .tl-hz svg { width: 30px; height: 30px; }
+.t3-flag { background: #F2C21B; color: #23302F; font: 700 15px/1.1 var(--tl-font); border-radius: 6px; padding: 5px 9px 2px; white-space: nowrap; box-shadow: 0 2px 6px #0e1f2a55; }
+.t3-cam { position: absolute; right: 28px; bottom: 20px; display: flex; gap: 8px; z-index: 3; }
+.t3-cam .tl-seg { background: #fffdf8f2; box-shadow: 0 2px 10px #14281e33; }
+.t3-cam .tl-seg button { padding-inline: 13px; white-space: nowrap; }
+.t3-cam .tl-seg [aria-pressed=true] { background: var(--tl-tint); box-shadow: none; }
+.t3-big { width: 50px; height: 50px; border: 0; border-radius: 13px; background: #fffdf8f2; display: grid; place-items: center; box-shadow: 0 2px 10px #14281e33; padding: 0; color: var(--tl-deep); flex: none; cursor: pointer; }
+.t3-big svg { width: 24px; height: 24px; }
+.t3-range { position: absolute; left: 116px; right: 380px; bottom: 30px; width: auto; height: 44px; margin: 0; z-index: 3; accent-color: var(--tl-pine); }
+
+/* the stage in this mode */
+.tl-stage.is-3d { height: min(62vh, 640px); min-height: 400px; }
+.tl-stage.is-3d .tl-sw button { min-width: 0; padding-inline: 13px; }
+.tl-stage.is-3d.is-big { position: fixed; inset: 0; height: auto; max-height: none; min-height: 0; z-index: 1200; }
+
+/* switches below the stage */
+.t3-tools { max-width: 1180px; margin: auto; padding: 14px 28px 0; display: grid; gap: 12px; }
+.t3-row { display: flex; align-items: center; gap: 12px 22px; flex-wrap: wrap; }
+.t3-row > .tl-seg { flex: none; } .t3-row > .tl-seg button { padding-inline: 13px; }
+.t3-leg { display: flex; align-items: center; gap: 9px; color: var(--tl-mut); font-size: 16px; flex: 1 1 250px; min-height: 24px; }
+.t3-leg i { flex: 1; max-width: 230px; height: 12px; border-radius: 6px; }
+.t3-leg em { font-style: normal; display: inline-flex; align-items: center; gap: 7px; margin-right: 8px; white-space: nowrap; }
+.t3-leg em::before { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--c); margin-top: -3px; flex: none; }
+.t3-tg { display: flex; gap: 8px; flex-wrap: wrap; }
+.t3-tg button { border: 1px solid var(--tl-edge); background: var(--tl-card); border-radius: 13px; min-height: 48px; padding: 3px 15px 0; font: 600 16px/1.1 var(--tl-font); color: inherit; display: flex; gap: 9px; align-items: center; cursor: pointer; }
+.t3-tg button:not(.is-more)::before { content: ''; width: 17px; height: 17px; border-radius: 5px; border: 2px solid var(--tl-mut); margin-top: -3px; flex: none; }
+.t3-tg [aria-pressed=true]::before { background: var(--tl-pine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='4'%3E%3Cpath d='M5 12.500l4.500 4.500L19 7.500'/%3E%3C/svg%3E"); border-color: var(--tl-pine) !important; }
+.t3-tg .is-more { color: var(--tl-pine); } .t3-tg .is-more[aria-expanded=true] { background: var(--tl-tint); }
+.t3-tg button:disabled { opacity: .55; cursor: default; } .t3-tg small { font-weight: 400; font-size: 15px; }
+
+@media (max-width: 767px) {
+  .tl-stage.is-3d { height: 58vh; min-height: 430px; }
+  .t3-cam { right: 12px; bottom: 14px; gap: 6px; } .t3-cam .tl-seg button { padding-inline: 9px; font-size: 16px; }
+  .t3-map .maplibregl-ctrl-bottom-right { left: 78px; bottom: 60px; }
+  .t3-range { left: 14px; right: 14px; bottom: 84px; }
+  .t3-tools { padding-inline: 16px; } .t3-row > .tl-seg { flex: 1 1 100%; } .t3-row > .tl-seg button { padding-inline: 6px; font-size: 16px; }
+  .t3-tg { gap: 6px; } .t3-tg button { padding: 3px 11px 0 9px; gap: 7px; font-size: 15.5px; }
+}

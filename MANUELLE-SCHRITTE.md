@@ -5454,3 +5454,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Sammler und Workflow** auf `main` in `buscosun-web` und `buscosun-archiv` (Jan 30.12.).
 - [x] **Geretteter Slot** `2026-12-29/2320.json.gz` im Archiv.
 - [ ] **Ansehen:** ob der erste planmäßige Lauf mit der neuen Fassung (30.12., 23:10 UTC) `2026-12-30/` geschrieben hat.
+
+## 153. TD — Tour in 3D und „Die Tour im Detail“ (`audit/tour-detail-3d.md`), 2026-12-30
+
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/tourenplanung`, Beispiel öffnen, „3D“ antippen, „Mitgehen“ und Vollbild probieren, dann „Die Tour im Detail“.
+- [x] **Commit und Push von `main`** (Jan 30.12.). Rückweg: `TOUR_LIVE` in `src/route/tourResultFlag.ts` auf `false`, je Besucher `?tourv=2`.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 247,5 KB, Grenze in `budget.json` von 2 220 auf 2 250 KB angehoben. Sinkt wieder, wenn die früheren Ansichten entfallen.

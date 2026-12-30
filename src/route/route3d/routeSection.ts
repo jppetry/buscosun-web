@@ -25,6 +25,7 @@
  */
 
 import { assembleCrossSection, type AnchorSurface, type CrossSection, type SectionColumnTerrain } from '../../threed/crossSection';
+import { haversine } from '../routeModel';
 import type { TourPoint } from '../tourTrack';
 import { REL_COLORS, TEMP_COLORS, tempStepIndex, type SceneColumn, type SceneModel } from './model';
 
@@ -447,4 +448,43 @@ export const NO_INVERSION_NOTE =
 function joinDe(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? '';
   return `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`;
+}
+
+/**
+ * Streckendistanz des Trackpunktes, der einem Klick am nächsten liegt.
+ * Erst grob über eine Ausdünnung, dann fein in der Nachbarschaft — ein Track
+ * darf 100 000 Punkte haben.
+ */
+export function nearestDist(points: TourPoint[], lat: number, lon: number): number | null {
+  if (points.length === 0) return null;
+  const step = Math.max(1, Math.ceil(points.length / 1500));
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < points.length; i += step) {
+    const d = haversine(points[i].lat, points[i].lon, lat, lon);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  const from = Math.max(0, best - step);
+  const to = Math.min(points.length - 1, best + step);
+  for (let i = from; i <= to; i++) {
+    const d = haversine(points[i].lat, points[i].lon, lat, lon);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return points[best].dist;
+}
+
+/**
+ * Strömungsrichtung entlang der Strecke: +1 = zum Ziel, −1 = zum Start.
+ * Wortgleich zur Atmosphären-Ansicht — die Chevrons sollen in beiden Ansichten
+ * dieselbe Richtung meinen.
+ */
+export function flowSignAlongLine(section: CrossSection): number {
+  const cols = section.columns;
+  if (cols.length < 2) return 1;
+  let meanU = 0;
+  let n = 0;
+  for (const c of cols) for (const cell of c.cells) { if (cell.windDirDeg == null) continue; meanU += -cell.windKmh * Math.sin((cell.windDirDeg * Math.PI) / 180); n++; }
+  meanU = n ? meanU / n : 0;
+  const eastSign = Math.sign(cols[cols.length - 1].lon - cols[0].lon) || 1;
+  return meanU * eastSign >= 0 ? 1 : -1;
 }

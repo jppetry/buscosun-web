@@ -13,7 +13,7 @@
 const SVG_STYLE_PROPS = [
   'fill', 'fill-opacity', 'fill-rule',
   'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-dashoffset',
-  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit',
+  'stroke-linecap', 'stroke-linejoin', 'stroke-miterlimit', 'paint-order',
   'opacity', 'color', 'visibility', 'display',
   'font-family', 'font-size', 'font-weight', 'font-style',
   'text-anchor', 'dominant-baseline', 'alignment-baseline', 'letter-spacing',

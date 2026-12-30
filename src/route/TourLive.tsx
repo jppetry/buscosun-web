@@ -22,6 +22,7 @@ import { confidenceWord, flagNotes, TOUR_WET_MMH, tourStand } from './tourResult
 import { RouteDetails, RouteElevation, RouteStats } from './RouteSummary';
 import { kindFor, modeOf, TOUR_MODES, type TourMode } from './tourMode';
 import { ModeIcon } from './tourModeIcons';
+import { calmMotion, Ic, ICON, levelColor, PlayIcon, Source, Spark } from './tourLiveParts';
 import { COLOR, rgb, SIM_SECONDS, SIM_STEPS, TourSim, type SimStep, type SimTour } from './tourSim';
 import {
   bandText, bestPerDay, bestStart, buildSteps, dayInText, dayName, de, durText, factsOf, feelWord, fromWord, height, hm, levelRuns, nb, packingList, PARAMS, pointsOf,
@@ -31,6 +32,8 @@ import {
 import './tourLive.css';
 
 const RouteMap = lazy(() => import('./RouteMap'));
+const TourStage3D = lazy(() => import('./route3d/TourStage3D'));
+const TourDetail = lazy(() => import('./TourDetail'));
 
 type Direction = 'forward' | 'reverse';
 
@@ -63,9 +66,12 @@ export interface TourLiveProps {
   onDirection: (d: Direction) => void;
   /** Back to the detailed planning (four steps). */
   onReplan: () => void;
-  /** The detailed result of phase TE. */
-  onDetail: () => void;
-  on3d?: () => void;
+  /** „Die Tour im Detail“ instead of the simple page. */
+  detail: boolean;
+  onDetail: (open: boolean) => void;
+  /** The 3D picture has its own address (`/tourenplanung/3d`), so the page above holds this choice. */
+  view: '2d' | '3d';
+  onView?: (v: '2d' | '3d') => void;
   onShare: () => void;
   shareDone: boolean;
   onNew: () => void;
@@ -75,25 +81,6 @@ export interface TourLiveProps {
 }
 
 /* ============================ icons ============================ */
-
-const Ic = ({ children }: { children: ReactNode }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-);
-const ICON: Record<PointKind | 'warnung' | 'wolke', ReactNode> = {
-  wind: <Ic><path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7" /></Ic>,
-  regen: <Ic><path d="M12 3.5c3.500 4.500 5.500 7.300 5.500 10.200a5.500 5.500 0 0 1-11 0c0-2.900 2-5.700 5.500-10.200Z" /></Ic>,
-  schnee: <Ic><path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500 12 7l2.500-2.500M9.500 19.500 12 17l2.500 2.500" /></Ic>,
-  kalt: <Ic><path d="M10 14.500V5.500a2.500 2.500 0 0 1 5 0v9a4.300 4.300 0 1 1-5 0ZM12.500 11v6" /></Ic>,
-  heiss: <Ic><path d="M10 14.500V5.500a2.500 2.500 0 0 1 5 0v9a4.300 4.300 0 1 1-5 0ZM12.500 7v10" /></Ic>,
-  nacht: <Ic><path d="M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10Z" /></Ic>,
-  akku: <Ic><path d="M3 8h15v8H3zM21 11v2M6.500 11v2" /></Ic>,
-  sonne: <Ic><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" /></Ic>,
-  licht: <Ic><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" /></Ic>,
-  wolke: <Ic><path d="M7 18.500a4 4 0 0 1 .300-8 5.500 5.500 0 0 1 10.600 1.200A3.500 3.500 0 0 1 17.500 18.500Z" /></Ic>,
-  foehn: <Ic><path d="M3 19 9.500 8l4 6.500L16 10l5 9ZM14 4h6M17 7h4" /></Ic>,
-  gut: <Ic><path d="M5 12.500l4.500 4.500L19 7.500" /></Ic>,
-  warnung: <Ic><path d="M12 4 2.500 20h19ZM12 10v4.500M12 17.300v.2" /></Ic>,
-};
 
 function DayIcon({ f }: { f: Facts }) {
   const cloud = f.cloud ?? 50, wet = f.wet > 0;
@@ -114,12 +101,8 @@ function DayIcon({ f }: { f: Facts }) {
 interface Shown {
   steps: LiveStep[]; facts: Facts; points: LivePoint[]; light: DaylightCheck; warnings: AggregatedWarning[];
   meta: EnrichmentMeta; samples: SampleETA[]; track: TourTrack; timing: TourTiming; mode: TourMode;
-  ratings: StartRating[]; sim: SimTour; sentence: string;
+  ratings: StartRating[]; sim: SimTour; sentence: string; ebike: EbikeResult | null;
 }
-
-const LEVEL_COLOR = ['#6DAE82', '#EDB548', '#CF5733'] as const;
-const NO_DATA = '#B9B7AE';
-const levelColor = (l: LiveStep['level']) => (l == null ? NO_DATA : LEVEL_COLOR[l]);
 
 function simOf(steps: LiveStep[], track: TourTrack, mode: TourMode, top: number | null): SimTour {
   const last = steps[steps.length - 1];
@@ -173,7 +156,7 @@ function shownOf(p: TourLiveProps, samples: SampleETA[], meta: EnrichmentMeta): 
   steps.forEach((s, i) => { if (Number.isFinite(s.ele) && s.f > 0.06 && s.f < 0.94 && (top == null || s.ele > steps[top].ele)) top = i; });
   if (top != null && steps[top].ele - Math.min(...steps.filter((s) => Number.isFinite(s.ele)).map((s) => s.ele)) < 80) top = null;
   return {
-    steps, facts, light, meta, samples, mode, track: p.track, timing: p.timing,
+    steps, facts, light, meta, samples, mode, track: p.track, timing: p.timing, ebike: p.type.id === 'ebike' ? e : null,
     points: pointsOf({ steps, facts, mode, daylight: light, batteryEmptyM: empty }),
     warnings: computeWeatherAggregate(samples).warnings.distinct,
     ratings: meta.startSeries.map((s) => rateStart(s, steps, mode)),
@@ -183,7 +166,6 @@ function shownOf(p: TourLiveProps, samples: SampleETA[], meta: EnrichmentMeta): 
 
 /* ============================ view ============================ */
 
-const calmMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 /** A hazard is announced from just before its place until this share of the route after it. */
 const CAPTION_BEFORE = 0.012, CAPTION_AFTER = 0.085;
 
@@ -256,7 +238,12 @@ function Live(p: TourLiveProps & { now: Shown; best: StartRating | null }) {
   const { now, fresh, best } = p;
   const { steps, points } = now;
   const busy = !fresh, failed = p.weatherState.kind === 'error';
-  const [stage, setStage] = useState<'sim' | 'map'>('sim');
+  const [flat, setFlat] = useState<'sim' | 'map'>('sim');
+  const stage = p.view === '3d' ? '3d' : flat;
+  const pickStage = (v: 'sim' | 'map' | '3d') => { if (v !== '3d') setFlat(v); if ((v === '3d') !== (p.view === '3d')) p.onView?.(v === '3d' ? '3d' : '2d'); };
+  const [big, setBig] = useState(false), [tools, setTools] = useState<HTMLDivElement | null>(null);
+  /** Share of the normal playing speed; the 3D picture slows down while it walks along. */
+  const rate = useRef(1);
   const [playing, setPlaying] = useState(() => !calmMotion());
   const [idx, setIdx] = useState(0);
   const [ended, setEnded] = useState(false);
@@ -291,12 +278,11 @@ function Live(p: TourLiveProps & { now: Shown; best: StartRating | null }) {
   const slow = useRef(false);
   slow.current = near != null;
 
-  // the simulation: runs only while the stage is on screen
+  // clock and simulation: they run only while the stage is on screen
   useEffect(() => {
-    const c = canvas.current, box = stageRef.current;
-    if (!c || !box) return;
-    const sim = new TourSim(c), calm = calmMotion(), secs = SIM_SECONDS[now.mode];
-    sim.setTour(now.sim);
+    const c = canvas.current, box = stageRef.current; // „Die Tour im Detail“ has no stage, only the clock runs
+    const sim = c ? new TourSim(c) : null, calm = calmMotion(), secs = SIM_SECONDS[now.mode];
+    sim?.setTour(now.sim);
     dirty.current = true;
     let raf = 0, last = 0, seen = true;
     const tick = (t: number) => {
@@ -305,25 +291,24 @@ function Live(p: TourLiveProps & { now: Shown; best: StartRating | null }) {
       const dt = Math.min(0.07, (t - last) / 1000), run = playRef.current;
       last = t;
       if (run) {
-        pos.current = Math.min(1, pos.current + (dt / secs) * (slow.current ? 0.55 : 1));
+        pos.current = Math.min(1, pos.current + (dt / secs) * rate.current * (slow.current ? 0.55 : 1));
         knob.current?.(pos.current);
         const i = stepAt(now.steps, pos.current);
         setIdx((v) => (v === i ? v : i));
         if (pos.current >= 1) { setPlaying(false); setEnded(true); }
         dirty.current = true;
       }
-      if (stage === 'map' || (calm && !dirty.current)) return;
+      if (!sim || stage !== 'sim' || (calm && !dirty.current)) return;
       dirty.current = false;
       sim.draw(pos.current, calm ? 0 : dt, run);
     };
     const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
     const io = new IntersectionObserver((l) => { seen = l[l.length - 1].isIntersecting; if (seen) start(); });
     const ro = new ResizeObserver(() => { dirty.current = true; });
-    io.observe(box);
-    ro.observe(box);
+    if (box) { io.observe(box); ro.observe(box); }
     start();
     return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); };
-  }, [now, stage]);
+  }, [now, stage, p.detail]);
 
   const play = () => { if (!playing && pos.current >= 0.995) go(0); setEnded(false); setPlaying((v) => !v); };
   const drag = useRef<[number, number, number] | null>(null);
@@ -367,7 +352,7 @@ function Live(p: TourLiveProps & { now: Shown; best: StartRating | null }) {
       <header className="tl-head">
         <div>
           <p>{nb(`${p.tourName}, ${startWord}`)}</p>
-          <h1>{busy ? (failed ? 'Das Wetter konnte nicht geladen werden' : 'Wird neu berechnet') : nb(now.sentence)}</h1>
+          <h1>{busy ? (failed ? 'Das Wetter konnte nicht geladen werden' : 'Wird neu berechnet') : p.detail ? 'Die Tour im Detail' : nb(now.sentence)}</h1>
         </div>
         <button type="button" className="tl-b is-light tl-adj" aria-label="Tour anpassen" aria-haspopup="dialog" onClick={() => setAdjust(true)}>
           <Ic><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></Ic><span>Anpassen</span>
@@ -375,49 +360,64 @@ function Live(p: TourLiveProps & { now: Shown; best: StartRating | null }) {
       </header>
       {failed && <p className="tl-retry"><button type="button" className="tl-b" onClick={p.onRetry}>Noch einmal versuchen</button></p>}
 
-      <div className="tl-now" aria-busy={busy}>
-        <section className="tl-stage" ref={stageRef} aria-label="Simulation der Tour">
-          <canvas ref={canvas} className="tl-sim" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
-          {stage === 'map' && (
-            <div className="tl-map">
-              <Suspense fallback={<p className="tl-mapwait" role="status">Karte wird geladen …</p>}>
-                <RouteMap points={now.track.points} samples={now.track.samples} breaks={p.mapBreaks} waypoints={p.mapWaypoints} weatherSamples={p.weatherMarkers} segments={segments} scrubMarker={mePos}
-                  onPickPoint={(m) => jump(m / (now.track.points[now.track.points.length - 1]?.dist || 1))} />
+      {p.detail ? (
+        <div className="tl-now" aria-busy={busy}>
+          <Suspense fallback={<p className="tl-mapwait" role="status">Die Tour im Detail wird geladen …</p>}>
+            <TourDetail steps={steps} facts={now.facts} light={now.light} meta={now.meta} track={now.track} timing={now.timing} mode={now.mode} ratings={now.ratings} best={best} sentence={now.sentence} ebike={now.ebike}
+              tourName={p.tourName} startMs={steps[0].at} idx={idx} playing={playing} ended={ended} busy={busy} pos={pos} bind={knob} onGo={jump} onPlay={play} onStart={p.onStart} onShare={p.onShare} shareDone={p.shareDone} savedMs={p.savedMs ?? null} />
+          </Suspense>
+        </div>
+      ) : (<>
+        <div className="tl-now" aria-busy={busy}>
+          <section className={`tl-stage${stage === '3d' ? ' is-3d' : ''}${stage === '3d' && big ? ' is-big' : ''}`} ref={stageRef} aria-label={stage === '3d' ? 'Die Tour in 3D' : stage === 'map' ? 'Karte der Tour' : 'Simulation der Tour'}>
+            <canvas ref={canvas} className="tl-sim" aria-hidden="true" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+            {stage === 'map' && (
+              <div className="tl-map">
+                <Suspense fallback={<p className="tl-mapwait" role="status">Karte wird geladen …</p>}>
+                  <RouteMap points={now.track.points} samples={now.track.samples} breaks={p.mapBreaks} waypoints={p.mapWaypoints} weatherSamples={p.weatherMarkers} segments={segments} scrubMarker={mePos}
+                    onPickPoint={(m) => jump(m / (now.track.points[now.track.points.length - 1]?.dist || 1))} />
+                </Suspense>
+              </div>
+            )}
+            {stage === '3d' && (
+              <Suspense fallback={<div className="tl-map"><p className="tl-mapwait" role="status">Gelände wird geladen …</p></div>}>
+                <TourStage3D steps={steps} points={points} track={now.track} samples={now.samples} meta={now.meta} s={s} bike={p.type.category === 'bike'} calm={calmMotion()} pos={pos} rate={rate} tools={tools} big={big} onBig={setBig} onGo={jump} onPoint={toPoint} />
               </Suspense>
+            )}
+            <div className="tl-clk"><b>{hm(s.at)}</b><span>{nb(Number.isFinite(s.ele) ? `${place}, ${height(s.ele)}` : place)}</span></div>
+            <div className="tl-seg tl-sw" role="group" aria-label="Ansicht">
+              <button type="button" aria-pressed={stage === 'sim'} onClick={() => pickStage('sim')}>Tour</button>
+              <button type="button" aria-pressed={stage === 'map'} onClick={() => pickStage('map')}>Karte</button>
+              {p.onView && <button type="button" aria-pressed={stage === '3d'} onClick={() => pickStage('3d')}>3D</button>}
             </div>
-          )}
-          <div className="tl-clk"><b>{hm(s.at)}</b><span>{nb(Number.isFinite(s.ele) ? `${place}, ${height(s.ele)}` : place)}</span></div>
-          <div className="tl-seg tl-sw" role="group" aria-label="Ansicht">
-            <button type="button" aria-pressed={stage === 'sim'} onClick={() => setStage('sim')}>Tour</button>
-            <button type="button" aria-pressed={stage === 'map'} onClick={() => setStage('map')}>Karte</button>
-          </div>
-          <div className={`tl-cap${near && stage === 'sim' ? ' is-on' : ''}`} role="status">
-            {near && <><i className={`tl-hz l${near.level}`}>{ICON[near.kind]}</i><span><b>{nb(near.title)}</b>{nb(near.text)}</span></>}
-          </div>
-          <button type="button" className="tl-play" onClick={play} aria-label={playing ? 'Anhalten' : ended ? 'Noch einmal abspielen' : 'Tour abspielen'}>
-            {playing ? <Ic><path d="M8 5v14M16 5v14" strokeWidth="3.5" /></Ic> : ended ? <Ic><path d="M5 12a7 7 0 1 0 2.500-5.300M7 3v4.200h4.200" /></Ic> : <Ic><path d="M8 5l11 7-11 7Z" fill="currentColor" /></Ic>}
-          </button>
-        </section>
-        <Values s={s} />
-        <TimeLine steps={steps} track={now.track} points={points} idx={idx} onGo={jump} onPoint={toPoint} bind={knob} pos={pos} />
-        <TopThree points={points} onPoint={toPoint} />
-      </div>
+            <div className={`tl-cap${near && stage === 'sim' ? ' is-on' : ''}`} role="status">
+              {near && <><i className={`tl-hz l${near.level}`}>{ICON[near.kind]}</i><span><b>{nb(near.title)}</b>{nb(near.text)}</span></>}
+            </div>
+            <button type="button" className="tl-play" onClick={play} aria-label={playing ? 'Anhalten' : ended ? 'Noch einmal abspielen' : 'Tour abspielen'}>
+              <PlayIcon playing={playing} ended={ended} />
+            </button>
+          </section>
+          <div ref={setTools} />
+          <Values s={s} />
+          <TimeLine steps={steps} track={now.track} points={points} idx={idx} onGo={jump} onPoint={toPoint} bind={knob} pos={pos} />
+          <TopThree points={points} onPoint={toPoint} />
+        </div>
 
-      <div className="tl-res">
-        <Starts ratings={now.ratings} best={best} startMs={p.startMs} onStart={p.onStart} />
-        <div className="tl-more">
-          <Fold title={`Alle ${PARAMS.length} Wetterwerte von buscosun Fusion`}><AllValues steps={steps} idx={idx} busy={busy} meta={now.meta} /></Fold>
-          <Fold title="Packliste"><ul className="tl-bag">{packingList(steps, now.facts, now.mode, now.timing, now.light).map((x) => <li key={x}>{x}</li>)}</ul></Fold>
-          <Fold title="Strecke"><RouteStats track={now.track} /><RouteElevation track={now.track} /><RouteDetails track={now.track} /></Fold>
+        <div className="tl-res">
+          <Starts ratings={now.ratings} best={best} startMs={p.startMs} onStart={p.onStart} />
+          <div className="tl-more">
+            <Fold title={`Alle ${PARAMS.length} Wetterwerte von buscosun Fusion`}><AllValues steps={steps} idx={idx} busy={busy} meta={now.meta} /></Fold>
+            <Fold title="Packliste"><ul className="tl-bag">{packingList(steps, now.facts, now.mode, now.timing, now.light).map((x) => <li key={x}>{x}</li>)}</ul></Fold>
+            <Fold title="Strecke"><RouteStats track={now.track} /><RouteElevation track={now.track} /><RouteDetails track={now.track} /></Fold>
+          </div>
+          <div className="tl-acts">
+            <button type="button" className="tl-b" onClick={() => p.onDetail(true)}>Die Tour im Detail</button>
+            <button type="button" className="tl-b is-light" onClick={p.onShare}>{p.shareDone ? 'In die Zwischenablage kopiert' : 'Teilen'}</button>
+            <button type="button" className="tl-b is-light" onClick={p.onNew}>Neue Strecke</button>
+          </div>
+          <Source meta={now.meta} savedMs={p.savedMs ?? null} />
         </div>
-        <div className="tl-acts">
-          {p.on3d && <button type="button" className="tl-b is-light" onClick={p.on3d}>3D-Karte</button>}
-          <button type="button" className="tl-b is-light" onClick={p.onDetail}>Ausführliche Ansicht</button>
-          <button type="button" className="tl-b is-light" onClick={p.onShare}>{p.shareDone ? 'In die Zwischenablage kopiert' : 'Teilen'}</button>
-          <button type="button" className="tl-b is-light" onClick={p.onNew}>Neue Strecke</button>
-        </div>
-        <Source meta={now.meta} savedMs={p.savedMs ?? null} />
-      </div>
+      </>)}
       {adjust && <Adjust {...p} onClose={() => setAdjust(false)} />}
     </div>
   );
@@ -603,7 +603,6 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
 }
 
 const GROUPS: ParamGroup[] = ['Temperatur', 'Wind', 'Regen und Schnee', 'Himmel', 'Luft und Höhe'];
-const SP_W = 200, SP_H = 40;
 
 function AllValues({ steps, idx, busy, meta }: { steps: LiveStep[]; idx: number; busy: boolean; meta: EnrichmentMeta }) {
   const s = steps[Math.min(idx, steps.length - 1)];
@@ -636,38 +635,6 @@ function Param({ q, s, steps }: { q: ParamDef; s: LiveStep; steps: LiveStep[] })
   );
 }
 
-const Spark = memo(function Spark({ q, steps, at }: { q: ParamDef; steps: LiveStep[]; at: number }) {
-  const g = useMemo(() => {
-    const v = steps.map((s) => q.num!(s)), b = steps.map((s) => q.band?.(s) ?? null);
-    const known = [...v, ...b.flatMap((x) => x ?? [])].filter((x): x is number => x != null);
-    if (!known.length) return null;
-    let lo = Math.min(...known), hi = Math.max(...known);
-    if (q.zero) lo = Math.min(0, lo);
-    if (hi - lo < 1e-6) hi = lo + 1;
-    const X = (i: number) => (steps[i].f * SP_W).toFixed(1), Y = (x: number) => (SP_H - 4 - ((x - lo) / (hi - lo)) * (SP_H - 8)).toFixed(1);
-    let line = '', band = '';
-    for (let i = 0, on = false; i < v.length; i++) { if (v[i] == null) { on = false; continue; } line += `${on ? 'L' : 'M'}${X(i)} ${Y(v[i]!)}`; on = true; }
-    for (let i = 0; i < b.length;) {
-      if (!b[i]) { i++; continue; }
-      let j = i;
-      while (j < b.length && b[j]) j++;
-      const up: string[] = [], dn: string[] = [];
-      for (let k = i; k < j; k++) { up.push(`${X(k)} ${Y(b[k]![1])}`); dn.unshift(`${X(k)} ${Y(b[k]![0])}`); }
-      band += `M${up.join('L')}L${dn.join('L')}Z`;
-      i = j;
-    }
-    return { line, band };
-  }, [q, steps]);
-  if (!g) return null;
-  return (
-    <svg viewBox={`0 0 ${SP_W} ${SP_H}`} preserveAspectRatio="none" aria-hidden="true">
-      {g.band && <path d={g.band} className="tl-sp-b" />}
-      <path d={g.line} className="tl-sp-l" />
-      <path d={`M${(at * SP_W).toFixed(1)} 0V${SP_H}`} className="tl-sp-x" />
-    </svg>
-  );
-});
-
 const Table = memo(function Table({ steps }: { steps: LiveStep[] }) {
   const cols = useMemo(() => tableRows(steps).map((i) => steps[i]), [steps]);
   return (
@@ -683,17 +650,6 @@ const Table = memo(function Table({ steps }: { steps: LiveStep[] }) {
     </div>
   );
 });
-
-function Source({ meta, savedMs }: { meta: EnrichmentMeta; savedMs: number | null }) {
-  const stand = tourStand(meta), abroad = meta.countries.some((c) => c !== 'DE');
-  return (
-    <p className="tl-tip tl-src">
-      Vorhersage: {stand.text}. {stand.fallback ? `${stand.fallback}. ` : ''}Jeder Ort zu der Uhrzeit, zu der du dort bist. Bäume und Hügel in der Simulation sind gezeichnet, das Wetter ist die Vorhersage.
-      {abroad ? ' Amtliche Warnungen zeigen wir hier nur für Deutschland. Sieh für Österreich und die Schweiz bei GeoSphere Austria und MeteoSchweiz nach.' : ''}
-      {savedMs != null ? ' Diese Tour war noch auf deinem Gerät gespeichert.' : ''}
-    </p>
-  );
-}
 
 /* ============================ adjust ============================ */
 

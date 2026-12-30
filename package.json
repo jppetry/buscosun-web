@@ -37,6 +37,7 @@
     "verify:layer-geometry": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-layer-geometry.mjs",
     "verify:tour-result": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-tour-result.mjs",
     "verify:tour-live": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-tour-live.mjs",
+    "verify:tour-detail": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-tour-detail.mjs",
     "verify:route-3d": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-route-3d.mjs",
     "verify:repack": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-repack.mjs",
     "verify:repack-publish": "node scripts/verify-repack-publish.mjs",
