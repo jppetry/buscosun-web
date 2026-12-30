@@ -5448,3 +5448,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen:** `https://buscosun.com/tourenplanung`, ein Beispiel antippen oder eine eigene Datei öffnen. Zum Vergleich `?tourv=2`. Auch auf echtem Telefon und Tablet.
 - [x] **Budget:** `totalJs` 2 217,1 KB, Grenze in `budget.json` von 2 190 auf 2 220 KB angehoben (Jan 30.12.).
 - [x] **Commit und Push von `main`:** 30.12. Rückweg: `TOUR_LIVE` in `src/route/tourResultFlag.ts` auf `false`, je Besucher `?tourv=2`.
+
+## 152. PR — Punktarchiv robuster, Lauf vom 29.12. gerettet (`audit/punktarchiv-robust.md`), 2026-12-30
+
+- [x] **Sammler und Workflow** auf `main` in `buscosun-web` und `buscosun-archiv` (Jan 30.12.).
+- [x] **Geretteter Slot** `2026-12-29/2320.json.gz` im Archiv.
+- [ ] **Ansehen:** ob der erste planmäßige Lauf mit der neuen Fassung (30.12., 23:10 UTC) `2026-12-30/` geschrieben hat.

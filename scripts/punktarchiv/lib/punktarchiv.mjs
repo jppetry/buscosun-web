@@ -453,7 +453,11 @@ export function writeTruthSupplement(root, supp) {
   return { written, file: rel, bytes: bytes.length, sha };
 }
 
-/** Day index + root index, always from the files on disk. */
+/**
+ * Day index + root index, always from the files on disk: every file is read and hashed. 30.12.2026: a slot whose sha256 the
+ * day index already names is not unpacked again (its head cannot have changed) — unpacking all 105 days took 4–6 min per run
+ * and grew by a day every day — and a day index without a change is not rewritten.
+ */
 export function rebuildIndexes(root) {
   const days = existsSync(root)
     ? readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && /^\d{4}-\d{2}-\d{2}$/.test(e.name)).map((e) => e.name).sort()
@@ -462,11 +466,17 @@ export function rebuildIndexes(root) {
   for (const day of days) {
     const dir = join(root, day);
     const files = readdirSync(dir).filter((f) => /^\d{4}(-r\d+)?\.json\.gz$/.test(f)).sort();
+    const idxPath = join(dir, 'index.json');
+    let old = null;
+    try { old = JSON.parse(readFileSync(idxPath, 'utf8')); } catch { old = null; }
+    const known = new Map((old?.kind === 'punktarchiv/day' ? old.slots ?? [] : []).filter((s) => s.slotAt && s.sha256).map((s) => [s.sha256, s]));
     const slots = files.map((f) => {
       const bytes = readFileSync(join(dir, f));
+      const sha = sha256(bytes), k = known.get(sha);
       let head = null;
-      try { const s = parseSlot(bytes); head = { slotAt: s.slotAt, points: s.points.length, createdAt: s.createdAt, codeHash: s.codeHash, indexCommit: s.index?.commit ?? null }; } catch { head = null; }
-      return { file: f, bytes: bytes.length, sha256: sha256(bytes), conflict: /-r\d+\.json\.gz$/.test(f), ...head };
+      if (k) head = { slotAt: k.slotAt, points: k.points, createdAt: k.createdAt, codeHash: k.codeHash, indexCommit: k.indexCommit ?? null };
+      else try { const s = parseSlot(bytes); head = { slotAt: s.slotAt, points: s.points.length, createdAt: s.createdAt, codeHash: s.codeHash, indexCommit: s.index?.commit ?? null }; } catch { head = null; }
+      return { file: f, bytes: bytes.length, sha256: sha, conflict: /-r\d+\.json\.gz$/.test(f), ...head };
     });
     const dayIdx = { schema: ARCHIVE_SCHEMA, kind: 'punktarchiv/day', day, updatedAt: new Date().toISOString(), slots };
     // truth supplements: the key appears only where one exists ⇒ every other day index keeps its form
@@ -477,7 +487,8 @@ export function rebuildIndexes(root) {
       return { file: f, bytes: bytes.length, sha256: sha256(bytes), ...head };
     });
     if (supps.length) dayIdx.supplements = supps;
-    writeFileSync(join(dir, 'index.json'), `${JSON.stringify(dayIdx, null, 2)}\n`);
+    const same = old && JSON.stringify({ ...old, updatedAt: null }) === JSON.stringify({ ...dayIdx, updatedAt: null });
+    if (!same) writeFileSync(idxPath, `${JSON.stringify(dayIdx, null, 2)}\n`);
     const dayEntry = { day, slots: slots.length, bytes: slots.reduce((n, s) => n + s.bytes, 0), conflicts: slots.filter((s) => s.conflict).length, first: slots[0]?.slotAt ?? null, last: slots[slots.length - 1]?.slotAt ?? null };
     if (supps.length) dayEntry.supplements = supps.length;
     rootIdx.days.push(dayEntry);
@@ -595,6 +606,16 @@ export function punktarchivSelfTest(tmpRoot) {
     add('Merge: der Konflikt-Slot ist beim zweiten Mal ebenfalls idempotent', !r4.written && r4.file === r3.file);
     const rootIdx = JSON.parse(readFileSync(join(tmpRoot, 'index.json'), 'utf8'));
     add('Merge: der Wurzelindex zählt 2 Slots und 1 Konflikt am Tag', rootIdx.days.length === 1 && rootIdx.days[0].slots === 2 && rootIdx.days[0].conflicts === 1);
+    // 30.12.2026: the shortcut by sha256 gives the same index as reading everything, and does not hide a changed file
+    const dayPath = join(tmpRoot, slotPaths(slotAtMs).dayIndex), quick = readFileSync(dayPath, 'utf8');
+    rebuildIndexes(tmpRoot);
+    add('Index: ein unveränderter Tag wird nicht neu geschrieben (byte-gleich samt updatedAt)', readFileSync(dayPath, 'utf8') === quick);
+    const noStamp = (t) => JSON.stringify({ ...JSON.parse(t), updatedAt: null });
+    writeFileSync(dayPath, '{}'); rebuildIndexes(tmpRoot);
+    add('Index: über den sha256 übernommen = alles neu gelesen', noStamp(readFileSync(dayPath, 'utf8')) === noStamp(quick));
+    const bad = JSON.parse(quick); bad.slots[0].sha256 = '0'.repeat(64); bad.slots[0].points = 999;
+    writeFileSync(dayPath, JSON.stringify(bad)); rebuildIndexes(tmpRoot);
+    add('Negativkontrolle Index: passt der sha256 nicht zur Datei, wird sie neu gelesen (falsche Punktzahl verschwindet)', noStamp(readFileSync(dayPath, 'utf8')) === noStamp(quick));
     add('Nachtrag: ein Tag ohne Nachtrag trägt keinen supplements-Schlüssel (Form unverändert)', !('supplements' in rootIdx.days[0]) && !('supplements' in JSON.parse(readFileSync(join(tmpRoot, slotPaths(slotAtMs).dayIndex), 'utf8'))));
     // truth supplement (04.10.2026): written once, listed, never replaced; a supplement-only day has 0 slots
     const day0 = slotPaths(slotAtMs).day;
