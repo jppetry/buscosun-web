@@ -112,11 +112,13 @@ add('B4 inca-5m: drift rejected — validity off by a minute, an INCA frame at +
   const hdRamps = rainIds.every((id) => new RegExp(`id: RADAR_HD_LAYER_IDS\\.${id.slice(-2).toUpperCase()}, colorRamp: precipRainRamp,`).test(mv));
   const composite = /id: NOWCAST_LAYER_ID, colorRamp: precipRainRamp,/.test(mv);
   // CH-Stil (`?chstyle=mch`, 28.10.2026): the CH layer may swap to the MeteoSchweiz class ramps — an opt-in look, default = the one ramp
-  const swap = /layer\.setColorRamp\((?:mch \? \(log \? precipRainRampMchLog : precipRainRampMch\) : )?\(?log \? precipRainRampLog : precipRainRamp\)?\)/.test(mv);
+  const swap = /layer\.setColorRamp\((?:mch \? \(log \? precipRainRampMchLog : precipRainRampMch\) : )?(?:wkRainRampRef\.current \? wkRainRampRef\.current\[log \? 'log' : 'linear'\] : )?\(?log \? precipRainRampLog : precipRainRamp\)?\)/.test(mv);
   const ramps = [...mv.matchAll(/colorRamp: (\w+)/g)].map((m) => m[1]);
-  const foreign = ramps.filter((r) => /rain|precip/i.test(r) && !['precipRainRamp', 'precipRainRampLog', 'precipRamp'].includes(r));
+  const foreign = ramps.filter((r) => /rain|precip/i.test(r) && !['precipRainRamp', 'precipRainRampLog', 'precipRamp', 'wkRainRampRef'].includes(r));
+  // Weather map in the new layout (audit/wetterkarte-neu.md): one scale for all rain layers, both planes built from it; `?wk=alt` keeps precipRainRamp
+  const wkOne = /linear: rainRampLinear\((?:null|wkCut)\), log: rainRampLog\((?:null|wkCut)\)/.test(mv);
   add('B5 one colour contract: composite and the three HD layers draw `precipRainRamp` (log plane: `precipRainRampLog`), no other rain ramp in MapView; the products carry the same vMax',
-    hdRamps && composite && swap && foreign.length === 0 && rzcMeta.vMax === incaMeta.vMax && Object.keys(precipRainRamp).length >= 10, `ramps: ${[...new Set(ramps)].join(', ')}`);
+    hdRamps && composite && swap && wkOne && foreign.length === 0 && rzcMeta.vMax === incaMeta.vMax && Object.keys(precipRainRamp).length >= 10, `ramps: ${[...new Set(ramps)].join(', ')}`);
   const veil = new RegExp(`id: RADAR_HD_CH_UNKNOWN_LAYER_ID, colorRamp: RADAR_HD_UNKNOWN_RAMP`).test(mv);
   const g = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(RADAR_HD_UNKNOWN_RAMP[1]);
   add('B6 the unknown veil is its own layer with a GREY ramp (r = g = b, transparent at 0) — never a rain colour',

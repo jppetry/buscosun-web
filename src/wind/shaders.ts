@@ -477,6 +477,7 @@ uniform sampler2D u_wind;
 uniform vec2 u_wind_min;
 uniform vec2 u_wind_max;
 uniform sampler2D u_color_ramp;
+uniform float u_plain_ramp;    // 1 = the ramp carries its own fade (setSpeedRamp), 0 = fade in with the speed
 uniform float u_opacity;
 uniform vec4 u_data_uv_bounds;
 
@@ -491,7 +492,7 @@ void main() {
   float speed_t = clamp(length(velocity) / length(u_wind_max), 0.0, 1.0);
   vec2 ramp_pos = vec2(fract(16.0 * speed_t), floor(16.0 * speed_t) / 16.0);
   vec4 c = texture2D(u_color_ramp, ramp_pos);
-  float vis = smoothstep(0.02, 0.5, speed_t);
+  float vis = mix(smoothstep(0.02, 0.5, speed_t), 1.0, u_plain_ramp);
   gl_FragColor = vec4(c.rgb, c.a * u_opacity * vis);
 }
 `;

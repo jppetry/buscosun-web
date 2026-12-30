@@ -365,6 +365,10 @@ export class WindLayer implements CustomLayerInterface {
   private windPngUrl: string;
   private windJsonUrl: string;
   private colorRampStops: Record<number, string>;
+  /** Heatmap ramp built for the frame's own maximum speed (`setSpeedRamp`); null = `colorRampStops`. */
+  private speedRamp: ((maxMs: number) => Record<number, string>) | null = null;
+  private speedRampTexture: WebGLTexture | null = null;
+  private speedRampFor = -1;
   /** null = Partikel teilen sich die Heatmap-Rampe (Altverhalten). */
   private particleRampStops: Record<number, string> | null;
 
@@ -710,6 +714,28 @@ export class WindLayer implements CustomLayerInterface {
     this.showParticles = on;
     this.clearOnNextFrame = true;
     this.map?.triggerRepaint();
+  }
+
+  /**
+   * Heatmap colours by real speed. The shader's axis is speed / length(uMax, vMax) of the frame, so a fixed ramp shifts its colours
+   * from frame to frame; this one is rebuilt whenever that maximum changes. `null` = the ramp from the options. The particles keep theirs.
+   */
+  setSpeedRamp(build: ((maxMs: number) => Record<number, string>) | null): void {
+    this.speedRamp = build;
+    this.speedRampFor = -1;
+    this.map?.triggerRepaint();
+  }
+
+  private heatmapRamp(): WebGLTexture {
+    const gl = this.gl!, d = this.windData!;
+    if (!this.speedRamp) return this.colorRampTexture;
+    const max = Math.hypot(d.uMax, d.vMax);
+    if (!this.speedRampTexture || Math.abs(max - this.speedRampFor) > 1e-3) {
+      if (this.speedRampTexture) gl.deleteTexture(this.speedRampTexture);
+      this.speedRampTexture = createTexture(gl, gl.LINEAR, getColorRamp(this.speedRamp(max)), 16, 16);
+      this.speedRampFor = max;
+    }
+    return this.speedRampTexture;
   }
 
   /** Heatmap-Einfärbung (Windgeschwindigkeit als Fläche) an/aus; die Partikel laufen unabhängig weiter.
@@ -1405,6 +1431,7 @@ export class WindLayer implements CustomLayerInterface {
     gl.deleteTexture(this.particleStateTexture1);
     if (this.windTexture) gl.deleteTexture(this.windTexture);
     gl.deleteTexture(this.colorRampTexture);
+    if (this.speedRampTexture) { gl.deleteTexture(this.speedRampTexture); this.speedRampTexture = null; this.speedRampFor = -1; }
     if (this.mercTableTexture) { gl.deleteTexture(this.mercTableTexture); this.mercTableTexture = null; }
     if (this.particleRampTexture) { gl.deleteTexture(this.particleRampTexture); this.particleRampTexture = null; }
     gl.deleteTexture(this.backgroundTexture);
@@ -2100,7 +2127,8 @@ export class WindLayer implements CustomLayerInterface {
     bindAttribute(gl, this.heatmapBuffer, p.a_lnglat as number, 2);
     bindAttribute(gl, this.heatmapMercBuffer, p.a_merc as number, 2);
     bindTexture(gl, this.windTexture!, 0);
-    bindTexture(gl, this.colorRampTexture, 2);
+    bindTexture(gl, this.heatmapRamp(), 2);
+    gl.uniform1f(p.u_plain_ramp as WebGLUniformLocation, this.speedRamp ? 1 : 0);
     gl.uniform1i(p.u_wind as WebGLUniformLocation, 0);
     gl.uniform1i(p.u_color_ramp as WebGLUniformLocation, 2);
     gl.uniform2f(p.u_wind_min as WebGLUniformLocation, this.windData!.uMin, this.windData!.vMin);

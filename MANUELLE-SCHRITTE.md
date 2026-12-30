@@ -5460,3 +5460,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/tourenplanung`, Beispiel öffnen, „3D“ antippen, „Mitgehen“ und Vollbild probieren, dann „Die Tour im Detail“.
 - [x] **Commit und Push von `main`** (Jan 30.12.). Rückweg: `TOUR_LIVE` in `src/route/tourResultFlag.ts` auf `false`, je Besucher `?tourv=2`.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 247,5 KB, Grenze in `budget.json` von 2 220 auf 2 250 KB angehoben. Sinkt wieder, wenn die früheren Ansichten entfallen.
+
+## 154. WK — Wetterkarte neu (`audit/wetterkarte-neu.md`), 2026-12-30
+
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetterkarte`, Kacheln durchtippen, „Alle Karten“, auf einen Ort tippen, abspielen, Griff an der Farbskala ziehen.
+- [x] **Commit und Push von `main`** (Jan 30.12.). Rückweg: je Besucher `?wk=alt`, für alle den Commit zurücknehmen.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 282,6 KB, Grenze in `budget.json` von 2 250 auf 2 285 KB angehoben. Sinkt wieder, wenn die alte Ansicht entfällt.

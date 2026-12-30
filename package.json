@@ -73,6 +73,7 @@
     "verify:rotation": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-rotation.mjs",
     "verify:cells": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-cells.mjs",
     "verify:hail": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-hail.mjs",
+    "verify:wk": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-wk.ts",
     "verify:warnings": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-warnings.mjs",
     "verify:fire-minimap-sharp": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-minimap-sharp.mjs",
     "verify:fire-model":"node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-model.mjs",

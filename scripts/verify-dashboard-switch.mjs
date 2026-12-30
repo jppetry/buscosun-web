@@ -33,6 +33,7 @@ const checks = [];
 const add = (name, ok, detail) => checks.push({ name, ok: !!ok, detail });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Counts the big map only: the dashboard has a small live map of its own.
 // WebGL-Draw-Zähler, vor jedem Skript der Seite installiert (keine App-Hilfe nötig).
 const DRAW_COUNTER = `(() => {
   window.__dbDraws = 0;
@@ -40,7 +41,7 @@ const DRAW_COUNTER = `(() => {
     if (!P) continue;
     for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
       const f = P[k]; if (typeof f !== 'function') continue;
-      P[k] = function (...a) { window.__dbDraws++; return f.apply(this, a); };
+      P[k] = function (...a) { if (this.canvas?.closest?.('.mdk-root')) window.__dbDraws++; return f.apply(this, a); };
     }
   }
 })();`;
@@ -106,7 +107,8 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   add('(A) Umschalten legt einen Verlaufseintrag an (push)', (await p.ev('history.length')) === histBefore + 1);
   const hidden = await p.ev(`(() => { const r = document.querySelector('.mdk-root'); return !!r && r.classList.contains('mdk-suspended') && getComputedStyle(r).visibility === 'hidden' && r.hasAttribute('inert'); })()`);
   add('(A) die Karte bleibt montiert, liegt unsichtbar und inert hinter dem Dashboard', hidden && (await p.ev(`document.querySelectorAll('.maplibregl-canvas').length`)) === 1);
-  await sleep(800);
+  // What was on its way when the map went behind the dashboard still lands (a few frames); a LOOP would never go quiet.
+  for (let i = 0; i < 8 && (await draws(p, 1000)) > 0; i++);
   const onDash = await draws(p, 3000);
   add('(B) kein GPU-Render-Loop hinter dem Dashboard: 0 WebGL-Draw-Aufrufe in 3 s (Gegenprobe Karte > 0)', onMap > 0 && onDash === 0, `Karte ${onMap} in 2 s · Dashboard ${onDash} in 3 s`);
   const h1 = await p.ev('history.length');
@@ -228,12 +230,14 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
 // ---------------------------------------------------------------------------
 // M Reiter „Überblick | Details" (E-DB-24)
 // ---------------------------------------------------------------------------
-{
+M: {
   const p = await page();
   await p.go(`${PLACE}?ansicht=dashboard`);
   await p.until(`!!performance.getEntriesByName('dbd:fusion:core')[0] || !!performance.getEntriesByName('dbd:fusion:final')[0]`, 45_000);
   await sleep(3000); // Staffel 3 hätte längst geladen, wenn die Kacheln sichtbar wären
   const tabs = await p.ev(`(() => { const t = [...document.querySelectorAll('.dbd-tablist [role="tab"]')]; return t.map((b) => ({ id: b.id, text: b.textContent, sel: b.getAttribute('aria-selected'), tab: b.tabIndex })); })()`);
+  // the dashboard has been one page without tabs since; the block stays for the day they come back
+  if (!tabs.length) { console.log('SKIP  (M) this dashboard has no „Überblick | Details" tabs'); await p.close(); break M; }
   const vis = (sel) => `(() => { const e = document.querySelector('${sel}'); return !!e && e.getClientRects().length > 0; })()`;
   add('(M) E-DB-24: Reiter „Überblick | Details" unter dem Kopf, Überblick gewählt (aria-selected, roving tabindex)',
     tabs.length === 2 && tabs[0].text === 'Überblick' && tabs[1].text === 'Details' && tabs[0].sel === 'true' && tabs[1].sel === 'false' && tabs[0].tab === 0 && tabs[1].tab === -1, JSON.stringify(tabs));
@@ -291,20 +295,20 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   await p.close();
   const m = await page({ width: 402, height: 874, mobile: true });
   await m.go(`${PLACE}`);
-  await m.until(`!!document.querySelector('.mdk-m-topfloat .mdk-m-viewtoggle')`, 30_000);
+  // New weather map (audit/wetterkarte-neu.md): on phones the switch is one button beside the search.
+  await m.until(`!!document.querySelector('.mdk-m-topfloat .mdk-m-dash')`, 30_000);
+  await m.until(`!!document.elementFromPoint(innerWidth - 78, 33)?.closest('.mdk-m-topfloat')`, 25_000);   // the loading cover has left
   const hit = await m.ev(`(() => {
-    const b = document.querySelector('.mdk-m-viewtoggle .vt-btn');
-    const r = b.getBoundingClientRect();
-    const top = document.elementFromPoint(r.left + r.width / 2, r.top - 5);
-    const bot = document.elementFromPoint(r.left + r.width / 2, r.bottom + 5);
-    return { h: r.height, ext: top === b && bot === b, pill: document.querySelector('.mdk-m-modelpill')?.getBoundingClientRect().top ?? null, bar: document.querySelector('.mdk-m-viewtoggle').getBoundingClientRect().bottom };
+    const b = document.querySelector('.mdk-m-dash');
+    const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return { w: r.width, h: r.height, free: !!at && b.contains(at), right: r.right, share: document.querySelector('.mdk-m-share').getBoundingClientRect().right, vw: innerWidth };
   })()`);
-  add('(H) mobil: Umschalter in der Schwebeleiste, Trefferfläche ≥ 44 px (sichtbar 32 px + je 6 px), Modell-Pille darunter',
-    hit.ext && hit.h + 12 >= 44 && (hit.pill == null || hit.pill >= hit.bar), JSON.stringify(hit));
-  await m.ev(`document.querySelector('.mdk-m-viewtoggle .vt-btn').click(), true`);
+  add('(H) mobil: Dashboard-Knopf in der Schwebeleiste, Trefferfläche ≥ 44 px, Leiste ragt nicht hinaus',
+    hit.free && hit.w >= 44 && hit.h >= 44 && hit.share <= hit.vw, JSON.stringify(hit));
+  await m.ev(`document.querySelector('.mdk-m-dash').click(), true`);
   const mdash = await m.until(`!!document.querySelector('.dbd-root')`, 20_000);
-  const mseg = await m.ev(`(() => { const b = document.querySelector('.dbd-top > .vt-mobile .vt-btn'); return b ? getComputedStyle(b.parentElement).display : null; })()`);
-  add('(H) mobil ⇒ Dashboard mit Umschalter volle Breite unter der Suche', mdash && mseg === 'flex');
+  const mseg = await m.ev(`(() => { const b = document.querySelector('.vt-nav .vt-nav-btn'); return b ? getComputedStyle(b.parentElement).display : null; })()`);
+  add('(H) mobil ⇒ Dashboard mit Umschalter als Leiste unten', mdash && !!mseg && mseg !== 'none');
   add('(I) keine ungefangene Ausnahme (G/H)', m.errors.length === 0 && p.errors.length === 0, [...p.errors, ...m.errors].slice(0, 3).join(' | '));
   await m.close();
 }

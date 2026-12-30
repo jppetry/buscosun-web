@@ -27,6 +27,9 @@ import {
 } from './fusion/modelSource';
 import { modelEntry, isWhitelisted, MODEL_CATALOG, RADAR_SOURCE, type ModelId } from './fusion/modelCatalog';
 import MapGestureHint from './map/MapGestureHint';
+import { WK_ADDS, WK_BOX, WK_MAPS, calmName, gridRamp, mainLayer, rainRampLinear, rainRampLog, windRamp, wkEnabledFrom, wkIdOf, wkInsets, type WkAdd, type WkId } from './map/wk/wkMaps';
+import type { FieldSources, GridProduct } from './map/wk/wkField';
+import type { WkLegend, WkPlaceRef, WkStation } from './map/wk/WkShell';
 import { BASEMAP_SOURCE, CC_BY_URL, MAP_SOURCES_LINK, MapSourcesTile, type MapSourceGroup } from './map/MapSourcesTile';
 import { lerpFrameImage } from './fusion/frameInterp';
 import { COUNTRY_PROFILES, DACH_VIEW } from './countryProfiles';
@@ -359,6 +362,10 @@ const FORECAST_HOURS = 24;
  */
 const NOWONLY_AHEAD_H = 2;
 /** Obergrenze des Zeit-Sliders der Wetterkarte in Stunden ab jetzt. */
+/** The surface of the weather map (`audit/wetterkarte-neu.md`); its own chunk, the map underneath is this component. */
+const WkShell = lazy(() => import('./map/wk/WkShell'));
+/** A wanted product that does not reach the end of the slider is asked for again, but not more often than this. */
+const WK_RETRY_MS = 5 * 60_000;
 const MAP_SLIDER_MAX_H = 2;
 
 const START_NOW_ONLY = (() => {
@@ -836,6 +843,17 @@ export default function MapView({
   onDataReadyRef.current = onDataReady;
   useEffect(() => { onDataReadyRef.current?.(coverDataReady); }, [coverDataReady]);
   const [satProduct, setSatProduct] = useState<SatelliteProduct>('eu_rgb');
+  // New surface of the weather map (`?wk=alt` = the page before). Fixed per mount; profile and embedded view never use it.
+  const [wk] = useState(() => !profile && !embedded && START_NOW_ONLY && wkEnabledFrom());
+  const [wkCut, setWkCut] = useState<number | null>(null);
+  const [wkExample, setWkExample] = useState(false);
+  const [wkAdds, setWkAdds] = useState<ReadonlySet<WkAdd>>(() => new Set());
+  /** Feeds a small picture asked for although their map is not on. */
+  const [wkWant, setWkWant] = useState<ReadonlySet<LayerKey>>(() => new Set());
+  const [wkStations, setWkStations] = useState<StationsFeatureCollection | null>(null);
+  const [wkHailDots, setWkHailDots] = useState<{ lon: number; lat: number; color: string }[]>([]);
+  const wkSnowRef = useRef<Partial<Record<SnowMode, IconD2Snow>>>({});
+  const wkRainRampRef = useRef<{ linear: Record<number, string>; log: Record<number, string> } | null>(wk ? { linear: rainRampLinear(null), log: rainRampLog(null) } : null);
   // Schnee-Modus (Feature F4): 'depth' = Schneedecke (h_snow), 'fresh' = Neuschnee (snow_gsp).
   const [snowMode, setSnowMode] = useState<SnowMode>(profileSnowMode ?? 'depth');
   // Zellbahnen (Phase Z1): Zahl der erkannten Zellen + Messzeit des Laufs, für
@@ -1318,6 +1336,8 @@ export default function MapView({
   const installLightningRef = useRef<(() => void) | null>(null);
   const lightningLoadedRef = useRef(false);
   // Aktuelles Satelliten-Produkt frisch für Mount-Closures (deps []).
+  /** True once this map fired `load`. `isStyleLoaded()` turns false again whenever tiles are on their way, and `load` never comes twice. */
+  const mapLoadedRef = useRef(false);
   const satProductRef = useRef(satProduct);
   satProductRef.current = satProduct;
   const tempLabelMarkersRef = useRef<Map<string, Marker>>(new Map());
@@ -1490,18 +1510,18 @@ export default function MapView({
     // Feldgröße; das Padding hält die Ränder frei von Deck-Chrome (Dock/Sheet).
     // Der Permalink-/Standort-Fall (embedded, initialHour, gewählter Ort) bleibt
     // unberührt — hier greift nur der Übersichts-Start.
-    if (!embedded && overview && !initialView) {
+    if (!embedded && (overview || wk) && !initialView) {
       const fitDach = () => {
         const c = map.getContainer();
         const narrowField = c.clientWidth < 768;
         map.fitBounds(
-          [[DACH_VIEW.bounds.lngMin, DACH_VIEW.bounds.latMin], [DACH_VIEW.bounds.lngMax, DACH_VIEW.bounds.latMax]],
+          wk ? WK_BOX : [[DACH_VIEW.bounds.lngMin, DACH_VIEW.bounds.latMin], [DACH_VIEW.bounds.lngMax, DACH_VIEW.bounds.latMax]],
           {
             // Handy: unten liegt das Bottom-Sheet, oben die Suchleiste.
             // Unten liegt das Zeit-Deck (Desktop ~110 px) bzw. das Bottom-Sheet
             // (Handy), oben die Modell-/Statuskarte — beides überdeckt sonst die
             // Alpen bzw. Norddeutschland.
-            padding: narrowField
+            padding: wk ? wkInsets(c.clientWidth, c.clientHeight, window.matchMedia(MOBILE_MAP_MEDIA_QUERY).matches) : narrowField
               ? { top: 70, bottom: 190, left: 14, right: 14 }
               : { top: 58, bottom: 130, left: 34, right: 34 },
             animate: false,
@@ -1569,7 +1589,7 @@ export default function MapView({
     // never shows outside DACH before it. The outline itself is asked for right away.
     void loadDachMask().catch(() => null);
 
-    if (!overview) {
+    if (!overview && !wk) {
       markerRef.current = new maplibregl.Marker({ color: '#4a7dff', ...(profile ? { draggable: RADAR_PROFILE.marker.draggable } : {}) })
         .setLngLat([location.lon, location.lat])
         .addTo(map);
@@ -1792,6 +1812,7 @@ export default function MapView({
     if (suspendedRef.current) wind.setSuspended(true);
     // Niederschlag schon aktiv (z. B. per Teilen-Link): keine Wind-Einfärbung von Anfang an.
     if (precipActiveRef.current) wind.setShowHeatmap(false);
+    if (wk) for (const l of [tempLayer, gustLayer, thunderLayer, lightningFcLayer, snowLayer, rotationLayer]) { l.visRange = { start: 0, end: 0 }; l.opacity = 0.93; }
 
     // Insert temp + clouds *under* the boundary/label layers of the OSM basemap so
     // country outlines, state borders and city labels stay readable on top of the
@@ -1979,7 +2000,7 @@ export default function MapView({
         'precip-forecast': false,
         [SAT_LAYER_ID]: active.has('sat'),
         [LIGHTNING_LAYER_ID]: active.has('lightning'),
-        [STATIONS_LAYER_ID]: active.has('stations'),
+        [STATIONS_LAYER_ID]: active.has('stations') && !wk,   // the new surface writes the values themselves
         [CONFIDENCE_LAYER_ID]: active.has('confidence'),
         [SNOWLINE_CASING_ID]: active.has('snowline'),
         [SNOWLINE_LAYER_ID]: active.has('snowline'),
@@ -2056,6 +2077,8 @@ export default function MapView({
     map.once('idle', () => { whenIdle(placeNext); });
 
     mapRef.current = map;
+    mapLoadedRef.current = false;
+    map.once('load', () => { mapLoadedRef.current = true; });
     if (!profile && !embedded) setHintMap(map);
     setCoverMap(map);
     if (import.meta.env.DEV) {
@@ -2191,7 +2214,7 @@ export default function MapView({
           if (t) updateStatus('sat', { ok: { model: meta.title, fetchedAt: Date.now(), ref: measuredRef(t.getTime()) } });
         });
       };
-      if (map.isStyleLoaded()) apply();
+      if (mapLoadedRef.current || map.isStyleLoaded()) apply();
       else map.once('load', apply);
     };
 
@@ -2246,6 +2269,7 @@ export default function MapView({
           const data = await fetchDachStations(abort.signal);
           const src = map.getSource(STATIONS_SOURCE_ID);
           if (src) (src as unknown as { setData: (d: StationsFeatureCollection) => void }).setData(data);
+          if (wk) setWkStations(data);
           // keine Referenzzeit: jede Station meldet zu ihrer eigenen Zeit; eine
           // gemeinsame Messzeit gibt es nicht (`dachStations.ts` führt keine mit).
           updateStatus('stations', {
@@ -2255,7 +2279,7 @@ export default function MapView({
           updateStatus('stations', { err: 'Stationen konnten nicht geladen werden' });
         }
       };
-      if (map.isStyleLoaded()) { await apply(); }
+      if (mapLoadedRef.current || map.isStyleLoaded()) { await apply(); }
       else map.once('load', () => { void apply(); });
     };
 
@@ -2266,7 +2290,7 @@ export default function MapView({
     let stationPopup: maplibregl.Popup | null = null;
     const stationClickHandler = (e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }) => {
       const f = e.features?.[0];
-      if (!f) return;
+      if (!f || wk) return;   // the new surface shows stations and warnings in its place card
       const p = f.properties as StationFeatureProperties;
       if (stationPopup) stationPopup.remove();
       stationPopup = new maplibregl.Popup({ offset: 10, closeButton: true, maxWidth: '260px' })
@@ -2333,7 +2357,7 @@ export default function MapView({
     let warnPopup: maplibregl.Popup | null = null;
     const warnClickHandler = (e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }) => {
       const feats = e.features ?? [];
-      if (!feats.length) return;
+      if (!feats.length || wk) return;
       const seen = new Set<string>();
       const props: WarnFeatureProperties[] = [];
       for (const f of feats) {
@@ -2895,7 +2919,7 @@ export default function MapView({
           if (t) updateStatus('lightning', { ok: { model: 'DWD Sferics 60 min', fetchedAt: Date.now(), ref: measuredRef(t.getTime()) } });
         });
       };
-      if (map.isStyleLoaded()) apply();
+      if (mapLoadedRef.current || map.isStyleLoaded()) apply();
       else map.once('load', apply);
     };
 
@@ -3032,10 +3056,11 @@ export default function MapView({
     // their zoom level reset on every search.
     // (Jan 2026-11-13: the deck search moves the camera itself, `onDeckSearchSelect`; a location that arrives over the
     // route — link, back button — still leaves the camera alone.)
+    if (wk) return;   // its pin is drawn with the names
     if (overview) { if (!profile) { markerRef.current?.remove(); markerRef.current = null; } return; }
     if (markerRef.current) markerRef.current.setLngLat([location.lon, location.lat]);
     else if (!profile) markerRef.current = new maplibregl.Marker({ color: '#4a7dff' }).setLngLat([location.lon, location.lat]).addTo(map);
-  }, [location.lat, location.lon, overview, profile]);
+  }, [location.lat, location.lon, overview, profile, wk]);
 
   // Jan 2026-11-13: a hit of the deck search frames the map on it — a region on its extent, a place on a town-level zoom.
   const onDeckSearchSelect = useCallback((l: Location) => {
@@ -3043,12 +3068,12 @@ export default function MapView({
     if (map) {
       const narrow = map.getContainer().clientWidth < 768;
       // Same free edges as the DACH overview: time deck / bottom sheet below, search bar above.
-      const padding = narrow ? { top: 70, bottom: 190, left: 14, right: 14 } : { top: 58, bottom: 130, left: 34, right: 34 };
+      const padding = wk ? wkInsets(map.getContainer().clientWidth, map.getContainer().clientHeight, window.matchMedia(MOBILE_MAP_MEDIA_QUERY).matches) : narrow ? { top: 70, bottom: 190, left: 14, right: 14 } : { top: 58, bottom: 130, left: 34, right: 34 };
       if (l.bbox) map.fitBounds([[l.bbox[0], l.bbox[1]], [l.bbox[2], l.bbox[3]]], { padding, maxZoom: SEARCH_PLACE_ZOOM, duration: 900 });
-      else map.flyTo({ center: [l.lon, l.lat], zoom: SEARCH_PLACE_ZOOM, duration: 900 });
+      else map.flyTo({ center: [l.lon, l.lat], zoom: SEARCH_PLACE_ZOOM, duration: 900, ...(wk ? { offset: [(padding.left - padding.right) / 2, (padding.top - padding.bottom) / 2] as [number, number] } : {}) });
     }
     onSelectLocation?.(l);
-  }, [onSelectLocation]);
+  }, [onSelectLocation, wk]);
 
   // Re-fetch the forecast whenever the user picks a different model in the
   // selector — the load function is held in a ref so the heavy map-setup
@@ -3149,8 +3174,8 @@ export default function MapView({
   useEffect(() => {
     if (!active.has('snow')) return;
     const snow = layerRefs.current.snow;
-    if (snow) snow.visRange = SNOW_VIS_RANGE[snowMode];
-    iconD2SnowRef.current = null;
+    if (snow && !wk) snow.visRange = SNOW_VIS_RANGE[snowMode];
+    iconD2SnowRef.current = wk ? wkSnowRef.current[snowMode] ?? null : null;
     void installSnowRef.current?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snowMode]);
@@ -3349,7 +3374,7 @@ export default function MapView({
   // ist ~0,6 MB, Dauer-Polling wären ~7,6 MB/h. Inaktiver Layer = null Byte.
   // Abhängigkeit ist bewusst NUR `cellsOn` (nicht `active`), sonst würde jeder
   // fremde Layer-Toggle einen 0,6-MB-Neuabruf auslösen.
-  const cellsOn = active.has('cells');
+  const cellsOn = active.has('cells') || wkWant.has('cells');
   useEffect(() => {
     if (!cellsOn) return;
     const map = mapRef.current;
@@ -3473,7 +3498,7 @@ export default function MapView({
   // Zwei Quellen, zwei Effekte: der DE-Teil hängt nur am Layer-Zustand, der
   // CH-Teil zusätzlich am Produkt (MESHS/POH). Getrennt, damit ein Produktwechsel
   // nicht die 0,6-MB-KONRAD3D-Datei erneut zieht.
-  const hailOn = active.has('hail');
+  const hailOn = active.has('hail') || wkWant.has('hail');
 
   // DE — KONRAD3D-Zellen mit Hagelsignal. Teilt sich den Lauf-Cache mit den
   // Zellbahnen (`dwdKonrad3d.ts`), lädt also nicht doppelt, wenn beide aktiv sind.
@@ -3496,6 +3521,7 @@ export default function MapView({
         const fc = buildHailCellFeatures(run);
         (map.getSource(HAIL_DE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined)?.setData(fc);
         const count = fc.features.filter((f) => f.properties?.kind === 'dot').length;
+        if (wk) setWkHailDots(fc.features.flatMap((f) => (f.geometry.type === 'Point' ? [{ lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], color: Number(f.properties?.flag ?? 1) >= 2 ? '#8c2d78' : '#3f8fb5' }] : [])));
         setHailInfo((s) => ({ ...s, deCells: count, deRefMs: run.refMs }));
       } catch {
         if (stopped || abort.signal.aborted) return;
@@ -3639,7 +3665,7 @@ export default function MapView({
   //       5 min geholt, aber nur bei aktivem Layer UND sichtbarem Tab.
   //   (2) Zeichnen — hängt zusätzlich an der Slider-Stunde. Ein Slider-Zug
   //       filtert also nur neu, er löst KEINEN Neuabruf aus.
-  const warnsOn = active.has('warnings');
+  const warnsOn = active.has('warnings') || wkWant.has('warnings');
   useEffect(() => {
     if (!warnsOn) return;
     const map = mapRef.current;
@@ -4061,7 +4087,7 @@ export default function MapView({
         const enc = mch ? (log ? 'log-mch' : 'linear-mch') : (log ? 'log' : 'linear');
         if (hdEncodingRef.current[layer.id] !== enc) {
           hdEncodingRef.current[layer.id] = enc;
-          layer.setColorRamp(mch ? (log ? precipRainRampMchLog : precipRainRampMch) : (log ? precipRainRampLog : precipRainRamp));
+          layer.setColorRamp(mch ? (log ? precipRainRampMchLog : precipRainRampMch) : wkRainRampRef.current ? wkRainRampRef.current[log ? 'log' : 'linear'] : (log ? precipRainRampLog : precipRainRamp));
         }
         layer.opacity = 0.85;
         layer.setFrame(frame);
@@ -4173,7 +4199,7 @@ export default function MapView({
         if (s.kind !== 'ready') continue;   // dry: nothing to draw (RV is dry there too)
         let e = layers.get(t.id);
         if (!e) {
-          const layer = new RainLayer({ id: t.id, colorRamp: precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current });
+          const layer = new RainLayer({ id: t.id, colorRamp: wkRainRampRef.current?.log ?? precipRainRampLog, opacity: 0, filter: hd.filter, edge: hdEdgeRef.current });
           layer.onDraw = () => { layer.onDraw = null; f.loadTimes?.drawn('fine'); };
           e = { tile: t, layer };
           layers.set(t.id, e);
@@ -4534,8 +4560,8 @@ export default function MapView({
   const precipActive = active.has('nowcast');
   precipActiveRef.current = precipActive;
   useEffect(() => {
-    layerRefs.current.wind?.setShowHeatmap(!precipActive);
-  }, [precipActive, active]);
+    layerRefs.current.wind?.setShowHeatmap(wk ? mainLayer([...active]) === 'wind' : !precipActive);
+  }, [precipActive, active, wk]);
 
   // Temperatur-Layer (natives ICON-D2 t_2m): bei jeder Slider-Bewegung den Frame
   // mit der nächstgelegenen Vorlaufstunde setzen. Das DEM-Bild (hsurf-Refinement)
@@ -4658,7 +4684,7 @@ export default function MapView({
     // tot_prec/Böen), sonst bei „jetzt" flächig leer. R = cm/VMAX (fester Bereich)
     // → Pixel-Lerp korrekt → flüssiges Scrubbing. Über den Horizont hinaus der
     // nächstliegende Frame.
-    snow.visRange = SNOW_VIS_RANGE[sd.mode];
+    if (!wk) snow.visRange = SNOW_VIS_RANGE[sd.mode];
     const minStep = sd.mode === 'fresh' ? 1 : 0;
     const targetMs = Date.now() + forecastHour * 3600_000;
     const { a, b, frac } = bracketAtValidTime(sd.frames, targetMs, minStep);
@@ -4719,7 +4745,7 @@ export default function MapView({
       markers.clear();
     };
     // Phase RR: keine Stadt-Temperaturen im Niederschlags-Profil (RADAR_PROFILE.tempLabels).
-    if (!map || (profile && !RADAR_PROFILE.tempLabels)) {
+    if (!map || wk || (profile && !RADAR_PROFILE.tempLabels)) {
       removeAll();
       return;
     }
@@ -4907,7 +4933,7 @@ export default function MapView({
         if (t) updateStatus('sat', { ok: { model: meta.title, fetchedAt: Date.now(), ref: measuredRef(t.getTime()) } });
       });
     };
-    if (map.isStyleLoaded()) apply();
+    if (mapLoadedRef.current || map.isStyleLoaded()) apply();
     else map.once('load', apply);
   }, [satProduct]);
 
@@ -4918,8 +4944,12 @@ export default function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    const switched = active;
     const apply = () => {
-      ensureLazyLayersRef.current?.(active);
+      ensureLazyLayersRef.current?.(switched);
+      // Example weather replaces the picture of the open map (the surface draws it); everything else stays on.
+      const main = wk && wkExample ? mainLayer([...switched]) : null;
+      const active = main ? new Set([...switched].filter((k) => k !== main)) : switched;
       const set: Record<string, boolean> = {
         wind: active.has('wind') && windShows(),
         clouds: active.has('clouds'),
@@ -4948,7 +4978,7 @@ export default function MapView({
         'precip-forecast': false,
         [SAT_LAYER_ID]: active.has('sat'),
         [LIGHTNING_LAYER_ID]: active.has('lightning'),
-        [STATIONS_LAYER_ID]: active.has('stations'),
+        [STATIONS_LAYER_ID]: active.has('stations') && !wk,   // the new surface writes the values themselves
         [CONFIDENCE_LAYER_ID]: active.has('confidence'),
         [SNOWLINE_CASING_ID]: active.has('snowline'),
         [SNOWLINE_LAYER_ID]: active.has('snowline'),
@@ -5008,7 +5038,7 @@ export default function MapView({
     // request queue, leaving layer visibility frozen.
     const safeApply = () => { try { apply(); } catch { map.once('styledata', safeApply); } };
     safeApply();
-  }, [active, forecastHour, nowcastTick, location.country, modelSource, forecast]);
+  }, [active, forecastHour, nowcastTick, location.country, modelSource, forecast, wk, wkExample]);
 
   // (Der frühere lokale `fmtTime` ist entfallen: seine drei Aufrufer sind auf
   //  `statusStamp`/`dataAgeText` umgestellt, das die Uhrzeit selbst formatiert.)
@@ -5184,7 +5214,7 @@ export default function MapView({
   // Play: Slider Schritt für Schritt durchs Fenster animieren, am Ende zurück an
   // den Anfang. Eingebettet = Eventfenster; Vollansicht = 0…Horizont (Zeit-Deck ▶).
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || wk) return;   // the new surface runs its own 5-minute steps
     const id = window.setInterval(() => {
       setForecastHour(h => {
         const next = Math.round((h + 1) * 10) / 10;
@@ -5192,7 +5222,7 @@ export default function MapView({
       });
     }, 900);
     return () => window.clearInterval(id);
-  }, [playing, dayLo, dayHi]);
+  }, [playing, dayLo, dayHi, wk]);
 
   // Eingebettet: aktiver Layer kommt von außen (Tab-Umschalter in der
   // Ergebnisseite) → internen active-State darauf spiegeln.
@@ -5225,11 +5255,11 @@ export default function MapView({
   const routeLayersKey = routeLayers ? [...routeLayers].sort().join(',') : null;
   useEffect(() => {
     if (routeLayersKey == null || !routeLayers) return;
-    if ([...active].sort().join(',') === routeLayersKey) return;
+    if ([...active].sort().join(',') === routeLayersKey && (!wk || mainLayer(routeLayers) === mainLayer([...active]))) return;
     mirrorRef.current = true;
     setActive(new Set<LayerKey>(routeLayers));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeLayersKey]);
+  }, [routeLayersKey, wk && routeLayers ? mainLayer(routeLayers) : null]);
   // (2) Nutzer-Layerwechsel melden (nicht beim Mount, nicht nach einem Spiegel-Lauf).
   const prevActiveRef = useRef(active);
   useEffect(() => {
@@ -5319,6 +5349,201 @@ export default function MapView({
     document.addEventListener('pointerup', onUp);
   };
 
+  // ---- New surface of the weather map (`map/wk/WkShell.tsx`, audit/wetterkarte-neu.md) ----------------------------
+  const wkMain = wk ? mainLayer([...active]) : null;
+  const wkId = wkMain ? wkIdOf(wkMain, { windLevel, sat: satProduct, snow: snowMode }) : null;
+  /** What the shell draws from: the pictures of the map, read at call time. */
+  const wkSources = useCallback((): FieldSources => {
+    const snow = (mode: SnowMode) => ((iconD2SnowRef.current?.mode === mode ? iconD2SnowRef.current : wkSnowRef.current[mode]) ?? null) as unknown as GridProduct | null;
+    return {
+      temp: iconD2TempRef.current, gust: iconD2GustRef.current as unknown as GridProduct | null, thunder: iconD2ThunderRef.current as unknown as GridProduct | null,
+      lpi: iconD2LightningFcRef.current as unknown as GridProduct | null, rot: iconD2RotationRef.current as unknown as GridProduct | null,
+      snowd: snow('depth'), snowf: snow('fresh'), wind: iconD2WindRef.current,
+      w850: levelWindRef.current[850] ?? null, w700: levelWindRef.current[700] ?? null, w500: levelWindRef.current[500] ?? null, clouds: iconD2CloudsRef.current,
+      radar: { rv: nowcastRef.current ?? earlyRvRef.current, inca: incaGridRef.current, rzc: meteoRadarRef.current, rzcNc: rzcNcRef.current, inca5: inca5Ref.current },
+    };
+  }, []);
+  const wkAskedRef = useRef(new Map<string, number>());
+  const wkWantedRef = useRef(new Set<WkId>());
+  const wkAbortRef = useRef<AbortController | null>(null);
+  const wkTimersRef = useRef(new Set<number>());
+  /** Fetches the products of the named maps that are missing or end before the slider does (now … +2 h). */
+  const wkLoad = useCallback((ids: readonly WkId[], force = false) => {
+    forecastAheadHRef.current = Math.max(forecastAheadHRef.current, NOWONLY_AHEAD_H);
+    const signal = (wkAbortRef.current ??= new AbortController()).signal;
+    const reaches = (d: { frames: { validAt: Date }[] } | null | undefined) => !!d?.frames.length && d.frames[d.frames.length - 1].validAt.getTime() > Date.now() + (NOWONLY_AHEAD_H - 0.2) * 3600_000;
+    const ensure = (key: string, data: { frames: { validAt: Date }[] } | null | undefined, start: () => unknown, busy = false) => {
+      if (!force && reaches(data)) return;
+      if (busy) {   // the start picture is still on its way with a shorter window: ask again when it is there
+        const t = window.setTimeout(() => { wkTimersRef.current.delete(t); wkLoad(ids); }, 1500);
+        wkTimersRef.current.add(t);
+        return;
+      }
+      const now = Date.now();
+      if (!force && now - (wkAskedRef.current.get(key) ?? 0) < WK_RETRY_MS) return;
+      wkAskedRef.current.set(key, now);
+      void start();
+    };
+    const live: LayerKey[] = [];
+    const s = wkSources();
+    for (const id of ids) {
+      wkWantedRef.current.add(id);
+      switch (id) {
+        case 'rain': if (!nowcastRef.current) ensure(id, null, () => installNowcastRef.current?.()); break;
+        case 'temp': ensure(id, s.temp, () => installTempRef.current?.(), tempLoadingRef.current); break;
+        case 'w10': ensure(id, s.wind, () => installWindRef.current?.(), windLoadingRef.current); break;
+        case 'gust': ensure(id, iconD2GustRef.current, () => installGustRef.current?.()); break;
+        case 'thunder': ensure(id, iconD2ThunderRef.current, () => installThunderRef.current?.()); break;
+        case 'lpi': ensure(id, iconD2LightningFcRef.current, () => installLightningFcRef.current?.()); break;
+        case 'rot': ensure(id, iconD2RotationRef.current, () => installRotationRef.current?.()); break;
+        case 'sat': ensure('clouds', s.clouds, () => installCloudsRef.current?.()); break;   // cloud cover of the place card
+        case 'w850': case 'w700': case 'w500': {
+          const lvl = Number(id.slice(1)) as WindPressureLevel;
+          ensure(id, levelWindRef.current[lvl], async () => {
+            try {
+              levelWindRef.current[lvl] = await fetchIconD2PressureWind(lvl, signal);
+              setNowcastTick((t) => t + 1);
+            } catch { /* the map itself says so when it is opened */ }
+          });
+          break;
+        }
+        case 'snowd': case 'snowf': {
+          const mode: SnowMode = id === 'snowd' ? 'depth' : 'fresh';
+          ensure(id, wkSnowRef.current[mode], async () => {
+            try {
+              const sd = await fetchIconD2Snow(mode, signal, undefined, { nowOnly: true, aheadHours: NOWONLY_AHEAD_H });
+              wkSnowRef.current[mode] = sd;
+              if (snowModeRef.current === mode) iconD2SnowRef.current = sd;
+              setNowcastTick((t) => t + 1);
+            } catch { /* the map itself says so when it is opened */ }
+          });
+          break;
+        }
+        case 'stat': if (!stationsLoadedRef.current) { stationsLoadedRef.current = true; void installStationsRef.current?.(); } break;
+        case 'warn': live.push('warnings'); break;
+        case 'cells': live.push('cells'); break;
+        case 'hail': live.push('hail'); break;
+        default: break;
+      }
+    }
+    if (live.length) setWkWant((o) => (live.every((k) => o.has(k)) ? o : new Set([...o, ...live])));
+    if (live.includes('cells')) {   // 0,6 MB per slot: the overview needs one, not a poll every five minutes
+      const t = window.setTimeout(() => { wkTimersRef.current.delete(t); setWkWant((o) => new Set([...o].filter((k) => k === 'warnings'))); }, 4 * 60_000);
+      wkTimersRef.current.add(t);
+    }
+  }, [wkSources, setNowcastTick]);
+  useEffect(() => {
+    if (!wk) return;
+    const timers = wkTimersRef.current;
+    // `refreshIconD2Layers` renews the map's own products; these two kinds only the shell holds
+    const t = window.setInterval(() => {
+      if (document.visibilityState === 'visible') wkLoad([...wkWantedRef.current].filter((id) => ['w850', 'w700', 'w500', 'snowd', 'snowf'].includes(id)), true);
+    }, 30 * 60_000);
+    return () => { window.clearInterval(t); timers.forEach((x) => window.clearTimeout(x)); timers.clear(); wkAbortRef.current?.abort(); wkAbortRef.current = null; };
+  }, [wk, wkLoad]);
+
+  // Colours: the ramps of the new scales on every layer, the threshold ("nur starke Werte") on the open map only.
+  useEffect(() => {
+    if (!wk) return;
+    const L = layerRefs.current, cut = (id: WkId) => (wkId === id ? wkCut : null);
+    const paint = (l: ScalarLayer | undefined, id: WkId) => { const r = gridRamp(id, cut(id)); if (l && r) l.setColorRamp(r); };
+    paint(L.temp, 'temp'); paint(L.gust, 'gust'); paint(L.thunder, 'thunder'); paint(L.lightningfc, 'lpi'); paint(L.rotation, 'rot');
+    const snow = snowMode === 'depth' ? 'snowd' : 'snowf'; paint(L.snow, snow);
+    L.wind?.setSpeedRamp(windRamp(wkMain === 'wind' && wkId ? wkId : 'w10', wkMain === 'wind' ? wkCut : null));
+  }, [wk, wkId, wkMain, wkCut, snowMode]);
+  useEffect(() => {
+    if (!wk) return;
+    const c = wkId === 'rain' ? wkCut : null, r = { linear: rainRampLinear(c), log: rainRampLog(c) }, L = layerRefs.current;
+    wkRainRampRef.current = r;
+    L.rain?.setColorRamp(r.linear);
+    for (const l of [L.hdDe, L.hdAt, L.hdCh]) {
+      const enc = l ? hdEncodingRef.current[l.id] ?? 'linear' : '';
+      if (l && !enc.endsWith('-mch')) l.setColorRamp(enc === 'log' ? r.log : r.linear);
+    }
+    for (const { layer } of hd250LayersRef.current.values()) layer.setColorRamp(r.log);
+  }, [wk, wkId === 'rain' ? wkCut : null]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The additions survive a change of the map; a link or "Zurück" sets them.
+  useEffect(() => {
+    if (!wk || !wkMain) return;
+    setWkAdds((o) => {
+      const n = new Set(o);
+      for (const k of WK_ADDS) if (k !== wkMain) { if (active.has(k)) n.add(k); else if (wkAddFits(k, wkId)) n.delete(k); }
+      return n.size === o.size && [...n].every((k) => o.has(k)) ? o : n;
+    });
+  }, [wk, active, wkMain, wkId]);
+  const wkSet = (main: LayerKey, id: WkId, adds: ReadonlySet<WkAdd>) => {
+    const next = [main, ...WK_ADDS.filter((k) => k !== main && adds.has(k) && wkAddFits(k, id))];
+    lastAddedRef.current = main;
+    if (next.length === active.size && next.every((k) => active.has(k)) && main === wkMain) return;
+    setActive(new Set<LayerKey>(next));
+  };
+  const wkSelect = (id: WkId) => {
+    const m = WK_MAPS[id];
+    if (m.layer === 'wind') setWindLevel((m.windLevel ?? 'surface') as 'surface' | WindPressureLevel); else if (windLevel !== 'surface') setWindLevel('surface');
+    if (m.sat) setSatProduct(m.sat);
+    if (m.snow) setSnowMode(m.snow);
+    if (m.nowOnly) setForecastHour(0);
+    wkSet(m.layer, id, wkAdds);
+  };
+  const wkToggle = (key: WkAdd, on: boolean) => {
+    if (!wkMain || !wkId) return;
+    const n = new Set(wkAdds);
+    if (on) n.add(key); else n.delete(key);
+    setWkAdds(n);
+    wkSet(wkMain, wkId, n);
+  };
+  const wkMinutes = useCallback((m: number) => scheduleForecastHour(m / 60), [scheduleForecastHour]);
+  const wkRev = useMemo(() => ({}), [statuses, nowcastTick, wkStations]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const wkStationList = useMemo((): WkStation[] | null => wkStations && wkStations.features.map((f) => {
+    const q = f.properties;
+    return {
+      name: calmName(q.name), lon: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], temperature: q.temperature, windKmh: q.windSpeed == null ? null : q.windSpeed * 3.6,
+      rain: q.precipitation, atMs: q.obsAt ? Date.parse(q.temperatureAt ?? q.obsAt) : null, source: q.source === 'dwd_obs' ? 'DWD' : q.source === 'tawes' ? 'GeoSphere Austria' : 'MeteoSchweiz',
+    };
+  }), [wkStations]);
+  const wkWarnInputs = useMemo(() => [
+    ...(warnRun ? [{ alerts: warnRun.alerts, source: WARN_SOURCE_DE }] : []), ...(chWarnRun ? [{ alerts: chWarnRun.alerts, source: WARN_SOURCE_CH }] : []),
+    ...(atWarnRun ? [{ alerts: atWarnRun.alerts, source: WARN_SOURCE_AT }] : []),
+  ], [warnRun, chWarnRun, atWarnRun]);
+  const wkWarn = useMemo(() => {
+    const parts = [['DE', 'Deutschland', warnRun, warnFailed], ['AT', 'Österreich', atWarnRun, atWarnFailed], ['CH', 'die Schweiz', chWarnRun, chWarnFailed]] as const;
+    const best = warnInfo?.perSource.filter((x) => x.tiers.length).sort((a, b) => WK_SEVERITY.indexOf(a.tiers[0].severity) - WK_SEVERITY.indexOf(b.tiers[0].severity))[0];
+    return {
+      lost: parts.filter((x) => x[3]).map((x) => x[0] as string), pending: parts.filter((x) => !x[2] && !x[3]).map((x) => x[0] as string),
+      say: { loaded: parts.every((x) => x[2] || x[3]) && (!!warnInfo || parts.every((x) => x[3])), failed: parts.filter((x) => x[3]).map((x) => x[1] as string), total: warnInfo?.total ?? 0, top: best ? `${best.tiers[0].label} (${best.source.country})` : null },
+      tiers: (warnInfo?.perSource ?? []).filter((x) => x.tiers.length).map((x) => ({ country: x.source.country, tiers: x.tiers })),
+    };
+  }, [warnRun, chWarnRun, atWarnRun, warnFailed, chWarnFailed, atWarnFailed, warnInfo]);
+  const wkCells = useMemo(() => {
+    const c = cellsRun?.cells[0];
+    return cellsRun ? { count: cellsRun.cells.length, top: c ? { lon: c.lon, lat: c.lat, kmh: c.speedKmh == null ? null : Math.round(c.speedKmh) } : null } : null;
+  }, [cellsRun]);
+  const wkHail = useMemo(() => {
+    const month = new Date().getMonth() + 1, meshs = hailProduct === 'meshs';
+    return { chMaxCm: hailInfo.chMax == null ? null : meshs ? hailInfo.chMax / 10 : 0, chPercent: !meshs && hailInfo.chMax ? Math.round(hailInfo.chMax * 100) : null, deCells: hailInfo.deCells, season: month >= 4 && month <= 9 };
+  }, [hailInfo, hailProduct]);
+  const wkDots = useMemo(() => ({
+    cells: cellsRun?.cells.map((c) => ({ lon: c.lon, lat: c.lat, color: WK_CELL_COLORS[Math.min(3, Math.round(c.severityDecimal ?? c.severity ?? 0))][0] })) ?? [],
+    hail: hailInfo.deCells == null ? undefined : wkHailDots,
+  }), [cellsRun, wkHailDots, hailInfo.deCells]);
+  const wkHailLegend = useMemo((): WkLegend[] => [
+    { title: hailProduct === 'meshs' ? 'Korngröße Schweiz' : 'Hagel Schweiz', items: stopsFor(hailProduct).map((x) => ({ color: `rgb(${x.rgba[0]},${x.rgba[1]},${x.rgba[2]})`, label: hailProduct === 'meshs' ? `ab ${x.v / 10} cm` : `ab ${Math.round(x.v * 100)} %` })).reverse() },
+    { title: 'Deutschland', items: [{ color: '#8c2d78', label: 'großer Hagel' }, { color: '#3f8fb5', label: 'Hagelzelle' }] },
+  ], [hailProduct]);
+  const wkPictures = useMemo(() => {
+    const url = (template: string, [x0, y0, x1, y1]: readonly number[]) => {
+      const m = (v: number) => Math.round(v * 40_075_016.68);
+      return template.replace('{bbox-epsg-3857}', [m(x0 - 0.5), m(0.5 - y1), m(x1 - 0.5), m(0.5 - y0)].join(','));
+    };
+    // Mercator 0…1 of the small pictures (`wkDraw.ts` PICTURE_BOX, WORLD_BOX)
+    const X = (lon: number) => (lon + 180) / 360, Y = (lat: number) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2;
+    const dach = [X(5.7), Y(55.15), X(17.3), Y(45.7)], world = [X(-60), Y(68), X(75), Y(-20)];
+    return { sat: url(satelliteSourceMeta('eu_rgb').template, dach), welt: url(satelliteSourceMeta('world_ir').template, world), light: url(lightningTileTemplate(), dach) };
+  }, []);
+  const wkCityTemp = useCallback((name: string, ms: number) => (cityTemps && cityTemps !== 'pending' ? cityTempAt(cityTemps, name, ms) : null), [cityTemps]);
+  const wkPlace = useMemo((): WkPlaceRef | null => (overview ? null : { name: location.name, lat: location.lat, lon: location.lon, country: location.country }), [overview, location.name, location.lat, location.lon, location.country]);
+  const wkPlaying = useCallback((on: boolean) => setPlaying(on), []);
   // ==========================================================================
   // Render. Eingebetteter Modus (Event-Ergebnisseite u. ä.) behält die schlanke
   // Alt-Chrome aus MapView.css (Karte + Tagesablauf-Slider + Quellen-Badge);
@@ -5585,6 +5810,34 @@ export default function MapView({
         </button>
       ))}
     </div>
+  );
+
+  const wkInfo = () => (
+    <>
+      {wkMain ? layerCardBody(wkMain) : <p>Wähle links eine Karte, dann steht hier, was sie zeigt und woher die Daten kommen.</p>}
+      {wkMain === 'hail' && hailSeg}
+      {wkMain && statuses[wkMain]?.ok && <p className="wk-info-st">{statuses[wkMain].ok!.model}, {statusStamp(statuses[wkMain].ok!).text}</p>}
+      {manifestNote && <p className="wk-info-st" title={manifestNote.title}>{manifestNote.text}</p>}
+    </>
+  );
+  const wkShell = wk && hintMap && (
+    <Suspense fallback={null}>
+      <WkShell
+        map={hintMap} floatHead={isMobileMap} ready={pageShown && !suspended} id={wkId}
+        other={wkMain && !wkId ? { name: LAYER_BY_KEY.get(wkMain)?.label ?? wkMain, text: 'Diese Karte stammt aus einem älteren Link' } : null}
+        adds={wkAdds} onSelect={wkSelect} onAdd={wkToggle} minutes={Math.round(forecastHour * 60)} onMinutes={wkMinutes} playing={playing} onPlaying={wkPlaying}
+        nowMs={clockMs} rev={wkRev} sources={wkSources} want={wkLoad} errorOf={(k) => statuses[k]?.err ?? null}
+        measuredAt={(k) => { const r = statuses[k]?.ok?.ref; return r?.kind === 'measured' ? r.atMs : null; }}
+        stations={wkStationList} lightningCount={null} cells={wkCells} hail={wkHail} dots={wkDots} hailLegend={wkHailLegend} cellLegend={WK_CELL_LEGEND}
+        warn={wkWarn.say} warnInputs={wkWarnInputs} warnTiers={wkWarn.tiers} warnLost={wkWarn.lost} warnPending={wkWarn.pending} pictures={wkPictures} cityTemp={wkCityTemp}
+        place={wkPlace} onPlace={(l) => onSelectLocation?.(l)} onForecast={onOpenDashboard}
+        blocked={(e) => {
+          const ids = [CELLS_DOT_LAYER_ID, HAIL_DE_DOT_ID, HAIL_DE_FILL_ID].filter((l) => hintMap.getLayer(l) && hintMap.getLayoutProperty(l, 'visibility') !== 'none');
+          return ids.length > 0 && hintMap.queryRenderedFeatures(e.point, { layers: ids }).length > 0;
+        }}
+        cut={wkCut} onCut={setWkCut} example={wkExample} onExample={setWkExample} info={wkInfo}
+      />
+    </Suspense>
   );
 
   const timeDeck = forecast ? (
@@ -6170,7 +6423,7 @@ export default function MapView({
 
   return (
     <div
-      className={`mdk-root${suspended ? ' mdk-suspended' : ''}`}
+      className={`mdk-root${suspended ? ' mdk-suspended' : ''}${wk ? ' wk-on' : ''}`}
       style={{ '--mdk-bar-h': '64px' } as React.CSSProperties}
       inert={suspended || undefined}
       aria-hidden={suspended || undefined}
@@ -6240,7 +6493,7 @@ export default function MapView({
         )}
 
         {/* ---- Layer-Dock --------------------------------------------------- */}
-        {!isMobileMap && (
+        {!isMobileMap && !wk && (
           <aside className="mdk-dock" aria-label="Wetterlayer">
             <div className="mdk-dock-head">
               <span className="mdk-eyebrow">Wetterlayer</span>
@@ -6278,10 +6531,10 @@ export default function MapView({
           <div ref={containerRef} className="map-container" />
           <MapSourcesTile title="Quellen der Wetterkarte" groups={sourceGroups} ready={pageShown} />
           {!profile && !embedded && !suspended && (
-            <MapGestureHint map={hintMap} feature="wetterkarte" subject="weather" accent="#3A6FA8" always enabled={!isMobileMap || mobileTab === 'karte'} mobileLayout={isMobileMap} />
+            <MapGestureHint map={hintMap} feature="wetterkarte" subject="weather" accent="#3A6FA8" always enabled={!wk && (!isMobileMap || mobileTab === 'karte')} mobileLayout={isMobileMap} />
           )}
 
-          {!isMobileMap && (
+          {!isMobileMap && !wk && (
             <>
               {MODEL_SWITCHER_VISIBLE && (
                 <button type="button" className="mdk-source-pill mdk-glass" onClick={openModels} title={isNativeActive ? nativeComposition(modelSource.country) : `${activeModelName} — Modellseite öffnen`}>
@@ -6306,7 +6559,8 @@ export default function MapView({
 
           {/* Erklärkarten liegen nur noch MOBIL über der Karte — auf Desktop/Tablet
               stehen sie in der Readout-Spalte (Phase KD-R). */}
-          {isMobileMap && mobileTab === 'karte' && legendsBlock}
+          {isMobileMap && !wk && mobileTab === 'karte' && legendsBlock}
+          {wkShell}
 
           {/* Mobile: schwebender Kopf (Suche + Land) + Modell-Pille */}
           {isMobileMap && (
@@ -6346,6 +6600,11 @@ export default function MapView({
                     )}
                   </div>
                 )}
+                {wk && mobileViewToggle && (
+                  <button type="button" className="mdk-m-dash" aria-label="Dashboard" title="Dashboard" onClick={() => onOpenDashboard?.()}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z" /></svg>
+                  </button>
+                )}
                 <ShareButton className="mdk-m-share" compact />
               </div>
               {MODEL_SWITCHER_VISIBLE && mobileTab === 'karte' && (
@@ -6364,7 +6623,7 @@ export default function MapView({
              2026-07-29 — die Modellwahl bleibt über die Quellen-Pille bzw. den
              „Modelle"-Link erreichbar). Die Spalte selbst bleibt immer stehen —
              ohne gewählten Ort bzw. im Testmodus „Nur-Jetzt" nur ohne Inhalt. */}
-        {!isMobileMap && (
+        {!isMobileMap && !wk && (
           <aside className="mdk-readout">
             {/* Layer-Beschreibungen zuerst: sie reagieren unmittelbar auf das
                 Schalten im Dock. Der Punktforecast darunter bleibt unverändert
@@ -6405,7 +6664,7 @@ export default function MapView({
       </div>
 
       {/* ---- Mobile: Bottom-Sheet · Screens · Sticky-Bottom-Bar -------------- */}
-      {isMobileMap && (
+      {isMobileMap && !wk && (
         <>
           {mobileTab === 'karte' && !overview && !START_NOW_ONLY && (
             <>
@@ -6562,6 +6821,14 @@ export default function MapView({
     </div>
   );
 }
+
+/** Which additions a map of the new surface can carry (the stations measure only what these three show). */
+const wkAddFits = (k: WkAdd, id: WkId | null): boolean => (id === 'welt' ? false : k === 'stations' ? id === 'temp' || id === 'rain' || id === 'w10' : true);
+/** Strongest first (CAP order), for "Höchste Stufe". */
+const WK_SEVERITY: readonly string[] = ['Extreme', 'Severe', 'Moderate', 'Minor', 'Unknown'];
+/** `CELLS_SEVERITY_COLOR` in words. */
+const WK_CELL_COLORS: readonly (readonly [color: string, label: string])[] = [['#c9a227', 'schwach'], ['#e08a2e', 'mäßig'], ['#c9522e', 'kräftig'], ['#8f2140', 'sehr kräftig']];
+const WK_CELL_LEGEND: WkLegend = { title: 'Gewitter', items: [...WK_CELL_COLORS].reverse().map(([color, label]) => ({ color, label })) };
 
 /** Schnellzugriff Label/Title je LayerKey (Dock + mobiler Layer-Screen). */
 const LAYER_BY_KEY = new Map(LAYER_OPTIONS.map(o => [o.key, o]));

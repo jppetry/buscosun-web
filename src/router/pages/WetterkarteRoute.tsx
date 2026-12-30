@@ -92,7 +92,8 @@ export default function WetterkarteRoute({ fixedPrimary }: { fixedPrimary?: Laye
   const route = useMemo(() => layersFromRoute(slug, parsed.l), [slug, parsed.l]);
   const unknownPrimary = !!slug && !route.primary;
   const urlLayers = useMemo<LayerKey[]>(
-    () => (route.noLayers || route.all.length > 0 || !!slug) ? route.all : [...DEFAULT_MAP_LAYERS],
+    // the path's layer first: the map page reads its main map from the order
+    () => (route.noLayers || route.all.length > 0 || !!slug) ? (route.primary ? [route.primary, ...route.all.filter((k) => k !== route.primary)] : route.all) : [...DEFAULT_MAP_LAYERS],
     [route, slug],
   );
 
