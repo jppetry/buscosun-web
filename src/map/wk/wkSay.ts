@@ -160,7 +160,7 @@ function sayReal(i: SayInput): Say {
     case 'poh': {
       const h = i.hail;
       if (!h) return LOADING;
-      if (!h.season) return { head: 'Hagel-Chance macht Winterpause', more: 'Die Schweiz misst sie von April bis September', short: 'Winterpause', quiet: true, kind: '' };
+      if (!h.season) return { head: 'Hagel-Chance: Winterpause', more: 'Die Schweiz misst sie von April bis September', short: 'Winterpause', quiet: true, kind: '' };
       if (h.product !== 'poh') return { head: 'Hagel-Chance für die Schweiz', more: 'Tippe an, dann kommen die Werte', short: 'für die Schweiz', kind: '' };
       if (h.chPercent == null) return i.error ? missing(i.error) : LOADING;
       return h.chPercent === 0 ? { head: 'Gerade kein Hagel', more: 'Das Radar der Schweiz erkennt keinen', short: 'gerade keiner', quiet: true, kind: 'gemessen' }

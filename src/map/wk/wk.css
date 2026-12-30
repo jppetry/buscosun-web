@@ -165,7 +165,7 @@
  .wk-pillrow{display:block;position:absolute;left:0;right:0;bottom:252px;z-index:3;overflow-x:auto;scrollbar-width:none;pointer-events:none}.wk-pillrow .wk-pills{flex-wrap:nowrap;width:max-content;padding:4px 10px 8px;pointer-events:auto}
  .wk .wk-pillrow button{border-color:transparent}.wk .wk-pillrow .on{border-color:var(--ink)}
  .wk .wk-hint{left:50%;bottom:268px;font-size:15px}.wk:has(.wk-pillrow) .wk-hint{bottom:312px}
- .wk .wk-hint.wk-ex,.wk .wk-hint[role=status]{left:8px;transform:none;bottom:336px}
+ .wk .wk-hint.wk-ex,.wk .wk-hint[role=status]{left:8px;transform:none;bottom:336px;max-width:calc(100% - 16px);white-space:normal;line-height:1.2}
  .wk.has-card .wk-scale,.wk.has-card .wk-pillrow,.wk.has-card .wk-zoom,.wk.has-card .wk-hint{display:none}
  .wk-card{left:0;right:0;top:auto!important;bottom:0;width:auto;max-height:64%!important;border-width:1px 0 0;border-radius:22px 22px 0 0;padding:14px;box-shadow:0 -6px 24px rgba(44,42,38,.16)}
  .wk-card-top .wk-wx{width:50px;height:50px}.wk-card h2{font-size:24px}.wk-hero{margin:0 0 9px}.wk-hero>b{font-size:48px}.wk-hrs .wk-wx{width:26px;height:26px}.wk .wk-hrs button{padding:6px 0 4px}
