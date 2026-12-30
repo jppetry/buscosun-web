@@ -38,7 +38,7 @@ Eine Hauptkarte zur Zeit. Dazu lassen sich Windlinien, Messwerte und Warnungen l
 - Angepasst: `verify:radar-nc` B5 (kennt den neuen Regenverlauf), `verify:dashboard-switch` (Handy-Knopf; zählt nur die große Karte; Block M entfällt, weil es die Reiter nicht mehr gibt). Die Schritte zur Punktvorhersage brauchen eine Adresse, die der Datenserver zulässt; am Testport bleiben sie rot.
 - Schon vorher rot: `verify:layer-erstbild` (3 Prüfungen, am Stand davor ebenso). `verify:regenradar-profile` C1b rot, Ursache nicht geklärt (betroffene Dateien hier nicht geändert).
 - Größe: `totalJs` 2 282,6 KB, Grenze 2 250 → 2 285 KB. Sinkt wieder, wenn die alte Ansicht entfällt.
-- Datenmenge beim Öffnen auf dem Handy (18 s, ohne Eingriff): 16,8 MB, alte Ansicht 11,2 MB. Mehr sind vor allem Warnungen (2,8 MB, lokal ohne Kompression gemessen) und Wolken (1,2 MB) für die kleinen Bilder; sie laden nach der Hauptkarte und entfallen im Datensparmodus.
+- Datenmenge beim Öffnen auf dem Handy (18 s, ohne Eingriff): 16,8 MB, alte Ansicht 11,2 MB. Mehr sind vor allem Warnungen (2,8 MB, lokal ohne Kompression gemessen) und Wolken (1,2 MB) für die kleinen Bilder; sie laden nach der Hauptkarte und entfallen im Datensparmodus. Live komprimiert gemessen (12 s): Handy 7,2 MB, Desktop 5,6 MB.
 
 ## 5. Offen (Jan)
 

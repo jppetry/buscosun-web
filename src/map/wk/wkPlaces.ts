@@ -25,7 +25,8 @@ export function loadWkPlaces(): Promise<WkPlace[]> {
 }
 
 /** "Garmisch-Partenkirchen am …" is too long for a sentence. */
-export const shortName = (n: string): string => n.replace(/ (am|im|an der|in der|ob der|a\. ?d\.|bei|vor der|\(|\/).*$/, '');
+export const shortName = (n: string): string => (/^Wetter\b/.test(n) ? n   // the town of Wetter keeps its "(Ruhr)": "am stärksten bei Wetter" reads as weather
+  : n.replace(/ (am|im|an der|in der|ob der|a\. ?d\.|bei|vor der|\(|\/).*$/, ''));
 
 export function kmBetween(aLon: number, aLat: number, bLon: number, bLat: number): number {
   return 111.2 * Math.hypot((aLon - bLon) * Math.cos((aLat + bLat) * Math.PI / 360), aLat - bLat);
