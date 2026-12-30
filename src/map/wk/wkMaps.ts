@@ -10,9 +10,9 @@ import { PRECIP_VMAX, precipToU8Log } from '../../scalar/RainLayer';
 
 export type WkId =
   | 'rain' | 'temp' | 'stat' | 'gust' | 'w10' | 'w850' | 'w700' | 'w500' | 'sat' | 'welt'
-  | 'thunder' | 'light' | 'lpi' | 'cells' | 'hail' | 'rot' | 'snowd' | 'snowf' | 'warn';
+  | 'thunder' | 'light' | 'lpi' | 'cells' | 'hail' | 'rot' | 'snowd' | 'snowf' | 'warn' | 'pop' | 'wolk' | 'poh' | 'grenze';
 export type WkTheme = 'regen' | 'temp' | 'wind' | 'himmel' | 'gew' | 'schnee' | 'warn';
-export type ScaleId = 'rain' | 'temp' | 'gust' | 'hoch' | 'gew' | 'lpi' | 'rot' | 'snow' | 'neu' | 'hag';
+export type ScaleId = 'rain' | 'temp' | 'gust' | 'hoch' | 'gew' | 'lpi' | 'rot' | 'snow' | 'neu' | 'hag' | 'pop' | 'wolk' | 'grenze';
 export type WindLevelChoice = 'surface' | 850 | 700 | 500;
 
 export interface WkMap {
@@ -30,12 +30,16 @@ export interface WkMap {
   windLevel?: WindLevelChoice;
   sat?: 'eu_rgb' | 'world_ir';
   snow?: 'depth' | 'fresh';
+  hail?: 'meshs' | 'poh';
+  /** Scale of the example weather, where the real map has classes instead of a scale. */
+  exScale?: ScaleId;
   /** Quiet on most days: can be looked at with invented, labelled example weather. */
   example?: boolean;
 }
 
 export const WK_MAPS: Record<WkId, WkMap> = {
   rain: { theme: 'regen', name: 'Regen', title: 'Regen', text: 'Wo es regnet oder schneit und wohin es zieht', layer: 'nowcast', scale: 'rain' },
+  pop: { theme: 'regen', name: 'Regen-Chance', title: 'Regen-Chance', text: 'Wie wahrscheinlich es in dieser Stunde regnet oder schneit', layer: 'poprob', scale: 'pop' },
   temp: { theme: 'temp', name: 'Vorhersage', title: 'Temperatur', text: 'Lufttemperatur in 2 Metern Höhe', layer: 'temp', scale: 'temp' },
   stat: { theme: 'temp', name: 'Gemessen', title: 'Messstationen', text: 'Was die Wetterstationen gerade messen', layer: 'stations', scale: 'temp', nowOnly: true },
   gust: { theme: 'wind', name: 'Böen', title: 'Böen', text: 'Die stärksten Windstöße', layer: 'gust', scale: 'gust' },
@@ -43,16 +47,19 @@ export const WK_MAPS: Record<WkId, WkMap> = {
   w850: { theme: 'wind', name: 'in 1.500 m', title: 'Wind in 1.500 m', text: 'Für Berge, Drachen und Gleitschirm', layer: 'wind', scale: 'hoch', windLevel: 850 },
   w700: { theme: 'wind', name: '3.000 m', title: 'Wind in 3.000 m', text: 'Wind auf Höhe der Alpengipfel', layer: 'wind', scale: 'hoch', windLevel: 700 },
   w500: { theme: 'wind', name: '5.500 m', title: 'Wind in 5.500 m', text: 'Treibt Tiefs und Gewitter an', layer: 'wind', scale: 'hoch', windLevel: 500 },
-  sat: { theme: 'himmel', name: 'Europa', title: 'Satellit', text: 'Die Wolken von oben', layer: 'sat', sat: 'eu_rgb', nowOnly: true },
+  sat: { theme: 'himmel', name: 'Satellit', title: 'Satellit', text: 'Die Wolken von oben', layer: 'sat', sat: 'eu_rgb', nowOnly: true },
+  wolk: { theme: 'himmel', name: 'Wolken', title: 'Wolken', text: 'Wie viel vom Himmel bedeckt ist', layer: 'clouds', scale: 'wolk' },
   welt: { theme: 'himmel', name: 'Welt', title: 'Satellit Welt', text: 'Wolken rund um die Erde', layer: 'sat', sat: 'world_ir', nowOnly: true },
   thunder: { theme: 'gew', name: 'Gewittergefahr', title: 'Gewittergefahr', text: 'Wo sich Gewitter bilden können', layer: 'thunder', scale: 'gew', example: true },
   light: { theme: 'gew', name: 'Blitze jetzt', title: 'Blitze jetzt', text: 'Gemessene Blitze der letzten Stunde', layer: 'lightning', nowOnly: true, example: true },
   lpi: { theme: 'gew', name: 'Blitze erwartet', title: 'Blitze erwartet', text: 'Wo das Modell Blitze rechnet', layer: 'lightningfc', scale: 'lpi', example: true },
   cells: { theme: 'gew', name: 'Zugbahnen', title: 'Zugbahnen', text: 'Wohin jede Gewitterzelle zieht', layer: 'cells', nowOnly: true, example: true },
-  hail: { theme: 'gew', name: 'Hagel', title: 'Hagel', text: 'Wo Hagel fällt und wie groß', layer: 'hail', nowOnly: true, example: true },
+  hail: { theme: 'gew', name: 'Hagel', title: 'Hagel', text: 'Wo Hagel fällt und wie groß', layer: 'hail', hail: 'meshs', exScale: 'hag', nowOnly: true, example: true },
+  poh: { theme: 'gew', name: 'Hagel-Chance', title: 'Hagel-Chance', text: 'Wie wahrscheinlich gerade Hagel fällt', layer: 'hail', hail: 'poh', exScale: 'gew', nowOnly: true, example: true },
   rot: { theme: 'gew', name: 'Drehende Gewitter', title: 'Drehende Gewitter', text: 'Verdacht auf besonders heftige Gewitter', layer: 'rotation', scale: 'rot', example: true },
   snowd: { theme: 'schnee', name: 'Schneedecke', title: 'Schneedecke', text: 'Wie hoch der Schnee liegt', layer: 'snow', scale: 'snow', snow: 'depth' },
   snowf: { theme: 'schnee', name: 'Neuschnee', title: 'Neuschnee', text: 'Was in den nächsten zwei Stunden dazukommt', layer: 'snow', scale: 'neu', snow: 'fresh', example: true },
+  grenze: { theme: 'schnee', name: 'Schneefallgrenze', title: 'Schneefallgrenze', text: 'Wo es schneit, wenn etwas fällt, und wo es regnet', layer: 'snowline', scale: 'grenze' },
   warn: { theme: 'warn', name: 'Warnungen', title: 'Warnungen', text: 'Amtliche Warnungen für dein Gebiet', layer: 'warnings' },
 };
 export const WK_IDS = Object.keys(WK_MAPS) as WkId[];
@@ -64,11 +71,11 @@ export const WK_THEMES: readonly { key: WkTheme; name: string; accent: string; m
 export const themeOf = (id: WkId) => WK_THEMES.find((t) => t.key === WK_MAPS[id].theme)!;
 
 /** Which map a layer key stands for (first one; the sub-choices decide between the wind, satellite and snow maps). */
-export function wkIdOf(layer: LayerKey, sub: { windLevel: WindLevelChoice; sat: 'eu_rgb' | 'world_ir'; snow: 'depth' | 'fresh' }): WkId | null {
+export function wkIdOf(layer: LayerKey, sub: { windLevel: WindLevelChoice; sat: 'eu_rgb' | 'world_ir'; snow: 'depth' | 'fresh'; hail: 'meshs' | 'poh' }): WkId | null {
   return WK_IDS.find((id) => {
     const m = WK_MAPS[id];
     return m.layer === layer && (m.windLevel === undefined || m.windLevel === sub.windLevel)
-      && (m.sat === undefined || m.sat === sub.sat) && (m.snow === undefined || m.snow === sub.snow);
+      && (m.sat === undefined || m.sat === sub.sat) && (m.snow === undefined || m.snow === sub.snow) && (m.hail === undefined || m.hail === sub.hail);
   }) ?? null;
 }
 
@@ -104,6 +111,8 @@ export interface WkScale {
   /** Position on the bar, 0 (bottom) … 1. */
   pos: (v: number) => number;
   value: (pos: number) => number;
+  /** The layer has no ramp of its own: no handle to hide weak values. */
+  fixed?: true;
 }
 
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
@@ -178,6 +187,25 @@ export const WK_SCALES: Record<ScaleId, WkScale> = {
     stops: [[0, '#3E6AA6', 0], [0.4, '#3E6AA6', 0], [1, '#4577B6', 0.9], [10, '#7FB2E4', 1], [25, '#FFFFFF', 1], [50, '#E6C4F4', 1]],
     ticks: [1, 10, 25, 50].map((v) => tick(v, String(v))),
     format: (v) => de(Math.round(v)), ...linear(0, 50),
+  },
+  pop: {
+    unit: 'Prozent', short: ' %',
+    stops: [[0, '#6FB0E6', 0], [5, '#6FB0E6', 0], [15, '#6FB0E6', 0.6], [30, '#4A9AE2', 0.95], [55, '#3F6FDB', 1], [80, '#6B4FD0', 1], [100, '#A04AC8', 1]],
+    ticks: [tick(20, '20'), tick(50, '50', 'möglich'), tick(80, '80', 'hoch'), tick(100, '100')],
+    format: (v) => de(Math.round(v)), ...linear(0, 100),
+  },
+  wolk: {
+    unit: 'Prozent bedeckt', short: ' %', fixed: true,
+    stops: [[0, '#DCE1E8', 0], [10, '#DCE1E8', 0.05], [40, '#DCE1E8', 0.45], [75, '#DCE1E8', 0.8], [100, '#D3D8E0', 0.95]],
+    ticks: [tick(0, '0', 'klar'), tick(50, '50', 'wolkig'), tick(100, '100', 'bedeckt')],
+    format: (v) => de(Math.round(v)), ...linear(-5, 105),
+  },
+  /** Degrees below the temperature at which snow and rain are equally likely (`snowLine.ts`). */
+  grenze: {
+    unit: 'Grad', short: '°', fixed: true,
+    stops: [[-3, '#A9CDF2', 0], [-0.15, '#A9CDF2', 0], [0.15, '#A9CDF2', 0.62], [3, '#C4DDF7', 0.7]],
+    ticks: [tick(-3, 'Regen'), tick(3, 'Schnee')],
+    format: (v) => (v >= 0 ? 'fällt als Schnee' : 'fällt als Regen'), ...linear(-3, 3),
   },
   /** Only for the example weather; the real hail map keeps its official classes (`hailField.ts`). */
   hag: {
@@ -254,7 +282,7 @@ export const rainRampLog = (cut: number | null) => layerRamp(WK_SCALES.rain, (mm
 
 /** Value axis of the grid layers: the picture stores 0…1 over [lo, hi] of the scale's own unit. */
 export const LAYER_AXIS: Partial<Record<WkId, readonly [lo: number, hi: number]>> = {
-  temp: [-20, 40], gust: [0, 144], thunder: [0, 100], lpi: [0, 30], rot: [0, 100], snowd: [0, 150], snowf: [0, 50],
+  temp: [-20, 40], gust: [0, 144], thunder: [0, 100], lpi: [0, 30], rot: [0, 100], snowd: [0, 150], snowf: [0, 50], pop: [0, 100],
 };
 export function gridRamp(id: WkId, cut: number | null): Record<number, string> | null {
   const ax = LAYER_AXIS[id], sc = WK_MAPS[id].scale;

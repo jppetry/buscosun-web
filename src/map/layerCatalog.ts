@@ -52,7 +52,7 @@ export const LAYER_CATALOG: Readonly<Record<LayerKey, LayerDockEntry>> = {
   flownowcast: { label: 'Flow-Nowcast',
     title: 'Flow-Nowcast: Optical-Flow-Extrapolation des Radars (Horn-Schunck-Bewegungsfeld + Lagrange-Advektion). Bewegt den Regen intensitätserhaltend in die nahe Zukunft (~0–60 min). Nur DE (RADOLAN-RV), trainingsfrei.' },
   poprob: { label: 'Regen-Chance',
-    title: 'Regenwahrscheinlichkeit (%): kalibriertes Flow-Ensemble — 15 Member advehieren das Radar mit gestörten Bewegungsfeldern; je Zelle der Anteil, der Regen bringt. „Wie wahrscheinlich" statt „wie viel". Nur DE, ~0–60 min.' },
+    title: 'Regenwahrscheinlichkeit (%) je Stunde aus buscosun Fusion. „Wie wahrscheinlich" statt „wie viel". DE, AT und CH.' },
   thunder: { label: 'Gewitter',
     title: 'Gewitterpotenzial — CAPE (Energie) × CIN (Deckel) × LPI (Blitzbereitschaft), ICON-D2 2,2 km, 0–12 h. Flächige Vorwarnung vor dem ersten Radarecho. DACH, near-NWP-Horizont. Potenzial ≠ Auslösung.' },
   snow: { label: 'Schnee',

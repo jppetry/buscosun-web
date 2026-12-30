@@ -89,6 +89,8 @@ export class ClimaField {
   private lapse: number;
   /** Median der gelernten T50 (Referenz für die relative Korrektur). null = keine. */
   private t50Median: number | null;
+  /** Stationen mit T50 als Einheitsvektoren (x, y, z, T50), gepackt: `snowT50` läuft je Kontur einige 100 000-mal. */
+  private t50Unit: Float64Array;
 
   constructor(grid: ClimaGrid) {
     this.meta = grid.meta;
@@ -96,6 +98,10 @@ export class ClimaField {
     this.lapse = grid.meta.lapsePerM ?? 0.0065;
     const t50s = grid.stations.map((s) => s.t50).filter((v): v is number => v != null && Number.isFinite(v));
     this.t50Median = t50s.length ? median(t50s) : null;
+    this.t50Unit = Float64Array.from(grid.stations.filter((s) => s.t50 != null).flatMap((s) => {
+      const c = Math.cos(s.lat * DEG2RAD);
+      return [c * Math.cos(s.lon * DEG2RAD), c * Math.sin(s.lon * DEG2RAD), Math.sin(s.lat * DEG2RAD), s.t50!];
+    }));
   }
 
   /** Lädt das gebündelte Grid (Default `${BASE_URL}climaGrid.json`). */
@@ -156,17 +162,24 @@ export class ClimaField {
    */
   snowT50(lat: number, lon: number): number {
     if (this.t50Median == null) return SNOW_BASE_T50;
-    const k = 3;
-    const near: { t50: number; d: number }[] = [];
-    for (const s of this.stations) {
-      if (s.t50 == null) continue;
-      const d = haversineKm(lat, lon, s.lat, s.lon);
-      if (near.length < k) { near.push({ t50: s.t50, d }); near.sort((a, b) => a.d - b.d); }
-      else if (d < near[k - 1].d) { near[k - 1] = { t50: s.t50, d }; near.sort((a, b) => a.d - b.d); }
+    // Drei nächste Stationen nach Sehnenquadrat q (Haversine: s = q/4) — ohne Objekte und Sortieren je Zelle.
+    const u = this.t50Unit, cl = Math.cos(lat * DEG2RAD);
+    const x = cl * Math.cos(lon * DEG2RAD), y = cl * Math.sin(lon * DEG2RAD), z = Math.sin(lat * DEG2RAD);
+    let q0 = Infinity, q1 = Infinity, q2 = Infinity, v0 = 0, v1 = 0, v2 = 0;
+    for (let i = 0; i < u.length; i += 4) {
+      const dx = u[i] - x, dy = u[i + 1] - y, dz = u[i + 2] - z, q = dx * dx + dy * dy + dz * dz;
+      if (q >= q2) continue;
+      if (q < q0) { q2 = q1; v2 = v1; q1 = q0; v1 = v0; q0 = q; v0 = u[i + 3]; }
+      else if (q < q1) { q2 = q1; v2 = v1; q1 = q; v1 = u[i + 3]; } else { q2 = q; v2 = u[i + 3]; }
     }
-    if (near.length === 0) return SNOW_BASE_T50;
+    if (q0 === Infinity) return SNOW_BASE_T50;
     let wSum = 0, aSum = 0;
-    for (const { t50, d } of near) { const w = 1 / (d * d + 1); aSum += w * (t50 - this.t50Median); wSum += w; }
+    const put = (q: number, t50: number, median: number) => {
+      if (q === Infinity) return;
+      const d = 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(q) / 2)), w = 1 / (d * d + 1);
+      aSum += w * (t50 - median); wSum += w;
+    };
+    put(q0, v0, this.t50Median); put(q1, v1, this.t50Median); put(q2, v2, this.t50Median);
     const anom = Math.max(-SNOW_MAX_ANOM, Math.min(SNOW_MAX_ANOM, aSum / wSum));
     return SNOW_BASE_T50 + anom;
   }

@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import {
   WK_ADDS, WK_IDS, WK_MAPS, WK_SCALES, WK_THEMES, calmName, colorOf, gridRamp, mainLayer, rainRampLinear, rainRampLog, wkIdOf, wkInsets, windRamp,
 } from '../src/map/wk/wkMaps.ts';
+import { fieldOf, type FieldSources } from '../src/map/wk/wkField.ts';
+import { say } from '../src/map/wk/wkSay.ts';
+import { ALL_LAYER_KEYS } from '../src/map/layerTypes.ts';
 import type { LayerKey } from '../src/MapView.tsx';
 
 let bad = 0, n = 0;
@@ -13,7 +16,7 @@ add('A1 every map hangs in exactly one theme, every theme lists its own maps',
   WK_IDS.every((id) => WK_THEMES.filter((t) => t.maps.includes(id)).length === 1) && WK_THEMES.every((t) => t.maps.every((id) => WK_MAPS[id].theme === t.key)), `${WK_IDS.length} maps, ${WK_THEMES.length} themes`);
 add('A2 layer key + sub-choice lead back to the same map', WK_IDS.every((id) => {
   const m = WK_MAPS[id];
-  return wkIdOf(m.layer, { windLevel: m.windLevel ?? 'surface', sat: m.sat ?? 'eu_rgb', snow: m.snow ?? 'depth' }) === id;
+  return wkIdOf(m.layer, { windLevel: m.windLevel ?? 'surface', sat: m.sat ?? 'eu_rgb', snow: m.snow ?? 'depth', hail: m.hail ?? 'meshs' }) === id;
 }));
 {
   const s = (...k: LayerKey[]): LayerKey[] => k;
@@ -37,6 +40,29 @@ add('D1 the free field for the map is wider than nothing on every screen', [[320
   const q = wkInsets(w, h, w < 1024); return w - q.left - q.right > 220 && h - q.top - q.bottom > 150;
 }));
 add('D2 station names in capitals are calmed, others stay', calmName('WIEN/HOHE WARTE') === 'Wien/Hohe Warte' && calmName('Bad Ragaz') === 'Bad Ragaz', calmName('GRAZ-THALERHOF'));
+{
+  const left = ALL_LAYER_KEYS.filter((k) => !WK_IDS.some((id) => WK_MAPS[id].layer === k));
+  add('F1 every layer of the map engine has a map, except the two left out on purpose', left.join() === 'confidence,flownowcast', left.join(', '));
+  // west half 2 degrees above the snow threshold (rain), east half 2 degrees below (snow)
+  const uv = (lon: number, lat: number) => [(lon + 180) / 360, (90 - lat) / 180];
+  const [x0, y0] = uv(5, 56), [x1, y1] = uv(18, 45), w = 27, h = 23;
+  const field = Float32Array.from({ length: w * h }, (_, i) => (i % w < 13 ? 2 : -2));
+  const src = { snowline: { field, width: w, height: h, uvBounds: [x0, y0, x1, y1] } } as unknown as FieldSources;
+  const f = fieldOf(src, 'grenze', 0, 0)!;
+  add('F2 snow line: rain side negative, snow side positive, outside no value', f(7, 50)! < 0 && f(15, 48)! > 0 && f(30, 50) === null);
+  const flat = (v: number) => ({ snowline: { field: new Float32Array(w * h).fill(v), width: w, height: h, uvBounds: [x0, y0, x1, y1] } }) as unknown as FieldSources;
+  const words = (v: number, ground: number) => say({ id: 'grenze', minutes: 0, field: fieldOf(flat(v), 'grenze', 0, 0), places: [], height: () => ground, until: '', example: false });
+  add('F3 snow line in words: below, above and between, 0,65 degrees per 100 m', words(-9, 900).head === 'Es schneit bis ganz unten' && words(20, 900).head.startsWith('Überall Regen')
+    && say({ id: 'grenze', minutes: 0, field: (_, lat) => (lat > 50 ? 0.1 : -1.95), places: [], height: () => 900, until: '', example: false }).head === 'In den Alpen schneit es ab etwa 1.200 Metern');
+  // two clock hours; north row first: 0,2 in the north, 0,6 in the south, one missing cell in the second hour
+  const H = 3_600_000, grid = { width: 2, height: 2, deg: 10, lat0: 45, lon0: 5 };
+  const pop = { pop: [{ fromMs: 0, validAt: new Date(H), grid, values: Float32Array.of(0.2, 0.2, 0.6, 0.6) }, { fromMs: H, validAt: new Date(2 * H), grid, values: Float32Array.of(0.2, NaN, 0.6, 0.6) }] } as unknown as FieldSources;
+  const q = fieldOf(pop, 'pop', 0.5 * H, 0)!;
+  add('F4 chance of rain: percent of the clock hour, north on top, a gap stays a gap', Math.abs(q(10, 50)! - 40) < 1e-3 && q(10, 47)! > q(10, 53)! && q(16.4, 48.2) === null
+    && fieldOf(pop, 'pop', H, 0)!(10, 50) === null && fieldOf(pop, 'pop', 2 * H, 0) === null);
+  const winter = say({ id: 'poh', minutes: 0, field: null, places: [], height: null, until: '', example: false, error: 'x', hail: { product: 'poh', chMaxCm: null, chPercent: null, deCells: 0, season: false } });
+  add('F5 hail chance: out of season it says so instead of an error', winter.quiet === true && !winter.state && /Winterpause/.test(winter.head));
+}
 {
   const src = ['wkSay.ts', 'wkMaps.ts', 'WkShell.tsx', 'WkPlaceCard.tsx'].map((f) => readFileSync(new URL(`../src/map/wk/${f}`, import.meta.url), 'utf8')).join('\n');
   const text = [...src.matchAll(/'([^'\n]{3,})'|`([^`\n]{3,})`/g)].map((m) => m[1] ?? m[2]).join('\n');

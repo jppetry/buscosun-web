@@ -12,6 +12,8 @@ import { precipFromU8Log } from '../../scalar/RainLayer';
 import type { IconD2Temp } from '../../sources/iconD2TempSource';
 import type { IconD2Wind } from '../../wind/iconD2WindSource';
 import type { IconD2CloudStack } from '../../sources/iconD2Clouds';
+import type { SnowField } from '../../scalar/snowLine';
+import type { ChanceHour } from '../../precipChance/chanceMapEngine';
 import { countryAt } from './wkGeo';
 import type { WkId } from './wkMaps';
 
@@ -29,6 +31,10 @@ export interface FieldSources {
   snowd: GridProduct | null; snowf: GridProduct | null;
   wind: IconD2Wind | null; w850: IconD2Wind | null; w700: IconD2Wind | null; w500: IconD2Wind | null;
   clouds: IconD2CloudStack | null; radar: CompositeSources;
+  /** Chance of any rain or snow 0…1 per clock hour (map fields of buscosun Fusion). */
+  pop: readonly ChanceHour[] | null;
+  /** Degrees above the snow/rain threshold, the very field the drawn line comes from. */
+  snowline: SnowField | null;
 }
 
 const samplers = new WeakMap<object, TemperatureSampler>();
@@ -97,6 +103,33 @@ function radarField(s: CompositeSources, ms: number, nowMs: number): Field | nul
   };
 }
 
+/** The clock hour around `ms`, bilinear between the cells (5 km, north first); a missing cell stays missing. */
+function popField(p: FieldSources['pop'], ms: number): Field | null {
+  const h = p?.find((x) => ms >= x.fromMs && ms < x.validAt.getTime());
+  if (!h) return null;
+  const { grid: g, values: f } = h, w = g.width;
+  return (lon, lat) => {
+    const x = (lon - g.lon0) / g.deg, y = g.height - 1 - (lat - g.lat0) / g.deg;
+    if (!(x >= 0 && y >= 0 && x <= w - 1 && y <= g.height - 1)) return null;
+    const i = Math.min(w - 2, x | 0), j = Math.min(g.height - 2, y | 0), a = x - i, b = y - j, o = j * w + i;
+    const v = (f[o] * (1 - a) + f[o + 1] * a) * (1 - b) + (f[o + w] * (1 - a) + f[o + w + 1] * a) * b;
+    return Number.isFinite(v) ? v * 100 : null;
+  };
+}
+
+/** Bilinear in the field of the snow line; positive = snow, negative = rain (degrees). */
+function snowlineField(s: SnowField | null): Field | null {
+  if (!s) return null;
+  const [x0, y0, x1, y1] = s.uvBounds, { field: f, width: w, height: h } = s;
+  return (lon, lat) => {
+    const x = ((lon + 180) / 360 - x0) / (x1 - x0) * (w - 1), y = ((90 - lat) / 180 - y0) / (y1 - y0) * (h - 1);
+    if (!(x >= 0 && y >= 0 && x <= w - 1 && y <= h - 1)) return null;
+    const i = Math.min(w - 2, x | 0), j = Math.min(h - 2, y | 0), a = x - i, b = y - j, o = j * w + i;
+    const v = (f[o] * (1 - a) + f[o + 1] * a) * (1 - b) + (f[o + w] * (1 - a) + f[o + w + 1] * a) * b;
+    return Number.isFinite(v) ? -v : null;
+  };
+}
+
 export const windOf = (s: FieldSources, id: WkId): IconD2Wind | null =>
   id === 'w850' ? s.w850 : id === 'w700' ? s.w700 : id === 'w500' ? s.w500 : s.wind;
 
@@ -111,6 +144,9 @@ export function fieldOf(s: FieldSources, id: WkId, ms: number, nowMs: number): F
     case 'rot': return gridField(s.rot, ms, 1, 1);
     case 'snowd': return gridField(s.snowd, ms, 0, 1);
     case 'snowf': return gridField(s.snowf, ms, 1, 1);
+    case 'pop': return popField(s.pop, ms);
+    case 'wolk': return s.clouds?.frames.length ? (lon, lat) => cloudCover(s, ms, lon, lat) : null;
+    case 'grenze': return snowlineField(s.snowline);
     case 'w10': case 'w850': case 'w700': case 'w500': {
       const w = windField(windOf(s, id), ms);
       return w && ((lon, lat) => w(lon, lat)?.kmh ?? null);

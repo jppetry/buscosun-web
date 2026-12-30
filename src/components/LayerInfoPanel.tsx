@@ -156,9 +156,9 @@ const LAYER_INFO: Record<LayerKey, Info> = {
   },
   poprob: {
     eyebrow: 'Niederschlag', title: 'Regen-Chance', accent: '--steel-600',
-    desc: 'Regenwahrscheinlichkeit aus einem 15-Member-Flow-Ensemble (nur DE, 0–60 min).',    source: 'Flow-Ensemble',
+    desc: 'Wie wahrscheinlich es in der gewählten Stunde regnet oder schneit, für Deutschland, Österreich und die Schweiz.',    source: 'buscosun Fusion',
     legend: <><Bar css={PROB} /><Scale from="0 %" to="100 %" /></>,
-    trust: 'Live gegen späteres Radar geprüft: Brier · CSI · Reliability · Seite „Validierung"',
+    trust: 'An 389 Messstationen geprüft, sie liegt im Mittel etwas zu hoch',
   },
 };
 

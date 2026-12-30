@@ -45,7 +45,7 @@ export function exampleWeather() {
 
 /** The invented field of a map `minutes` from now, in the unit of its scale. `height` = terrain in m, when known (new snow). */
 export function exampleField(id: WkId, minutes: number, height: ((lon: number, lat: number) => number | null) | null): Field | null {
-  if (id !== 'thunder' && id !== 'lpi' && id !== 'rot' && id !== 'hail' && id !== 'snowf') return null;
+  if (id !== 'thunder' && id !== 'lpi' && id !== 'rot' && id !== 'hail' && id !== 'poh' && id !== 'snowf') return null;
   const { cells, noise } = exampleWeather();
   const at = cells.map((c) => { const [lon, lat] = cellAt(c, minutes / 60); return { lon, lat, s: c.s, d: c.dir * RAD }; });
   return (lon, lat) => {
@@ -66,6 +66,6 @@ export function exampleField(id: WkId, minutes: number, height: ((lon: number, l
     }
     const c01 = (x: number) => Math.max(0, Math.min(1, x));
     return id === 'thunder' ? c01(th * (0.62 + 0.75 * n)) * 98 : id === 'lpi' ? c01(lp * (0.25 + 1.1 * n)) * 27
-      : id === 'rot' ? c01(ro * (0.6 + 0.7 * n)) * 98 : c01(ha * (0.3 + 1.15 * n)) * 5.4;
+      : id === 'rot' ? c01(ro * (0.6 + 0.7 * n)) * 98 : c01(ha * (0.3 + 1.15 * n)) * (id === 'poh' ? 98 : 5.4);
   };
 }

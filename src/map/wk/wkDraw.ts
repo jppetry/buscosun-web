@@ -242,7 +242,7 @@ export function drawMini(cv: HTMLCanvasElement, m: MiniInput): void {
   const iw = k * (BOX[2] - BOX[0]), ih = k * (BOX[3] - BOX[1]), loaded = !!(m.field || m.image || m.polygons || m.dots || m.example);
   c.save(); outline(c, to); c.fillStyle = loaded ? '#2A2723' : m.accent; c.globalAlpha = loaded ? 1 : 0.35; c.fill(); c.globalAlpha = 1; c.clip();
   if (m.field) {
-    const pic = fieldPicture(m.field, WK_SCALES[m.id === 'hail' ? 'hag' : WK_MAPS[m.id].scale!], w > 100 ? 150 : 74, null, false);
+    const pic = fieldPicture(m.field, WK_SCALES[WK_MAPS[m.id].exScale ?? WK_MAPS[m.id].scale!], w > 100 ? 150 : 74, null, false);
     c.imageSmoothingQuality = 'high'; c.drawImage(pic.canvas, ox, oy, iw, ih);
   } else if (m.image) c.drawImage(m.image, ox, oy, iw, ih);
   if (m.polygons) for (const f of m.polygons.features) {
@@ -275,7 +275,7 @@ export function drawCurve(cv: HTMLCanvasElement, id: WkId, values: readonly (num
     });
     return;
   }
-  const a = Math.min(...v), b = Math.max(...v), mid = (a + b) / 2, span = Math.max(b - a, id === 'temp' ? 4 : 20), y = (x: number) => h / 2 - (x - mid) / span * (h - 10);
+  const a = Math.min(...v), b = Math.max(...v), mid = (a + b) / 2, span = Math.max(b - a, id === 'temp' ? 4 : id === 'grenze' ? 6 : 20), y = (x: number) => h / 2 - (x - mid) / span * (h - 10);
   g.lineWidth = 4; g.lineCap = 'round';
   for (let i = 0; i < n; i++) {
     const p = values[i], q = values[i + 1];

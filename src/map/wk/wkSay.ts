@@ -24,13 +24,15 @@ export interface SayInput {
   height: ((lon: number, lat: number) => number | null) | null;
   /** hh:mm of the slider end. */
   until: string;
+  /** The clock hour of the slider, "16 bis 17 Uhr". */
+  hour?: string;
   example: boolean;
   /** Error text of the layer. */
   error?: string | null;
   stations?: readonly { name: string; temperature: number | null }[] | null;
   lightning?: { count: number | null } | null;
   cells?: { count: number; top: { lon: number; lat: number; kmh: number | null } | null } | null;
-  hail?: { chMaxCm: number | null; /** Hail probability when the map shows it instead of the size. */ chPercent?: number | null; deCells: number | null; season: boolean } | null;
+  hail?: { /** What the Swiss picture shows right now. */ product: 'meshs' | 'poh'; chMaxCm: number | null; /** Hail probability when the map shows it instead of the size. */ chPercent?: number | null; deCells: number | null; season: boolean } | null;
   warn?: { loaded: boolean; failed: string[]; total: number; top: string | null } | null;
 }
 
@@ -78,6 +80,23 @@ function overArea(f: Field, places: readonly WkPlace[], lowest = false): Peak | 
   return best && { ...best, name: n ? shortName(n.place.name) : '' };
 }
 
+/** Where precipitation would fall as snow: by region, for the Alps as a height. */
+function saySnowline(i: SayInput, f: Field): Say {
+  const snow = shares(f, 0), all = Math.min(...snow), none = Math.max(...snow);
+  const at: number[] = [];
+  // 0,65 degrees per 100 m, as in the field itself: from the ground of each alpine point to the height where rain turns to snow
+  for (const [lon, lat, r] of GRID_POINTS) {
+    const h = r >= 6 ? i.height?.(lon, lat) : null, v = f(lon, lat);
+    if (h != null && v != null) at.push(h - v / 0.0065);
+  }
+  const m = at.length > 9 ? Math.round(at.sort((a, b) => a - b)[at.length >> 1] / 100) * 100 : null;
+  const alps = m == null ? '' : m < 400 ? 'In den Alpen schneit es bis in die Täler' : `In den Alpen schneit es ab etwa ${de(m)} Metern`;
+  const only = 'Gilt nur, wo etwas fällt';
+  if (all > 0.9) return { head: 'Es schneit bis ganz unten', more: only, short: 'überall Schnee', kind: forecast };
+  if (none < 0.03) return { head: 'Überall Regen, kein Schnee', more: only, short: 'überall Regen', kind: forecast };
+  return { head: alps || `Schnee ${list(regions(snow, 0.5))}`, more: only, short: m == null ? 'Regen oder Schnee' : m < 400 ? 'bis in die Täler' : `ab ${de(m)} m`, kind: forecast };
+}
+
 const LOADING: Say = { head: 'Karte wird geladen', more: '', short: '', kind: '', state: 'lädt' };
 const missing = (why: string): Say => ({ head: 'Diese Karte fehlt gerade', more: why, short: 'gerade nicht da', kind: '', state: 'fehlt' });
 
@@ -95,12 +114,16 @@ function sayExample(i: SayInput): Say {
     const m = i.field && overArea(i.field, i.places);
     return m ? { head: `Hagel bis ${de(m.v, 1)} cm`, more: `Am größten bei ${m.name}`, short: `bis ${de(m.v, 1)} cm`, kind: 'Beispiel' } : LOADING;
   }
+  if (i.id === 'poh') {
+    const m = i.field && overArea(i.field, i.places);
+    return m ? { head: `Hagel möglich, bis ${de(Math.round(m.v))} %`, more: `Am ehesten bei ${m.name}`, short: `bis ${de(Math.round(m.v))} %`, kind: 'Beispiel' } : LOADING;
+  }
   return sayReal(i);
 }
 
 function sayReal(i: SayInput): Say {
   const { id, field: f, places } = i;
-  if (i.error && !f && id !== 'warn' && id !== 'hail') return missing(i.error);
+  if (i.error && !f && id !== 'warn' && id !== 'hail' && id !== 'poh') return missing(i.error);
   switch (id) {
     case 'sat': return { head: 'Die Wolken von oben', more: 'Letztes Bild, alle drei Stunden neu', short: 'Satellitenbild', kind: 'gemessen' };
     case 'welt': return { head: 'Wolken rund um die Erde', more: 'Je bunter, desto höher und kälter sind die Wolken', short: 'ganze Erde', kind: 'gemessen' };
@@ -134,6 +157,15 @@ function sayReal(i: SayInput): Say {
       if (!cells && cm <= 0) return { head: 'Gerade kein Hagel', more: season, short: h.season ? 'gerade keiner' : 'Winterpause', quiet: true, kind: 'gemessen' };
       return { head: cm > 0 ? `Hagel bis ${de(cm, 1)} cm in der Schweiz` : `${cells === 1 ? 'Eine Hagelzelle' : `${cells} Hagelzellen`} in Deutschland`, more: cm > 0 && cells ? `Dazu ${cells === 1 ? 'eine Hagelzelle' : `${cells} Hagelzellen`} in Deutschland` : season, short: cm > 0 ? `bis ${de(cm, 1)} cm` : `${cells} Zellen`, kind: 'gemessen' };
     }
+    case 'poh': {
+      const h = i.hail;
+      if (!h) return LOADING;
+      if (!h.season) return { head: 'Hagel-Chance macht Winterpause', more: 'Die Schweiz misst sie von April bis September', short: 'Winterpause', quiet: true, kind: '' };
+      if (h.product !== 'poh') return { head: 'Hagel-Chance für die Schweiz', more: 'Tippe an, dann kommen die Werte', short: 'für die Schweiz', kind: '' };
+      if (h.chPercent == null) return i.error ? missing(i.error) : LOADING;
+      return h.chPercent === 0 ? { head: 'Gerade kein Hagel', more: 'Das Radar der Schweiz erkennt keinen', short: 'gerade keiner', quiet: true, kind: 'gemessen' }
+        : { head: `Hagel möglich, bis ${h.chPercent} %`, more: 'In der Schweiz und dicht an ihrer Grenze', short: `bis ${h.chPercent} %`, kind: 'gemessen' };
+    }
     case 'warn': {
       const w = i.warn;
       const lost = w?.failed.length ? `Für ${list(w.failed)} sind die Warnungen gerade nicht abrufbar` : '';
@@ -154,6 +186,7 @@ function sayReal(i: SayInput): Say {
     if (r.length) return { head: `Regen ${list(r)}`, more, short: r[0], kind };
     return { head: `Einzelne Schauer ${list(regions(s, 0.05).slice(0, 2))}`, more, short: 'einzelne Schauer', kind };
   }
+  if (id === 'grenze') return saySnowline(i, f);
   const e = overTowns(f, places);
   if (!e) return i.error ? missing(i.error) : LOADING;
   const fmt = WK_SCALES[WK_MAPS[id].scale!].format;
@@ -173,6 +206,20 @@ function sayReal(i: SayInput): Say {
           ? `Am stärksten ${h != null && h > 650 ? 'auf den Bergen ' : ''}bei ${best.name}, in den Orten bis ${de(Math.round(e.hi.v))} km/h` : `Am stärksten bei ${best.name}`,
         short: `bis ${v} km/h`, kind: forecast,
       };
+    }
+    case 'pop': {
+      const r = regions(shares(f, 50), 0.33), best = `am ehesten bei ${e.hi.name}: ${fmt(e.hi.v)} %`, more = i.hour ? `Von ${i.hour}, ${best}` : best;
+      if (r.length) return { head: `Regen oder Schnee wahrscheinlich ${list(r)}`, more, short: r[0], kind: forecast };
+      return e.hi.v < 20 ? { head: 'Kaum Regen oder Schnee', more, short: 'kaum etwas', quiet: true, kind: forecast }
+        : { head: `Regen oder Schnee möglich bei ${e.hi.name}`, more, short: `bei ${e.hi.name}`, kind: forecast };
+    }
+    case 'wolk': {
+      const thick = shares(f, 70), clear = shares(f, 30).map((x) => 1 - x), more = `Am wenigsten Wolken bei ${e.lo.name}: ${fmt(e.lo.v)} %`;
+      if (Math.min(...thick) > 0.8) return { head: 'Fast überall bedeckt', more, short: 'fast überall bedeckt', kind: forecast };
+      if (Math.min(...clear) > 0.8) return { head: 'Fast überall klar', more: '', short: 'fast überall klar', kind: forecast };
+      const r = regions(clear, 0.5), d = regions(thick, 0.5);
+      return r.length ? { head: `Klarer Himmel ${list(r)}`, more, short: `klar ${r[0]}`, kind: forecast }
+        : { head: d.length ? `Viele Wolken ${list(d)}` : 'Wechselnd bewölkt', more, short: d.length ? `dicht ${d[0]}` : 'wechselnd', kind: forecast };
     }
     case 'thunder': return e.hi.v < 25
       ? { head: 'Keine Gewitter in Sicht', more: `${i.minutes ? 'Dann' : 'Jetzt'} nirgends mehr als geringe Gefahr`, short: 'gerade ruhig', quiet: true, kind: forecast }

@@ -153,7 +153,7 @@ var LAYER_SLUG_DESCRIPTION = {
   confidence: "Wo die Wettervorhersage unsicher ist, als Schraffur: Ensemble-Spread beim Regen (DE) oder Klimatologie mal Laufvergleich bei der Temperatur.",
   snowline: "Die Linie zwischen Regen und Schnee über DE, AT und CH — aus dem höhenkorrigierten ICON-D2-Feld mit gelernter Orts-Korrektur, stündlich bis 24 h.",
   flownowcast: "Das RADOLAN-Radarbild eine Stunde weitergeschoben: Optical-Flow-Extrapolation ohne Training — nur Deutschland, nur beobachtete Bewegung.",
-  poprob: "Regenwahrscheinlichkeit in Prozent für die nächste Stunde aus einem 15-Member-Flow-Ensemble auf RADOLAN — kalibriert, nur Deutschland.",
+  poprob: "Regenwahrscheinlichkeit in Prozent, Stunde für Stunde aus buscosun Fusion — für Deutschland, Österreich und die Schweiz.",
   thunder: "Gewitterpotenzial 0–100 aus CAPE, CIN und Blitzbereitschaft (LPI) — DWD ICON-D2, 2,2 km, bis 12 h voraus für DE, AT und CH.",
   snow: "Schneedecke und Neuschnee in Zentimetern als Fläche über DACH — DWD ICON-D2 h_snow und snow_gsp, umschaltbar; Modell, keine Messung.",
   rotation: "Experten-Layer: Modell-Verdachtsflächen für rotierende Gewitter aus ICON-D2 Updraft-Helicity und Supercell-Index — konservativ, kein Warnprodukt.",
@@ -935,7 +935,7 @@ var LAYER_CATALOG = {
   },
   poprob: {
     label: "Regen-Chance",
-    title: 'Regenwahrscheinlichkeit (%): kalibriertes Flow-Ensemble — 15 Member advehieren das Radar mit gestörten Bewegungsfeldern; je Zelle der Anteil, der Regen bringt. „Wie wahrscheinlich" statt „wie viel". Nur DE, ~0–60 min.'
+    title: 'Regenwahrscheinlichkeit (%) je Stunde aus buscosun Fusion. „Wie wahrscheinlich" statt „wie viel". DE, AT und CH.'
   },
   thunder: {
     label: "Gewitter",

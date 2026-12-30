@@ -74,6 +74,23 @@ export async function computeChanceMap(tMs: number, threshold: ChanceThreshold, 
   return { info: { ...info, stats: { cells: values.length, missing: geo.missingCells, maxP: geo.maxP } }, bands: geo.bands, missing: geo.missing, lines: geo.lines, grid: tier.grid, values };
 }
 
+/** Die Chance „> 0“ der laufenden und der nächsten Stunden als Werte (Wetterkarte); eine Stunde ohne Feld fehlt in der Liste. */
+export interface ChanceHour { fromMs: number; validAt: Date; grid: FieldGrid; values: Float32Array }
+export async function loadChanceHours(nowMs: number, hours: number): Promise<{ hours: ChanceHour[]; runAtMs: number; name: string | null }> {
+  const set = await memoized('chance:tiers', 'fieldIndex', () => loadChanceTiers((p) => fetchDataRepo(p, 'json')));
+  const first = chanceHourAt(nowMs, nowMs).fromMs;
+  const got = await Promise.all(Array.from({ length: hours }, async (_, i) => {
+    const fromMs = first + i * H, pick = pickChanceStep(set.tiers, fromMs, fromMs + H, 'any');
+    if (!pick?.file) return null;
+    const { tier } = pick, img = await loadImage(`${fieldRunDir(tier.run, tier.tier)}/${pick.file}`);
+    if (img.width !== tier.grid.width || img.height !== tier.grid.height) return null;
+    return { tier, hour: { fromMs, validAt: new Date(fromMs + H), grid: tier.grid, values: chanceGridFromRgba(img.data, img.width, img.height, 'any') } };
+  }));
+  const ok = got.filter((x) => x != null);
+  if (!ok.length) throw new Error(set.notes[0] ?? 'kein Kartenfeld für diese Stunde');
+  return { hours: ok.map((x) => x.hour), runAtMs: ok[0].tier.runAtMs, name: ok[0].tier.fusionName };
+}
+
 /** Hover-Text der Zelle unter dem Zeiger. */
 export function chanceHoverText(r: Pick<ChanceMapResult, 'grid' | 'values' | 'info'>, lat: number, lon: number): string | null {
   if (!r.grid || !r.values) return null;

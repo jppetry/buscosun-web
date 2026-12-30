@@ -79,15 +79,17 @@ export interface WkShellProps {
 }
 
 const STEP = 5, MAX = 120;
-const NUMBERED = new Set<WkId>(['temp', 'gust', 'w10', 'w850', 'w700', 'w500', 'snowd', 'rain']);
+const NUMBERED = new Set<WkId>(['temp', 'gust', 'w10', 'w850', 'w700', 'w500', 'snowd', 'rain', 'pop', 'wolk']);
 /** Maps whose stations measure the same thing. */
 const OBS = new Set<WkId>(['stat', 'temp', 'rain', 'w10']);
-const CARD_MAPS: WkId[] = ['rain', 'temp', 'w10', 'gust', 'sat', 'thunder', 'snowd', 'snowf'];
+const CARD_MAPS: WkId[] = ['rain', 'temp', 'w10', 'gust', 'wolk', 'thunder', 'snowd', 'snowf'];
 const NOW_TEXT: Partial<Record<WkId, string>> = {
   stat: 'Messwerte gibt es nur für jetzt, sie erneuern sich von selbst.', sat: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.',
   welt: 'Das Bild zeigt den letzten Stand, alle drei Stunden kommt ein neues.', light: 'Gemessen, nicht vorhergesagt: die letzten 60 Minuten.',
-  cells: 'Der Pfeil zeigt, wo eine Zelle in einer Stunde sein kann.', hail: 'Hagel wird gemessen und lässt sich nicht vorhersagen.',
+  cells: 'Der Pfeil zeigt, wo eine Zelle in einer Stunde sein kann.', hail: 'Hagel wird gemessen und lässt sich nicht vorhersagen.', poh: 'Aus dem Radar der Schweiz, nicht vorhergesagt.',
 };
+/** Minutes ahead that a map shows. */
+const timeOf = (id: WkId, min: number) => (WK_MAPS[id].nowOnly ? 0 : min);
 const LAND: Record<string, string> = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz' };
 const calm = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
@@ -185,15 +187,15 @@ function Scale({ id, cut, onCut, mark, legend }: { id: WkId | null; cut: number 
     <aside className="wk-scale" data-wk-panel="scale" aria-label="Farbskala">
       <div className="wk-u">{s.unit}</div>
       <div className="wk-bar" ref={bar}>
-        <canvas ref={cv} width={1} height={200} aria-hidden="true" /><div className="wk-cut" style={{ height: `${at * 100}%` }} />
+        <canvas ref={cv} width={1} height={200} aria-hidden="true" />{!s.fixed && <div className="wk-cut" style={{ height: `${at * 100}%` }} />}
         {s.ticks.map((t) => <span key={t.v} className="wk-t" style={{ top: `${100 - s.pos(t.v) * 100}%` }}>{t.label}{t.word && <small> {t.word}</small>}</span>)}
         {mark != null && <div className="wk-m" style={{ bottom: `${s.pos(mark) * 100}%` }} />}
-        <div className="wk-h" role="slider" tabIndex={0} aria-label="Nur Werte zeigen ab" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100}
+        {!s.fixed && <div className="wk-h" role="slider" tabIndex={0} aria-label="Nur Werte zeigen ab" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100}
           aria-valuenow={Math.round(at * 100)} aria-valuetext={cut == null ? 'alle Werte' : `ab ${s.format(cut)}${s.short}`} style={{ bottom: `${at * 100}%` }}
           onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={drag}
-          onKeyDown={(e) => { const d = { ArrowUp: 0.04, ArrowRight: 0.04, ArrowDown: -0.04, ArrowLeft: -0.04 }[e.key]; if (d) { e.preventDefault(); set(at + d); } }} />
+          onKeyDown={(e) => { const d = { ArrowUp: 0.04, ArrowRight: 0.04, ArrowDown: -0.04, ArrowLeft: -0.04 }[e.key]; if (d) { e.preventDefault(); set(at + d); } }} />}
       </div>
-      <p className="wk-f">{cut == null ? 'Griff ziehen: nur starke Werte' : <b>nur ab {s.format(cut)}{s.short}</b>}</p>
+      {!s.fixed && <p className="wk-f">{cut == null ? 'Griff ziehen: nur starke Werte' : <b>nur ab {s.format(cut)}{s.short}</b>}</p>}
     </aside>
   );
 }
@@ -244,11 +246,12 @@ export default function WkShell(p: WkShellProps) {
   const [note, setNote] = useState<{ lat: number; lon: number; text: string } | null>(null);
   const [last, setLast] = useState<Partial<Record<WkTheme, WkId>>>({});
   const cur = id ? WK_MAPS[id] : null, world = id === 'welt';
-  const at = cur?.nowOnly ? 0 : minutes;
+  const at = id ? timeOf(id, minutes) : minutes;
 
   // ---- time -------------------------------------------------------------------------------------------------------
   const t0 = Math.floor(p.nowMs / 60_000) * 60_000;
   const hhmm = useCallback((m: number) => clock(t0 + m * 60_000), [t0]);
+  const hourOf = (min: number) => { const h = new Date(t0 + min * 60_000).getHours(); return `${h} bis ${h + 1} Uhr`; };
   /** Tiles, sentences of the tiles and small pictures follow the slider with a short delay and rest while it plays. */
   const [slow, setSlow] = useState(minutes);
   useEffect(() => {
@@ -278,11 +281,11 @@ export default function WkShell(p: WkShellProps) {
   const facts = useMemo(() => ({}), [places, p.stations, p.lightningCount, p.cells, p.hail, p.warn, book, t0]);
   const says = useMemo(() => new Map<string, Say>(), [facts]);
   const sayOf = useCallback((m: WkId, min = slow): Say => {
-    const t = WK_MAPS[m].nowOnly ? 0 : min, ex = example && !!WK_MAPS[m].example, k = `${m}|${t}|${ex}`;
+    const t = timeOf(m, min), ex = example && !!WK_MAPS[m].example, k = `${m}|${t}|${ex}`;
     let r = says.get(k);
     if (!r) {
       says.set(k, r = say({
-        id: m, minutes: t, field: ex ? exOf(m, t) : book.field(m, t), places, height: book.height, until: hhmm(MAX), example: ex, error: p.errorOf(WK_MAPS[m].layer),
+        id: m, minutes: t, field: ex ? exOf(m, t) : book.field(m, t), places, height: book.height, until: hhmm(MAX), hour: hourOf(t), example: ex, error: p.errorOf(WK_MAPS[m].layer),
         stations: p.stations, lightning: { count: p.lightningCount }, cells: p.cells, hail: p.hail, warn: p.warn,
       }));
     }
@@ -323,7 +326,7 @@ export default function WkShell(p: WkShellProps) {
   }, [ready, picturesKey, grid, id]);
   const warnShapes = useMemo(() => buildWarnFeaturesMulti(p.warnInputs, t0 + slow * 60_000), [p.warnInputs, t0, slow]);
   const mini = (m: WkId) => (): MiniInput => {
-    const ex = example && !!WK_MAPS[m].example, t = WK_MAPS[m].nowOnly ? 0 : slow;
+    const ex = example && !!WK_MAPS[m].example, t = timeOf(m, slow);
     const stat = m === 'stat' && p.stations ? p.stations.filter((s) => s.temperature != null).map((s) => ({ lon: s.lon, lat: s.lat, color: cssOf(colorOf(WK_SCALES.temp, s.temperature!), 1) })) : null;
     return { id: m, field: ex ? exOf(m, t) : book.field(m, t), example: ex, image: ex ? null : images[m] ?? null, polygons: m === 'warn' ? warnShapes : null, dots: ex ? null : stat ?? p.dots[m] ?? null, accent: themeOf(m).accent };
   };
@@ -419,12 +422,13 @@ export default function WkShell(p: WkShellProps) {
     });
   }, [obsOn, p.stations, id, cut]);
   const exPicture = useMemo(() => {
-    if (!id || !example || !cur?.example) return null;
-    const f = exOf(id, at);
-    return { id, picture: f ? fieldPicture(f, WK_SCALES[id === 'hail' ? 'hag' : cur.scale!], 460, cut) : null };
-  }, [id, example, cur, exOf, at, cut]);
+    const own = id === 'grenze' || id === 'pop';   // drawn by the shell (the snow line itself is a map layer)
+    if (!id || (!own && (!example || !cur?.example))) return null;
+    const f = own ? book.field(id, at) : exOf(id, at);
+    return { id, picture: f ? fieldPicture(f, WK_SCALES[cur!.exScale ?? cur!.scale!], 460, cut) : null };
+  }, [id, example, cur, exOf, book, at, cut]);
   const liveField = id ? shownField(id, at) : null;
-  const scaleKey = id ? (id === 'hail' && example ? 'hag' as const : cur!.scale) : undefined;
+  const scaleKey = id ? (example && cur!.exScale ? cur!.exScale : cur!.scale) : undefined;
   const values = useMemo(() => {
     const seen = new Map<WkPlace, string>();
     if (!id || !NUMBERED.has(id) || !liveField || obsOn) return null;
@@ -432,7 +436,7 @@ export default function WkShell(p: WkShellProps) {
       let s = seen.get(q);
       if (s === undefined) {
         const v = (id === 'temp' ? p.cityTemp(q.name, book.now + at * 60_000) : null) ?? liveField(q.lon, q.lat, q.cc);
-        s = v == null || (cut != null && v < cut) || (id === 'rain' && v < 0.1) || (id === 'snowd' && v < 1) ? '' : id === 'temp' ? `${WK_SCALES.temp.format(v)}°` : id === 'rain' || id === 'snowd' ? valueText(id, cur!.scale!, v) : WK_SCALES[cur!.scale!].format(v);
+        s = v == null || (cut != null && v < cut) || (id === 'rain' && v < 0.1) || (id === 'snowd' && v < 1) || (id === 'pop' && v < 10) ? '' : id === 'temp' ? `${WK_SCALES.temp.format(v)}°` : id === 'rain' || id === 'snowd' || id === 'pop' || id === 'wolk' ? valueText(id, cur!.scale!, v) : WK_SCALES[cur!.scale!].format(v);
         seen.set(q, s);
       }
       return s;
@@ -440,7 +444,7 @@ export default function WkShell(p: WkShellProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, liveField, obsOn, cut, at, book, p.cityTemp]);
   const placeValue = place && id && scaleKey ? shownField(id, at)?.(place.lon, place.lat, place.country) ?? null : null;
-  const pinText = placeValue != null && scaleKey ? (scaleKey === 'temp' ? `${WK_SCALES.temp.format(placeValue)}°` : id === 'rain' && placeValue < 0.1 ? 'trocken' : WK_SCALES[scaleKey].format(placeValue) + WK_SCALES[scaleKey].short) : '';
+  const pinText = placeValue != null && scaleKey ? (scaleKey === 'grenze' ? WK_SCALES.grenze.format(placeValue) : scaleKey === 'temp' ? `${WK_SCALES.temp.format(placeValue)}°` : id === 'rain' && placeValue < 0.1 ? 'trocken' : WK_SCALES[scaleKey].format(placeValue) + WK_SCALES[scaleKey].short) : '';
   const hits = useRef<OverlayResult>({ places: [], obs: [] });
   const paint = useRef<() => void>(() => undefined);
   paint.current = () => {
@@ -541,7 +545,7 @@ export default function WkShell(p: WkShellProps) {
       text = f ? String((f.properties as WarnFeatureProperties).event || (f.properties as WarnFeatureProperties).headline) : '';
     } else if (scaleKey) {
       v = liveField?.(lng, lat, inDach) ?? null;
-      text = v == null ? (liveField ? 'keine Daten' : '') : id === 'rain' && v < 0.1 ? 'trocken' : WK_SCALES[scaleKey].format(v) + WK_SCALES[scaleKey].short;
+      text = v == null ? (liveField ? 'keine Daten' : '') : id === 'rain' && v < 0.1 ? 'trocken' : WK_SCALES[scaleKey].format(v) + (scaleKey === 'grenze' ? '' : WK_SCALES[scaleKey].short);
     }
     setTip(text ? { x: e.point.x, y: e.point.y, text, v } : null);
   };
@@ -586,9 +590,10 @@ export default function WkShell(p: WkShellProps) {
   const theme = id ? themeOf(id) : null;
   const legend: WkLegend[] | null = !id || !cur ? []
     : id === 'warn' ? p.warnTiers.map((w) => ({ title: w.country, items: w.tiers.map((t) => ({ color: t.color, label: t.label })) }))
+      : id === 'grenze' ? [{ title: 'Wenn etwas fällt', items: [{ color: '#A9CDF2', label: 'als Schnee' }, { color: '#24221E', label: 'als Regen' }, { color: '#FFFFFF', label: 'Grenze' }] }]
       : id === 'light' ? [example ? { title: 'Minuten her', items: FLASH_AGE.map((q) => ({ color: q[1], label: q[2] })) } : { title: 'Blitze', items: [{ color: '#FFC23A', label: 'letzte 60 Minuten' }] }]
         : id === 'cells' ? [example ? { title: 'Gewitter', items: [...EX_CELL].reverse().map((q) => ({ color: q[1], label: q[2] })).concat({ color: '#64492A', label: 'mögliche Bahn' }) } : p.cellLegend]
-          : id === 'hail' ? (example ? [{ title: 'Korngröße', items: WK_SCALES.hag.ticks.map((t) => ({ color: cssOf(colorOf(WK_SCALES.hag, t.v), 1), label: `${t.label} cm` })).reverse() }] : p.hailLegend)
+          : cur.exScale ? (example ? [{ title: id === 'hail' ? 'Korngröße' : 'Hagel-Chance', items: WK_SCALES[cur.exScale].ticks.map((t) => ({ color: cssOf(colorOf(WK_SCALES[cur.exScale!], t.v), 1), label: `${t.label}${WK_SCALES[cur.exScale!].short}` })).reverse() }] : p.hailLegend)
             : cur.scale ? null : [];
   const pills = theme && theme.maps.length > 1 ? (
     <div className="wk-pills" role="group" aria-label={`Karten zu ${theme.name}`}>
@@ -666,7 +671,7 @@ export default function WkShell(p: WkShellProps) {
             <div className="wk-track">
               <canvas ref={curve} className="wk-spark" aria-hidden="true" />
               <div className="wk-ticks" aria-hidden="true">{Array.from({ length: phone ? 5 : 9 }, (_, i) => i * (phone ? 30 : 15)).map((t) => <span key={t} style={{ left: `${t / MAX * 100}%` }}>{hhmm(t)}</span>)}</div>
-              <i className="wk-fill" style={{ width: `${pct}%` }} /><b className={`wk-bub${at < 12 ? ' l' : at > 104 ? ' r' : ''}`} style={{ left: `${pct}%` }} data-t={bubble} />
+              <i className="wk-fill" style={{ width: `${pct}%` }} /><b className={`wk-bub${pct < 10 ? ' l' : pct > 87 ? ' r' : ''}`} style={{ left: `${pct}%` }} data-t={bubble} />
               <input type="range" min={0} max={MAX} step={STEP} value={Math.round(at / STEP) * STEP} aria-label="Uhrzeit" aria-valuetext={`${hhmm(at)} Uhr`} onChange={(e) => setTime(Number(e.target.value))} />
             </div>
           </>

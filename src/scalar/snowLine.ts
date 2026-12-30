@@ -77,8 +77,19 @@ export function buildSnowLine(
   uvBounds: [number, number, number, number],
   clima: ClimaField,
 ): GeoJSON.FeatureCollection {
-  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+  return snowLineOf(buildSnowField(frame, demImage, uvBounds, clima));
+}
 
+/** terrainTemp − T50 in °C (negativ = Schnee) auf dem Konturgitter; NaN ohne Daten. */
+export interface SnowField { field: Float32Array; width: number; height: number; uvBounds: [number, number, number, number] }
+
+/** Das Feld, dessen Null-Linie die Schneefallgrenze ist (die Wetterkarte färbt damit die Schneeseite). */
+export function buildSnowField(
+  frame: TempFrameLite,
+  demImage: HTMLCanvasElement | HTMLImageElement,
+  uvBounds: [number, number, number, number],
+  clima: ClimaField,
+): SnowField | null {
   const read = (img: HTMLCanvasElement | HTMLImageElement, w: number, h: number): Uint8ClampedArray | null => {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
@@ -89,11 +100,11 @@ export function buildSnowLine(
   };
 
   const td = read(frame.image, frame.width, frame.height);
-  if (!td) return empty;
+  if (!td) return null;
   const demW = ('width' in demImage ? (demImage as HTMLCanvasElement).width : frame.width) || frame.width;
   const demH = ('height' in demImage ? (demImage as HTMLCanvasElement).height : frame.height) || frame.height;
   const dd = read(demImage, demW, demH);
-  if (!dd) return empty;
+  if (!dd) return null;
 
   const W = Math.min(OUT_WIDTH, frame.width);
   const H = Math.max(1, Math.round(W * frame.height / frame.width));
@@ -150,6 +161,14 @@ export function buildSnowLine(
     }
   }
 
+  return { field, width: W, height: H, uvBounds };
+}
+
+/** Null-Linie des Felds als GeoJSON. */
+export function snowLineOf(sf: SnowField | null): GeoJSON.FeatureCollection {
+  const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
+  if (!sf) return empty;
+  const { field, width: W, height: H, uvBounds: [x0, y0, x1, y1] } = sf;
   const segs = marchingSquares(field, W, H, 0);
   if (segs.length === 0) return empty;
 

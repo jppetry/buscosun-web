@@ -126,7 +126,8 @@ import { ConfidenceLayer } from './scalar/ConfidenceLayer';
 import { buildConfidenceImage, buildPrecipConfidenceImage, buildEnsembleConfidenceImage } from './scalar/confidenceImage';
 import { ClimaField } from './ml/climaField';
 // Schneefallgrenze (ML #2): Iso-Kontur der Regen/Schnee-Grenze als GeoJSON-Linie.
-import { buildSnowLine } from './scalar/snowLine';
+import { buildSnowField, snowLineOf, type SnowField } from './scalar/snowLine';
+import type { ChanceHour } from './precipChance/chanceMapEngine';
 // Flow-Nowcast („Weg A"): trainingsfreie Lagrange-Extrapolation — Horn-Schunck-
 // Bewegungsfeld aus zwei RADOLAN-Frames, dann den jüngsten Frame advehieren.
 // (Intensitätserhaltend; ersetzt den ungeeigneten Demo-CNN-Karten-Layer.)
@@ -1884,7 +1885,7 @@ export default function MapView({
         map.addLayer({
           id: SNOWLINE_LAYER_ID, type: 'line', source: SNOWLINE_SOURCE_ID,
           layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
-          paint: { 'line-color': '#1f4fd0', 'line-width': 2 },
+          paint: wk ? { 'line-color': '#ffffff', 'line-width': 1.2, 'line-opacity': 0.9 } : { 'line-color': '#1f4fd0', 'line-width': 2 },
         });
       }
       // Zellbahnen (Phase Z1/Z2) — Quelle, Sprites und acht Layer aus dem geteilten
@@ -2002,7 +2003,7 @@ export default function MapView({
         [LIGHTNING_LAYER_ID]: active.has('lightning'),
         [STATIONS_LAYER_ID]: active.has('stations') && !wk,   // the new surface writes the values themselves
         [CONFIDENCE_LAYER_ID]: active.has('confidence'),
-        [SNOWLINE_CASING_ID]: active.has('snowline'),
+        [SNOWLINE_CASING_ID]: active.has('snowline') && !wk,
         [SNOWLINE_LAYER_ID]: active.has('snowline'),
         // Zellbahnen: nur im belegten Fenster jetzt … +60 min. Steht der Slider
         // weiter vorn, ist der Layer AUS statt eine Aussage vorzutäuschen, für
@@ -2023,7 +2024,7 @@ export default function MapView({
         // und die Legende sagt genau das.
         ...Object.fromEntries(WARN_LAYER_IDS.map((id) => [id, active.has('warnings')])),
         [FLOW_NOWCAST_LAYER_ID]: active.has('flownowcast') && modelSourceRef.current.radar,
-        [POP_LAYER_ID]: active.has('poprob') && modelSourceRef.current.radar,
+        [POP_LAYER_ID]: active.has('poprob') && !wk && modelSourceRef.current.radar,
       };
       for (const id of Object.keys(set)) {
         if (map.getLayer(id)) {
@@ -2039,7 +2040,7 @@ export default function MapView({
       // Schneefallgrenze als Linie ganz oben (dünn → verdeckt nichts), über den
       // Rastern und dem Schleier.
       if (map.getLayer(SNOWLINE_CASING_ID)) map.moveLayer(SNOWLINE_CASING_ID);
-      if (map.getLayer(SNOWLINE_LAYER_ID)) map.moveLayer(SNOWLINE_LAYER_ID);
+      if (map.getLayer(SNOWLINE_LAYER_ID)) map.moveLayer(SNOWLINE_LAYER_ID, wk && map.getLayer(COUNTRY_MASK_LAYER_ID) ? COUNTRY_MASK_LAYER_ID : undefined);
       // Amtliche Warnungen über die Raster, aber UNTER Zellbahnen/Hagel: die
       // Warnfläche ist großflächig und würde die kleinen Objekte sonst
       // überdecken. Kein Rangurteil — nur Lesbarkeit.
@@ -3090,7 +3091,7 @@ export default function MapView({
   useEffect(() => {
     // Flow-Nowcast (DE) braucht die RADOLAN-RV-Frames als Eingabe → bei aktivem
     // Layer ebenfalls die land-passende Nowcast-Quelle ziehen.
-    if (active.has('nowcast') || active.has('flownowcast') || active.has('poprob')) void installNowcastRef.current?.();
+    if (active.has('nowcast') || active.has('flownowcast') || (active.has('poprob') && !wk)) void installNowcastRef.current?.();
   }, [active, location.country]);
 
   // Wolken lazy laden: beim ersten Aktivieren die ICON-D2-CLCT-Frames ziehen.
@@ -3263,11 +3264,13 @@ export default function MapView({
     }
   }, [active, modelSource]);
 
+  // Shown, or asked for by the overview of the weather map.
+  const snowlineOn = active.has('snowline') || wkWant.has('snowline'), popOn = active.has('poprob') && !wk;   // the new weather map takes the chance from buscosun Fusion
   // Vertrauens-Schleier (ML #1): gebündelte DACH-Stationsklimatologie lazy laden,
   // sobald „Sicherheit" zum ersten Mal aktiv ist. setNowcastTick stößt danach den
   // Build-Effekt an.
   useEffect(() => {
-    if ((!active.has('confidence') && !active.has('snowline')) || climaFieldRef.current || climaFieldLoadingRef.current) return;
+    if ((!active.has('confidence') && !snowlineOn) || climaFieldRef.current || climaFieldLoadingRef.current) return;
     // KEIN cancelled-Guard auf dem Erfolgspfad: unter React-StrictMode läuft der
     // Effekt doppelt mit Cleanup dazwischen — würde das Cleanup das Anwenden des
     // Resultats abbrechen, bliebe climaFieldRef null und der Schleier „lädt ewig".
@@ -3282,7 +3285,7 @@ export default function MapView({
         setNowcastTick((t) => t + 1);
       })
       .catch(() => { climaFieldLoadingRef.current = false; updateStatus('confidence', { err: 'Klimatologie nicht ladbar' }); });
-  }, [active]);
+  }, [active, snowlineOn]);
 
   // Geteilte, gecachte Ensemble-PoP (siehe ensembleCacheRef). Liefert für (Fluss-
   // Lauf, Lead k) dasselbe prob-Feld an confidence-PoP UND poprob — eine Berechnung
@@ -3346,28 +3349,31 @@ export default function MapView({
   // Temp-Daten oder der aktive Layer ändern. terrainTemp(Frame) − T50 → GeoJSON.
   // Phase RR: im Profil schreitet die Zeit beim Abspielen 2,5-mal je Sekunde — die Iso-Kontur (ML #2, gemessen ≈ 4,8 s
   // Hauptthread je Rechnung headless) nur neu rechnen, wenn sich das stündliche Temperaturfeld wirklich ändert.
+  const snowFieldRef = useRef<SnowField | null>(null);
   const profileSnowlineKeyRef = useRef<{ frame: unknown; dem: unknown; cf: unknown } | null>(null);
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !active.has('snowline')) return;
+    if (!map || !snowlineOn) return;
     const td = iconD2TempRef.current;
     const cf = climaFieldRef.current;
     if (!td || td.frames.length === 0 || !cf) return;
     const frame = frameAtValidTime(td.frames, Date.now() + forecastHour * 3600_000);
-    if (profile) {
+    if (profile || wk) {   // the new weather map steps in 5 minutes, the field changes by the hour
       const k = profileSnowlineKeyRef.current;
       if (k && k.frame === frame && k.dem === td.demImage && k.cf === cf) return;
       profileSnowlineKeyRef.current = { frame, dem: td.demImage, cf };
     }
-    const fc = buildSnowLine(frame, td.demImage, td.uvBounds, cf);
-    (map.getSource(SNOWLINE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined)?.setData(fc);
+    const sf = buildSnowField(frame, td.demImage, td.uvBounds, cf);
+    snowFieldRef.current = sf;
+    (map.getSource(SNOWLINE_SOURCE_ID) as maplibregl.GeoJSONSource | undefined)?.setData(snowLineOf(sf));
+    if (wk) setNowcastTick((t) => t + 1);   // the shell shades the snow side from this field; the key above ends the round
     if (!snowlineReadyRef.current) {
       snowlineReadyRef.current = true;
       // Referenzzeit = der ICON-D2-Temperaturlauf, aus dem die Iso-Kontur gerechnet
       // wird (die Stationsklimatologie ist ein statisches Bundle-Asset ohne Lauf).
       updateStatus('snowline', { ok: { model: 'KI · ML #2 · 156 DWD-Stationen + Physik-Anker', fetchedAt: Date.now(), ref: runRef(td.runAt) } });
     }
-  }, [forecastHour, nowcastTick, active]);
+  }, [forecastHour, nowcastTick, active, snowlineOn]);
 
   // Zellbahnen (Phase Z1, E3): KONRAD3D holen — NUR solange der Layer aktiv und
   // der Tab sichtbar ist. Aufrufregel aus `audit/zellbahnen.md` §3: eine Datei
@@ -3816,7 +3822,7 @@ export default function MapView({
   // (Horn-Schunck auf den gröberen Frames 0 & 5; synchron, daher nach UI-Yield).
   // Nur DE (RADOLAN-RV). Auch der Vertrauens-Schleier im PoP-Modus braucht den Fluss.
   useEffect(() => {
-    if (!active.has('flownowcast') && !active.has('poprob') && !(active.has('confidence') && active.has('nowcast'))) return;
+    if (!active.has('flownowcast') && !popOn && !(active.has('confidence') && active.has('nowcast'))) return;
     const nc = nowcastRef.current;
     if (!nc || nc.frames.length === 0) return;
     const f0 = nc.frames.find((f) => f.leadMinutes === 0);
@@ -3827,7 +3833,7 @@ export default function MapView({
     let cancelled = false;
     void (async () => {
       await new Promise<void>((r) => setTimeout(r)); // UI atmen lassen
-      if (cancelled || (!active.has('flownowcast') && !active.has('poprob') && !(active.has('confidence') && active.has('nowcast')))) return;
+      if (cancelled || (!active.has('flownowcast') && !popOn && !(active.has('confidence') && active.has('nowcast')))) return;
       const a = coarsenFrameU8(f0.values, f0.width, f0.height, FLOW_FACTOR);
       const b = coarsenFrameU8(f5.values, f5.width, f5.height, FLOW_FACTOR);
       const flow = estimateFlowHS(a.data, b.data, a.W, a.H, { alpha: 0.5, iters: 100 });
@@ -3837,7 +3843,7 @@ export default function MapView({
       setNowcastTick((t) => t + 1);
     })();
     return () => { cancelled = true; };
-  }, [active, nowcastTick, location.country]);
+  }, [active, popOn, nowcastTick, location.country]);
 
   // Flow-Nowcast: bei jeder Slider-Bewegung den jüngsten Frame um leadMin advehieren
   // (intensitätserhaltend, stufenlos). leadMin=0 → Basis = aktuelles Radar.
@@ -3857,7 +3863,7 @@ export default function MapView({
   useEffect(() => {
     const pop = layerRefs.current.pop;
     const fl = flowRef.current;
-    if (!pop || !active.has('poprob') || !fl) return;
+    if (!pop || !popOn || !fl) return;
     const k = (forecastHour * 60) / fl.intervalMin;
     const prob = ensembleProbFor(fl, k);
     // PoP (0..1) → Uint8 → RainLayer wie der Niederschlag (projektionskorrekt verortet).
@@ -4980,7 +4986,7 @@ export default function MapView({
         [LIGHTNING_LAYER_ID]: active.has('lightning'),
         [STATIONS_LAYER_ID]: active.has('stations') && !wk,   // the new surface writes the values themselves
         [CONFIDENCE_LAYER_ID]: active.has('confidence'),
-        [SNOWLINE_CASING_ID]: active.has('snowline'),
+        [SNOWLINE_CASING_ID]: active.has('snowline') && !wk,
         [SNOWLINE_LAYER_ID]: active.has('snowline'),
         // Zellbahnen: nur im belegten Fenster jetzt … +60 min. Steht der Slider
         // weiter vorn, ist der Layer AUS statt eine Aussage vorzutäuschen, für
@@ -5001,7 +5007,7 @@ export default function MapView({
         // und die Legende sagt genau das.
         ...Object.fromEntries(WARN_LAYER_IDS.map((id) => [id, active.has('warnings')])),
         [FLOW_NOWCAST_LAYER_ID]: active.has('flownowcast') && modelSourceRef.current.radar,
-        [POP_LAYER_ID]: active.has('poprob') && modelSourceRef.current.radar,
+        [POP_LAYER_ID]: active.has('poprob') && !wk && modelSourceRef.current.radar,
       };
       for (const id of Object.keys(set)) {
         if (map.getLayer(id)) {
@@ -5017,7 +5023,7 @@ export default function MapView({
       // Schneefallgrenze als Linie ganz oben (dünn → verdeckt nichts), über den
       // Rastern und dem Schleier.
       if (map.getLayer(SNOWLINE_CASING_ID)) map.moveLayer(SNOWLINE_CASING_ID);
-      if (map.getLayer(SNOWLINE_LAYER_ID)) map.moveLayer(SNOWLINE_LAYER_ID);
+      if (map.getLayer(SNOWLINE_LAYER_ID)) map.moveLayer(SNOWLINE_LAYER_ID, wk && map.getLayer(COUNTRY_MASK_LAYER_ID) ? COUNTRY_MASK_LAYER_ID : undefined);
       // Amtliche Warnungen über die Raster, aber UNTER Zellbahnen/Hagel: die
       // Warnfläche ist großflächig und würde die kleinen Objekte sonst
       // überdecken. Kein Rangurteil — nur Lesbarkeit.
@@ -5351,8 +5357,9 @@ export default function MapView({
 
   // ---- New surface of the weather map (`map/wk/WkShell.tsx`, audit/wetterkarte-neu.md) ----------------------------
   const wkMain = wk ? mainLayer([...active]) : null;
-  const wkId = wkMain ? wkIdOf(wkMain, { windLevel, sat: satProduct, snow: snowMode }) : null;
+  const wkId = wkMain ? wkIdOf(wkMain, { windLevel, sat: satProduct, snow: snowMode, hail: hailProduct }) : null;
   /** What the shell draws from: the pictures of the map, read at call time. */
+  const wkPopRef = useRef<ChanceHour[] | null>(null);
   const wkSources = useCallback((): FieldSources => {
     const snow = (mode: SnowMode) => ((iconD2SnowRef.current?.mode === mode ? iconD2SnowRef.current : wkSnowRef.current[mode]) ?? null) as unknown as GridProduct | null;
     return {
@@ -5361,6 +5368,7 @@ export default function MapView({
       snowd: snow('depth'), snowf: snow('fresh'), wind: iconD2WindRef.current,
       w850: levelWindRef.current[850] ?? null, w700: levelWindRef.current[700] ?? null, w500: levelWindRef.current[500] ?? null, clouds: iconD2CloudsRef.current,
       radar: { rv: nowcastRef.current ?? earlyRvRef.current, inca: incaGridRef.current, rzc: meteoRadarRef.current, rzcNc: rzcNcRef.current, inca5: inca5Ref.current },
+      pop: wkPopRef.current, snowline: snowFieldRef.current,
     };
   }, []);
   const wkAskedRef = useRef(new Map<string, number>());
@@ -5396,7 +5404,17 @@ export default function MapView({
         case 'thunder': ensure(id, iconD2ThunderRef.current, () => installThunderRef.current?.()); break;
         case 'lpi': ensure(id, iconD2LightningFcRef.current, () => installLightningFcRef.current?.()); break;
         case 'rot': ensure(id, iconD2RotationRef.current, () => installRotationRef.current?.()); break;
-        case 'sat': ensure('clouds', s.clouds, () => installCloudsRef.current?.()); break;   // cloud cover of the place card
+        case 'wolk': ensure('clouds', s.clouds, () => installCloudsRef.current?.()); break;
+        case 'pop': ensure(id, wkPopRef.current && { frames: wkPopRef.current }, async () => {
+          try {
+            const { loadChanceHours } = await import('./precipChance/chanceMapEngine');
+            const c = await loadChanceHours(Date.now(), NOWONLY_AHEAD_H + 2);
+            wkPopRef.current = c.hours;
+            updateStatus('poprob', { ok: { model: c.name ?? 'buscosun Fusion', fetchedAt: Date.now(), ref: runRef(new Date(c.runAtMs)) } });
+            setNowcastTick((t) => t + 1);
+          } catch { if (!wkPopRef.current) updateStatus('poprob', { err: 'Die Karte ist gerade nicht abrufbar' }); }
+        }); break;
+        case 'grenze': ensure('temp', s.temp, () => installTempRef.current?.(), tempLoadingRef.current); live.push('snowline'); break;
         case 'w850': case 'w700': case 'w500': {
           const lvl = Number(id.slice(1)) as WindPressureLevel;
           ensure(id, levelWindRef.current[lvl], async () => {
@@ -5422,22 +5440,22 @@ export default function MapView({
         case 'stat': if (!stationsLoadedRef.current) { stationsLoadedRef.current = true; void installStationsRef.current?.(); } break;
         case 'warn': live.push('warnings'); break;
         case 'cells': live.push('cells'); break;
-        case 'hail': live.push('hail'); break;
+        case 'hail': case 'poh': live.push('hail'); break;
         default: break;
       }
     }
     if (live.length) setWkWant((o) => (live.every((k) => o.has(k)) ? o : new Set([...o, ...live])));
     if (live.includes('cells')) {   // 0,6 MB per slot: the overview needs one, not a poll every five minutes
-      const t = window.setTimeout(() => { wkTimersRef.current.delete(t); setWkWant((o) => new Set([...o].filter((k) => k === 'warnings'))); }, 4 * 60_000);
+      const t = window.setTimeout(() => { wkTimersRef.current.delete(t); setWkWant((o) => new Set([...o].filter((k) => k !== 'cells' && k !== 'hail'))); }, 4 * 60_000);
       wkTimersRef.current.add(t);
     }
   }, [wkSources, setNowcastTick]);
   useEffect(() => {
     if (!wk) return;
     const timers = wkTimersRef.current;
-    // `refreshIconD2Layers` renews the map's own products; these two kinds only the shell holds
+    // `refreshIconD2Layers` renews the map's own products; these kinds only the shell holds
     const t = window.setInterval(() => {
-      if (document.visibilityState === 'visible') wkLoad([...wkWantedRef.current].filter((id) => ['w850', 'w700', 'w500', 'snowd', 'snowf'].includes(id)), true);
+      if (document.visibilityState === 'visible') wkLoad([...wkWantedRef.current].filter((id) => ['w850', 'w700', 'w500', 'snowd', 'snowf', 'pop'].includes(id)), true);
     }, 30 * 60_000);
     return () => { window.clearInterval(t); timers.forEach((x) => window.clearTimeout(x)); timers.clear(); wkAbortRef.current?.abort(); wkAbortRef.current = null; };
   }, [wk, wkLoad]);
@@ -5483,6 +5501,7 @@ export default function MapView({
     if (m.layer === 'wind') setWindLevel((m.windLevel ?? 'surface') as 'surface' | WindPressureLevel); else if (windLevel !== 'surface') setWindLevel('surface');
     if (m.sat) setSatProduct(m.sat);
     if (m.snow) setSnowMode(m.snow);
+    if (m.hail) setHailProduct(m.hail);
     if (m.nowOnly) setForecastHour(0);
     wkSet(m.layer, id, wkAdds);
   };
@@ -5521,11 +5540,11 @@ export default function MapView({
   }, [cellsRun]);
   const wkHail = useMemo(() => {
     const month = new Date().getMonth() + 1, meshs = hailProduct === 'meshs';
-    return { chMaxCm: hailInfo.chMax == null ? null : meshs ? hailInfo.chMax / 10 : 0, chPercent: !meshs && hailInfo.chMax ? Math.round(hailInfo.chMax * 100) : null, deCells: hailInfo.deCells, season: month >= 4 && month <= 9 };
+    return { product: hailProduct, chMaxCm: hailInfo.chMax == null ? null : meshs ? hailInfo.chMax / 10 : 0, chPercent: !meshs && hailInfo.chMax != null ? Math.round(hailInfo.chMax * 100) : null, deCells: hailInfo.deCells, season: month >= 4 && month <= 9 };
   }, [hailInfo, hailProduct]);
   const wkDots = useMemo(() => ({
     cells: cellsRun?.cells.map((c) => ({ lon: c.lon, lat: c.lat, color: WK_CELL_COLORS[Math.min(3, Math.round(c.severityDecimal ?? c.severity ?? 0))][0] })) ?? [],
-    hail: hailInfo.deCells == null ? undefined : wkHailDots,
+    hail: hailInfo.deCells == null ? undefined : wkHailDots, poh: hailInfo.deCells == null ? undefined : wkHailDots,
   }), [cellsRun, wkHailDots, hailInfo.deCells]);
   const wkHailLegend = useMemo((): WkLegend[] => [
     { title: hailProduct === 'meshs' ? 'Korngröße Schweiz' : 'Hagel Schweiz', items: stopsFor(hailProduct).map((x) => ({ color: `rgb(${x.rgba[0]},${x.rgba[1]},${x.rgba[2]})`, label: hailProduct === 'meshs' ? `ab ${x.v / 10} cm` : `ab ${Math.round(x.v * 100)} %` })).reverse() },
@@ -5815,7 +5834,6 @@ export default function MapView({
   const wkInfo = () => (
     <>
       {wkMain ? layerCardBody(wkMain) : <p>Wähle links eine Karte, dann steht hier, was sie zeigt und woher die Daten kommen.</p>}
-      {wkMain === 'hail' && hailSeg}
       {wkMain && statuses[wkMain]?.ok && <p className="wk-info-st">{statuses[wkMain].ok!.model}, {statusStamp(statuses[wkMain].ok!).text}</p>}
       {manifestNote && <p className="wk-info-st" title={manifestNote.title}>{manifestNote.text}</p>}
     </>
@@ -5826,7 +5844,7 @@ export default function MapView({
         map={hintMap} floatHead={isMobileMap} ready={pageShown && !suspended} id={wkId}
         other={wkMain && !wkId ? { name: LAYER_BY_KEY.get(wkMain)?.label ?? wkMain, text: 'Diese Karte stammt aus einem älteren Link' } : null}
         adds={wkAdds} onSelect={wkSelect} onAdd={wkToggle} minutes={Math.round(forecastHour * 60)} onMinutes={wkMinutes} playing={playing} onPlaying={wkPlaying}
-        nowMs={clockMs} rev={wkRev} sources={wkSources} want={wkLoad} errorOf={(k) => statuses[k]?.err ?? null}
+        nowMs={clockMs} rev={wkRev} sources={wkSources} want={wkLoad} errorOf={(k) => statuses[k]?.err ?? (k === 'snowline' ? statuses.temp?.err ?? statuses.confidence?.err : null) ?? null}
         measuredAt={(k) => { const r = statuses[k]?.ok?.ref; return r?.kind === 'measured' ? r.atMs : null; }}
         stations={wkStationList} lightningCount={null} cells={wkCells} hail={wkHail} dots={wkDots} hailLegend={wkHailLegend} cellLegend={WK_CELL_LEGEND}
         warn={wkWarn.say} warnInputs={wkWarnInputs} warnTiers={wkWarn.tiers} warnLost={wkWarn.lost} warnPending={wkWarn.pending} pictures={wkPictures} cityTemp={wkCityTemp}
@@ -5905,7 +5923,7 @@ export default function MapView({
   /** Beschreibung der Infokarte, wenn der Wind auf einer Druckfläche steht (sonst gilt der feste Text „10 m"). */
   const layerDesc = (key: LayerKey): string | undefined => (key === 'wind' && windLevel !== 'surface'
     ? `Windrichtung und -geschwindigkeit auf der Druckfläche ${windLevel} hPa (${WIND_PRESSURE_ALT[windLevel]}) als animierte Partikel über einer Geschwindigkeits-Heatmap.`
-    : undefined);
+    : key === 'poprob' && !wk ? 'Regenwahrscheinlichkeit aus einem 15-Member-Flow-Ensemble (nur DE, 0–60 min).' : undefined);
   const layerTitleSuffix = (key: LayerKey): React.ReactNode => {
     if (key === 'wind') return `· ${windLevel === 'surface' ? '10 m' : `${windLevel} hPa`}`;
     if (key === 'snow') return `· ${snowMode === 'depth' ? 'Schneedecke' : 'Neuschnee'}`;
@@ -6032,6 +6050,7 @@ export default function MapView({
       case 'flownowcast':
         return 'Optical-Flow-Extrapolation: aus zwei RADOLAN-Frames wird das Bewegungsfeld geschätzt (Horn-Schunck) und das aktuelle Radar damit vorwärts advehiert. Regen wandert intensitätserhaltend (~0–60 min). Nur DE, trainingsfrei.';
       case 'poprob':
+        if (wk) return 'Die Zahl gilt für die ganze Stunde, in der der Regler steht, und für jede messbare Menge ab 0,1 mm. Sie kommt aus dem stündlichen Feld von buscosun Fusion (5 km), ohne das laufende Radar. Im Mittel liegt sie etwas zu hoch. Wo es gerade regnet, zeigt die Karte „Regen“.';
         return 'Kalibrierte Regenwahrscheinlichkeit aus dem Flow-Ensemble (15 Member, gestörte Bewegungsfelder). „Wie wahrscheinlich" statt „wie viel". Nur DE, ~0–60 min.';
       default:
         return null;
