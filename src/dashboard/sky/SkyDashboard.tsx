@@ -17,8 +17,10 @@ import ViewToggle, { ViewBar, type DashboardView as View } from '../ViewToggle';
 import { Days, Lanes, levelStyle, PX, RibbonSvg, ribbonScale, Sheet } from './parts';
 import { sunAt, sunDay } from './skyAstro';
 import { keptSkyline, loadSkyline, skylineAt, type Skyline } from './skyline';
-import { cover, dayLanes, dayLine, deg, H, kmh, midnight, near50, skyDays, skyHours, skyWord, snowShare, trendFrom, warnHeight, wetWord, windFrom } from './skyModel';
+import { cover, dayLanes, dayLine, deg, H, kmh, midnight, near50, skyDays, skyHours, skyWord, snowShare, sunny, trendFrom, warnHeight, wetWord, windFrom } from './skyModel';
 import { SkyScene, type SceneState } from './skyScene';
+import { loadTown, type Town } from './skyTown';
+import { townHalf } from './skyTownDraw';
 import { MoreValues } from './tiles';
 
 const MiniMap = lazy(() => import('../MiniMap'));
@@ -38,7 +40,7 @@ function sceneAt(hs: DayHour[], pos: number, nowMs: number, lat: number, lon: nu
   const fresh = hs.slice(Math.max(0, i - 24), i + 1).reduce((s, h) => s + (h.pr ?? 0) * snowShare(h), 0);
   return {
     ms, noon: midnight(ms) + 12 * H, lat, lon, upAz, snowline, temp: at((h) => h.t50 as number), rain: at((h) => h.pr ?? 0), snow: at(snowShare),
-    low: at((h) => cover(h, 'clcl')), mid: at((h) => cover(h, 'clcm')), high: at((h) => cover(h, 'clch')), wind: at((h) => h.w50 ?? 0), dir: near.dir, white: fresh >= 1 && (near.t50 ?? 9) < 1.5,
+    low: at((h) => cover(h, 'clcl')), mid: at((h) => cover(h, 'clcm')), high: at((h) => cover(h, 'clch')), sunny: at((h) => sunny(h.clct)), wind: at((h) => h.w50 ?? 0), dir: near.dir, white: fresh >= 1 && (near.t50 ?? 9) < 1.5,
   };
 }
 
@@ -90,6 +92,18 @@ export default function SkyDashboard({ vm, place, mapGo, radarRef, onSelectView,
     paintRef.current();
     return () => { s.destroy(); scene.current = null; };
   }, []);
+  // The real place: after the page is complete, and never on a data-saving connection (then a drawn village).
+  const [town, setTown] = useState<Town | 'village' | null>(null), townWidth = Math.ceil(width / 400) * 400;
+  useEffect(() => { setTown(null); }, [place, lat, lon]);
+  useEffect(() => {
+    if (!mapGo || !place || !townWidth) return;
+    if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) { setTown('village'); return; }
+    const ac = new AbortController();
+    loadTown(lat, lon, townHalf(townWidth, canvas.current?.clientHeight || 430), ac.signal).then((t) => { if (!ac.signal.aborted) setTown(t); }).catch(() => { if (!ac.signal.aborted) setTown((t) => t ?? 'village'); });
+    return () => ac.abort();
+  }, [mapGo, place, lat, lon, townWidth]);
+  useEffect(() => { scene.current?.setTown(town); }, [town]);
+  const real = town && town !== 'village' ? town : null;
   const hadLine = useRef(false);
   useEffect(() => { scene.current?.setSkyline(skyline, hadLine.current || !mapGo); hadLine.current = !!skyline; }, [skyline, mapGo]);
   useEffect(() => {
@@ -148,13 +162,14 @@ export default function SkyDashboard({ vm, place, mapGo, radarRef, onSelectView,
           <div className="sky" ref={root}>
             <h1 className="sky-vh">{name ? `Wetter in ${name}` : 'Wetter-Dashboard'}</h1>
             <div className="sky-scene">
-              <canvas ref={canvas} role="img" aria-label={skyline ? 'Gezeichneter Blick vom Ort nach Süden mit dem echten Horizont' : 'Gezeichneter Himmel über dem Ort, Blick nach Süden'} />
+              <canvas ref={canvas} role="img" aria-label={`${real ? 'Gezeichneter Blick von Norden über den Ort' : 'Gezeichneter Himmel über dem Ort, Blick'} nach Süden${skyline ? ' mit dem echten Horizont' : ''}`} />
               {cur && (
                 <div className="sky-say">
                   <time dateTime={new Date(cur.t).toISOString()}>{now ? 'Jetzt' : `${dayTitle}, ${hourText}`}</time><b>{deg(cur.t50)}</b><strong>{word}</strong>
                 </div>
               )}
               {ready && <><span className="sky-az" style={{ left: '25%' }}>Südost</span><span className="sky-az" style={{ left: '50%' }}>Süd</span><span className="sky-az" style={{ left: '75%' }}>Südwest</span></>}
+              {real && <a className="sky-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a>}
               {ready && !now && <button type="button" className="sky-now" onClick={() => go(0)}>Jetzt</button>}
             </div>
             <header className="sky-top">
@@ -235,7 +250,7 @@ export default function SkyDashboard({ vm, place, mapGo, radarRef, onSelectView,
               {ready && lateDay && suns[lateDay.i] && <MoreValues vm={vm} hs={hs} hour={late} day={lateDay} days={days} suns={suns} skyline={skyline} lat={lat} lon={lon} elev={elev} />}
               <details className="sky-src">
                 <summary>Quellen und Rechenweg</summary>
-                <p>Vorhersage: buscosun Fusion{vm.top.run.t ? `, Lauf ${vm.top.run.t}` : ''}. {skyline ? 'Horizont: aus Höhendaten berechnet, 40 m über dem Ort, Höhen zur besseren Sichtbarkeit überhöht.' : 'Horizont: flach gezeichnet, solange keine Höhendaten geladen sind.'} Sonne und Mond: berechnet. Häuser, Bäume und Wolkenformen: gezeichnet; wie viele Wolken in welcher Höhe zu sehen sind, folgt der Vorhersage. Weiß an den Bergen: Höhen über der vorhergesagten Schneefallgrenze, nicht die gemessene Schneedecke.</p>
+                <p>Vorhersage: buscosun Fusion{vm.top.run.t ? `, Lauf ${vm.top.run.t}` : ''}. {skyline ? 'Horizont: aus Höhendaten berechnet, 40 m über dem Ort, Höhen zur besseren Sichtbarkeit überhöht.' : 'Horizont: flach gezeichnet, solange keine Höhendaten geladen sind.'} {real ? 'Ort: Häuser, Kirchen, Wege, Wald und Gewässer nach OpenStreetMap (Kacheln von OpenFreeMap, © OpenMapTiles), von Norden gesehen auf echtem Gelände, steile Hänge abgeflacht. Farben, Fenster und Bäume sind gezeichnet, fehlende Haushöhen und Kirchtürme angenommen.' : 'Ort: ein gezeichnetes Dorf, solange die Gebäudedaten nicht geladen sind.'} Sonne und Mond: Stand berechnet, zu sehen nur bei genug Lücken in den Wolken. Wolkenformen: gezeichnet; wie viele Wolken in welcher Höhe zu sehen sind, folgt der Vorhersage. Weiß an den Bergen: Höhen über der vorhergesagten Schneefallgrenze, nicht die gemessene Schneedecke.</p>
                 <p>{vm.footer}</p>
               </details>
               {vm.status !== 'noplace' && <button type="button" className="sky-btn sky-old" onClick={onDetailed}>Ausführliche Ansicht öffnen</button>}

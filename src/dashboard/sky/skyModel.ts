@@ -153,6 +153,38 @@ export function dayLanes(hs: readonly DayHour[], d: SkyDay, sun: Pick<SunDay, 's
   ];
 }
 
+/** How clearly the sun shows through: full up to half cover, gone from 70 % on (set). */
+export const sunny = (clct: number | null): number => (clct == null ? 0 : Math.max(0, Math.min(1, (70 - clct) / 20)));
+
+export interface Sunshine {
+  /** Expected hours of sunshine, null when the forecast has no cloud cover. */
+  hours: number | null; from: number | null; to: number | null;
+  /** Share of each hour of the day's index range with sunshine, 0…1. */
+  per: Array<number | null>;
+}
+/**
+ * Expected sunshine of a day (or its rest): the hours of the lane „Sonne", each counted by the part of the sky that is free of
+ * cloud. An estimate — the forecast carries no sunshine duration.
+ */
+export function sunshine(hs: readonly DayHour[], d: SkyDay, sun: Pick<SunDay, 'seen'>, fromMs = 0): Sunshine {
+  const bars = (dayLanes(hs, d, sun).find((l) => l.id === 'sun')?.bars ?? []).map((b) => ({ from: Math.max(b.from, fromMs), to: b.to })).filter((b) => b.to > b.from);
+  const per = hs.slice(d.a, d.b).map((h) => (h.clct == null ? null : (bars.reduce((s, b) => s + Math.max(0, Math.min(b.to, h.t + H) - Math.max(b.from, h.t)), 0) / H) * Math.max(0, 1 - h.clct / 100)));
+  if (per.every((x) => x == null)) return { hours: null, from: null, to: null, per };
+  return { hours: per.reduce<number>((s, x) => s + (x ?? 0), 0), from: bars[0]?.from ?? null, to: bars[bars.length - 1]?.to ?? null, per };
+}
+/** In half hours: „etwa 2½ Std." */
+export function sunWord(s: Sunshine): string {
+  if (s.hours == null) return 'keine Angabe';
+  const n = Math.round(s.hours * 2) / 2;
+  return s.from == null ? 'keine Sonne' : n === 0 ? 'kaum Sonne' : `etwa ${n % 1 ? `${n > 1 ? Math.floor(n) : ''}½` : n}${NB}Std.`;
+}
+/** „zwischen 11 und 14 Uhr", to the full hour. */
+export function sunWhen(s: Sunshine): string {
+  if (s.from == null || s.to == null) return '';
+  const r = (ms: number) => localParts(ms + H / 2).h, a = r(s.from), b = r(s.to);
+  return a === b ? `gegen ${a} Uhr` : `zwischen ${a} und ${b} Uhr`;
+}
+
 /** „oberhalb 1500 m" as the official text says it — null where it names no height. */
 export function warnHeight(text: string | null | undefined): number | null {
   const m = /oberhalb (?:von )?(\d{1,2}[ .\u00a0]?\d{3}|\d{3})\s?(?:m|Meter)\b/.exec(text ?? '');

@@ -2,9 +2,9 @@
 import { memo, useState, type ReactNode } from 'react';
 import { hhmm, localParts, num } from '../format';
 import type { DashboardVM, DayHour } from '../model/types';
-import { sunAt, type SunDay } from './skyAstro';
-import { FLAT_DEG, skylineAt, skylineTop, type Skyline } from './skyline';
-import { cover, deg, kmh, near50, pollenWord, windFrom, type SkyDay } from './skyModel';
+import type { SunDay } from './skyAstro';
+import { type Skyline } from './skyline';
+import { cover, deg, kmh, near50, pollenWord, sunshine, sunWhen, sunWord, windFrom, type SkyDay } from './skyModel';
 import { SKY_COLORS as C, Sheet, Spark } from './parts';
 
 export interface TileCtx {
@@ -14,18 +14,6 @@ export interface Tile { id: string; name: string; value: string; sub: string; ar
 
 const DAY3 = ['heute', 'morgen', 'übermorgen'];
 const UV = ['#7a9466', '#7a9466', '#e0b13c', '#e0b13c', '#e0b13c', '#d97a2c', '#d97a2c', '#c2452e', '#c2452e', '#c2452e', '#7d4aa8'];
-
-function SunArc({ c }: { c: TileCtx }) {
-  const Y = (a: number) => 54 - Math.max(-4, a) * 0.8, ridge: string[] = [], path: string[] = [];
-  for (let i = 0; i <= 60; i++) ridge.push(`${i / 0.6},${Y(skylineAt(c.skyline, 60 + i * 4)).toFixed(1)}`);
-  for (let t = c.day.from; t < c.day.to; t += 900_000) { const s = sunAt(t, c.lat, c.lon); if (s.alt > -2) path.push(`${((s.az - 60) / 2.4).toFixed(1)},${Y(s.alt).toFixed(1)}`); }
-  return (
-    <svg viewBox="0 0 100 58" preserveAspectRatio="none" aria-hidden="true" style={{ overflow: 'hidden' }}>
-      <polyline points={path.join(' ')} fill="none" stroke={C.sun} strokeWidth="3" vectorEffect="non-scaling-stroke" />
-      <polygon points={`0,58 ${ridge.join(' ')} 100,58`} fill="#6d7f86" />
-    </svg>
-  );
-}
 
 export function skyTiles(c: TileCtx): Tile[] {
   const { vm, hs, day, days, suns } = c, h = hs[c.hour], mark = c.hour - day.a, slice = hs.slice(day.a, day.b), k = day.i;
@@ -42,7 +30,9 @@ export function skyTiles(c: TileCtx): Tile[] {
       </>
     );
   };
-  const sun = suns[k], best = sun.seen.reduce<[number, number] | null>((m, q) => (!m || q[1] - q[0] > m[1] - m[0] ? q : m), null), hills = skylineTop(c.skyline) >= FLAT_DEG;
+  const sunOf = (d: SkyDay) => sunshine(hs, d, suns[d.i], d.i ? 0 : vm.nowMs), sun = suns[k], shine = sunOf(day), over = k === 0 && sun.down != null && vm.nowMs > sun.down;
+  const sunV = over ? 'keine mehr' : k === 0 && shine.hours && shine.hours >= 0.25 ? sunWord(shine).replace('etwa', 'noch') : sunWord(shine);
+  const sunSub = over ? `Untergang war ${hhmm(sun.down as number)}` : shine.hours == null ? '' : shine.from != null ? sunWhen(shine) : sun.seen.length ? 'zu viele Wolken' : 'kommt nicht über den Horizont';
   const gust = of((x) => kmh(x.gust)), dir = h.dir == null ? 'Richtung unklar' : `aus ${windFrom(h.dir)}`, windSub = h.gust == null ? dir : `${dir}, Böen bis ${kmh(h.gust)} km/h`;
   const layers = h.clcl != null && h.clcm != null && h.clch != null, cloud = of((x) => x.clct), sl = of((x) => x.snowline), slMax = Math.max(1000, c.elev ?? 0, ...some(sl)) * 1.1;
   const ps = of((x) => x.ps), pr = some(ps), later = hs[c.hour + 3]?.ps, dp = h.ps != null && later != null ? later - h.ps : null;
@@ -56,14 +46,14 @@ export function skyTiles(c: TileCtx): Tile[] {
   const psLo = pr.length ? Math.min(...pr) - 2 : 0, psHi = pr.length ? Math.max(...pr) + 2 : 1, gustHi = Math.max(40, ...some(gust));
 
   return [
-    { id: 'sun', name: 'Sonne', value: best ? `${hhmm(best[0])} bis ${hhmm(best[1])}` : 'nicht zu sehen', sub: hills ? 'steht sie über den Bergen' : 'steht sie über dem Horizont', art: <SunArc c={c} />,
+    { id: 'sun', name: 'Sonnenschein', value: sunV, sub: sunSub, art: shine.hours == null ? null : <Spark v={shine.per.map((x) => (x == null ? null : x * 100))} color={C.sun} lo={0} hi={100} mark={mark} bars />,
       sheet: (
         <>
-          <p>Aufgang und Untergang gelten für freie Sicht. Die letzte Spalte rechnet {c.skyline ? 'die Berge rundum ein' : 'ohne Berge, weil keine Höhendaten geladen sind'}. Wolken sind nicht berücksichtigt.</p>
           <table><tbody>
-            <tr><th>Tag</th><th>Aufgang</th><th>Untergang</th><th>zu sehen</th></tr>
-            {days.slice(0, 7).map((d) => { const s = suns[d.i]; return <tr key={d.from}><td>{d.name}</td><td>{s.up == null ? '–' : hhmm(s.up)}</td><td>{s.down == null ? '–' : hhmm(s.down)}</td><td>{s.seen.length ? s.seen.map((q) => <div key={q[0]}>{hhmm(q[0])} bis {hhmm(q[1])}</div>) : 'nie'}</td></tr>; })}
+            <tr><th>Tag</th><th>Sonnenschein</th><th>Aufgang</th><th>Untergang</th></tr>
+            {days.slice(0, 7).map((d) => { const s = suns[d.i], q = sunOf(d); return <tr key={d.from}><td>{d.name}</td><td>{d.i === 0 && over ? 'keine mehr' : sunWord(q)}{q.from != null && <div><small>{sunWhen(q)}</small></div>}</td><td>{s.up == null ? '–' : hhmm(s.up)}</td><td>{s.down == null ? '–' : hhmm(s.down)}</td></tr>; })}
           </tbody></table>
+          <p>Der Sonnenschein ist geschätzt: aus der vorhergesagten Bewölkung für die Zeit, in der die Sonne {c.skyline ? 'über den Bergen rundum' : 'über dem Horizont'} steht. Für heute zählt nur, was noch kommt. Aufgang und Untergang gelten für freie Sicht.</p>
         </>
       ) },
     { id: 'wind', name: 'Wind', value: windV, sub: windSub, art: <Spark v={gust} color={C.gust} lo={0} hi={gustHi} mark={mark} bars />, sheet: big(gust, C.gust, 'km/h', 0, gustHi, windV, windSub, true, ' (Böen)') },

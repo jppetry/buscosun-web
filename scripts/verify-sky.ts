@@ -1,12 +1,15 @@
 /**
  * verify-sky.ts — gate of the sky dashboard (audit/dashboard.md §14), pure: no browser, no network.
  *   npm run verify:sky
- * Sun against published times, skyline against a drawn ridge, hours/days across the clock change, sentences, lanes, warnings.
+ * Sun against published times, sunshine hours, the real place from a hand-made tile, skyline against a drawn ridge, hours/days across the clock change, sentences, lanes, warnings.
  */
 import { readFileSync } from 'node:fs';
 import { moonAt, sunAt, sunDay } from '../src/dashboard/sky/skyAstro.ts';
 import { AZ0, AZ_N, AZ_STEP, ridgeOf, skylineAt, skylineTop, type Skyline } from '../src/dashboard/sky/skyline.ts';
-import { dayLanes, dayLine, deg, H, midnight, nextMidnight, pollenWord, skyDays, skyHours, skyWord, snowShare, spans, trendFrom, warnHeight, windFrom } from '../src/dashboard/sky/skyModel.ts';
+import { dayLanes, dayLine, deg, H, midnight, nextMidnight, pollenWord, skyDays, skyHours, skyWord, snowShare, spans, sunny, sunshine, sunWhen, sunWord, trendFrom, warnHeight, windFrom } from '../src/dashboard/sky/skyModel.ts';
+import { readTile } from '../src/dashboard/sky/mvt.ts';
+import { addChurch, buildTown, CAM_D, houseHeight, ringArea, soften, tileMetres, tileXY, toHouse, type House } from '../src/dashboard/sky/skyTown.ts';
+import { project, viewOf } from '../src/dashboard/sky/skyTownDraw.ts';
 import { hhmm, localParts } from '../src/dashboard/format.ts';
 import type { DayHour, DayVM } from '../src/dashboard/model/types.ts';
 
@@ -85,7 +88,47 @@ eq(['Es treten oberhalb 1500 m Böen auf', 'oberhalb von 2.000 m', 'oberhalb 800
 eq([null, -1, 0, 0.5, 1, 2, 3].map(pollenWord), ['–', '–', 'keine', 'keine bis gering', 'gering', 'mittel', 'hoch'], 'Pollenstufen des DWD');
 eq(hhmm(midnight(now)), '00:00', 'Uhr');
 
-// (7) Wording in the sources.
+// (7) Sunshine: only where the lane „Sonne" has a bar, weighted by the clear part of the sky.
+{
+  const C = (f: (i: number) => number | null) => { const l = Array.from({ length: 15 }, (_, i) => hour(t0 + i * H, { clct: f(i) })), v = [vmDay(l)], x = skyHours(v, now); return [x, skyDays(x, v)[0]] as const; };
+  const up = { seen: [[t0 + 1 * H, t0 + 6.5 * H]] as Array<[number, number]> };
+  const dull = sunshine(...C(() => 95), up), clear = sunshine(...C(() => 0), up), part = sunshine(...C((i) => (i < 3 ? 90 : 50)), up), none = sunshine(...C(() => null), up), hill = sunshine(...C(() => 0), { seen: [] });
+  eq([dull, clear, part, none, hill].map(sunWord), ['keine Sonne', 'etwa 5½\u00a0Std.', 'etwa 2\u00a0Std.', 'keine Angabe', 'keine Sonne'], 'Sonnenstunden: trüb, klar, halb bedeckt, ohne Angabe, hinter dem Berg');
+  ok(dull.hours === 0 && clear.hours === 5.5 && part.hours === 1.75 && none.hours === null, 'Sonnenstunden als Zahl');
+  eq([sunWhen(clear), sunWhen(dull), sunWhen(sunshine(...C(() => 0), { seen: [[t0 + 3 * H, t0 + 3.4 * H]] }))], ['zwischen 10 und 16 Uhr', '', 'gegen 12 Uhr'], 'wann die Sonne scheint');
+  eq(sunshine(...C(() => 0), up, t0 + 5 * H).hours, 1.5, 'heute zählt nur, was noch kommt');
+  eq([0, 50, 60, 65, 70, 95, null].map((c) => sunny(c)), [1, 1, 0.5, 0.25, 0, 0, 0], 'Sonnenscheibe verschwindet unter dichten Wolken');
+  for (const c of [0, 30, 64, 66, 80, 100]) { const s = sunshine(...C(() => c), up), l = dayLanes(...C(() => c), up)[1]; ok((s.from != null) === (l.bars.length > 0), `Kachel und Bahn gleich bei ${c} %`); }
+}
+
+// (8) The real place: tile reader, outlines, churches, direction of view.
+{
+  const vi = (v: number): number[] => (v < 128 ? [v] : [(v & 127) | 128, ...vi(Math.floor(v / 128))]), zz = (v: number) => (v < 0 ? -2 * v - 1 : 2 * v), msg = (f: number, b: number[]) => [...vi((f << 3) | 2), ...vi(b.length), ...b], str = (s: string) => [...new TextEncoder().encode(s)];
+  const poly = (rings: number[][][]) => { let x = 0, y = 0; return rings.flatMap((r) => r.flatMap(([a, b], i) => { const d = [...vi(zz(a - x)), ...vi(zz(b - y))]; x = a; y = b; return i === 0 ? [9, ...d] : i === 1 ? [...vi(((r.length - 1) << 3) | 2), ...d] : d; }).concat(15)); };
+  const sq = (x: number, y: number, a: number, b: number) => [[x, y], [x + a, y], [x + a, y + b], [x, y + b]], hole = (x: number, y: number, a: number, b: number) => [[x, y], [x, y + b], [x + a, y + b], [x + a, y]];
+  const lat = 50.685, lon = 8.29, [X, Y] = tileXY(lat, lon), M = tileMetres(lat) / 4096, tx = Math.floor(X), ty = Math.floor(Y), px = Math.round((X - tx) * 4096), py = Math.round((Y - ty) * 4096), m = (v: number) => Math.round(v / M);
+  ok(Math.abs(tileMetres(lat) - 1549) < 3, 'Kachelbreite bei 50,7° Nord');
+  const tags = msg(2, [...vi(0), ...vi(0)]), feat = (type: number, geom: number[], t = tags) => msg(2, [...t, 24, type, ...msg(4, geom)]);
+  // one feature with two houses (one with a courtyard), as the tiles merge them: 100 m east, and 200 m south of the place
+  const buildings = msg(3, [...msg(1, str('building')), ...feat(3, poly([sq(px + m(100), py, m(20), m(10)), sq(px, py + m(200), m(30), m(30)), hole(px + m(8), py + m(208), m(10), m(10))])), ...msg(3, str('render_height')), ...msg(4, [40, 12]), 40, ...vi(4096)]);
+  const pois = msg(3, [...msg(1, str('poi')), ...msg(2, [...msg(2, [0, 0, 1, 1]), 24, 1, ...msg(4, [9, ...vi(zz(px + m(15))), ...vi(zz(py + m(215)))])]), ...msg(3, str('class')), ...msg(3, str('subclass')), ...msg(4, msg(1, str('place_of_worship'))), ...msg(4, msg(1, str('christian'))), 40, ...vi(4096)]);
+  const read = readTile(new Uint8Array([...buildings, ...pois]).buffer, ['building', 'poi']);
+  eq([read.building.features[0].tags, read.building.features[0].geom.length, read.building.extent, read.poi.features[0].tags], [{ render_height: 12 }, 3, 4096, { class: 'place_of_worship', subclass: 'christian' }], 'Kachel gelesen');
+  const town = buildTown(lat, lon, [{ x: tx, y: ty, layers: read }], () => 0, 600), east = town.houses.find((h) => h.x > 50), south = town.houses.find((h) => h.kind === 'church');
+  ok(town.houses.length === 3 && east && Math.abs(east.x - 110) < 1 && Math.abs(east.y + 5) < 1 && Math.abs(east.a - 10) < 0.6 && east.h === 12, 'zusammengefasste Umrisse werden einzelne Häuser, Innenhof ist keins');
+  ok(south && Math.abs(south.y + 215) < 1 && town.houses.some((h) => h.kind === 'tower' && h.h > south.h && h.x < south.x), 'Kirche mit Turm im Westen');
+  eq(buildTown(lat, lon, [], () => 0, 600).houses.length, 0, 'ohne Kacheln kein Haus');
+  const v = viewOf(390, 380), at = (x: number, y: number, z = 0) => project(v, x, y, z);
+  ok(at(100, 0)[0] < 195 && at(-100, 0)[0] > 195 && at(0, 0)[0] === 195, 'Blick nach Süden: Osten links, Westen rechts');
+  ok(at(0, -500)[1] < at(0, 0)[1] && at(0, 200)[1] > at(0, 0)[1] && at(0, 0, 20)[1] < at(0, 0)[1] && Math.abs(at(0, 0)[1] - 351.5) < 0.1, 'fern oben, nah unten, Ort fest im Bild');
+  const tower = (x: number): House => ({ ...(toHouse([0, 0, 0, 9, 9, 9, 9, 0, 0, 0], 30, null) as House), x, y: 0, kind: 'tower' });
+  ok(viewOf(390, 380, [tower(210)]).x0 > 20 && viewOf(390, 380, [tower(-210)]).x0 < -20 && viewOf(390, 380, [tower(0)]).x0 === 0 && Math.abs(viewOf(390, 380, [tower(5000)]).x0) < 1, 'dreht sich nur so weit, dass der Kirchturm ins Bild kommt');
+  eq([houseHeight(12, 100, 0.5), houseHeight(5, 30, 0.5), houseHeight(5, 100, 0.5), houseHeight(5, 900, 0)], [12, 3, 9, 9], 'bekannte Höhe bleibt, unbekannte wird angenommen');
+  ok(soften(0) === 0 && soften(10) > 8 && soften(400) < 110 && soften(-20) === -soften(20) && ringArea([0, 0, 1, 0, 1, 1, 0, 1, 0, 0]) === 1 && CAM_D === 900, 'Hänge abgeflacht');
+  const mosque = [toHouse([0, 0, 0, 20, 12, 20, 12, 0, 0, 0], 5, null) as House]; addChurch(mosque, 400, 400); eq(mosque.map((h) => h.kind), ['house'], 'keine Kirche in der Nähe, kein Turm');
+}
+
+// (9) Wording in the sources.
 const src = ['SkyDashboard.tsx', 'tiles.tsx', 'parts.tsx', 'skyModel.ts'].map((f) => readFileSync(new URL(`../src/dashboard/sky/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')).join('\n');
 ok(!/[>'"`][^<>'"`\n]*\b[Uu]?n?sicher(e[rnms]?)?\b/.test(src.replace(/startsWith\('sehr'\)/g, '')), 'Texte ohne „sicher/unsicher"');
 ok(/gerade nicht abrufbar/.test(src) && /state === 'none' \? ' Keine amtliche Warnung/.test(src), 'Ausfall der Warnungen nie als „keine Warnung"');

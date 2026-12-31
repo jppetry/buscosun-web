@@ -1,10 +1,12 @@
 /**
  * The sky over the place (audit/dashboard.md §14), drawn on a 2D canvas: the real skyline towards the south, sun and moon where
- * they stand, clouds in three heights by their cover, rain or snow by amount and wind. Houses, trees and cloud shapes are drawn
- * freely. Rests while out of sight, in a hidden tab, and with reduced motion (then one still picture per change).
+ * they stand, clouds in three heights by their cover, rain or snow by amount and wind. The place itself comes from `skyTown.ts`
+ * (audit/dashboard.md §15); where it cannot be loaded, a village is drawn. Cloud shapes are drawn freely. Rests while out of sight, in a hidden tab, and with reduced motion (then one still picture per change).
  */
 import { moonAt, sunAt } from './skyAstro';
 import { AZ0, AZ_STEP, FLAT_DEG, skylineTop, type Skyline } from './skyline';
+import type { Town } from './skyTown';
+import { drawTown, type TownPicture } from './skyTownDraw';
 
 type Rgb = [number, number, number];
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -28,7 +30,7 @@ function skyOf(alt: number): [Rgb, Rgb] {
 
 export interface SceneState {
   ms: number; noon: number; lat: number; lon: number;
-  temp: number; rain: number; snow: number; low: number; mid: number; high: number; wind: number; dir: number | null; snowline: number | null;
+  temp: number; rain: number; snow: number; low: number; mid: number; high: number; /** How clearly the sun is to be seen, 0…1. */ sunny: number; wind: number; dir: number | null; snowline: number | null;
   /** Snow fell within the last hours and stays — the meadow is white. */
   white: boolean;
   /** Azimuth of the sunrise: north of east the picture gets wider. */
@@ -60,6 +62,7 @@ export class SkyScene {
   private line: Skyline | null = null; private rise = 0;
   private noise = [noise(7, 3, 2), noise(31, 6, 4), noise(77, 4, 2)];
   private clouds: Array<{ key: string; c: HTMLCanvasElement } | null> = [null, null, null];
+  private town: Town | null = null; private pics = new Map<boolean, TownPicture>(); private job: { white: boolean; ac: AbortController } | null = null; private village = false; private show = 0;
   private ro: ResizeObserver; private io: IntersectionObserver; private calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   private cv: HTMLCanvasElement;
 
@@ -73,10 +76,26 @@ export class SkyScene {
     document.addEventListener('visibilitychange', this.wake);
     this.size();
   }
-  destroy() { cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); document.removeEventListener('visibilitychange', this.wake); }
+  destroy() { this.job?.ac.abort(); this.job = null; this.town = null; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.io.disconnect(); document.removeEventListener('visibilitychange', this.wake); }
   set(s: SceneState) { this.s = s; this.dirty = true; this.wake(); }
   setSkyline(l: Skyline | null, atOnce = false) { this.line = l; this.rise = l && !atOnce && !this.calm.matches ? 0 : 1; this.dirty = true; this.wake(); }
 
+  /** The real place; `'village'` = it cannot be loaded, draw one; null = not known yet, only the meadow. */
+  setTown(t: Town | 'village' | null) { this.town = t && t !== 'village' ? t : null; this.village = t === 'village'; this.fresh(); this.show = 0; }
+  private fresh() { this.job?.ac.abort(); this.job = null; this.pics.clear(); this.dirty = true; this.wake(); }
+  /** The still picture for green or white ground; drawn on first need, until then the other one stays. */
+  private picture(white: boolean): TownPicture | null {
+    const t = this.town, had = this.pics.get(white);
+    if (t && !had && this.job?.white !== white) {
+      this.job?.ac.abort();
+      const ac = new AbortController(); this.job = { white, ac };
+      drawTown(t, this.w, this.h, Math.min(2, window.devicePixelRatio || 1), white, this.bare(), ac.signal).then((p) => { if (ac.signal.aborted) return; this.pics.set(white, p); this.job = null; this.dirty = true; this.wake(); }).catch(() => { /* aborted by a newer size or place */ });
+    }
+    return had ?? this.pics.get(!white) ?? null;
+  }
+
+  /** November to March the leaves are off. */
+  private bare() { const m = new Date(this.s?.noon ?? 0).getUTCMonth(); return m < 3 || m > 9; }
   private wake = () => { if (!this.raf && this.s && this.seen && !document.hidden) this.raf = requestAnimationFrame(this.tick); };
   private tick = (t: number) => {
     this.raf = 0;
@@ -84,7 +103,7 @@ export class SkyScene {
     const still = this.calm.matches;
     if (t - this.last > (this.dirty ? 24 : 40) && (this.dirty || !still)) {
       const dt = Math.min(0.1, (t - this.last) / 1000);
-      this.clock += dt; this.rise = Math.min(1, this.rise + dt / 0.9); this.last = t; this.dirty = false;
+      this.clock += dt; this.rise = Math.min(1, this.rise + dt / 0.9); if (this.pics.size) this.show = still ? 1 : Math.min(1, this.show + dt / 0.8); this.last = t; this.dirty = false;
       this.draw(this.s);
     }
     if (!still || this.dirty) this.raf = requestAnimationFrame(this.tick);
@@ -92,6 +111,7 @@ export class SkyScene {
   private size() {
     const r = this.cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
     if (!r.width) return;
+    if (r.width !== this.w || r.height !== this.h) this.fresh();
     this.w = r.width; this.h = r.height; this.cv.width = Math.round(r.width * d); this.cv.height = Math.round(r.height * d);
     this.g.setTransform(d, 0, 0, d, 0, 0); this.dirty = true; this.wake();
   }
@@ -127,17 +147,17 @@ export class SkyScene {
     g.fillStyle = q; g.fillRect(0, 0, w, h);
     const night = 1 - clamp((sun.alt + 9) / 8);
     if (night > 0) for (let i = 0; i < 110; i++) { const c = rnd(i * 3 + 2), r = 0.6 + c * 0.9; g.fillStyle = `rgba(255,250,235,${night * (1 - grey) * (0.35 + c * 0.65)})`; g.fillRect(rnd(i * 3) * w, rnd(i * 3 + 1) * h * 0.58, r, r); }
-    if (sun.alt > -3) {
-      g.fillStyle = `rgba(255,244,214,${0.55 - 0.25 * grey})`;
+    if (sun.alt > -3 && s.sunny > 0) { // its path and disc only where the forecast lets the sun through
+      g.fillStyle = `rgba(255,244,214,${0.5 * s.sunny})`;
       for (let m = -16; m <= 16; m++) { const p = sunAt(s.noon + m * 1_800_000, s.lat, s.lon); if (p.alt > 0) { g.beginPath(); g.arc(X(p.az), this.y(p.alt), 1.5, 0, 7); g.fill(); } }
     }
-    if (night > 0.2) this.moon(s, X, night * (1 - grey * 0.85));
-    if (sun.alt > -4) {
-      const x = X(sun.az), y = this.y(sun.alt), a = 1 - grey * 0.8, c = sun.alt < 6 ? '255,190,120' : '255,240,205';
+    if (night > 0.2 && s.sunny > 0) this.moon(s, X, night * s.sunny);
+    if (sun.alt > -4 && s.sunny > 0) {
+      const x = X(sun.az), y = this.y(sun.alt), a = s.sunny, c = sun.alt < 6 ? '255,190,120' : '255,240,205';
       q = g.createRadialGradient(x, y, 2, x, y, h * 0.55);
       q.addColorStop(0, `rgba(${c},${0.95 * a})`); q.addColorStop(0.12, `rgba(${c},${0.42 * a})`); q.addColorStop(1, `rgba(${c},0)`);
       g.fillStyle = q; g.fillRect(0, 0, w, h);
-      g.globalAlpha = clamp(a + 0.05); g.fillStyle = sun.alt < 6 ? '#ffdca6' : '#fffbea'; g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill(); g.globalAlpha = 1;
+      g.globalAlpha = a; g.fillStyle = sun.alt < 6 ? '#ffdca6' : '#fffbea'; g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill(); g.globalAlpha = 1;
     }
     const warm = clamp(1 - Math.abs(sun.alt - 1) / 8) * (1 - grey * 0.6), lit = mix(mix([62, 72, 94], [250, 250, 248], day), [255, 196, 150], warm * 0.7), dark = mix([26, 33, 48], [128, 142, 156], day);
     const drift = (s.dir == null ? 1 : -Math.sin(s.dir * RAD) || 0.2) * (2 + s.wind * 1.6);
@@ -152,7 +172,7 @@ export class SkyScene {
     });
     const flat = skylineTop(this.line) < FLAT_DEG;
     if (this.line) this.land(this.line, s, X, bot, day, wet, grey, flat, Math.sign(sun.az - 180) || 1);
-    this.town(s, day, flat);
+    this.place(s, day, grey, flat);
     if (s.rain >= 0.1) this.fall(s);
     q = g.createLinearGradient(0, 0, 0, h * 0.62); // keeps the white type readable
     q.addColorStop(0, 'rgba(18,28,44,.34)'); q.addColorStop(1, 'rgba(18,28,44,0)');
@@ -206,10 +226,21 @@ export class SkyScene {
     }
   }
 
-  private town(s: SceneState, day: number, flat: boolean) {
+  private place(s: SceneState, day: number, grey: number, flat: boolean) {
+    const p = this.picture(s.white), { g, w, h } = this, up = this.show;
+    if (!p || up < 1) this.meadow(s, day, flat);
+    if (!p) return;
+    const at = (c: HTMLCanvasElement, a: number) => { if (a > 0.004) { g.globalAlpha = a * up; g.drawImage(c, 0, p.top, w, h - p.top); } };
+    at(p.day, 1); at(p.night, clamp(1 - day + grey * 0.14 * day)); at(p.lights, clamp((0.45 - day) * 4));
+    g.globalAlpha = 1;
+  }
+
+  /** Before the real place is there: only the ground; without it: a drawn village. */
+  private meadow(s: SceneState, day: number, flat: boolean) {
     const { g, w, h } = this, b = h * 0.915, li = lerp(0.24, 1, day), C = (c: Rgb) => css([c[0] * li, c[1] * li, c[2] * li]), u = h / 430;
     g.fillStyle = C(s.white ? [214, 221, 226] : [84, 104, 72]);
     g.beginPath(); g.moveTo(0, h); g.lineTo(0, b - 3); g.quadraticCurveTo(w * 0.3, b - h * 0.035, w * 0.55, b - h * 0.012); g.quadraticCurveTo(w * 0.8, b + h * 0.01, w, b - h * 0.02); g.lineTo(w, h); g.closePath(); g.fill();
+    if (!this.village) return;
     for (let i = 0; i < w / 13; i++) {
       const x = rnd(i + 300) * w, H = (9 + rnd(i + 40) * 13) * u, y = b + (rnd(i + 9) - 0.35) * 10 * u;
       if (Math.abs(x - w * 0.5) < Math.max(w * 0.17, 150 * u)) continue;

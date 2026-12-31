@@ -5493,3 +5493,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Einbau und Push von `main`** (Jan 31.12.: „Richtig so baue direkt auf Main ein“). Rückweg: je Besucher „Ausführliche Ansicht öffnen“ (`&db=alt`), für alle den Commit zurücknehmen.
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** auf der Startseite einen Ort wählen, das Zeitband mit dem Finger ziehen, einen Tag, eine Kachel und die Warnung antippen, „Karte“ und zurück.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 369,8 KB, Grenze in `budget.json` von 2 355 auf 2 372 KB angehoben. Sinkt, wenn die ausführliche Ansicht entfällt. Der Start der Seite wird nicht schwerer.
+
+## 159. DB — Wirklicher Ort und Sonnenschein im Himmel-Dashboard (`audit/dashboard.md` §15), 2026-12-31
+
+- [x] **Einbau und Push von `main`** (Jan 31.12.: „… näher an die wirkliche Ortschaft oder Stadt machen … Sonnenstunden oder wann die Sonne wirklich scheint“).
+- [ ] **Ansehen auf echtem Telefon:** eigenen Ort öffnen, ist er zu erkennen? Kachel „Sonnenschein“ antippen.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 378,3 KB, Grenze in `budget.json` von 2 372 auf 2 381 KB angehoben. Der Start der Seite wird nicht schwerer.

@@ -34,6 +34,8 @@
 .sky-say time { font-size: 19px; font-weight: 600; }
 .sky-say b { display: block; font-size: 92px; font-weight: 600; line-height: .92; letter-spacing: -.035em; margin: 4px 0 0 -4px; font-variant-numeric: tabular-nums; }
 .sky-say strong { display: block; font-size: 24px; font-weight: 600; line-height: 1.1; }
+.sky-osm, .sky-osm:visited { position: absolute; right: 8px; bottom: 8px; font-size: 11px; line-height: 1; color: #fff; opacity: .85; text-decoration: none; text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+@media (max-width: 699px) { .sky-osm { bottom: 29px; } }
 .sky-az { position: absolute; bottom: 7px; font-size: 14px; font-weight: 600; transform: translateX(-50%); opacity: .9; text-shadow: 0 1px 4px #000; }
 .sky .sky-now { position: absolute; right: 14px; top: 74px; height: 44px; padding: 3px 16px 0; border-radius: 22px; background: var(--cream); color: var(--ink); font-weight: 600; }
 
