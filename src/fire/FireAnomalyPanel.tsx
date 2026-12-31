@@ -11,6 +11,9 @@
  * Eigene Komponente mit denselben Klassen wie `FireFootprintPanel` (`.br-firelist`, `.br-fire`,
  * `.br-chip`, `.br-more`, `.br-detail`) — keine Änderung dort. Deckel wie V-246: `CLUSTER_PAGE`.
  */
+import { FireThumb } from './list/FireThumb';
+import { YearStrip } from './list/FireCardParts';
+import './list/fireList.css';
 import { IndustryIcon } from './fireIcons';
 import { useMemo, useState } from 'react';
 import type { FireRecord } from './footprint/fireRegistry';
@@ -162,7 +165,7 @@ export function FireAnomalyPanel(p: AnomalyPanelProps) {
             <li key={site.id}>
               <div
                 data-site={site.id}
-                className={`br-fire fire-fprow is-site-row is-cls-${site.cls}${sel ? ' is-sel' : ''}${badge === 'site' ? ' is-static' : ''}`}
+                className={`br-fire fire-fprow is-site-row is-cls-${site.cls}${sel ? ' is-sel' : ''}${badge === 'site' ? ' is-static' : ''} ff-card`}
                 onMouseEnter={() => p.onHover(rec?.id ?? null)}
                 onMouseLeave={() => p.onHover(null)}
               >
@@ -172,19 +175,23 @@ export function FireAnomalyPanel(p: AnomalyPanelProps) {
                   aria-label={`${siteName(site)} ${sel ? 'abwählen' : 'markieren'}`}
                   onClick={() => (sel ? p.onClearSelect() : p.onSelectSite(site.id, rec?.id ?? null))}
                 >
-                  <span className="br-fire-top">
-                    <span className="br-fire-ic" style={{ color: 'var(--stone-500, #8B7355)' }}>
-                      <IndustryIcon size={20} />
+                  <span className="ff-main">
+                    <FireThumb lat={site.lat} lon={site.lon} ha={null} kind={null} color="#5C5447" icon={<IndustryIcon size={18} />} />
+                    <span className="ff-tx">
+                      <span className="br-fire-name ff-name">{siteName(site)}</span>
+                      <span className="ff-place">{site.country ? COUNTRY_LABEL[site.country] ?? site.country : '—'}{site.place && site.facility ? ` · ${site.place}` : ''}</span>
+                      <span className="br-fire-chips">
+                        <span className={`br-badge is-cls is-cls-${site.cls}`} title={SITE_CLASS_LABEL[site.cls]}>Klasse {site.cls}</span>
+                        {badge && <span className={`br-badge is-${badge}`}>{BR_BADGE_LABEL[badge]}</span>}
+                      </span>
+                      <span className="br-fire-line">
+                        {kind}
+                        {site.facility?.source && <> · {site.facility.source === 'eprtr' ? 'E-PRTR' : site.facility.source === 'mastr' ? 'MaStR' : 'BFE'}, {site.facility.distanceM} m</>}
+                      </span>
                     </span>
-                    <span className="br-fire-name">{siteName(site)}</span>
-                    {badge && <span className={`br-badge is-${badge}`}>{BR_BADGE_LABEL[badge]}</span>}
-                    <span className={`br-badge is-cls is-cls-${site.cls}`} title={SITE_CLASS_LABEL[site.cls]}>{site.cls}</span>
-                    <span className="br-fire-region">{site.country ? COUNTRY_LABEL[site.country] ?? site.country : '—'}</span>
                   </span>
-                  <span className="br-fire-line">
-                    {kind}
-                    {site.facility?.source && <> · {site.facility.source === 'eprtr' ? 'E-PRTR' : site.facility.source === 'mastr' ? 'MaStR' : 'BFE'}, {site.facility.distanceM} m</>}
-                    {site.place && site.facility && <> · {site.place}</>}
+                  <span className="ff-row is-years">
+                    <span className="ff-lbl">Tage mit Signal</span><YearStrip years={site.stats.years} />
                   </span>
                   <span className="br-fire-meta">
                     Ø {de(daysPerYear(site))} Tage/Jahr · {siteYearsLabel(site).replace('Signal in ', '')} · zuletzt {fmtDate(site.stats.lastMs)} (Archiv)

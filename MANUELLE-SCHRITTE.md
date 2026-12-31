@@ -5512,3 +5512,10 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Einbau und Push von `main`** samt Wochenlauf für Wasser und Wege und der Korrektur im Reiter „Satellit“ (Jan 31.12.: „Vielleicht eine andere Bezeichnung für Feuerwehr ansonsten kannst du es umsetzen“). Rückweg: den Commit zurücknehmen; Wochenlauf aus: Repo-Variable `FIRE_OSM` in buscosun-pipeline löschen.
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand/brand/50.74916_6.39084_202608140035`, Reiter „Lage“: Gelände drehen, abspielen, „Wasser“ antippen; Reiter „Forst“: Regen ausprobieren.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 443,8 KB, Grenze in `budget.json` von 2 411 auf 2 447 KB angehoben. Der Start der Seite wird nicht schwerer.
+
+## 162. LE — Brandradar: Seiten „Brände“ und „Ebenen“ (`audit/brandradar-listen-ebenen.md`), 2026-12-31
+
+- [ ] **Push von `main`** (Einbau ist fertig und committet; Auftrag Jan 31.12.: „… die Brände Seite visuell verbessern und Ebenen Seiten“). Rückweg: den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand`, unten „Brände“: einen Monat antippen, nochmals antippen; unten „Ebenen“: eine Kachel einschalten, „Ebene auf der Karte ansehen“, „Alle aus“.
+- [ ] **V-LE-1 entscheiden:** Ersatzquelle für Schutzgebiete suchen? Die Kartendienste der Europäischen Umweltagentur antworten mit 403, die Ebene zeigt deshalb „keine Daten“.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 448,4 KB, Grenze in `budget.json` von 2 447 auf 2 452 KB angehoben. Der Start der Seite wird nicht schwerer.

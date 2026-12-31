@@ -76,6 +76,10 @@ import { CountryChips } from './FireCountryChips';
 import type { AtWarnContext } from './sources/geosphereWarnContext';
 import { BR_BADGE_LABEL, badgeOf } from './brandradarMeta';
 import { siteLabel } from './anomaly/classify';
+import { FireCardBody } from './list/FireCard';
+import { FireThumb } from './list/FireThumb';
+import { PassStrip } from './list/FireCardParts';
+import { THUMB_NOTE_LIVE } from './list/thumbMath';
 
 export type EffisScope = 'week' | 'season';
 /** Sortierung der Liste — die Registry-Sorten plus „Detektionen" (Vorlage), lokal sortiert. */
@@ -133,6 +137,8 @@ export interface FootprintPanelProps {
   countryOptions?: ReadonlyArray<readonly [string, number]>;
   /** Europa: Herkunft und Stand der Saison außerhalb DE/AT/CH — steht unter „Umfang". */
   scopeNote?: string | null;
+  /** Outline of a record on the map (mapped area or detection grid) for the picture on its card. */
+  shapeOf?: (id: string) => GeoJSON.Geometry | null;
 }
 
 /** 6 h ohne neuen Überflug bzw. 4 d ohne EFFIS-Bearbeitung ⇒ „veraltet" (gemessene Takte). */
@@ -489,6 +495,8 @@ export function FireFootprintPanel(p: FootprintPanelProps) {
             const atFire = at?.warnings.filter((w) => w.fireContext) ?? [];
             const lc = r.landcover?.[0];
             const ctx: string[] = [];
+            const [areaT, detT, strengthT, trendT] = recordStatTiles(r, nowMs);
+            const rowColor = r.suspectedStatic || !r.sources.cluster ? STATIC_GREY : clusterColorOf(r.sources.cluster);
             if (lc) ctx.push(`Landbedeckung: ${LANDCOVER_LABEL[lc.key]} (CORINE, Plausibilität)`);
             if (r.sources.ems) ctx.push(`Copernicus-EMS-Aktivierung ${r.sources.ems.closed === false ? 'offen' : r.sources.ems.closed === true ? 'geschlossen' : 'vorhanden'} (${r.sources.ems.code})`);
             if (r.suspectedStatic) ctx.push('Vermutlich Industrieanlage — an ≥ 5 Tagen am selben Ort (eigene Einordnung, kein Nachweis).');
@@ -500,7 +508,7 @@ export function FireFootprintPanel(p: FootprintPanelProps) {
               <li key={r.id}>
                 <div
                   data-fire={r.id}
-                  className={`br-fire fire-fprow${sel ? ' is-sel' : ''}${r.suspectedStatic ? ' is-static' : ''} has-cta`}
+                  className={`br-fire fire-fprow${sel ? ' is-sel' : ''}${r.suspectedStatic ? ' is-static' : ''} has-cta ff-card`}
                   style={{ ['--br-row-acc' as string]: r.suspectedStatic ? STATIC_GREY : STATUS_COLOR[r.status.kind] }}
                   onMouseEnter={() => p.onHover(r.id)}
                 >
@@ -512,18 +520,27 @@ export function FireFootprintPanel(p: FootprintPanelProps) {
                     onBlur={() => p.onHover(null)}
                     onClick={() => (sel ? p.onClearSelect() : p.onSelect(r.id))}
                   >
-                    <span className="br-fire-top">
-                      <span className="br-fire-ic" style={{ color: r.suspectedStatic ? STATIC_GREY : STATUS_COLOR[r.status.kind] }}>
-                        {r.anomaly?.kind === 'site' ? <IndustryIcon size={20} /> : <FlameIcon size={20} />}
-                      </span>
-                      <span className="br-fire-name">{recordName(r)}</span>
-                      <Badge r={r} />
-                      <span className="br-fire-region" title={missingReason(r, 'country') ?? undefined}>{regionLabel(r)}</span>
-                    </span>
-                    {/* BD1 — vier Kennzahlen IMMER (nicht erst markiert): Fläche · Detektionen · Stärke · Tendenz.
-                        Jeder Wert mit Untertitel (Herkunft / letzte vor X / Ausdehnung / Beobachtung); ohne
-                        Detektion „—" mit Grund im title, nie 0. */}
-                    <RecordStats r={r} nowMs={nowMs} />
+                    {/* BD1 — vier Kennzahlen IMMER (nicht erst markiert): Fläche · Detektionen · Stärke · Tendenz, aus
+                        `recordStatTiles` wie im Dossier; ohne Detektion „—" mit Grund im title, nie 0. */}
+                    <FireCardBody
+                      thumb={(
+                        <FireThumb
+                          lat={r.lat} lon={r.lon} ha={r.areaHa.value} kind={r.areaHa.kind === 'mapped' ? 'mapped' : 'estimate'}
+                          shape={p.shapeOf?.(r.id)} color={rowColor}
+                          icon={r.anomaly?.kind === 'site' ? <IndustryIcon size={18} /> : <FlameIcon size={18} />}
+                        />
+                      )}
+                      name={recordName(r)}
+                      place={regionLabel(r)} placeTitle={missingReason(r, 'country') ?? undefined}
+                      badge={<Badge r={r} />}
+                      area={{ val: areaT.val, sub: areaT.sub, title: areaT.title, tone: areaT.tone }}
+                      strength={{ mw: r.sources.cluster?.sumFrp ?? null, val: strengthT.val, sub: strengthT.sub, title: strengthT.title, grey: r.suspectedStatic }}
+                      time={{
+                        lbl: 'Überflüge', val: <span className={trendT.valClass}>{trendT.val}</span>, title: trendT.title,
+                        strip: <PassStrip passes={r.passes} fromMs={nowMs - p.windowH * 3_600_000} toMs={nowMs} color={rowColor} />,
+                        sub: `${detT.val === '—' ? 'Keine Detektion' : `${detT.val} ${detT.val === 1 ? 'Detektion' : 'Detektionen'}, ${detT.sub}`} · ${trendT.sub}`,
+                      }}
+                    />
                     <span className="br-fire-meta">{statusLabel(r, nowMs)}</span>
                     {ctx.length > 0 && <span className="br-fire-ctx">{ctx.join(' · ')}</span>}
                     {atFire.length > 0 && (
@@ -559,6 +576,8 @@ export function FireFootprintPanel(p: FootprintPanelProps) {
           <span className="br-more-sub"> · gezeigt {p.shown} von {records.length}</span>
         </button>
       )}
+
+      {list.length > 0 && <p className="br-note ff-foot">{THUMB_NOTE_LIVE}</p>}
 
       {anySource && list.length > 0 && state.detections > 0 && (
         <p className="br-note">

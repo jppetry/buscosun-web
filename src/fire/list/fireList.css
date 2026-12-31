@@ -1,0 +1,78 @@
+/* Fire lists of the Brandradar: cards with an aerial picture, strength and time as graphics, months above the range. */
+.ff-thumb { position: relative; flex: 0 0 auto; display: block; overflow: hidden; border-radius: 14px; background: #55604a; }
+.ff-thumb img { position: absolute; display: block; max-width: none; }
+.ff-thumb svg { position: absolute; inset: 0; display: block; }
+.ff-thumb-ic { position: absolute; top: 6px; left: 6px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: rgba(250, 246, 234, .94); }
+.ff-thumb-ic svg { position: static; }
+.ff-thumb-bar { position: absolute; right: 6px; bottom: 5px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 600; line-height: 1; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+.ff-thumb-bar i { order: 2; height: 4px; border: 1.5px solid #fff; border-top: 0; box-sizing: border-box; filter: drop-shadow(0 0 1px #000); }
+
+.br-firelist .ff-card { border-radius: 18px; overflow: hidden; box-shadow: 0 10px 22px -18px rgba(44, 42, 38, .4); }
+.br-firelist .ff-card .br-fire-btn { padding: 12px; gap: 11px; border-radius: 18px; }
+.br-fire.ff-card.is-static { opacity: 1; }
+.ff-card .br-fire-chips + .br-fire-line { margin-top: 6px; }
+.br-count { white-space: nowrap; }
+.ff-main { display: flex; gap: 13px; min-width: 0; }
+.ff-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.br-firelist .ff-card .ff-name { max-width: 100%; font-size: 17px; line-height: 1.2; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ff-place { margin-top: 2px; max-width: 100%; font-size: 14px; line-height: 1.3; color: var(--stone-600, #5C5447); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-state { font-size: 14px; line-height: 1.3; color: #6f5c3b; }
+.ff-tx .br-badge { margin-top: 5px; white-space: normal; }
+.ff-area { margin-top: auto; padding-top: 5px; display: flex; flex-direction: column; }
+.ff-area b { font-size: 24px; line-height: 1.1; font-weight: 700; letter-spacing: -.3px; color: var(--ink-900, #2C2A26); font-variant-numeric: tabular-nums; }
+.ff-area em { font-style: normal; font-size: 14px; line-height: 1.25; color: #6f5c3b; }
+.ff-area em.is-mapped { color: var(--br-sage-text); }
+
+.ff-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 3px; }
+.ff-lbl { font-size: 14px; color: #6f5c3b; }
+.ff-row b { font-size: 15px; font-weight: 700; color: var(--ink-900, #2C2A26); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-row em { grid-column: 1 / -1; font-style: normal; font-size: 14px; line-height: 1.3; color: #6f5c3b; }
+.ff-str { display: flex; gap: 3px; height: 10px; }
+.ff-str i { flex: 1; border-radius: 3px; background: var(--sand-100, #EDE6D3); }
+.ff-str.is-grey i.is-on { background: #8f8a80; }
+.ff-span { position: relative; display: block; height: 10px; border-radius: 5px; background: var(--sand-100, #EDE6D3); overflow: hidden; }
+.ff-span i { position: absolute; top: 0; bottom: 0; border-radius: 5px; }
+.ff-span em { position: absolute; top: 0; bottom: 0; width: 1px; background: #fff; }
+.ff-passes { position: relative; display: block; height: 24px; border-bottom: 2px solid var(--sand-200, #E0D6BE); }
+.ff-passes i { position: absolute; bottom: 0; width: 4px; border-radius: 2px 2px 0 0; }
+.ff-years { display: flex; gap: 4px; height: 52px; }
+.ff-years span { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; min-height: 0; }
+.ff-years i { width: 100%; max-width: 26px; border-radius: 3px 3px 0 0; background: #8f8a80; flex: 0 1 auto; }
+.ff-years em { grid-column: auto; font-size: 12px; line-height: 1; }
+.br-firelist .ff-card.has-cta .br-fire-chips, .br-history .br-firelist .ff-card.has-cta .br-fire-meta { min-height: 36px; padding-right: 146px; gap: 5px; }
+.br-history .br-firelist .ff-card .br-fire-meta .br-chip { margin: 0; padding: 4px 10px; min-height: 0; border-radius: 999px; font-size: 13px; color: #6f5c3b; }
+.br-firelist .ff-card .br-fire-cta { height: 36px; padding: 0 15px; font-size: 14px; background: #fdfbf4; color: var(--br-red); border: 1.5px solid var(--br-red); }
+.br-firelist .ff-card .br-fire-cta:hover { background: var(--br-red); color: #fff; filter: none; }
+.br-fires .ff-foot { font-size: 14px; line-height: 1.45; color: #6f5c3b; }
+
+/* Months of the season: each bar stands over its stop of the range below. */
+.ff-months, .br-mrange .br-mrange-ticks {
+  --cell: calc((100% - 28px) / (var(--n, 8) - 1)); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+  margin: 0 calc(14px - (100% - 28px) / (2 * (var(--n, 8) - 1)));
+}
+.br-mrange .br-mrange-ticks { padding: 0; text-align: center; font-size: 14px; color: #6f5c3b; }
+.br-mrange { overflow-x: clip; }
+.ff-months { height: 92px; align-items: end; }
+.ff-months button { position: relative; height: 100%; min-width: 0; padding: 0 3px; border: 0; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font: inherit; }
+.ff-months i { width: 100%; max-width: 34px; border-radius: 6px 6px 2px 2px; background: var(--sand-200, #E0D6BE); transition: background .15s; }
+.ff-months button.is-in i { background: linear-gradient(180deg, #DD6A2B, #A3271F); }
+.ff-months button:hover i { filter: brightness(1.08); }
+.ff-months b { flex: 0 0 auto; margin-bottom: 4px; font-size: 14px; line-height: 1; font-weight: 700; color: var(--ink-900, #2C2A26); font-variant-numeric: tabular-nums; }
+.br-mrange .ff-months + .br-mrange-track { margin-top: -14px; }
+
+@media (max-width: 767px), (max-width: 1439px) and (pointer: coarse) {
+  .br-m-scroll .br-firelist { gap: 12px; }
+  .br-m-scroll .br-firelist .ff-card .br-fire-btn { padding: 12px; gap: 11px; }
+  .br-m-scroll .br-firelist .ff-card .br-fire-cta { height: 44px; border-radius: 14px; }
+  .br-firelist .ff-card.has-cta .br-fire-chips, .br-history .br-firelist .ff-card.has-cta .br-fire-meta { min-height: 44px; }
+  .br-m-scroll .br-set-card.br-mrange { gap: 4px; }
+  /* On the list page the number already stands in the head. */
+  .br-fires-seg + .br-mrange > .br-note { display: none; }
+}
+/* Tablet in the hand: two cards side by side, so the strength and time rows keep a readable length. */
+@media (min-width: 700px) and (max-width: 1439px) and (pointer: coarse) {
+  .br-m-scroll .br-firelist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .br-m-scroll .br-firelist > :not(.ff-card) { grid-column: 1 / -1; }
+}
+@media (max-width: 359px) { .ff-main { gap: 10px; } .ff-row { grid-template-columns: 62px minmax(0, 1fr) auto; } }
+@media (prefers-reduced-motion: reduce) { .ff-months i { transition: none; } }

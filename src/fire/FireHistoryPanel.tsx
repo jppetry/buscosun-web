@@ -25,7 +25,10 @@ import { dynamicsOf } from './activity/dynamics';
 import { DriversView } from './FireFootprintPanel';
 import { DossierChapterTabs, NoteFold, type DossierChapter } from './dossier/DossierPrimitives';
 import { historyTarget } from './lage/target';
-import { Stat } from './FireFootprintPanel';
+import { FireCardBody } from './list/FireCard';
+import { FireThumb } from './list/FireThumb';
+import { SpanStrip } from './list/FireCardParts';
+import { THUMB_NOTE } from './list/thumbMath';
 import { FlameIcon, IndustryIcon } from './fireIcons';
 import { FireProfileBlock } from './dossier/FireProfileBlock';
 import { fetchFireWeatherArchive, type FireWeatherAtPoint } from './detail/fireWeatherAtPoint';
@@ -115,6 +118,14 @@ export function FireHistoryPanel(p: HistoryPanelProps) {
     return sorted;
   }, [p.load, sort]);
 
+  /** Time axis of the cards: the season (1 March – 31 October), or the last 30 days of the file. */
+  const axis = useMemo<readonly [number, number]>(() => {
+    if (!file) return [0, 1];
+    if (p.kind === 'month') return [file.evaluatedAt - 30 * 86_400_000, file.evaluatedAt];
+    const year = new Date(rows[0]?.firstMs ?? file.evaluatedAt).getUTCFullYear();
+    return [Date.UTC(year, 2, 1), Date.UTC(year, 10, 1)];
+  }, [file, p.kind, rows]);
+
   return (
     <div className={`br-fires br-history${p.inSheet ? ' in-sheet' : ''}${p.compact ? ' is-compact' : ''}`}>
       {/* Folded by default (Jan 2026-11-13): the note stays one tap away instead of standing above the list. */}
@@ -159,23 +170,33 @@ export function FireHistoryPanel(p: HistoryPanelProps) {
           <ol className="br-firelist">
             {rows.slice(0, shown).map((e) => {
               const color = e.anomalyKind === 'site' ? STATIC_GREY : clusterColor(e.frpSumMw ?? 0);
+              const [areaTile, detTile, strengthTile, spanTile] = historyStatTiles(e);
               return (
-                <li key={e.id} className={`br-fire${p.selectedId === e.id ? ' is-selected' : ''}${e.anomalyKind === 'site' ? ' is-static' : ''} has-cta`} style={{ ['--br-row-acc' as string]: color }}>
+                <li key={e.id} className={`br-fire${p.selectedId === e.id ? ' is-selected' : ''}${e.anomalyKind === 'site' ? ' is-static' : ''} has-cta ff-card`} style={{ ['--br-row-acc' as string]: color }}>
                   <button type="button" className="br-fire-btn" onClick={() => p.onSelect(e)} aria-pressed={p.selectedId === e.id}>
-                    <span className="br-fire-top">
-                      <span className="br-fire-ic" style={{ color }}>
-                        {e.anomalyKind === 'site' ? <IndustryIcon size={20} /> : <FlameIcon size={20} />}
-                      </span>
-                      <span className="br-fire-name">{historyEntryName(e)}</span>
-                      <span className="br-fire-region">{historyCountryLabel(e.country)}</span>
-                    </span>
-                    <span className="br-fire-stats">
-                      {historyStatTiles(e).map((t) => (
-                        <Stat key={t.lbl} lbl={t.lbl} val={t.val} sub={t.sub} />
-                      ))}
-                    </span>
+                    <FireCardBody
+                      thumb={(
+                        <FireThumb
+                          lat={e.lat} lon={e.lon} ha={e.anomalyKind === 'site' ? null : e.areaHa != null && e.areaKind === 'mapped' ? e.areaHa : e.estHa ?? e.areaHa}
+                          kind={e.areaHa != null && e.areaKind === 'mapped' ? 'mapped' : 'estimate'} color={color}
+                          icon={e.anomalyKind === 'site' ? <IndustryIcon size={18} /> : <FlameIcon size={18} />}
+                        />
+                      )}
+                      name={historyEntryName(e)}
+                      place={historyCountryLabel(e.country)}
+                      badge={<span className="ff-state">{spanTile.sub}</span>}
+                      area={{ val: areaTile.val, sub: areaTile.sub, tone: e.areaHa != null && e.areaKind === 'mapped' ? 'mapped' : undefined }}
+                      strength={{
+                        mw: e.frpSumMw, val: strengthTile.val, title: 'Summe der Feuerstrahlungsleistung über alle Überflüge – eine Leistung, keine Fläche und keine Energie.',
+                        sub: e.frpSumMw != null ? `Summe aller Überflüge, Höchstwert ${mwText(e.frpMaxMw ?? 0, 0)} MW` : strengthTile.sub,
+                      }}
+                      time={{
+                        lbl: 'Zeitraum', val: spanTile.val, strip: <SpanStrip firstMs={e.firstMs} lastMs={e.lastMs} fromMs={axis[0]} toMs={axis[1]} color={color} />,
+                        sub: `${detTile.val} ${e.hotspots === 1 ? 'Detektion' : 'Detektionen'} · ${detTile.sub}`,
+                      }}
+                    />
                     <span className="br-fire-meta">
-                      {e.effisId && <span className="br-chip is-ghost is-active">EFFIS</span>}
+                      {e.effisId && e.areaKind !== 'mapped' && <span className="br-chip is-ghost is-active">EFFIS</span>}
                       {e.anomalyKind === 'site-deviating' && <span className="br-chip is-ghost is-active">ABWEICHUNG</span>}
                       {e.anomalyKind === 'site' && <span className="br-chip is-ghost">ANLAGE</span>}
                       {e.nrt > 0 && <span className="br-chip is-ghost">vorläufig</span>}
@@ -195,6 +216,7 @@ export function FireHistoryPanel(p: HistoryPanelProps) {
               <span className="br-more-sub"> · gezeigt {Math.min(shown, rows.length)} von {de(rows.length)}</span>
             </button>
           )}
+          {rows.length > 0 && <p className="br-note ff-foot">{THUMB_NOTE}</p>}
           <p className="br-note br-history-foot">
             {file.limits.map((l, i) => <span key={i}>{l} </span>)}
             <button type="button" className="br-link" onClick={p.onLeave}>Zurück zu 24 h / 7 Tagen</button>

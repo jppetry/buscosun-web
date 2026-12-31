@@ -116,6 +116,9 @@ import { defaultPlayback, stepPlayback, prefetchTarget, daysPerSecondForTier, ho
 import { frameAtValidTime } from '../sources/frameAtValidTime';
 import { BottomSheet, type BottomSheetSnap } from '../mobile/BottomSheet';
 import { useMediaQuery } from '../mobile/useIsMobile';
+import { SeasonBars } from './list/FireCardParts';
+import { LAYER_TILE, TILE_GROUPS, TILE_NOTE, softLabel } from './layerTiles';
+import './layerTiles.css';
 import type { PerfTier } from '../wind/perfGovernor';
 import { dataAgeText, type DataRef } from '../dataAge';
 import { fireSourceFor, fireIncidentSourcesFor, hasOfficialFireConfirmation } from '../officialSources';
@@ -125,7 +128,7 @@ import {
 import {
   FireLayerCard, FIRE_LAYER_INFO, HOTSPOTS_DEGRADED_INFO, dangerInfoFor, soilDrynessInfoFor,
 } from './FireLayerCard';
-import { BR_LAYER, BR_GROUP_COLOR, dangerCardMeta, DANGER_VIEW_CODE, BR_BADGE_LABEL, badgeOf } from './brandradarMeta';
+import { BR_LAYER, dangerCardMeta, DANGER_VIEW_CODE, BR_BADGE_LABEL, badgeOf } from './brandradarMeta';
 import { recordTitle, recordName, regionLabel, Stat, type PanelSort } from './FireFootprintPanel';
 import { FireMapCard, HistoryMapCard } from './FireMapCard';
 import MapGestureHint, { type HintSpot } from '../map/MapGestureHint';
@@ -348,6 +351,22 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     });
     return { ...historyRaw, entries, file: { ...historyRaw.file, counts: { ...historyRaw.file.counts, total: entries.length } } };
   }, [history, historyRaw, histMonths, histArea, histCountries]);
+  /** Fires under the current filters — plants have their own tab and are not in this list, so they must not be in its number either. */
+  const historyFireCount = useMemo(() => (historyLoad.kind === 'ok' ? historyLoad.entries.reduce((n, e) => n + (e.anomalyKind === 'site' ? 0 : 1), 0) : 0), [historyLoad]);
+  /** Fires per month under the chosen area and countries — the bars above the month range (the range itself does not cut them). */
+  const seasonCounts = useMemo<number[] | null>(() => {
+    if (history !== 'season' || historyRaw.kind !== 'ok') return null;
+    const n = new Array<number>(SEASON_LAST_MONTH - SEASON_FIRST_MONTH + 1).fill(0);
+    const [haLo, haHi] = histArea;
+    for (const e of historyRaw.entries) {
+      if (e.anomalyKind === 'site') continue;
+      if (haLo > 0 || haHi < Infinity) { const ha = historyAreaHa(e); if (ha == null || ha < haLo || ha > haHi) continue; }
+      if (histCountries.length > 0 && (e.country == null || !histCountries.includes(e.country))) continue;
+      const m = new Date(e.firstMs).getUTCMonth() - SEASON_FIRST_MONTH;
+      if (m >= 0 && m < n.length) n[m]++;
+    }
+    return n;
+  }, [history, historyRaw, histArea, histCountries]);
   /** Countries that occur in the loaded file (fires only), most events first — the options of the country filter. */
   const historyCountryOptions = useMemo(() => {
     if (historyRaw.kind !== 'ok') return [];
@@ -449,6 +468,23 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   }, []);
   const layersBusy = (loadGrace && Object.keys(load).length === 0) || Object.entries(load).some(([id, s]) => s?.kind === 'loading' && active.has(id as FireLayerId));
   const pageCover = usePageCover(fireMapInst, !layersBusy);
+  /**
+   * The raster layers (fuel map, protected areas) come straight from foreign map services and had no load state: an outage
+   * looked like an empty map, i.e. like „nothing here“. A failed tile sets the error, a tile that arrives clears it.
+   */
+  useEffect(() => {
+    const m = fireMapInst;
+    if (!m) return;
+    const layerOf = (src: unknown): FireLayerId | null => (src === 'fire-context' ? 'fireContext' : src === 'fire-fuel' ? 'fireFuel' : null);
+    const onError = (e: unknown) => { const id = layerOf((e as { sourceId?: string }).sourceId); if (id) setLayerLoad(id, { kind: 'error', message: 'Kartendienst antwortet nicht' }); };
+    const onData = (e: unknown) => {
+      const ev = e as { sourceId?: string; tile?: { state?: string } };
+      const id = layerOf(ev.sourceId);
+      if (id && ev.tile?.state === 'loaded') setLoad((prev) => (prev[id]?.kind === 'error' ? { ...prev, [id]: { kind: 'idle' } } : prev));
+    };
+    m.on('error', onError); m.on('sourcedata', onData);
+    return () => { m.off('error', onError); m.off('sourcedata', onData); };
+  }, [fireMapInst, setLayerLoad]);
   const pageShown = pageCover.done;
 
   const activeList = useMemo(() => [...active], [active]);
@@ -1914,35 +1950,41 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     // nur blockierte Layer nennen weiter ihren Grund.
     const showSub = !!sub && !gebaut;
     // BD3: der EU-Index bringt seine Ansicht-Chips mit ins Dock (vorher über der Karte).
+    const tile = LAYER_TILE[id];
     const hasSeg = (id === 'fireSoilDryness' || id === 'fireBurnt' || id === 'fireDanger') && on;
     return (
       <div
-        key={id} className={`br-layerwrap${hasSeg ? ' has-seg' : ''}${hoverInfo && !inSheet ? ' is-hoverinfo' : ''}`} data-br={meta.color}
+        key={id} className={`lt${on ? ' is-on' : ''}${hasSeg ? ' is-open' : ''}`} data-br={meta.color}
         onMouseEnter={hoverInfo && !inSheet ? (e) => showHoverCard(id, e.currentTarget) : undefined}
         onMouseLeave={hoverInfo && !inSheet ? hideHoverCard : undefined}
       >
         <button
           type="button"
-          className={`br-layer${on ? ' is-on' : ' is-off'}${gebaut ? '' : ' is-blocked'}`}
+          className={`lt-btn${gebaut ? '' : ' is-blocked'}`}
           role="switch"
           aria-checked={on}
           aria-disabled={!gebaut}
           title={gebaut ? info.label : 'Quelle derzeit nicht abrufbar'}
           onClick={() => gebaut && toggle(id)}
         >
-          <span className="br-layer-ic"><FireIcon layer={id} size={inSheet ? 19 : isTablet ? 14 : 20} /></span>
-          <span className="br-layer-tx">
-            <span className="br-layer-label">{label}</span>
-            {showSub && <span className="br-layer-sub">{sub}</span>}
+          <span className="lt-pic">
+            {tile && <img src={tile.img} alt="" loading="lazy" decoding="async" />}
+            <span className="lt-ic"><FireIcon layer={id} size={18} /></span>
+            {/* The picture is an example; once the layer is on, its own state takes the place of the word. */}
+            <span className={`lt-tag${st?.kind === 'error' && on ? ' is-error' : ''}`}>{on ? (st?.kind === 'error' ? 'keine Daten' : stamp || 'an') : 'Beispiel'}</span>
+            {gebaut && <span className="lt-switch" aria-hidden="true"><i /></span>}
           </span>
-          {gebaut && <span className="br-switch" aria-hidden="true"><span className="br-switch-knob" /></span>}
+          <span className="lt-tx">
+            <span className="lt-label">{softLabel(label)}</span>
+            <span className="lt-sub">{showSub ? sub : tile?.question}</span>
+          </span>
         </button>
         {/* BD3 (Jans Auftrag 2026-09-03): der Steckbrief steht auf JEDER Breite unter seiner
             Layer-Zeile — im Dock wie im mobilen Sheet, aufgeklappt über den „i"-Knopf. Vorher
             lag er rechts im Readout-Reiter „Layer"; der ist entfallen. Immer nur einer offen. */}
         {!(hoverInfo && !inSheet) && (
           <button
-            type="button" className="br-layer-info"
+            type="button" className="lt-info"
             aria-label={`Steckbrief ${meta.label}`}
             aria-expanded={openInfo === id}
             onClick={() => setOpenInfo((cur) => (cur === id ? null : id))}
@@ -2035,20 +2077,20 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
    * nichts. Eine Gruppe, die dadurch leer wird, entfällt ganz, statt als leere
    * Überschrift stehen zu bleiben.
    */
-  const dockGroups = (inSheet: boolean) => FIRE_DECK_GROUPS.map((g) => {
-    const rows = g.layers.filter((l) => !FIRE_ALWAYS_ON.includes(l.id));
-    const extra = null;
-    if (!rows.length && !extra) return null;
+  const switchableLayers = FIRE_DECK_GROUPS.flatMap((g) => g.layers.map((l) => l.id)).filter((id) => !FIRE_ALWAYS_ON.includes(id));
+  const dockGroups = (inSheet: boolean) => TILE_GROUPS.map((g, gi) => {
+    // A layer without a place in the tile groups still gets its tile — in the last group.
+    const rows = switchableLayers.filter((id) => g.layers.includes(id) || (gi === TILE_GROUPS.length - 1 && !TILE_GROUPS.some((x) => x.layers.includes(id))))
+      .sort((a, b) => g.layers.indexOf(a) - g.layers.indexOf(b));
+    if (!rows.length) return null;
     return (
-      <div key={g.title} className="br-group" data-br={BR_GROUP_COLOR[g.title] ?? 'stone'}>
-        <div className="br-group-head">{g.title}</div>
-        <div className="br-layers">
-          {rows.map((l) => layerRow(l.id, inSheet))}
-          {extra}
-        </div>
-      </div>
+      <section key={g.title} className="lt-group" aria-label={g.title}>
+        <h2 className="lt-group-head">{g.title}</h2>
+        <div className="lt-grid">{rows.map((id) => layerRow(id, inSheet))}</div>
+      </section>
     );
   });
+  const layersOff = () => setActive((prev) => withFireAlwaysOn([...prev].filter((id) => FIRE_ALWAYS_ON.includes(id))));
 
   // --- Karte: Overlays -----------------------------------------------------------
 
@@ -2337,7 +2379,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   /** TA4 (mobil): Segment Brände | Thermalanomalien in der Seite „Brände". */
   const firesSeg = (
     <div className="br-seg is-ink br-fires-seg" role="group" aria-label="Brände oder Thermalanomalien">
-      {([['fires', history ? (historyLoad.kind === 'ok' ? `Brände · ${historyLoad.file.counts.total.toLocaleString('de-DE')}` : 'Brände') : panelRecords.length > 0 ? `Brände · ${panelRecords.length}` : 'Brände'], ['anomalies', liveSiteCount > 0 ? `Thermalanomalien · ${liveSiteCount}` : 'Thermalanomalien']] as const).map(([id, label]) => (
+      {([['fires', history ? (historyLoad.kind === 'ok' ? `Brände · ${historyFireCount.toLocaleString('de-DE')}` : 'Brände') : panelRecords.length > 0 ? `Brände · ${panelRecords.length}` : 'Brände'], ['anomalies', liveSiteCount > 0 ? `Thermalanomalien · ${liveSiteCount}` : 'Thermalanomalien']] as const).map(([id, label]) => (
         <button key={id} type="button" className={readoutTab === id ? 'is-active' : ''} aria-pressed={readoutTab === id} onClick={() => setReadoutTab(id)}>{label}</button>
       ))}
     </div>
@@ -2362,6 +2404,8 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
       + `Umrisse lädt die Karte ab Zoom 9 und das Dossier nach; bis dahin steht ein Punkt an der Stelle.${gap}`;
   }, [region, europeSeason]);
 
+  const shapeById = useMemo(() => new Map((footprintFc?.features ?? []).map((x) => [String(x.properties?.id), x.geometry] as const)), [footprintFc]);
+  const shapeOf = useCallback((id: string) => shapeById.get(id) ?? null, [shapeById]);
   const footprintPanel = (inSheet: boolean) => (
     <FireFootprintPanel
       inSheet={inSheet}
@@ -2382,6 +2426,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
 
       placesLoaded={!!places}
       atContextFor={atContextFor}
+      shapeOf={shapeOf}
       state={{
         footprintsOn: active.has('fireFootprints'),
         hotspotsOn: active.has('fireHotspots'),
@@ -2402,7 +2447,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
     <div className="br-tabs" role="group" aria-label="Inhalt des Readouts">
       {([
         // BH3: im Historie-Modus zählt der Reiter die Ereignisse der Datei, nicht die Live-Registry.
-        ['fires', history ? (historyLoad.kind === 'ok' ? `Brände · ${historyLoad.file.counts.total.toLocaleString('de-DE')}` : 'Brände') : panelRecords.length > 0 ? `Brände · ${panelRecords.length}` : 'Brände'],
+        ['fires', history ? (historyLoad.kind === 'ok' ? `Brände · ${historyFireCount.toLocaleString('de-DE')}` : 'Brände') : panelRecords.length > 0 ? `Brände · ${panelRecords.length}` : 'Brände'],
         // TA4: Zähler = Einträge des Fensters auf bekannten Standorten (nicht die 200+ Standorte der Liste).
         ['anomalies', liveSiteCount > 0 ? `Thermalanomalien · ${liveSiteCount}` : 'Thermalanomalien'],
       ] as const).map(([id, label]) => (
@@ -2685,6 +2730,12 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
       </div>
       {history === 'season' ? (
         <>
+          {seasonCounts && (
+            <SeasonBars
+              counts={seasonCounts} first={SEASON_FIRST_MONTH} lo={monthLo} hi={monthHi} names={MONTH_ABBR}
+              onPick={(m) => setHistMonths(m == null ? [SEASON_FIRST_MONTH, SEASON_LAST_MONTH] : [m, m])}
+            />
+          )}
           <div
             className="br-mrange-track"
             style={{ ['--lo' as string]: (monthLo - SEASON_FIRST_MONTH) / monthSpan, ['--hi' as string]: (monthHi - SEASON_FIRST_MONTH) / monthSpan }}
@@ -2696,7 +2747,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
             {MONTH_ABBR.slice(SEASON_FIRST_MONTH, SEASON_LAST_MONTH + 1).map((m) => <span key={m}>{m}</span>)}
           </div>
           <p className="br-note">
-            {historyLoad.kind === 'ok' ? `${historyLoad.file.counts.total.toLocaleString('de-DE')} Ereignisse` : 'lädt …'} nach Monat des ersten Satellitenüberflugs (Saison 1.3.–31.10.).
+            {historyLoad.kind === 'ok' ? `${historyFireCount.toLocaleString('de-DE')} Brände` : 'lädt …'} nach Monat des ersten Satellitenüberflugs (Saison 1.3.–31.10.).
           </p>
         </>
       ) : (
@@ -2793,7 +2844,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                 {!isTablet && <span className="br-count">{switchableCount} aktiv</span>}
               </div>
               {dockGroups(false)}
-              <div className="br-dockfoot">{dockFoot()}</div>
+              <div className="br-dockfoot">{dockFoot()}<p className="lt-note">{TILE_NOTE}</p></div>
             </aside>
           )}
 
@@ -2916,8 +2967,14 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                   </header>
                   <div className="br-m-scroll">
                     {dockGroups(true)}
-                    <p className="br-note">Blockierte Ebenen bleiben sichtbar: die Größe existiert, nur die Quelle ist nicht erreichbar.</p>
+                    <p className="lt-note">{TILE_NOTE}</p>
                   </div>
+                  {switchableCount > 0 && (
+                    <div className="lt-go">
+                      <button type="button" className="lt-off" onClick={layersOff}>Alle aus</button>
+                      <button type="button" className="lt-map" onClick={() => openTab('map')}>{switchableCount === 1 ? 'Ebene auf der Karte ansehen' : `${switchableCount} Ebenen auf der Karte ansehen`}</button>
+                    </div>
+                  )}
                 </section>
               )}
               {mobileTab === 'settings' && (
@@ -2989,7 +3046,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                       {mobileBrand}
                       <div>
                       <div className="br-eyebrow">{readoutTab === 'anomalies' ? 'Archiv 2020–2026 · ' : history ? 'Historie · ' : 'Registry · '}{history ? (history === 'month' ? 'Monat' : 'Saison') : `${time.windowH >= 168 ? '7-Tage' : '24-h'}-Fenster`}</div>
-                      <h1 className="br-m-title">{readoutTab === 'anomalies' ? `Thermalanomalien${liveSiteCount > 0 ? ` · ${liveSiteCount}` : ''}` : history ? `Brände${historyLoad.kind === 'ok' ? ` · ${historyLoad.file.counts.total.toLocaleString('de-DE')}` : ''}` : `Brände${panelRecords.length > 0 ? ` · ${panelRecords.length}` : ''}`}</h1>
+                      <h1 className="br-m-title">{readoutTab === 'anomalies' ? `Thermalanomalien${liveSiteCount > 0 ? ` · ${liveSiteCount}` : ''}` : history ? `Brände${historyLoad.kind === 'ok' ? ` · ${historyFireCount.toLocaleString('de-DE')}` : ''}` : `Brände${panelRecords.length > 0 ? ` · ${panelRecords.length}` : ''}`}</h1>
                       </div>
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2999,6 +3056,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                   </header>
                   <div className="br-m-scroll">
                     {firesSeg}
+                    {history === 'season' && readoutTab === 'fires' && monthCard}
                     {readoutTab === 'anomalies' ? anomalyPanel(true) : history ? historyPanel(true) : footprintPanel(true)}
                   </div>
                 </section>
@@ -3053,6 +3111,8 @@ function LayerStatus(
               </>
             : id === 'fireSoilDryness'
               ? <>Die Bodenfeuchte des DWD (ICON-D2) ist gerade nicht verfügbar.</>
+            : id === 'fireContext'
+              ? <>Der Kartendienst der Europäischen Umweltagentur (EEA) antwortet gerade nicht – das heißt nicht, dass es hier keine Schutzgebiete gibt.</>
             : <>Die europäische Quelle (Copernicus {id === 'fireBurnt' ? 'EFFIS' : 'GWIS'}) antwortet gerade nicht.</>}
       </p>
     );

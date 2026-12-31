@@ -169,6 +169,7 @@
     "verify:fire-fwi": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-fwi.mjs",
     "verify:fire-detail": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-detail.mjs",
     "verify:fire-lage": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-lage.mjs",
+    "verify:fire-lists": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-lists.mjs",
     "verify:fire-history": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-fire-history.mjs",
     "fire:history-archive": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/fire/bh/events-from-archive.mjs",
     "fire:history-index": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/fire/bh/build-index.mjs",
