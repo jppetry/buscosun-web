@@ -80,7 +80,7 @@ Deshalb: **Stopp nach Schritt 1.** Die Schritte 2–7 wie geschrieben würden Vo
 - **E-HDR-3 — Österreich.** OPERA ohne AT-Knoten; AT bleibt INCA 1 km/15 min + `inca-5m`. OPERA nur für Flächen jenseits der DACH-Maske nützlich, die heute ohnehin verdeckt sind (V-NC-13). Empfehlung: **OPERA außerhalb des Umfangs.**
 - **E-HDR-4 — Schalter.** `?hd=1`/`RADAR_HD_LIVE` kollidiert mit dem bestehenden `?hd` (HD-1, Default an). Vorschlag: kein neuer Client-Schalter; falls E-HDR-2 kommt, trägt `hd250.json` ein Feld `src: 'hx'|'px250'` und die Statuszeile nennt „Standortradare" bzw. „DWD-HX".
 - **E-HDR-5 — Shader.** Keine Änderung (STOPP-Grenze; der Ist-Zustand erfüllt Schritt 5). Wer „pixelig" sieht, sieht `?hd=0` oder die Strahlbreite jenseits 57 km — dafür Beleg per Screenshot erbitten, bevor am Filter gedreht wird.
-- **E-HDR-6 — 250 m als Standard in DE?** Widerspricht E-RA-1 („250 m nur auf Wunsch", 13.10.). Der Plan setzt 250 m als Ziel der Karte voraus. Jans Wort; Empfehlung: erst nach E-HDR-2 und einer Real-Device-Messung (V-RA-6 offen) entscheiden.
+- **E-HDR-6 — 250 m als Standard in DE?** **Entschieden 31.12.2026: ja, im HD-Regenradar (`hd-regenradar.md`).** Widerspricht E-RA-1 („250 m nur auf Wunsch", 13.10.). Der Plan setzt 250 m als Ziel der Karte voraus. Jans Wort; Empfehlung: erst nach E-HDR-2 und einer Real-Device-Messung (V-RA-6 offen) entscheiden.
 - **E-HDR-7 — RADOLAN-bz2-Rückfall entfernen.** Das Format ist bei DWD weg (404). Entfernen spart `bz2` aus dem radolan-Chunk (Größe nicht gemessen, kein Build in dieser Session); `iconD2Precip.ts` braucht `bz2` weiter, `bzip2-wasm` bliebe für ICON. Funktionserhalt-Regel ⇒ Jans Freigabe.
 
 ## 7. Befunde

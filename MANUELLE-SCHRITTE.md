@@ -5499,3 +5499,10 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Einbau und Push von `main`** (Jan 31.12.: „… näher an die wirkliche Ortschaft oder Stadt machen … Sonnenstunden oder wann die Sonne wirklich scheint“).
 - [ ] **Ansehen auf echtem Telefon:** eigenen Ort öffnen, ist er zu erkennen? Kachel „Sonnenschein“ antippen.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 378,3 KB, Grenze in `budget.json` von 2 372 auf 2 381 KB angehoben. Der Start der Seite wird nicht schwerer.
+
+## 160. HR — HD-Regenradar (`audit/hd-regenradar.md`), 2026-12-31
+
+- [x] **Einbau und Push von `main`** samt Kartendarstellung und 5-Minuten-Radarjob (Jan 31.12.: „Super setze das so um“). Rückweg: je Besucher „Mehr“ → „Alle Kartenebenen“, für alle den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/regenradar`, einen Ort suchen, das Zeitband mit dem Finger ziehen, in die Karte tippen, „Schnee“ antippen, „Mehr“ → „Ereignisse“ und zurück.
+- [ ] **V-HR-2 entscheiden:** Regen-Benachrichtigungen sind in der bisherigen Ansicht nirgends erreichbar. Wieder anbieten oder entfernen?
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 407,9 KB, Grenze in `budget.json` von 2 381 auf 2 411 KB angehoben. Der Start der Seite wird nicht schwerer; die Detailansicht (68 KB und die große Karte) lädt erst bei Bedarf.

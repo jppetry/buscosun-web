@@ -18,6 +18,7 @@ import { flagForCountry } from '../geocode';
 import { RadarLevelNote } from '../components/Hd250Switch';
 import { RadarAttribution } from '../components/RadarAttribution';   // Phase HDR: radar sources + licences from the constants
 import type { RadarLayerId } from '../radar/radarModel';
+import type { HdClassic } from './hd/HdMore';
 import type { SnowMode } from '../sources/iconD2Snow';
 import { loadLastView } from '../radar/radarState';
 import { freshness, type Nowcast } from './nowcastView';
@@ -88,6 +89,9 @@ interface Props {
   /** Router (RT1): Startkamera aus der Query + Kamera-Meldung. Additiv. */
   initialView?: { lat: number; lon: number; zoom: number } | null;
   onViewChange?: (v: { lat: number; lon: number; zoom: number }) => void;
+  /** Opened from the HD rain radar (`hd/HdRadar.tsx`): the part to show first and the way back to it. */
+  start?: HdClassic | null;
+  onSimple?: () => void;
 }
 
 /** Dock-Layer, die das ECHTE Radar steuern (Teilmenge der Radar-Layer). */
@@ -138,18 +142,19 @@ interface ChanceCtx { slot: SumChanceSlot; card: ReactNode | null }
 
 /** Phase NS: was Readout und Schnellblick für die Karte am Ort brauchen. */
 
-export default function NowcastDeck({ location, state, onChangeLocation, reloadNonce, onReload, onBack, onOpenFeature, initialView, onViewChange }: Props) {
+export default function NowcastDeck({ location, state, onChangeLocation, reloadNonce, onReload, onBack, onOpenFeature, initialView, onViewChange, start = null, onSimple }: Props) {
   const isMobile = useIsMobile();
   const [layers, setLayers] = useState<RadarLayerId[]>(() => {
     const saved = loadLastView()?.layers as RadarLayerId[] | undefined;
-    return saved && saved.length ? saved : ['precip', 'cells', 'lightning'];
+    const base: RadarLayerId[] = saved && saved.length ? saved : ['precip', 'cells', 'lightning'], need = start === 'blitze' ? 'lightning' : start === 'zellen' ? 'cells' : null;
+    return need && !base.includes(need) ? [...base, need] : base;
   });
-  const [view, setView] = useState<DeckView>('map');
+  const [view, setView] = useState<DeckView>(start === 'hoehe' ? 'height' : 'map');
   const [mode, setMode] = useState<'standard' | 'detail'>('detail');
   // RL1: Modus des ICON-D2-Schneelayers (Decke | Neuschnee) — wie die Wetterkarte.
   const [snowMode, setSnowMode] = useState<SnowMode>('depth');
-  const [mTab, setMTab] = useState<MobileTab>('glance');
-  const [mSnap, setMSnap] = useState<'peek' | 'full'>('peek');
+  const [mTab, setMTab] = useState<MobileTab>(() => (start === 'ereignisse' ? 'events' : start === 'verlauf' ? 'chart' : start === 'summen' ? 'layer' : start === 'hoehe' ? 'height' : 'glance'));
+  const [mSnap, setMSnap] = useState<'peek' | 'full'>(mTab === 'glance' ? 'peek' : 'full');
   const mapRef = useRef<maplibregl.Map | null>(null);
   // Start cover (buscosun mark + ring) until the base map and the radar are drawn. The point forecast (readout, cards) is not
   // waited for: its cards have their own loading state.
@@ -161,7 +166,7 @@ export default function NowcastDeck({ location, state, onChangeLocation, reloadN
   const sumsOn = useMemo(() => sumsEnabledFrom(typeof window !== 'undefined' ? window.location.search : ''), []);
   // Phase RC: „Chance" nur mit `?rc=1` und nur, wo es das Dock „Darstellung" gibt (nicht mit `?sum=0`).
   const rcOn = useMemo(() => sumsOn && chanceEnabledFrom(typeof window !== 'undefined' ? window.location.search : ''), [sumsOn]);
-  const [sumSel, setSumSel] = useState<SumSelection>(() => loadSumSel(rcOn));
+  const [sumSel, setSumSel] = useState<SumSelection>(() => { const v = loadSumSel(rcOn); return start === 'summen' ? { ...v, mode: 'sum' } : v; });
   useEffect(() => { try { localStorage.setItem(SUM_SEL_KEY, JSON.stringify(sumSel)); } catch { /* ohne Speicher */ } }, [sumSel]);
   // Tabwechsel: Schnellblick als Peek, alle inhaltsreichen Bereiche als Voll.
   // Der Schnellblick hat mobil kein Sheet mehr (Jans Auftrag 2026-10-23): 'glance' = nur die Karte; ein zweiter Tipp auf den
@@ -366,6 +371,7 @@ export default function NowcastDeck({ location, state, onChangeLocation, reloadN
             <img className="rr-brand-mark" src="/buscosun-mark.svg" width={26} height={26} alt="" />
             <span className="rr-brand-name">buscosun</span>
           </button>
+          {onSimple && <button type="button" className="rr-simple" onClick={onSimple}>HD-Regenradar</button>}
           <span className="rr-topdiv" />
           <div className="rr-topsearch">
             <NowcastLocationField value={location} onChange={onChangeLocation} />
@@ -406,6 +412,7 @@ export default function NowcastDeck({ location, state, onChangeLocation, reloadN
             <div className="rm-search"><NowcastLocationField value={location} onChange={onChangeLocation} /></div>
             <ShareButton className="rm-share" compact />
           </div>
+          {onSimple && <button type="button" className="rm-simple" onClick={onSimple}>HD-Regenradar</button>}
           <div className="rm-zoom" role="group" aria-label="Zoom">
             <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Hineinzoomen"><PlusIcon /></button>
             <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Herauszoomen"><MinusIcon /></button>

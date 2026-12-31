@@ -51,6 +51,7 @@ function IconHowTo() {
 }
 
 import { FeatureRail, type RailFeature } from '../nav/featureRail';
+import type { HdClassic } from './hd/HdMore';
 
 interface Props {
   onBack: () => void;
@@ -60,6 +61,9 @@ interface Props {
   onLocationChange?: (l: Location | null) => void;
   initialView?: { lat: number; lon: number; zoom: number } | null;
   onViewChange?: (v: { lat: number; lon: number; zoom: number }) => void;
+  /** Opened from the HD rain radar: the part to show first and the way back (missing when that page cannot be shown). */
+  start?: HdClassic | null;
+  onSimple?: () => void;
 }
 
 type State =
@@ -68,7 +72,7 @@ type State =
   | { kind: 'ready'; nowcast: Nowcast }
   | { kind: 'error'; message: string };
 
-export default function NowcastPage({ onBack, onOpenFeature, initialLocation, onLocationChange, initialView, onViewChange }: Props) {
+export default function NowcastPage({ onBack, onOpenFeature, initialLocation, onLocationChange, initialView, onViewChange, start, onSimple }: Props) {
   const [location, setLocation] = useState<Location | null>(initialLocation ?? null);
   // Router (RT1): Ortswechsel nach außen melden (nicht beim Mount).
   const prevLocRef = useRef(location);
@@ -121,6 +125,8 @@ export default function NowcastPage({ onBack, onOpenFeature, initialLocation, on
         onOpenFeature={onOpenFeature}
         initialView={initialView}
         onViewChange={onViewChange}
+        start={start}
+        onSimple={onSimple}
       />
     );
   }
@@ -147,6 +153,7 @@ export default function NowcastPage({ onBack, onOpenFeature, initialLocation, on
           <span className="rt-nav-logo-mark" /><span className="rt-nav-logo-name">buscosun</span>
         </a>
         <div className="rt-nav-right">
+          {onSimple && <button type="button" className="rr-simple" onClick={onSimple}>HD-Regenradar</button>}
           <span className="rt-nav-live nc-live"><span className="live-dot nc-dot" /> Radar live</span>
         </div>
       </nav>

@@ -1,0 +1,83 @@
+/* HD rain radar (audit/hd-regenradar.md): map over the whole page, cream sheet below; from 900 px on the sheet is a bar with three columns. */
+.hdr { --ink: #2c2a26; --sand: #ede6d3; --cream: #faf6ea; --line: #e0d6be; --mut: #6f5c3b; --mark: #b4532a; position: fixed; inset: 0; display: flex; background: #e0d6be; color: var(--ink); font-family: 'League Spartan', var(--font-base, system-ui, sans-serif); font-size: 17px; font-weight: 500; line-height: 1.35; overscroll-behavior: none; }
+.hdr *, .hdr *::before { box-sizing: border-box; }
+.hdr :is(p, h1, h2, h3, ul) { margin: 0; padding: 0; } .hdr ul { list-style: none; }
+.hdr button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.hdr :focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.hdr h1:focus-visible { outline: 0; }   /* the page change puts the focus here for screen readers */
+.hdr :is(.hdr-top, .hdr-leg, .hdr-dlg, .hdr-play) svg { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.hdr-stage { position: relative; flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.hdr .hdr-map { position: absolute; inset: 0; background: #0c0c0c; }
+.hdr-map .maplibregl-canvas:focus-visible { outline-offset: -4px; }
+
+.hdr-rail { width: 62px; flex: none; background: var(--ink); display: flex; flex-direction: column; align-items: center; padding: 14px 0; gap: 6px; overflow-y: auto; scrollbar-width: none; }
+.hdr .hdr-rail-btn { width: 42px; height: 42px; flex: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; color: #a89a7a; position: relative; }
+.hdr .hdr-rail-btn:hover { color: #e0d6be; } .hdr .hdr-rail-btn.is-active { background: #3a3833; color: #8fb4e3; cursor: default; }
+.hdr-rail-spacer { flex: 1 1 auto; }
+@media (max-width: 1100px) { .hdr-rail { display: none; } }
+
+.hdr-top { position: absolute; z-index: 5; inset: 0 0 auto; display: flex; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 0; pointer-events: none; } .hdr-top > * { pointer-events: auto; }
+.hdr .hdr-tile { flex: none; width: 46px; min-width: 46px; height: 46px; padding: 0; border: 0; border-radius: 14px; background: var(--cream); color: var(--ink); display: grid; place-items: center; }
+.hdr .hdr-share { margin-left: auto; }
+.hdr-top .dbd-search { position: relative; flex: 1; min-width: 0; max-width: 440px; }
+.hdr-top .dbd-search-box { height: 46px; display: flex; align-items: center; gap: 9px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--cream); }
+.hdr-top .dbd-search-box:focus-within { outline: 3px solid var(--mark); outline-offset: 1px; } .hdr-top .dbd-search-box svg { flex: none; width: 18px; height: 18px; color: var(--mut); }
+.hdr-top .dbd-search-input { flex: 1; min-width: 0; width: 100%; height: 46px; border: 0; background: none; padding: 4px 0 0; font: inherit; font-weight: 600; color: inherit; outline: 0; text-overflow: ellipsis; } .hdr-top .dbd-search-input::placeholder { color: inherit; opacity: 1; }
+.hdr-top .dbd-search-drop { position: absolute; inset: 52px 0 auto; display: block; max-height: min(420px, 60vh); overflow-y: auto; background: var(--cream); border: 0; border-radius: 14px; padding: 6px; }
+.hdr-top .dbd-search-hit { display: block; width: 100%; min-height: 44px; padding: 11px 12px 7px; border-radius: 10px; text-align: left; font-size: 16px; line-height: 1.25; } .hdr-top .dbd-search-hit:hover { background: var(--sand); }
+.hdr-top .dbd-search-msg { padding: 11px 12px 7px; font-size: 16px; color: var(--mut); }
+
+.hdr .hdr-pill { position: absolute; z-index: 4; bottom: calc(var(--sh, 330px) + 12px); min-height: 44px; padding: 4px 16px 0; border-radius: 22px; background: var(--cream); font-weight: 600; font-size: 15px; }
+.hdr .hdr-lb { left: 12px; } .hdr .hdr-all { right: 12px; }
+.hdr-leg { position: absolute; z-index: 5; left: 12px; bottom: calc(var(--sh, 330px) + 12px); width: 256px; padding: 14px 18px 12px; border-radius: 18px; background: var(--cream); }
+.hdr-leg h2 { font-size: 18px; font-weight: 600; line-height: 1.35; } .hdr-leg h3 { font-size: 16px; font-weight: 600; margin: 9px 0 5px; } .hdr-leg small { font-size: 14px; font-weight: 500; color: var(--mut); margin-left: 4px; }
+.hdr .hdr-lx { position: absolute; right: 6px; top: 4px; width: 44px; height: 44px; display: grid; place-items: center; }
+.hdr-bar { display: block; height: 12px; border-radius: 6px; }
+.hdr-tk { position: relative; height: 19px; font-size: 14px; } .hdr .hdr-tk { margin-top: 4px; } .hdr-tk span { position: absolute; transform: translateX(-50%); font-variant-numeric: tabular-nums; } .hdr-tk span:first-child { transform: none; } .hdr-tk span:last-child { transform: translateX(-100%); }
+.hdr-leg ul { display: grid; grid-template-columns: auto auto; gap: 5px 12px; font-size: 15px; } .hdr .hdr-leg ul { margin-top: 9px; } .hdr-leg li { display: flex; align-items: center; gap: 7px; white-space: nowrap; line-height: 1; padding-top: 2px; }
+.hdr-leg li i { flex: none; width: 15px; height: 15px; border-radius: 5px; margin-top: -3px; }
+.hdr .is-mix { background: #6b7fd6; } .hdr .is-h1 { background: #ff3d8b; } .hdr .is-h2 { background: #b8125a; }
+.hdr-leg li .is-line { width: 34px; height: 9px; border-radius: 0; background: radial-gradient(circle at 5px 50%, #337acc 0 3.5px, #2c2a26 3.6px 4.6px, transparent 4.8px), radial-gradient(circle at 29px 50%, #337acc 0 3.5px, #2c2a26 3.6px 4.6px, transparent 4.8px), linear-gradient(#2c2a26, #2c2a26) 5px 50% / 24px 1.6px no-repeat; }
+.hdr .is-rain { background: linear-gradient(90deg, #245499, #337acc 22%, #38c2eb 48%, #ffdb66 72%, #f5612e); } .hdr .is-snow { background: linear-gradient(90deg, #6b59bd, #8f7ae6 23%, #c4b5ff 56%, #fff 83%); box-shadow: 0 0 0 1px #a99bd6; } .hdr .is-hail { background: linear-gradient(90deg, #ff3d8b 50%, #b8125a 50%); }
+.hdr-osm { position: absolute; z-index: 3; left: 116px; right: 116px; bottom: calc(var(--sh, 330px) + 12px); font-size: 12px; line-height: 1.25; color: #f7f2e6; text-shadow: 0 0 3px #1c1a16, 0 0 3px #1c1a16; } .hdr-osm a { color: inherit; text-decoration: none; white-space: nowrap; }
+
+.hdr-sheet { position: relative; z-index: 4; background: var(--cream); border-radius: 22px 22px 0 0; padding: 18px 16px calc(14px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.hdr-say { min-height: 45px; } .hdr-time { min-width: 0; }
+.hdr h1 { font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: -.012em; text-wrap: balance; }
+.hdr .hdr-say p { margin-top: 2px; font-size: 15.5px; color: var(--mut); line-height: 1.28; }
+.hdr-row { display: flex; align-items: center; gap: 11px; margin-bottom: 6px; }
+.hdr .hdr-play { flex: none; width: 46px; height: 46px; border-radius: 50%; background: var(--ink); color: var(--cream); display: grid; place-items: center; } .hdr .hdr-play svg { fill: currentColor; stroke-width: 1; } .hdr .hdr-play:disabled { opacity: .5; cursor: default; }
+.hdr .hdr-clock { flex: 1; min-width: 0; padding-top: 4px; color: var(--mut); font-size: 15.5px; line-height: 1.15; display: flex; align-items: center; gap: 10px; } .hdr-clock b { font-size: 24px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; } .hdr-clock span span { display: block; }
+.hdr .hdr-more { flex: none; min-height: 44px; padding: 4px 16px 0; border-radius: 22px; background: var(--sand); font-weight: 600; font-size: 16px; }
+.hdr-ribbon { display: block; width: 100%; height: 84px; touch-action: none; cursor: ew-resize; border-radius: 12px; }
+.hdr-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.hdr .hdr-chips button { display: flex; flex-direction: column; min-width: 0; min-height: 58px; padding: 10px 10px 6px; border-radius: 14px; background: var(--sand); text-align: left; line-height: 1.12; }
+.hdr-chips b { display: block; font-weight: 600; } .hdr-chips span { display: block; font-size: 14.5px; color: var(--mut); overflow-wrap: anywhere; }
+.hdr-chips .hdr-bar { flex: none; height: 8px; border-radius: 4px; margin: auto 0 4px; } .hdr .hdr-chips span { padding-bottom: 5px; } .hdr-chips small { display: flex; justify-content: space-between; font-size: 13px; color: var(--mut); } .hdr-chips em { font-style: normal; }
+.hdr .hdr-chips button[aria-pressed=true] { background: var(--ink); color: var(--cream); } .hdr-chips button[aria-pressed=true] :is(span, small) { color: #d9cfb8; }
+
+.hdr .hdr-dlg { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); overflow: auto; border: 0; border-radius: 22px; background: var(--cream); color: inherit; padding: 16px 18px 20px; } .hdr-dlg::backdrop { background: rgba(12, 16, 24, .6); }
+.hdr-dh { display: flex; justify-content: space-between; align-items: center; } .hdr .hdr-dh .hdr-tile { background: var(--sand); } .hdr-dlg h2 { font-size: 26px; font-weight: 600; } .hdr .hdr-dlg h3 { font-size: 17px; font-weight: 600; margin: 18px 0 6px; }
+.hdr-keep { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .hdr .hdr-keep { margin: 10px 0 8px; } .hdr .hdr-keep button { width: 100%; height: 100%; min-height: 58px; padding: 11px 12px 7px; border-radius: 14px; background: var(--sand); text-align: left; line-height: 1.2; display: flex; flex-direction: column; justify-content: flex-start; } .hdr-keep li:last-child:nth-child(odd) { grid-column: 1 / -1; } .hdr-keep b { display: block; font-weight: 600; } .hdr-keep span { display: block; font-size: 14.5px; color: var(--mut); }
+.hdr-opt { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); } .hdr-opt p { font-size: 15px; color: var(--mut); } .hdr-opt b { font-weight: 600; }
+.hdr-seg { flex: none; display: flex; background: var(--sand); border-radius: 13px; padding: 3px; } .hdr .hdr-seg button { min-height: 44px; padding: 4px 13px 0; border-radius: 10px; font-size: 15px; white-space: nowrap; } .hdr .hdr-seg button[aria-pressed=true] { background: var(--ink); color: var(--cream); font-weight: 600; }
+.hdr-src { font-size: 14.5px; color: var(--mut); } .hdr .hdr-src + .hdr-src { margin-top: 8px; } .hdr-src a { color: inherit; }
+
+@media (max-width: 374px) { .hdr-row { gap: 8px; } .hdr .hdr-clock { font-size: 13.5px; gap: 7px; } .hdr-clock b { font-size: 21px; } .hdr .hdr-more { padding: 4px 13px 0; } .hdr h1 { font-size: 18px; } .hdr .hdr-say p { font-size: 14.5px; } .hdr-chips span { font-size: 13px; } }
+@media (min-width: 900px) {
+  .hdr-sheet { margin: 0 16px 16px; border-radius: 22px; min-height: 168px; grid-template-columns: minmax(200px, 1fr) minmax(310px, 1.7fr) minmax(336px, 1fr); gap: 24px; align-items: center; padding: 16px 22px; }
+  .hdr h1 { font-size: 22px; } .hdr-say { min-height: 0; } .hdr-top { padding: 16px 16px 0; }
+  .hdr .hdr-pill { bottom: calc(var(--sh, 200px) + 28px); } .hdr .hdr-lb, .hdr-leg { left: 16px; } .hdr-leg { bottom: calc(var(--sh, 200px) + 28px); } .hdr .hdr-all { right: 16px; }
+  .hdr-osm { left: 122px; bottom: calc(var(--sh, 200px) + 28px); } .hdr-osm.is-open { left: 290px; }
+}
+@media (max-width: 899px) { .hdr-osm.is-open { visibility: hidden; } }
+@media (max-height: 700px) and (max-width: 899px) { .hdr-say { min-height: 0; } .hdr-ribbon { height: 66px; } .hdr-sheet { gap: 8px; padding-top: 13px; } }
+/* A phone on its side: the sheet stands at the right edge, the map keeps the full height (same query as `side` in HdRadar.tsx). */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hdr-rail { display: none; }
+  .hdr-sheet { position: absolute; inset: 0 0 0 auto; width: calc(min(380px, 50vw) + env(safe-area-inset-right)); min-height: 0; margin: 0; border-radius: 22px 0 0 22px; padding: 14px calc(16px + env(safe-area-inset-right)) 12px 16px; overflow-y: auto; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 9px; }
+  .hdr h1 { font-size: 19px; } .hdr-ribbon { height: 66px; }
+  .hdr-top { right: calc(min(380px, 50vw) + env(safe-area-inset-right)); padding: 10px 12px 0 calc(12px + env(safe-area-inset-left)); }
+  .hdr .hdr-pill, .hdr-leg, .hdr-osm { bottom: 12px; } .hdr .hdr-lb, .hdr-leg { left: calc(12px + env(safe-area-inset-left)); } .hdr .hdr-all { right: calc(min(380px, 50vw) + 12px + env(safe-area-inset-right)); }
+  .hdr-osm { left: calc(116px + env(safe-area-inset-left)); right: calc(min(380px, 50vw) + 116px + env(safe-area-inset-right)); } .hdr-osm.is-open { visibility: hidden; }
+}

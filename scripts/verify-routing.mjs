@@ -250,10 +250,12 @@ add('[warm] /wetterkarte/niederschlag: RV-Tar dazu', plan('wetterkarte', '/wette
 add('[warm] /wetterkarte/wind?l=niederschlag: RV-Tar über `l=`', plan('wetterkarte', '/wetterkarte/wind', '?lat=1&l=niederschlag').rvTar === true);
 add('[warm] /wetterkarte/wind?l=temp: kein RV-Tar', plan('wetterkarte', '/wetterkarte/wind', '?l=temp').rvTar === false);
 add('[warm] /warnungen: wie die Wetterkarte', plan('warnungen', '/warnungen').manifests.length === 1);
-add('[warm] /regenradar?ort=…&land=de: GRIB-Manifest (cape) + RV-Tar, kein Wind-Manifest', JSON.stringify(plan('regenradar', '/regenradar', '?ort=Kassel&olat=51.3&olon=9.5&land=de')) === JSON.stringify({ manifests: [GRIB_MANIFEST_PATH], rvTar: true }));
-add('[warm] /regenradar ohne Ort (Suchformular): kein RV-Tar (V-LE-12)', plan('regenradar', '/regenradar', '').rvTar === false && plan('regenradar', '/regenradar', '').manifests.length === 1);
-add('[warm] /regenradar?ort=Wien&land=at: kein RV-Tar (Nachbarquelle kommt mit low)', plan('regenradar', '/regenradar', '?ort=Wien&olat=48.2&olon=16.4&land=at').rvTar === false);
-add('[warm] /regenradar?olat&olon ohne land: DE angenommen ⇒ RV-Tar', plan('regenradar', '/regenradar', '?olat=51.3&olon=9.5').rvTar === true);
+add('[warm] /regenradar?ort=…&land=de&detail=karte: GRIB-Manifest (cape) + RV-Tar, kein Wind-Manifest', JSON.stringify(plan('regenradar', '/regenradar', '?ort=Kassel&olat=51.3&olon=9.5&land=de&detail=karte')) === JSON.stringify({ manifests: [GRIB_MANIFEST_PATH], rvTar: true }));
+add('[warm] /regenradar?rrhd=0 ohne Ort (Suchformular): kein RV-Tar (V-LE-12)', plan('regenradar', '/regenradar', '?rrhd=0').rvTar === false && plan('regenradar', '/regenradar', '?rrhd=0').manifests.length === 1);
+add('[warm] /regenradar?ort=Wien&land=at: kein RV-Tar (Nachbarquelle kommt mit low)', plan('regenradar', '/regenradar', '?ort=Wien&olat=48.2&olon=16.4&land=at&detail=karte').rvTar === false);
+add('[warm] /regenradar?olat&olon ohne land: DE angenommen ⇒ RV-Tar', plan('regenradar', '/regenradar', '?olat=51.3&olon=9.5&rr=legacy').rvTar === true);
+// The HD rain radar (audit/hd-regenradar.md) reads its own small pictures: nothing of the detailed view starts early.
+add('[warm] /regenradar und /regenradar/muenchen (HD-Regenradar): kein Manifest, kein RV-Tar (Gegenprobe: ?detail=karte)', ['/regenradar', '/regenradar/muenchen'].every((p) => ['', '?ort=Kassel&olat=51.3&olon=9.5&land=de'].every((q) => JSON.stringify(plan('regenradar', p, q)) === JSON.stringify({ manifests: [], rvTar: false }))) && plan('regenradar', '/regenradar/muenchen', '?detail=karte').rvTar === true);
 add('[warm] andere Routen starten nichts vor', ['vorhersage', 'home', 'waldbrand', 'globus'].every((id) => { const p = plan(id, '/' + id); return p.manifests.length === 0 && !p.rvTar; }));
 // E-DB-20: das Dashboard zeigt zuerst keine Karte ⇒ keine Kartendaten vorab (Gegenprobe: derselbe Pfad ohne Schlüssel,
 // ungültiger Wert, /warnungen mit dem Schlüssel — dort gibt es kein Dashboard).

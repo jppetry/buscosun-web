@@ -66,7 +66,8 @@ const mapFirst = (dashboardView: boolean) => ({
  */
 const mapPrefetch = {
   loader: ({ request }: LoaderFunctionArgs) => {
-    if (new URL(request.url).searchParams.get('rr') !== 'legacy') void loadMapView().catch(() => {});
+    // Since the HD rain radar (audit/hd-regenradar.md) only the detailed view needs it.
+    if (/[?&](detail=|rrhd=0)/.test(request.url) && !/[?&]rr=legacy/.test(request.url)) void loadMapView().catch(() => {});
     return null;
   },
   shouldRevalidate: () => false,

@@ -404,3 +404,8 @@
 .rm-idle--map .rm-idle-search .ev-search-input { padding: 12px 6px; }
 .rm-idle--map .rm-idle-search .nc-search-go { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; font-size: 13px; font-weight: 600; border-radius: 999px; }
 .rm-idle--map .rm-idle-howto, .rm-idle--map .rm-idle-geo { box-shadow: var(--shadow-card); }
+
+/* Way back to the HD rain radar (audit/hd-regenradar.md): in the bar on wide screens, below the search on phones. */
+.rr-simple, .rm-simple { min-height: 44px; padding: 4px 16px 0; border: 0; border-radius: 22px; background: var(--ink-900, #2C2A26); color: var(--cream-50, #FAF6EA); font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; white-space: nowrap; }
+.rm-simple { position: absolute; left: 14px; top: calc(72px + var(--rm-safe-top)); z-index: 8; }
+.rr-simple:focus-visible, .rm-simple:focus-visible { outline: 3px solid #b4532a; outline-offset: 2px; }

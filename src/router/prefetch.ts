@@ -49,6 +49,8 @@ export function warmPlanFor(routeId: RouteId, pathname: string, search: string):
       return { manifests: [GRIB_MANIFEST_PATH], rvTar: slugs.some((s) => RV_SLUGS.has(s)) };
     }
     case 'regenradar': {
+      // The HD rain radar reads its own small pictures; everything below belongs to the detailed view (audit/hd-regenradar.md).
+      if (!/[?&](detail=|rrhd=0|rr=legacy)/.test(search)) return { manifests: [], rvTar: false };
       // V-LE-12 (LE2): der Tar (2,2 MB, `priority: 'high'`) nur, wenn die URL
       // einen Ort trägt UND das Land DE ist. Ohne Ort zeigt die Seite das
       // Suchformular (gemessen: der Tar lief trotzdem); für AT/CH ist RADOLAN

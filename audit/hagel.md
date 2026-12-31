@@ -170,6 +170,8 @@ zitierfähigen Quelle **plus** räumliche Übereinstimmung mit KONRAD3D an einem
 nahe, dass 9 die Hagelklasse ist. **Nach D-04 reicht ein Indiz nicht**, um einen Layer „Hagel" zu
 nennen. F-13 bleibt offen; Vorbedingung und Weg stehen in **V-153**.
 
+**Nachtrag 31.12.2026:** F-13 und V-153 sind geschlossen, das HD-Regenradar liest die Klassen 9 und 10 (`hd-regenradar.md` §2).
+
 ---
 
 ## 6. DE VII ⚠️ — ist VIL und bleibt ein Indikator
