@@ -24,7 +24,7 @@
  *    Verlauf und Wetterlage offen, der Rest zu. Zugeklappt heißt NICHT gestrichen:
  *    offen wären es ≈ 4 500 px Scrolltiefe, und die Wetterführung allein ≈ 900 px.
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -51,6 +51,9 @@ import {
   type DossierBreakpoint,
 } from './dossier/DossierPrimitives';
 import { FireProfileBlock } from './dossier/FireProfileBlock';
+import { liveTarget } from './lage/target';
+
+const LageForstTabs = lazy(() => import('./lage/LageForstTabs'));
 
 export interface FireDossierProps {
   r: FireRecord | null;
@@ -93,6 +96,7 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
   // Teilbereich (Reiter); ein anderer Brand beginnt wieder bei „Brand“.
   const [chapter, setChapter] = useState<DossierChapter>(1);
   useEffect(() => setChapter(1), [r?.id]);
+  const target = useMemo(() => (r && chapter >= 4 ? liveTarget(r, detections) : null), [r, detections, chapter]);
   // Jan 2026-11-10: the satellite picture starts loading once the chapter "Brand" has had its moment (idle, at the latest after 1.5 s),
   // not only when the chapter "Satellit" opens — the picture then waits in the caches (`warmSatImagery`).
   // The fire's area arrives with the registry features; it frames the start view, so it is part of the key (one more warm start, cached tiles reused).
@@ -267,6 +271,11 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
             />
           </DossierCard>
         </DossierGrid>
+        )}
+        {(chapter === 4 || chapter === 5) && target && (
+          <Suspense fallback={<p className="br-muted">Wird geladen …</p>}>
+            <LageForstTabs chapter={chapter} target={r.sources.cluster && !detections ? null : target} nowMs={nowMs} signalsMissing={!!r.sources.cluster && !target.signals.length} />
+          </Suspense>
         )}
       </Box>
     </DossierBreakpointProvider>

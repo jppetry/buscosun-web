@@ -220,7 +220,7 @@ add('[sat] Deep-Link (10 m, Copernicus Browser) mit gewähltem Tag und rel="noop
   /copernicusBrowserUrl\(t\.lat, t\.lon, scene\.dayIso\)/.test(satc) && /rel="noopener"/.test(satc));
 add('[sat] leere Phase ist deaktiviert, nie stummer Leerraum (Grund als Satz in notes)',
   /disabled=\{!pick\}/.test(satc) && /Kein Überflug während des Brandes/.test(satm));
-add('[sat] CSS: alle Dossier-Karten volle Breite in DOM-Reihenfolge, drei Teilbereiche als Reiter (Jan 14.10.)',
+add('[sat] CSS: alle Dossier-Karten volle Breite in DOM-Reihenfolge, Teilbereiche als Reiter (Jan 14.10., fünf seit 31.12.)',
   /\.br-ds-grid > \* \{ grid-column: 1 \/ -1; grid-row: auto; \}/.test(css)
   && /\.br-ds-tab \{/.test(css) && /<DossierChapterTabs/.test(dossier) && /chapter === 3/.test(dossier));
 add('[sat] mobil: Phasen- und Tagesknöpfe ≥ 44 px', (() => {
@@ -329,8 +329,11 @@ add('[cog][doku] Lizenzregister nennt den 10-m-COG-Pfad', /sentinel-cogs/.test(l
 // --- SAT2b (2026-09-02): SWIR-Falschfarbe + dNBR-Overlay — audit/brandradar-satellitenbilder.md §10 ---
 for (const c of verifyBurnIndex().checks) add(`[dnbr] ${c.name}`, c.ok, c.detail);
 const burnSrc = readFileSync(join(ROOT, 'src', 'fire', 'detail', 'burnIndex.ts'), 'utf8');
-add('[dnbr] Reflektanz-Skala kommt je Szene aus raster:bands, nie als Konstante (Baseline-Wechsel 2022)',
-  /raster:bands/.test(satm) && /'raster:bands'/.test(satm) && /offset === -0\.1/.test(satm));
+// 2026-12-31: the announced offset (−0.1 since baseline 04.00) is already applied in the archive's COGs — the scale still comes
+// from raster:bands, the offset must stay 0 (measured on 20 scenes, audit/brand-dossier-lage-forst.md §3).
+add('[dnbr] Reflektanz-Skala kommt aus raster:bands, der schon abgezogene Offset nie ein zweites Mal',
+  /'raster:bands'/.test(satm) && /scale: typeof rb\?\.scale === 'number'/.test(satm) && /^    offset: 0,$/m.test(satm.replace(/\r/g, ''))
+  && !/rb\.offset/.test(satm));
 add('[dnbr] jede dNBR-Beschriftung führt das Wort „unkalibriert"',
   /unkalibriert/.test(burnSrc) && (cogv.match(/unkalibriert/g) ?? []).length >= 2);
 add('[dnbr] Vorher-Szene NUR aus demselben Granulat (identisches Pixelgitter, §10.1 (3))',

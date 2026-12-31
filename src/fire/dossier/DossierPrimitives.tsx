@@ -345,16 +345,18 @@ export function Missing({ reason }: { reason?: string | null }) {
  * „Merkmale") stünden in einer Masonry-Spalte gar nicht. `align-items: start` im vorhandenen
  * Grid löst das eigentliche Problem — ungleich hohe Karten — ohne diese Kosten.
  */
-export type DossierChapter = 1 | 2 | 3;
+export type DossierChapter = 1 | 2 | 3 | 4 | 5;
 
 const CHAPTERS: ReadonlyArray<{ id: DossierChapter; title: string; hint: string }> = [
-  { id: 1, title: 'Brand', hint: 'Kennzahlen · Verlauf' },
-  { id: 2, title: 'Satellit', hint: 'vorher · während · nachher' },
-  { id: 3, title: 'Wetter', hint: 'Wetterführung · Brandprofil' },
+  { id: 1, title: 'Brand', hint: 'Zahlen, Verlauf' },
+  { id: 2, title: 'Satellit', hint: 'vorher, nachher' },
+  { id: 3, title: 'Wetter', hint: 'Führung, Profil' },
+  { id: 4, title: 'Lage', hint: 'Wind, Wasser' },
+  { id: 5, title: 'Forst', hint: 'Schwere, Boden' },
 ];
 
 /**
- * Die drei Teilbereiche des Dossiers als Reiter (Jans Auftrag 2026-10-14) — gut sichtbar, oben angeheftet.
+ * Die Teilbereiche des Dossiers als Reiter (Jans Auftrag 2026-10-14, seit 2026-12-31 fünf) — gut sichtbar, oben angeheftet.
  * Arbeitstitel: die endgültigen Namen legt Jan fest. Es wird nur der gewählte Bereich gerendert; die
  * anderen bleiben ungeladen (Satellitenbilder und Wetter holen erst dann ihre Daten).
  */

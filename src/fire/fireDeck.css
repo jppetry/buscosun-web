@@ -1184,8 +1184,11 @@
 .br-ds-tab-h { font-size: 13px; font-weight: 500; opacity: .7; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .br-ds-tab.is-active { background: var(--ink-900, #2C2A26); color: var(--cream-50, #FAF6EA); }
 .br-ds-tab.is-active .br-ds-tab-n { background: var(--cream-50, #FAF6EA); color: var(--ink-900, #2C2A26); border-color: var(--cream-50, #FAF6EA); }
+@media (max-width: 1599px) { .br-ds-tab { justify-content: center; } .br-ds-tab-h { display: none; } }
 @media (max-width: 1439px) { .br-ds-tabs { top: -10px; } }
-@media (max-width: 767px), (max-width: 1439px) and (pointer: coarse) { .br-ds-tabs { padding: 4px; gap: 4px; } .br-ds-tab { padding: 6px 6px; min-height: 44px; gap: 6px; } .br-ds-tab-h { display: none; } .br-ds-tab-t { font-size: 14px; } .br-ds-tab-n { width: 20px; height: 20px; font-size: 12px; } }
+@media (max-width: 767px), (max-width: 1439px) and (pointer: coarse) { .br-ds-tabs { padding: 4px; gap: 4px; } .br-ds-tab { padding: 6px 6px; min-height: 44px; gap: 6px; } .br-ds-tab-h { display: none; } .br-ds-tab-t { font-size: 15px; } .br-ds-tab-n { width: 20px; height: 20px; font-size: 12px; } }
+/* Five chapters: two rows on the phone, three above two. */
+@media (max-width: 639px) { .br-ds-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); } .br-ds-tab { grid-column: span 2; } .br-ds-tab:nth-child(n+4) { grid-column: span 3; } }
 /* --- Left dock, subtly in the concept of the map info card (Jans Auftrag 2026-10-23) ---
    Same surfaces as the right sidebar, toned down: glass layer rows with a faint shadow,
    the accent of the group as a soft glow when a layer is on, icons in a tinted square,

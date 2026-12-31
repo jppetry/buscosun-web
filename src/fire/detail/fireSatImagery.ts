@@ -394,6 +394,11 @@ async function stacPost(body: unknown): Promise<unknown> {
   return JSON.parse(new TextDecoder().decode(r.buf));
 }
 
+/** All Sentinel-2 scenes over the point in a time span (dossier tab "Forst": clear pictures up to two months after the fire). Throws on failure. */
+export async function fetchS2Scenes(lat: number, lon: number, fromMs: number, toMs: number): Promise<RawScene[]> {
+  return parseStacScenes(await stacPost(stacSearchBody(lat, lon, fromMs, toMs))).filter((s) => s.sat === 's2');
+}
+
 const _cache = new Map<string, { at: number; p: Promise<SatImagery> }>();
 
 export function fetchSatImagery(
@@ -497,7 +502,13 @@ interface StacCogFeature {
   } | undefined>;
 }
 
-/** Band-Referenzen (SAT2b) aus den Assets — nur vollständig oder gar nicht. */
+/**
+ * Band references (SAT2b) from the assets — complete or not at all.
+ *
+ * The offset is always 0, whatever `raster:bands` announces: the COGs of this archive already have it applied
+ * (measured 2026-12-31 on 20 scenes 2021–2026, baselines 03.01 to 05.12; audit/brand-dossier-lage-forst.md §3). Subtracting
+ * the announced −0.1 a second time pushed dark forest below 0 and overstated the severity.
+ */
 function bandsOf(f: StacCogFeature): S2CogRef['bands'] {
   const h = (k: string): string | null => {
     const href = f.assets?.[k]?.href;
@@ -511,7 +522,7 @@ function bandsOf(f: StacCogFeature): S2CogRef['bands'] {
   return {
     swir22, nir08, red, scl: h('scl'),
     scale: typeof rb?.scale === 'number' ? rb.scale : 1e-4,
-    offset: typeof rb?.offset === 'number' ? rb.offset : 0,
+    offset: 0,
   };
 }
 
@@ -831,8 +842,9 @@ export function verifyFireSatImagery(): { checks: SatCheck[]; passed: number; to
       red: { href: 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/31/U/GS/2026/8/X/B04.tif' },
     },
   }] }, 50.7, 6.35, stubPx);
-  add('[dnbr] Kandidat trägt Bänder + Skala aus raster:bands + Granulat',
-    withBands[0]?.bands?.swir22.endsWith('B12.tif') === true && withBands[0]?.bands?.offset === -0.1
+  add('[dnbr] Kandidat trägt Bänder + Skala + Granulat; der angekündigte Offset −0,1 wird NICHT noch einmal abgezogen',
+    withBands[0]?.bands?.swir22.endsWith('B12.tif') === true && withBands[0]?.bands?.offset === 0
+    && withBands[0]?.bands?.scale === 1e-4
     && withBands[0]?.square === '31UGS');
   add('[dnbr] fehlt ein Band, ist bands null (nie ein Teilsatz) — SAT2a-Kandidaten unverändert',
     cands[0].bands === null && cands[0].square === null);

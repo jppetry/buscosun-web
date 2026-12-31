@@ -50,6 +50,6 @@ Der Frühstart (`router/prefetch.ts`) lädt für `/regenradar` nichts mehr vorab
 ## 5. Offen
 
 - **V-HR-1:** Hagel für die Schweiz (MeteoSchweiz liefert April bis September) einbinden.
-- **V-HR-2:** Regen-Benachrichtigungen wieder erreichbar machen oder entfernen (Jans Wort).
+- **V-HR-2:** entschieden 31.12. (Jan): keine Regen-Benachrichtigungen anbieten.
 - **V-HR-3:** Schneeanteil in CH gegen Stationsmeldungen messen.
 - **V-HR-4:** Leistung auf einem echten Mittelklasse-Telefon messen.

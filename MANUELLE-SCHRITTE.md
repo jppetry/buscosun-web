@@ -5504,5 +5504,11 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 
 - [x] **Einbau und Push von `main`** samt Kartendarstellung und 5-Minuten-Radarjob (Jan 31.12.: „Super setze das so um“). Rückweg: je Besucher „Mehr“ → „Alle Kartenebenen“, für alle den Commit zurücknehmen.
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/regenradar`, einen Ort suchen, das Zeitband mit dem Finger ziehen, in die Karte tippen, „Schnee“ antippen, „Mehr“ → „Ereignisse“ und zurück.
-- [ ] **V-HR-2 entscheiden:** Regen-Benachrichtigungen sind in der bisherigen Ansicht nirgends erreichbar. Wieder anbieten oder entfernen?
+- [x] **V-HR-2 entschieden** (Jan 31.12.): keine Regen-Benachrichtigungen anbieten.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 407,9 KB, Grenze in `budget.json` von 2 381 auf 2 411 KB angehoben. Der Start der Seite wird nicht schwerer; die Detailansicht (68 KB und die große Karte) lädt erst bei Bedarf.
+
+## 161. LF — Brand-Dossier „Lage“ und „Forst“ (`audit/brand-dossier-lage-forst.md`), 2026-12-31
+
+- [x] **Einbau und Push von `main`** samt Wochenlauf für Wasser und Wege und der Korrektur im Reiter „Satellit“ (Jan 31.12.: „Vielleicht eine andere Bezeichnung für Feuerwehr ansonsten kannst du es umsetzen“). Rückweg: den Commit zurücknehmen; Wochenlauf aus: Repo-Variable `FIRE_OSM` in buscosun-pipeline löschen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand/brand/50.74916_6.39084_202608140035`, Reiter „Lage“: Gelände drehen, abspielen, „Wasser“ antippen; Reiter „Forst“: Regen ausprobieren.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 443,8 KB, Grenze in `budget.json` von 2 411 auf 2 447 KB angehoben. Der Start der Seite wird nicht schwerer.

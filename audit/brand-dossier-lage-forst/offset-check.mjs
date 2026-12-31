@@ -1,0 +1,12 @@
+// Is the +1000 of processing baseline 04.00 still in the archive's COGs? Share of dark B12 pixels per scene (audit/brand-dossier-lage-forst.md §3).
+// node --experimental-strip-types --import ./scripts/lib/register-ts.mjs audit/brand-dossier-lage-forst/offset-check.mjs 50.75,6.39,2026-07-20,2026-07-30
+const C = await import('../../src/fire/detail/cogTiff.ts');
+async function rng(u,a,b){const r=await fetch(u,{headers:{Range:`bytes=${a}-${b}`}});return new Uint8Array(await r.arrayBuffer());}
+async function lvl(u,maxW){const h=await rng(u,0,65535);const p=C.parseCogIfds(h.buffer);const ifd=p.ifds.filter(i=>i.width<=maxW).sort((a,b)=>b.width-a.width)[0];const out=new Uint16Array(ifd.width*ifd.height);let by=0;
+ for(let i=0;i<ifd.tileOffsets.length;i++){if(!ifd.tileByteCounts[i])continue;by+=ifd.tileByteCounts[i];const raw=await rng(u,ifd.tileOffsets[i],ifd.tileOffsets[i]+ifd.tileByteCounts[i]-1);const t=ifd.bitsPerSample===8?await C.decodeTile(raw,ifd):await C.decodeTileU16(raw,ifd);const c=i%ifd.tilesAcross,r=(i/ifd.tilesAcross)|0;for(let y=0;y<ifd.tileH;y++)for(let x=0;x<ifd.tileW;x++){const X=c*ifd.tileW+x,Y=r*ifd.tileH+y;if(X<ifd.width&&Y<ifd.height)out[Y*ifd.width+X]=t[y*ifd.tileW+x];}}
+ return {out,w:ifd.width,by};}
+const pc=(a,p)=>a.length?a[Math.floor(a.length*p)]:null;
+const jobs=process.argv.slice(2); // lat,lon,from,to
+for(const j of jobs){const [lat,lon,from,to]=j.split(',');const q=await (await fetch('https://earth-search.aws.element84.com/v1/search',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({collections:['sentinel-2-l2a'],intersects:{type:'Point',coordinates:[+lon,+lat]},datetime:`${from}T00:00:00Z/${to}T23:59:59Z`,limit:8})})).json();
+ for(const f of q.features||[]){const p=f.properties;try{const u=f.assets.swir22.href,rb=f.assets.swir22['raster:bands']?.[0];const [s,c]=await Promise.all([lvl(u,360),lvl(f.assets.scl.href,360)]);const all=[],veg=[];for(let i=0;i<s.out.length;i++){const v=s.out[i];if(!v)continue;all.push(v);if(c.w===s.w&&c.out[i]===4)veg.push(v);}all.sort((a,b)=>a-b);veg.sort((a,b)=>a-b);const dark=all.filter(v=>v<900).length/all.length;
+  console.log(f.id,'cloud',Math.round(p['eo:cloud_cover']),'base',p['s2:processing_baseline'],'stac',rb?.offset,'flag',p['earthsearch:boa_offset_applied'],'| dark<900',(dark*100).toFixed(1)+'%','p1',pc(all,.01),'p5',pc(all,.05),'veg p5',pc(veg,.05),'nveg',veg.length,'KB',Math.round(s.by/1024));}catch(e){console.log(f.id,'err',e.message)}}}

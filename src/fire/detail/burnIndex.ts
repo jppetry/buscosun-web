@@ -3,12 +3,12 @@
  * (`audit/brandradar-satellitenbilder.md` §10). Pur und DOM-frei; die Kachel-Kompositoren nehmen
  * dekodierte `Uint16Array`-Kacheln (aus `cogTiff.decodeTileU16`) und liefern RGBA-Bytes.
  *
- * Reflektanz-Skala (§10.1 (2), am STAC gemessen): BOA = DN · scale + offset, mit `scale`/`offset`
- * aus `raster:bands` JE SZENE — seit Processing Baseline 04.00 (2022) ist offset −0,1, ältere
- * Archiv-Szenen tragen 0; eine Konstante wäre für die Historie falsch. Der Offset drückt dunkles
- * Wald-SWIR unter 0 und machte den NBR-Quotienten > 1 (gemessen 1,556) — deshalb wird die
- * Reflektanz auf ≥ 0 GEKLEMMT. Am gemessenen Narbenpixel ergibt das dNBR 0,600 (Goldwert im
- * Verify). DN 0 ist nodata (Szenenrand) und wird nie gerechnet, sondern transparent.
+ * Reflektanz-Skala: BOA = DN · scale + offset. Korrektur 31.12.2026: das STAC kündigt seit Processing
+ * Baseline 04.00 zwar offset −0,1 an, die COGs des Archivs haben ihn aber BEREITS abgezogen (20 Szenen
+ * 2021–2026 gemessen, audit/brand-dossier-lage-forst.md §3). `fireSatImagery.bandsOf` liefert deshalb immer
+ * offset 0. Vorher wurde er doppelt abgezogen: dunkler Wald fiel unter 0, der NBR vor dem Brand stieg auf 1,0
+ * und das Narbenpixel im Hürtgenwald auf dNBR 0,600 statt 0,484 (Goldwert im Verify). Die Rechnung selbst
+ * trägt den Offset weiter als Parameter und klemmt auf ≥ 0. DN 0 ist nodata (Szenenrand), immer transparent.
  *
  * Die dNBR-Klassenkanten sind die USGS-KONVENTION (0,10 / 0,27 / 0,44 / 0,66) und am Ereignis
  * NICHT geeicht — jede Beschriftung führt deshalb das Wort „unkalibriert".
@@ -247,12 +247,18 @@ export function verifyBurnIndex(): { checks: BurnCheck[]; passed: number; total:
   add('boaOf: alte Baseline ohne Offset bleibt ungeklemmt (542 → 0,0542)',
     Math.abs((boaOf(542, old) ?? 0) - 0.0542) < 1e-9);
 
-  // Goldwert §10.1 (2): gemessenes Narbenpixel Hürtgenwald (vorher 25.07., nachher 24.08.).
+  // Goldwert: gemessenes Narbenpixel Hürtgenwald (vorher 25.07., nachher 24.08.), so wie die Seite es rechnet (offset 0).
+  const preReal = nbrOf(3105, 542, old);
+  const postReal = nbrOf(2688, 1723, old);
+  add('Goldwert: dNBR des gemessenen Narbenpixels = 0,484 (0,703 − 0,219), Offset nicht doppelt abgezogen',
+    preReal != null && postReal != null && Math.abs(preReal - 0.7028) < 5e-4 && Math.abs(postReal - 0.2188) < 5e-4
+    && Math.abs(preReal - postReal - 0.484) < 5e-4);
+  // Dieselben Zählwerte mit einem Offset ≠ 0: prüft nur die Formel samt Klemmung, nicht den Alltag.
   const pre = nbrOf(3105, 542, pb4);
   const post = nbrOf(2688, 1723, pb4);
   add('nbrOf: Narbenpixel vorher = 1,0 (SWIR geklemmt)', pre != null && Math.abs(pre - 1) < 1e-9);
   add('nbrOf: Narbenpixel nachher ≈ 0,400', post != null && Math.abs(post - 0.4003) < 5e-4);
-  add('Goldwert: dNBR des gemessenen Narbenpixels = 0,600',
+  add('Formel mit Offset −0,1: dNBR = 0,600',
     pre != null && post != null && Math.abs(pre - post - 0.5997) < 5e-4);
   add('nbrOf: beide Bänder geklemmt (Summe 0) ⇒ null, keine Division durch 0', nbrOf(500, 500, pb4) === null);
   add('nbrOf: nodata in EINEM Band ⇒ null', nbrOf(0, 1723, pb4) === null && nbrOf(2688, 0, pb4) === null);

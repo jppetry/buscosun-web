@@ -79,7 +79,7 @@ export const NON_MODEL_SOURCES = [
       { name: 'OpenFreeMap', operator: 'OpenFreeMap', license: 'Kachel-Dienst, Attribution verpflichtend',
         note: 'Basiskarten-Kacheln. Pflichttext: „OpenFreeMap © OpenMapTiles Data from OpenStreetMap".', ref: 'src/MapView.tsx, src/atmosphere/ThermalMap.tsx u. a.' },
       { name: 'OpenStreetMap', operator: 'OpenStreetMap-Mitwirkende', license: 'ODbL 1.0',
-        note: 'Grundlage der OpenFreeMap-Kacheln, der Ortssuche und der Länderpolygone.', ref: 'src/geocode.ts, public/countries/*.geojson' },
+        note: 'Grundlage der OpenFreeMap-Kacheln, der Ortssuche und der Länderpolygone; im Brand-Dossier auch Hydranten, Löschteiche, Rettungspunkte und Feuerwachen (eigener Wochenauszug aus Geofabrik-Daten, DE/AT/CH/LI).', ref: 'src/geocode.ts, public/countries/*.geojson, src/fire/lage/osmPoints.ts' },
       { name: 'OpenMapTiles', operator: 'OpenMapTiles', license: 'siehe OpenFreeMap',
         note: 'Kachel-Schema der Basiskarten.', ref: 'Basemap-Style' },
       { name: 'Nominatim', operator: 'OpenStreetMap Foundation', license: 'ODbL 1.0',

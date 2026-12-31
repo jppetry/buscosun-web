@@ -1171,3 +1171,14 @@ Seezellen auch in gewöhnlichen Windwarnungen (II 51), nicht nur in 57/58. (2) E
 Wasserfläche und benennt Seen unzuverlässig (Auswahl per Punkt). (3) BAFU-Seestationen tragen **keine** Wassertemperatur.
 (4) **Nur Link, nie abgerufen:** GKD Bayern (CC BY 4.0, aber „keine Public-API“, Formular-Download per `robots.txt` ausgeschlossen),
 Hydro OÖ, Wasserportal Burgenland, Landesportale NI/SH/MV, Seewarnungen MeteoSchweiz, Sturmwarndienste in Österreich.
+
+### 8.15 Brand-Dossier „Lage“ und „Forst“ — *✅ IN BENUTZUNG (Phase LF 2026-12-31, `src/fire/lage/`, `src/fire/forst/`)*
+
+```
+GET https://historical-forecast-api.open-meteo.com/v1/forecast?models=icon_seamless&hourly=…   # Wind am Brandtag, Fallback archive-api (ERA5)
+GET https://archive-api.open-meteo.com/v1/archive?hourly=…                                    # Waldboden, 115 Tage Vorlauf
+GET https://tiles.openfreemap.org/planet → {z}/{x}/{y}.pbf                                     # Orte, Gewässer, Wege, höchstens 30 Kacheln
+GET https://cdn.buscosun-data.com/fire/osm/v1/index.json · <zelle>.json                        # Hydranten, Löschteiche, Rettungspunkte, Feuerwachen (DE/AT/CH/LI)
+```
+
+Alle anonym mit CORS. OSM-Daten: ODbL 1.0, „© OpenStreetMap-Mitwirkende“ steht im Reiter.

@@ -7,7 +7,7 @@
  * Jede Liste trägt ihren **Stand** (Auswertezeitpunkt des Batch) und die Grenzen der Datei —
  * ein leerer Monat heißt „keine Ereignisse im Stand vom …", nie „keine Brände".
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CLUSTER_PAGE, clusterColor, STATIC_GREY, mwText } from './fireClusters';
 import { groupPasses, sortPasses } from './activity/overpasses';
 import { footprintRing, VIIRS_NOMINAL_KM, type FirmsRow } from './sources/firmsHotspots';
@@ -24,12 +24,15 @@ import { featuresSummary, featuresJson } from './activity/features';
 import { dynamicsOf } from './activity/dynamics';
 import { DriversView } from './FireFootprintPanel';
 import { DossierChapterTabs, NoteFold, type DossierChapter } from './dossier/DossierPrimitives';
+import { historyTarget } from './lage/target';
 import { Stat } from './FireFootprintPanel';
 import { FlameIcon, IndustryIcon } from './fireIcons';
 import { FireProfileBlock } from './dossier/FireProfileBlock';
 import { fetchFireWeatherArchive, type FireWeatherAtPoint } from './detail/fireWeatherAtPoint';
 import { LANDCOVER_LABEL, LANDCOVER_KEYS, effisPlaceName } from './fireCorroboration';
 import { CountryChips, historyCountryLabel } from './FireCountryChips';
+
+const LageForstTabs = lazy(() => import('./lage/LageForstTabs'));
 
 export { historyCountryLabel };
 
@@ -369,6 +372,8 @@ export function HistoryDossierBody({ entry, aside, head }: {
     const h = window.setTimeout(run, 800); return () => window.clearTimeout(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entry.id, shardSettled]);
+  const [openedMs] = useState(Date.now);
+  const target = useMemo(() => (shardSettled ? historyTarget(entry, ev) : null), [shardSettled, entry, ev]);
   const passes = useMemo(() => (ev ? sortPasses(groupPasses(shardRows(ev))) : []), [ev]);
   const w = weather !== 'loading' ? weather : null;
   const lc = ev?.effis?.landcover ?? null;
@@ -570,6 +575,11 @@ export function HistoryDossierBody({ entry, aside, head }: {
         <FireProfileBlock lat={entry.lat} lon={entry.lon} anchorMs={entry.firstMs} />
       </section>
         </div>
+      )}
+      {(chapter === 4 || chapter === 5) && (
+        <Suspense fallback={<p className="br-muted">Wird geladen …</p>}>
+          <LageForstTabs chapter={chapter} target={target} nowMs={openedMs} signalsMissing={shardSettled && !ev} />
+        </Suspense>
       )}
     </>
   );
