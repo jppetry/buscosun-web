@@ -41,7 +41,7 @@ import type { AtWarnContext } from './sources/geosphereWarnContext';
 import type { FirmsRow } from './sources/firmsHotspots';
 import {
   Badge, CauseText, DetailConfidenceRows, DetailEinordnungRows, DetailFrpRows, DetailKennzahlenRows,
-  DetailSubline, DetailVerlauf, DriversBlock, FeaturesRow, RecordStats, DetailFactTiles, recordName, recordTitle,
+  DetailSubline, DetailVerlauf, DriversBlock, EinordnungBars, FeaturesRow, RecordStats, DetailFactTiles, recordName, recordTitle,
   fireWindowAnchor, EFFIS_ANCHOR_NOTE,
 } from './FireFootprintPanel';
 import { SatImageryBlock, warmSatImagery } from './FireSatImagery';
@@ -51,6 +51,7 @@ import {
   type DossierBreakpoint,
 } from './dossier/DossierPrimitives';
 import { FireProfileBlock } from './dossier/FireProfileBlock';
+import { Fold } from './dossier/FireLook';
 import { liveTarget } from './lage/target';
 
 const LageForstTabs = lazy(() => import('./lage/LageForstTabs'));
@@ -138,8 +139,6 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
         aria-label={`Dossier ${recordTitle(r)}`}
         sx={{ display: 'flex', flexDirection: 'column', gap: mobile ? '10px' : bp === 'tablet' ? '12px' : '14px' }}
       >
-        {lead}
-
         <DossierChapterTabs value={chapter} onChange={setChapter} />
 
         {chapter === 1 && (
@@ -176,6 +175,9 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
               </Box>
             )}
 
+            {/* The map is the picture of the tab: directly under the name, above the numbers. */}
+            {(lead || aside) && <Box className="br-ds-aside dl-map">{lead}{aside}</Box>}
+
             <RecordStats r={r} nowMs={nowMs} wide />
 
             <DetailFactTiles r={r} nowMs={nowMs} />
@@ -185,22 +187,19 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
               Datenansicht aus Satellitendetektionen und Kartierungen — <strong>keine amtliche Warnung</strong> und keine Einsatzmeldung.
             </Typography>
 
-            <Box component="details" sx={{ mt: 1.5 }}>
-              <Typography component="summary" variant="caption" sx={{ cursor: 'pointer', color: 'text.disabled', letterSpacing: '.08em' }}>Alle Angaben im Wortlaut</Typography>
+            <Fold label="Alle Angaben im Wortlaut">
             <FactList>
               <DetailKennzahlenRows r={r} nowMs={nowMs} />
               <DetailFrpRows r={r} />
             </FactList>
-            </Box>
+            </Fold>
           </CardContent>
         </Card>
 
         <DossierGrid>
-          {aside && <Box className="br-ds-aside" sx={{ display: 'flex', flexDirection: 'column', gap: mobile ? '10px' : '12px' }}>{aside}</Box>}
-
           <DossierCard
             title="Verlauf" tone="red" label="Verlauf" defaultExpanded
-            subtitle="ΣFRP je Überflug · log-Achse · Lücken > 6 h schraffiert"
+            subtitle="Wie stark das Feuer bei jedem Überflug strahlte"
             className="br-ds-verlauf"
           >
             <DetailVerlauf r={r} nowMs={nowMs} wide wideWidth={bp === 'mobile' ? width : 4000} />
@@ -208,11 +207,14 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
 
           {extra}
 
-          <DossierCard title="Einordnung & Bestätigung" tone="stone" label="Einordnung und Bestätigung" className="br-ds-einordnung">
+          <DossierCard title="Einordnung & Bestätigung" tone="stone" label="Einordnung und Bestätigung" defaultExpanded className="br-ds-einordnung">
+            <EinordnungBars r={r} />
+            <Fold label="Quellen, Bestätigung und Warnkontext">
             <FactList dense>
               <DetailConfidenceRows r={r} />
               <DetailEinordnungRows r={r} atContext={atContext} />
             </FactList>
+            </Fold>
             {/* Die wichtigste Ehrlichkeitszeile der Seite bekommt einen Rahmen. */}
             <Alert severity="warning" variant="outlined" icon={false} className="br-ds-cause" sx={{ mt: 1.75 }}>
               <AlertTitle>Ursache</AlertTitle>
@@ -221,7 +223,8 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
           </DossierCard>
 
           <DossierCard title="Merkmale" tone="stone" label="Merkmale" className="br-ds-merkmale">
-            <FeaturesRow r={r} nowMs={nowMs} />
+            {/* On the phone the card itself is folded; a second fold inside would cost a second tap. */}
+            {((row) => (bp === 'mobile' ? row : <Fold label="Merkmalsatz für Auswertungen">{row}</Fold>))(<FeaturesRow r={r} nowMs={nowMs} />)}
           </DossierCard>
         </DossierGrid>
           </>
@@ -233,7 +236,7 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
           {satEnabled() && (
             <DossierCard
               title="Satellitenbild" tone="stone" label="Satellitenbild vorher, während und nachher" defaultExpanded
-              subtitle="Vorher · während · nachher — wenn die Wolken es zulassen"
+              subtitle="Vorher, während und nachher, wenn die Wolken es zulassen"
               className="br-ds-satbild"
             >
               <SatImageryBlock t={{ lat: r.lat, lon: r.lon, bbox: r.bbox, firstMs: r.firstMs, lastMs: r.lastMs, detections, shape }} nowMs={nowMs} />
@@ -248,8 +251,8 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
               Eigene Karte, weil sie etwas anderes sagt als die Wetterlage darüber: dort einzelne
               Zeitpunkte, hier der Verlauf und was er für das Feuer bedeutet (abgeleitet). */}
           <DossierCard
-            title="Wetterführung" tone="terra" label="Wetterführung im Brandzeitfenster"
-            subtitle="Im Brandzeitfenster · abgeleitet, keine Messung"
+            title="Feuerwetter" tone="terra" label="Wetterführung im Brandzeitfenster" defaultExpanded
+            subtitle="Modellwerte am Brandort, keine Messung"
             className="br-ds-drv"
           >
             <DriversBlock r={r} nowMs={nowMs} width={bp === 'mobile' ? width : undefined} />
@@ -261,7 +264,7 @@ export function FireDossier({ r, nowMs, atContext = null, breakpoint = 'desktop'
               31-Tage-Abruf auslöst — wer sie nie öffnet, zieht ihn nicht. */}
           <DossierCard
             title="Brandprofil" tone="warn" label="Brandprofil im Ortsvergleich"
-            subtitle="Rang gegen die letzten 30 Tage am selben Punkt · abgeleitet"
+            subtitle="War das Wetter ungewöhnlich für diesen Ort? Vergleich mit den 30 Tagen davor"
             className="br-ds-profile"
           >
             <FireProfileBlock

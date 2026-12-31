@@ -125,7 +125,7 @@ export function WindRoseChart({ rose, spreadBearingDeg = null, dominantFromDeg =
         <circle cx={CX} cy={CY} r="3" fill={t.palette.background.paper} stroke={t.palette.text.disabled} strokeWidth="1" />
         {[[0, 'N'], [90, 'O'], [180, 'S'], [270, 'W']].map(([d, tx]) => label(d as number, tx as string))}
       </svg>
-      <Box component="figcaption" id={`${id}-cap`} className="br-rose-cap" sx={{ maxWidth: 280 }}>
+      <Box component="figcaption" id={`${id}-cap`} className="br-rose-cap">
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 0.75 }} aria-label="Stärkeklassen">
           {WIND_CLASS_LABEL.map((l, k) => (
             <Chip
@@ -134,7 +134,8 @@ export function WindRoseChart({ rose, spreadBearingDeg = null, dominantFromDeg =
             />
           ))}
         </Box>
-        <NoteFold>
+        {spreadBearingDeg != null && <p className="dl-rose-key"><i aria-hidden="true" />So zog das Feuer</p>}
+        <NoteFold label="So liest man die Windrose">
         <Typography variant="caption" component="p" sx={{ m: 0 }} className="br-note">
           Stundenzahl je Richtung, aus der der Wind <b>kommt</b> ({rose.hours} Stunden im Brandzeitfenster
           {rose.calm > 0 && `, davon ${rose.calm} h Windstille in der Mitte`}

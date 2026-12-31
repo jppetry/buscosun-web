@@ -5519,3 +5519,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand`, unten „Brände“: einen Monat antippen, nochmals antippen; unten „Ebenen“: eine Kachel einschalten, „Ebene auf der Karte ansehen“, „Alle aus“.
 - [ ] **V-LE-1 entscheiden:** Ersatzquelle für Schutzgebiete suchen? Die Kartendienste der Europäischen Umweltagentur antworten mit 403, die Ebene zeigt deshalb „keine Daten“.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 448,4 KB, Grenze in `budget.json` von 2 447 auf 2 452 KB angehoben. Der Start der Seite wird nicht schwerer.
+
+## 163. LD — Brand-Dossier: Reiter „Brand“, „Satellit“, „Wetter“ (`audit/brand-dossier-ansicht.md`), 2026-12-31
+
+- [ ] **Push von `main`** (Einbau ist fertig und committet; Auftrag Jan 31.12.: „Kannst du die Anzeige Brand, satelit wetter noch Verbesserung visuell?“). Rückweg: den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand/brand/50.74916_6.39084_202608140035`, Reiter „Satellit“: „Vergleich“ antippen und die Linie ziehen; Reiter „Wetter“: das Stundenband ziehen.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 457,2 KB, Grenze in `budget.json` von 2 452 auf 2 460 KB angehoben. Der Start der Seite wird nicht schwerer.

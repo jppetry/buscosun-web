@@ -40,7 +40,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { ResponsiveLine } from '@nivo/line';
 import type { FirePass } from './activity/overpasses';
-import { passTimeline, GAP_HOURS } from './detail/passTimeline';
+import { passTimeline, timeTicks, GAP_HOURS } from './detail/passTimeline';
 import { mwText } from './fireClusters';
 import { SVG_FONT } from '../theme/buscosunTheme';
 import { nivoTheme } from './charts/nivoTheme';
@@ -74,6 +74,7 @@ interface LayerCtx {
 }
 
 const de = (n: number, frac = 1) => n.toLocaleString('de-DE', { maximumFractionDigits: frac });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const stamp = (ms: number) => new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /** Boden der log-Achse. log(0) ist undefiniert — die Achse braucht eine positive Untergrenze. */
@@ -110,9 +111,9 @@ function roundedTopBar(x: number, y: number, w: number, h: number, r: number): s
 function ChartStat({ label, value, caption }: { label: string; value: string; caption?: string }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography component="div" sx={{ fontSize: 12, letterSpacing: '.12em', textTransform: 'uppercase', fontWeight: 700, color: 'text.disabled' }}>{label}</Typography>
-      <Typography component="div" sx={{ fontSize: 24, lineHeight: 1.15, fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
-      {caption && <Typography component="div" sx={{ fontSize: 13, color: 'text.secondary' }}>{caption}</Typography>}
+      <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.25, color: 'text.secondary' }}>{label}</Typography>
+      <Typography component="div" sx={{ fontSize: { xs: 20, sm: 24 }, whiteSpace: 'nowrap', lineHeight: 1.2, fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums' }}>{value}</Typography>
+      {caption && <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.25, color: 'text.secondary' }}>{caption}</Typography>}
     </Box>
   );
 }
@@ -122,7 +123,7 @@ function LegendChip({ swatch, children }: { swatch: React.ReactNode; children: R
   return (
     <Box component="span" sx={{
       display: 'inline-flex', alignItems: 'center', gap: 0.75, px: 1.25, py: 0.5, borderRadius: 99,
-      border: '1px solid', borderColor: 'divider', fontSize: 13, color: 'text.secondary', bgcolor: 'background.paper',
+      border: '1px solid', borderColor: 'divider', fontSize: 14, color: 'text.secondary', bgcolor: 'background.paper',
     }}>
       {swatch}{children}
     </Box>
@@ -149,7 +150,7 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
   // Auf 390 px stünde ein 220 px hoher Chart über einem Drittel des Bildes; 180 reicht für
   // drei Dekaden der log-Achse (§4).
   const height = wide ? (bp === 'mobile' ? 180 : 220) : 130;
-  const fontSize = wide ? 13 : 10;
+  const fontSize = wide ? 14 : 10;
   // Platz unten für Tag/Nacht-Zeichen + Zeitstempel + Achse; links für „100 MW".
   const margin = { left: wide ? 64 : 40, right: wide ? 30 : 12, top: 18, bottom: wide ? STAMP_DY + 10 : 30 };
   const nowInside = showNow && nowMs >= tl.fromMs && nowMs <= tl.toMs;
@@ -185,7 +186,7 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
           const label = g.trailing ? `keine Beobachtung · ${de(g.hours, 0)} h (Nachlauf)` : `keine Beobachtung · ${de(g.hours, 0)} h`;
           return (
             <g key={i}>
-              <rect x={x0} y={0} width={w} height={innerHeight} fill={`url(#${patternId})`} opacity={0.7}>
+              <rect x={x0} y={0} width={w} height={innerHeight} fill={`url(#${patternId})`} opacity={0.45}>
                 <title>{g.trailing ? `${de(g.hours, 0)} h seit dem letzten Überflug — keine Beobachtung` : `${de(g.hours, 0)} h ohne Überflug`}</title>
               </rect>
               {w > 110 && (
@@ -215,22 +216,23 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
     // Beschriftungen entzerren: bei drei Satelliten in 20 Minuten trägt nur der erste einer
     // Gruppe Zeitstempel und Tag/Nacht-Zeichen, die MW-Zahl nur, wenn sie nicht in die
     // Y-Achsenbeschriftung läuft. (Die Achsen-Ticks entzerrt die Bibliothek selbst.)
-    const stampAt = new Set<string>(); const mwAt = new Set<string>(); const glyphAt = new Set<string>();
+    const stampAt = new Set<string>(); const mwAt = new Map<string, number>(); const glyphAt = new Set<string>();
     if (wide) {
       // Breitenbewusst (Jan 04.11.): bei sehr vielen Überflügen (großer Brand) zählt die Textbreite, nicht ein fester Abstand.
       const tw = (txt: string) => txt.length * fontSize * 0.6;
       // Zeitstempel: von links nach rechts, nur wenn der vorige samt Lücke zu Ende ist.
       let stampEnd = -1e9;
       for (const b of tl.bars) {
-        const x = px(b.atMs), w = tw(stamp(b.atMs));
+        const x = px(b.atMs), w = tw(clock(b.atMs));
         if (x - w / 2 >= stampEnd + 8) { stampAt.add(b.key); stampEnd = x + w / 2; }
       }
       // MW-Zahlen: die größten Balken zuerst; eine Zahl entfällt, wenn sie eine bereits gesetzte berührt (ganz entfällt sie am Rand zur Y-Achse).
       const placed: Array<[number, number]> = [];
       for (const b of [...tl.bars].filter((q) => q.hasFrp).sort((m, n) => n.frpMw - m.frpMw)) {
-        const x = px(b.atMs), w = tw(`${mwText(b.frpMw)} MW`), l = x - w / 2 - 4, r = x + w / 2 + 4;
-        if (l < 0 || r > innerWidth + margin.right - 4 || placed.some(([pl, pr]) => l < pr && r > pl)) continue;
-        mwAt.add(b.key); placed.push([l, r]);
+        // The figure at the left edge moves inwards: the peak often is the first overpass and must not lose its number.
+        const w = tw(`${mwText(b.frpMw)} MW`), x = Math.max(w / 2 + 4, px(b.atMs)), l = x - w / 2 - 4, r = x + w / 2 + 4;
+        if (r > innerWidth + margin.right - 4 || placed.some(([pl, pr]) => l < pr && r > pl)) continue;
+        mwAt.set(b.key, x); placed.push([l, r]);
       }
       let lg = -1e9;
       for (const b of tl.bars) {
@@ -246,11 +248,17 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
      */
     const gaps = tl.bars.slice(1).map((b, i) => px(b.atMs) - px(tl.bars[i].atMs)).filter((g) => g > 0);
     const tightest = gaps.length > 0 ? Math.min(...gaps) : Infinity;
-    const bw = Math.max(wide ? 4 : 2, Math.min(wide ? 22 : 9, innerWidth / Math.max(12, tl.bars.length * 2.5), tightest * 0.8));
+    const bw = Math.max(wide ? 8 : 2, Math.min(wide ? 22 : 9, innerWidth / Math.max(12, tl.bars.length * 2.5), tightest * 0.8));
+    // Taller bars first: where two overpasses touch, the smaller one stays visible in front.
+    const drawn = [...tl.bars].sort((m, n) => (n.hasFrp ? n.frpMw : 0) - (m.hasFrp ? m.frpMw : 0));
+    const over = (b: (typeof tl.bars)[number]) => ({
+      key: b.key, x: px(b.atMs) + margin.left, y: yScale(Math.max(Y_FLOOR, b.frpMw)) + margin.top,
+      lines: [`${mwText(b.frpMw)} MW`, `${stamp(b.atMs)} · ${b.satellite}`, `${b.day === false ? '☾ Nacht' : '☀ Tag'} · ${b.pixels} Px`],
+    });
 
     return (
       <g>
-        {tl.bars.map((b) => {
+        {drawn.map((b) => {
           const x = px(b.atMs);
           const glyph = (
             <text x={x} y={y0 + GLYPH_DY} textAnchor="middle" fontFamily={SVG_FONT} fontSize={wide ? 12 : 7.5} fill={t.palette.text.secondary}>
@@ -268,35 +276,51 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
             );
           }
           const yTop = yScale(Math.max(Y_FLOOR, b.frpMw));
-          const lines = [`${mwText(b.frpMw)} MW`, `${stamp(b.atMs)} · ${b.satellite}`, `${b.day === false ? '☾ Nacht' : '☀ Tag'} · ${b.pixels} Px`];
           const dim = hover != null && hover.key !== b.key;
           return (
             <g
               key={b.key}
-              onMouseEnter={wide ? () => setHover({ key: b.key, x: x + margin.left, y: yTop + margin.top, lines }) : undefined}
-              onMouseLeave={wide ? () => setHover(null) : undefined}
               opacity={dim ? 0.45 : 1}
               style={{ transition: 'opacity .12s' }}
             >
               <path
                 d={roundedTopBar(x - bw / 2, yTop, bw, Math.max(1, y0 - yTop), wide ? 5 : 2)}
                 fill={`url(#${b.day === false ? gradNight : gradDay})`}
+                stroke={wide ? t.palette.background.paper : undefined} strokeWidth={wide ? 1 : undefined}
               >
                 <title>{`${stamp(b.atMs)} · ${b.satellite} ${b.day === false ? '☾ Nacht' : '☀ Tag'} · ${mwText(b.frpMw)} MW · ${b.pixels} Px`}</title>
               </path>
               {wide && mwAt.has(b.key) && (
-                <text x={x} y={yTop - 5} textAnchor="middle" fontFamily={SVG_FONT} fontSize={fontSize} fill={t.palette.text.secondary}>{mwText(b.frpMw)} MW</text>
+                <text x={mwAt.get(b.key)} y={yTop - 5} textAnchor="middle" fontFamily={SVG_FONT} fontSize={fontSize} fill={t.palette.text.secondary}>{mwText(b.frpMw)} MW</text>
               )}
               {(!wide || glyphAt.has(b.key)) && glyph}
               {wide && stampAt.has(b.key) && (
-                <text x={x} y={y0 + STAMP_DY} textAnchor="middle" fontFamily={SVG_FONT} fontSize={fontSize} fill={t.palette.text.disabled}>{stamp(b.atMs)}</text>
+                <text x={x} y={y0 + STAMP_DY} textAnchor="middle" fontFamily={SVG_FONT} fontSize={fontSize} fill={t.palette.text.secondary}>{clock(b.atMs)}</text>
               )}
             </g>
           );
         })}
+        {/* One strip per bar up to the middle to its neighbours (at most 16 px): a finger hits a bar of 8 px. */}
+        {wide && tl.bars.map((b, i) => {
+          if (!b.hasFrp) return null;
+          const x = px(b.atMs), half = (q?: { atMs: number }) => (q ? Math.min(16, Math.abs(px(q.atMs) - x) / 2) : 16), l = half(tl.bars[i - 1]);
+          return <rect key={b.key} x={x - l} y={0} width={l + half(tl.bars[i + 1])} height={y0} fill="transparent" onMouseEnter={() => setHover(over(b))} onClick={() => setHover(over(b))} onMouseLeave={() => setHover(null)} />;
+        })}
       </g>
     );
   };
+
+  /** The time axis: dates at midnight, hours between them, as many as the width carries. */
+  const TickLayer = ({ xScale, innerWidth, innerHeight }: LayerCtx) => (
+    <g aria-hidden="true">
+      {timeTicks(tl.fromMs, tl.toMs, innerWidth).map((q) => (
+        <g key={q.ms}>
+          <line x1={xScale(new Date(q.ms))} x2={xScale(new Date(q.ms))} y1={innerHeight} y2={innerHeight + 5} stroke={t.palette.text.disabled} />
+          <text x={xScale(new Date(q.ms))} y={innerHeight + 19} textAnchor="middle" fontFamily={SVG_FONT} fontSize={fontSize} fontWeight={q.date ? 700 : 400} fill={q.date ? t.palette.text.primary : t.palette.text.secondary}>{q.label}</text>
+        </g>
+      ))}
+    </g>
+  );
 
   /** „jetzt" — gestrichelt, nur wenn der Zeitpunkt überhaupt im Fenster liegt. */
   const NowLayer = ({ xScale, innerHeight }: LayerCtx) => {
@@ -334,10 +358,10 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
         const peak = withFrp.length ? withFrp.reduce((m, b) => (b.frpMw > m.frpMw ? b : m)) : null;
         const last = tl.bars[tl.bars.length - 1];
         return (
-          <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 2, mb: 1.5, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 1.5, mb: 1.5, pb: 1.5, borderBottom: '1px solid', borderColor: 'divider' }}>
             <ChartStat label="Spitze" value={peak ? `${mwText(peak.frpMw)} MW` : '—'} caption={peak ? stamp(peak.atMs) : 'keine FRP-Angabe'} />
             <ChartStat label="Letzter Überflug" value={last ? stamp(last.atMs).split(', ').pop()! : '—'} caption={last ? stamp(last.atMs).split(', ')[0] : undefined} />
-            <ChartStat label="Längste Lücke" value={`${de(tl.maxGapH, 0)} h`} caption={`ohne Überflug · ab ${GAP_HOURS} h schraffiert`} />
+            <ChartStat label="Längste Lücke" value={`${de(tl.maxGapH, 0)} h`} caption="ohne Überflug" />
           </Box>
         );
       })()}
@@ -365,11 +389,8 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
             legendPosition: 'middle',
             legendOffset: -50,
           }}
-          axisBottom={{
-            tickSize: 0, tickPadding: 8, tickValues: wide ? 5 : 3,
-            format: (v) => (v as Date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }),
-          }}
-          layers={[HatchDefs as never, GapLayer as never, 'grid', 'axes', BarLayer as never, NowLayer as never]}
+          axisBottom={null}
+          layers={[HatchDefs as never, GapLayer as never, 'grid', 'axes', TickLayer as never, BarLayer as never, NowLayer as never]}
         />
         {wide && hover && (
           <Box
@@ -394,7 +415,7 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
         {nowInside && <LegendChip swatch={<Box component="span" sx={{ width: 14, borderTop: '2px dashed', borderColor: 'fire.extreme' }} />}>jetzt</LegendChip>}
       </Box>
       <Typography component="figcaption" variant="caption" sx={{ display: 'block', mt: 1, lineHeight: 1.55 }} className="br-note">
-        ΣFRP je Überflug (log-Achse, MW). Zwischen zwei Überflügen ist nichts beobachtet — die Balken sind Messpunkte, keine Kurve.
+        Strahlungsleistung je Überflug in Megawatt (ΣFRP, log-Achse). Zwischen zwei Überflügen ist nichts beobachtet — die Balken sind Messpunkte, keine Kurve.
         {' '}(längste Lücke {de(tl.maxGapH, 0)} h)
       </Typography>
     </Box>

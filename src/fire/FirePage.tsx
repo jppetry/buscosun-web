@@ -92,7 +92,7 @@ import { loadClcMaskFor, landcoverAt, toAssessmentLandcover, type ClcMask } from
 import { loadThermalSitesFor, siteAt, thermalSitesEnabled, SITE_CLASS_LABEL, type ThermalSite, type ThermalSitesIndex } from './anomaly/thermalSites';
 import { siteLabel } from './anomaly/classify';
 import { FireAnomalyPanel, AnomalySiteCards, siteStatTiles, siteName } from './FireAnomalyPanel';
-import { FireHistoryPanel, HistoryDossierBody, historyStatTiles, historyEntryName, historyAreaHa } from './FireHistoryPanel';
+import { FireHistoryPanel, HistoryDossierBody, HistoryStats, historyStatTiles, historyEntryName, historyAreaHa } from './FireHistoryPanel';
 import { historyEnabled, loadHistoryIndex, historyToGeoJSON, type HistoryLoad } from './history/historyLoad';
 import type { HistoryIndexEntry, HistoryWindowKind } from './history/historyArtifacts';
 import { anomaliesToGeoJSON } from './anomaly/anomalyLayer';
@@ -2541,26 +2541,20 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
   const dossierShape = dossierRecord && !history && miniFrom
     ? miniFeatures(dossierRecord, footprintFc).fc.features.filter((f) => f.geometry.type !== 'Point')
     : null;
+  const openBigMap = () => { setStage('map'); if (isMobile) openTab('map'); };
   const miniMap = (height: number) => dossierRecord && (
     <FireMiniMap
       record={dossierRecord} footprintFc={history ? null : footprintFc} basemap={basemap} height={height}
       ariaLabel={`Karte: ${recordTitle(dossierRecord)}`}
-      onClick={() => {
-        setStage('map');
-        if (isMobile) openTab('map');
-      }}
+      onClick={openBigMap}
     />
   );
-  /** Rechte Spalte des Dossiers (Desktop 300 px, Tablet 250 px in der zweiten Rasterspalte). */
+  /** Karte im Kopf des Dossiers: das Bild, darunter was gezeichnet ist und der Weg zur großen Karte. */
   const dossierSide = (mapHeight: number) => (
     <>
       <div className="br-ds-card br-ds-mapcard">
-        <div className="br-ds-cardhead">
-          <span className="br-ds-eyebrow is-stone">Karte · markiert</span>
-          <button type="button" className="br-link br-ds-back" onClick={() => setStage('map')}>↗ Bühne zurück</button>
-        </div>
         {dossierRecord
-          ? <>{miniMap(mapHeight)}<DossierMapNote r={dossierRecord} fromRegistry={miniFrom} /></>
+          ? <>{miniMap(mapHeight)}<div className="dl-maprow"><DossierMapNote r={dossierRecord} fromRegistry={miniFrom} /><button type="button" className="br-link br-ds-back" onClick={openBigMap}>Zur großen Karte</button></div></>
           : <p className="br-ds-mapnote">Kein Brand markiert — die Karte zeigt den DACH-Überblick.</p>}
       </div>
     </>
@@ -2573,7 +2567,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
       {historyEntry ? (
         <>
           <HistoryDossierBody
-            head={(
+            head={(map) => (
           <header className="br-ds-card br-ds-head">
             <div className="br-ds-headrow">
               <div className="br-ds-headtx">
@@ -2590,36 +2584,32 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                 {historyEntry.nrt > 0 && <span className="fire-fp-src">vorläufig (NRT)</span>}
               </div>
             </div>
+            {map}
             {/* BD2g: die vier Kennzahl-Kacheln — dieselbe Form wie das Live-Dossier, nur Index-Felder. */}
-            <span className="br-fire-stats is-wide">
-              {historyStatTiles(historyEntry).map((t) => <Stat key={t.lbl} lbl={t.lbl} val={t.val} sub={t.sub} />)}
-            </span>
+            <HistoryStats e={historyEntry} tiles={historyStatTiles(historyEntry)} />
             {/* Brand-Links landen auch hier direkt — die Abgrenzung steht auf JEDER Brandseite (wie im Live-Dossier). */}
-            <p className="br-ds-disclaimer" style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--stone-600, #5C5447)' }}>
+            <p className="br-ds-disclaimer" style={{ margin: '12px 0 0' }}>
               Datenansicht aus Satellitendetektionen und Kartierungen — <strong>keine amtliche Warnung</strong> und keine Einsatzmeldung.
             </p>
           </header>
             )}
             entry={historyEntry} chartWidth={isTablet ? 420 : 360}
             aside={(area) => (
-              <div className="br-ds-aside">
-                <div className="br-ds-card br-ds-mapcard">
-                  <div className="br-ds-cardhead">
-                    <span className="br-ds-eyebrow is-stone">Karte · markiert</span>
-                    <button type="button" className="br-link br-ds-back" onClick={() => setStage('map')}>↗ Bühne zurück</button>
-                  </div>
-                  {/* Mit Shard: die FIRMS-Pixelgrundflächen der Detektionen; ohne (lädt, nur kartiert): der Umgebungskasten. */}
-                  <FireMiniMap
-                    record={{ id: historyEntry.id, lat: historyEntry.lat, lon: historyEntry.lon, bbox: area ? area.bbox : historyAreaBbox(historyEntry.lat, historyEntry.lon) }}
-                    footprintFc={area ? { type: 'FeatureCollection', features: area.features } : null} basemap={basemap} height={250}
-                    ariaLabel={`Karte: ${historyEntryName(historyEntry)}`}
-                    onClick={() => setStage('map')}
-                  />
+              <div className="br-ds-aside dl-map">
+                {/* Mit Shard: die FIRMS-Pixelgrundflächen der Detektionen; ohne (lädt, nur kartiert): der Umgebungskasten. */}
+                <FireMiniMap
+                  record={{ id: historyEntry.id, lat: historyEntry.lat, lon: historyEntry.lon, bbox: area ? area.bbox : historyAreaBbox(historyEntry.lat, historyEntry.lon) }}
+                  footprintFc={area ? { type: 'FeatureCollection', features: area.features } : null} basemap={basemap} height={isMobile ? 250 : 320}
+                  ariaLabel={`Karte: ${historyEntryName(historyEntry)}`}
+                  onClick={openBigMap}
+                />
+                <div className="dl-maprow">
                   <p className="br-ds-mapnote">
                     {area
                       ? `Die Fläche ist die Pixelgrundfläche der FIRMS-Detektionen (scan × track${area.nominal ? ', ohne Angabe im Nennmaß 375 m' : ''}) — das Feuer liegt irgendwo darin; keine kartierte Brandfläche.`
                       : 'Ein Historie-Ereignis ist ein Punkt aus der statischen Auswertung — der Kasten zeigt die Umgebung, keine Brandfläche.'}
                   </p>
+                  <button type="button" className="br-link br-ds-back" onClick={openBigMap}>Zur großen Karte</button>
                 </div>
               </div>
             )}
@@ -2931,7 +2921,7 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                 {history ? historyDossier : (readoutTab === 'anomalies' && dossierSite && !dossierRecord) ? siteDossier(false, <div className="br-ds-aside">{dossierSide(250)}</div>) : (
                   <FireDossier
                     r={dossierRecord} nowMs={nowMs} atContext={dossierRecord ? atContextFor(dossierRecord) : null}
-                    breakpoint={isTablet ? 'tablet' : 'desktop'} aside={dossierSide(250)}
+                    breakpoint={isTablet ? 'tablet' : 'desktop'} aside={dossierSide(320)}
                     extra={readoutTab === 'anomalies' ? siteCards : null}
                     detections={hotspotRows} shape={dossierShape}
                   />
@@ -3019,8 +3009,8 @@ export default function FirePage({ onBack, onOpenFeature, initialView, routeView
                       r={dossierRecord} nowMs={nowMs} atContext={atContextFor(dossierRecord)} breakpoint="mobile"
                       lead={(
                         <div className="br-ds-mapstrip">
-                          {miniMap(150)}
-                          <span className="br-ds-mapstrip-lbl">Kartenstreifen · tippen für die Karte</span>
+                          {miniMap(240)}
+                          <span className="br-ds-mapstrip-lbl">Tippen für die große Karte</span>
                         </div>
                       )}
                       aside={<DossierMapNote r={dossierRecord} fromRegistry={miniFrom} />}

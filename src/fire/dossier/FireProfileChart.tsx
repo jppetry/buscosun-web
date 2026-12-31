@@ -106,14 +106,14 @@ function gridLabel(rows: readonly Row[], narrow: boolean, colors: { name: string
       <animated.g transform={a.transform} style={{ pointerEvents: 'none' }}>
         <text
           textAnchor={anchor} dominantBaseline="central"
-          fontFamily={SVG_FONT} fontSize={narrow ? 11 : 11.5} fontWeight={600} fill={colors.name}
+          fontFamily={SVG_FONT} fontSize={14} fontWeight={600} fill={colors.name}
         >
           {id}
         </text>
         {!narrow && (
           <text
-            y={12} textAnchor={anchor} dominantBaseline="central"
-            fontFamily={SVG_FONT} fontSize={10.5} fill={colors.sub}
+            y={15} textAnchor={anchor} dominantBaseline="central"
+            fontFamily={SVG_FONT} fontSize={13} fill={colors.sub}
           >
             {row ? `${row.raw}${row.hasRank ? ` · P${Math.round(row.rang)}` : ' · —'}` : ''}
           </text>
@@ -249,7 +249,7 @@ function ProfileRadar({ profile, compact = false }: FireProfileChartProps) {
           margin={{ top: 32, right: pad, bottom: narrow ? 52 : 56, left: pad }}
           gridShape="circular"
           gridLevels={4}
-          gridLabelOffset={narrow ? 14 : 20}
+          gridLabelOffset={narrow ? 14 : 26}
           gridLabel={gridLabel(rows, narrow, { name: t.palette.text.primary, sub: t.palette.text.disabled })}
           layers={['grid', referenceRing(t.palette.fire.sage), 'layers', 'slices', 'dots']}
           colors={[t.palette.fire.veryHigh]}

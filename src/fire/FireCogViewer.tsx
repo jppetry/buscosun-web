@@ -18,7 +18,7 @@
  * und im dNBR-Modus bekommt die zusammenhängende Narbe, die die Detektionen berührt, einen
  * hellen Umriss samt Hektarzahl — mit ihrer Auflösung im Satz, nie als „Brandfläche".
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '../mobile/useIsMobile';
 import {
@@ -60,6 +60,8 @@ export interface CogViewerProps {
   modes?: readonly CogMode[];
   /** Short image credit at the right end of the status line (bottom right of the image); none when omitted. */
   credit?: string;
+  /** Element below the picture for switches, notes and loading figures of the inline view — the picture stays free. None: all on the picture. */
+  below?: HTMLElement | null;
 }
 
 const FULL_M_PER_PX = 10;
@@ -628,7 +630,7 @@ function shapeRingsPx(rings: readonly (readonly number[])[][] | null, epsg: numb
   return out;
 }
 
-export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallbackUrl, detections = null, fireBbox = null, fireShape = null, onClose, modes = ALL_COG_MODES, credit }: CogViewerProps) {
+export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallbackUrl, detections = null, fireBbox = null, fireShape = null, onClose, modes = ALL_COG_MODES, credit, below = null }: CogViewerProps) {
   const [phase, setPhase] = useState<Phase>({ kind: 'loading', word: 'Szene wird gesucht …' });
   const [full, setFull] = useState(false);
   // Mobil ist das Bild inline zu klein für die Moduswahl — sie erscheint nur im Vollbild.
@@ -1402,6 +1404,11 @@ export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallback
   const extra: ExtraState = mode === 'swir' ? swirState : mode === 'dnbr' ? dnbrState : { kind: 'idle' };
   const preInfo = mode === 'dnbr' && dnbrState.kind === 'ready' && d?.pre ? d.pre : null;
 
+  const out = full ? null : below;
+  // The switches and texts stand on the picture (enlarged view, glacier dossier) or below it.
+  const place = (node: ReactNode) => (out ? createPortal(node, out) : node);
+  const loadedText = `${status.tiles > 0 ? `${status.tiles} Kacheln · ${status.mb < 0.05 ? '<0,1' : status.mb.toFixed(1).replace('.', ',')} MB geladen · ` : ''}~${Math.round(status.mPerPx)} m/px${status.sharp ? ' · schärfere Ebene lädt …' : ''}${estimate != null && status.mPerPx > FULL_M_PER_PX ? ` · volle 10 m hier ≈ ${Math.max(1, Math.round(estimate / 1048576))} MB` : ''}`;
+
   const body = (
     <div className={full ? 'br-cog-full' : 'br-cog-inline'} ref={boxRef}>
       {phase.kind === 'ready' && (
@@ -1421,7 +1428,7 @@ export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallback
         </p>
       )}
       {/* Jan 2026-11-13: on mobile the mode buttons only show in the enlarged view — the inline window is too small for them. */}
-      {hasBands && modes.length > 1 && (full || !isMobile) && (
+      {hasBands && modes.length > 1 && (full || !isMobile || out) && place(
         <div className="br-cog-mode" role="group" aria-label="Darstellung der 10-m-Ansicht">
           {modes.map((k) => (
             <button
@@ -1434,7 +1441,7 @@ export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallback
           ))}
         </div>
       )}
-      {hasDet && (
+      {hasDet && place(
         <div className="br-cog-over" role="group" aria-label="Overlays der 10-m-Ansicht">
           <button type="button" aria-pressed={showDet} className={showDet ? 'is-active' : undefined} onClick={() => setShowDet((v) => !v)}>
             Detektionen
@@ -1473,18 +1480,11 @@ export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallback
         <div className="br-cog-status">
           <span className="br-cog-scale" style={{ width: `${Math.round(bar.widthPx)}px` }} aria-hidden="true" />
           <span>{bar.label}</span>
-          <span>
-            {status.tiles} Kacheln · {status.mb < 0.05 ? '<0,1' : status.mb.toFixed(1).replace('.', ',')} MB geladen
-            · ~{Math.round(status.mPerPx)} m/px
-            {status.sharp ? ' · schärfere Ebene lädt …' : ''}
-            {estimate != null && status.mPerPx > FULL_M_PER_PX
-              ? ` · volle 10 m hier ≈ ${Math.max(1, Math.round(estimate / 1048576))} MB`
-              : ''}
-          </span>
+          {!out && <span>{loadedText}</span>}
           {credit && <span className="br-sat-credit is-inline">{credit}</span>}
         </div>
       )}
-      {phase.kind === 'ready' && (
+      {phase.kind === 'ready' && place(
         <div className="br-cog-notes">
           {mode === 'dnbr' && dnbrState.kind === 'ready' && (
             <div className="br-cog-legend" aria-label="dNBR-Klassen (unkalibriert)">
@@ -1574,6 +1574,7 @@ export default function FireCogViewer({ lat, lon, dayIso, fireStartIso, fallback
           })()}
         </div>
       )}
+      {phase.kind === 'ready' && out && createPortal(<p className="br-cog-tech">{loadedText}</p>, out)}
     </div>
   );
 

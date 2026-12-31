@@ -31,7 +31,7 @@ export function InfoTileIcon({ k, size = 18 }: { k: InfoIcon; size?: number }) {
 /** Icon zu einem Einstufungsgrund — nach Stichwort, ersatzweise der Blitz. */
 export function iconForReason(text: string): InfoIcon {
   if (/wind|böe/i.test(text)) return 'wind';
-  if (/feucht|RH\b/i.test(text)) return 'drop';
+  if (/feucht|\bluft|RH\b/i.test(text)) return 'drop';
   if (/regen|niederschlag|nass|trocken/i.test(text)) return 'rain';
   if (/temp|warm|heiß|kalt|°C/i.test(text)) return 'thermo';
   return 'bolt';
@@ -71,10 +71,10 @@ export function InfoTileGrid({ tiles, minWidth = 170, className }: { tiles: read
               </Box>
               <Box sx={{ minWidth: 0 }}>
                 {t.label && (
-                  <Typography component="div" sx={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700, color: 'text.disabled' }}>{t.label}</Typography>
+                  <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.2, color: 'text.secondary' }}>{t.label}</Typography>
                 )}
-                <Typography component="div" className={t.valueClass} sx={{ fontSize: 16.5, lineHeight: 1.25, fontWeight: 700, color: t.tone ? accent : 'text.primary', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{t.value}</Typography>
-                {t.caption && <Typography component="div" sx={{ fontSize: 12.5, lineHeight: 1.35, color: 'text.secondary' }}>{t.caption}</Typography>}
+                <Typography component="div" className={t.valueClass} sx={{ fontSize: 18, lineHeight: 1.2, fontWeight: 700, color: t.tone ? accent : 'text.primary', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{t.value}</Typography>
+                {t.caption && <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.3, color: 'text.secondary' }}>{t.caption}</Typography>}
               </Box>
             </Box>
           </Tooltip>

@@ -23,16 +23,17 @@ import type { HistoryEvent } from './history/historyEvents';
 import { featuresSummary, featuresJson } from './activity/features';
 import { dynamicsOf } from './activity/dynamics';
 import { DriversView } from './FireFootprintPanel';
-import { DossierChapterTabs, NoteFold, type DossierChapter } from './dossier/DossierPrimitives';
+import { DossierChapterTabs, KeyStats, NoteFold, StatTile, type DossierChapter } from './dossier/DossierPrimitives';
+import { AreaScale, areaCompare, confidenceParts, DryDays, Fold, NowTiles, PassDots, StackBar } from './dossier/FireLook';
 import { historyTarget } from './lage/target';
 import { FireCardBody } from './list/FireCard';
 import { FireThumb } from './list/FireThumb';
-import { SpanStrip } from './list/FireCardParts';
+import { SpanStrip, StrengthBar } from './list/FireCardParts';
 import { THUMB_NOTE } from './list/thumbMath';
 import { FlameIcon, IndustryIcon } from './fireIcons';
 import { FireProfileBlock } from './dossier/FireProfileBlock';
 import { fetchFireWeatherArchive, type FireWeatherAtPoint } from './detail/fireWeatherAtPoint';
-import { LANDCOVER_LABEL, LANDCOVER_KEYS, effisPlaceName } from './fireCorroboration';
+import { LANDCOVER_LABEL, LANDCOVER_COLOR, LANDCOVER_KEYS, effisPlaceName } from './fireCorroboration';
 import { CountryChips, historyCountryLabel } from './FireCountryChips';
 
 const LageForstTabs = lazy(() => import('./lage/LageForstTabs'));
@@ -234,10 +235,6 @@ export function FireHistoryPanel(p: HistoryPanelProps) {
 
 const fmtClock = (ms: number) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
 const num = (n: number | null | undefined, unit = '', frac = 0) => (n == null ? '—' : `${n.toLocaleString('de-DE', { maximumFractionDigits: frac })}${unit}`);
-/** Ein Messwert als kleine Kachel: große Zahl, darunter die Größe. */
-function WxStat({ lbl, val }: { lbl: string; val: string }) {
-  return <span className="br-wx-stat"><b>{val}</b><em>{lbl}</em></span>;
-}
 
 /**
  * BD2f — der Detailkörper eines Historie-Ereignisses: Index-Zeilen + Shard-Detail (BH4).
@@ -329,10 +326,34 @@ export function historyStatTiles(e: HistoryIndexEntry): { lbl: string; val: stri
   return [
     { lbl: 'Fläche', ...area },
     { lbl: 'Detektionen', val: de(e.hotspots), sub: `${de(e.overpasses)} ${e.overpasses === 1 ? 'Überflug' : 'Überflüge'} · ${e.distinctDays} ${e.distinctDays === 1 ? 'Tag' : 'Tage'}` },
-    { lbl: 'Stärke', val: e.frpSumMw != null ? `${mwText(e.frpSumMw, 0)} MW` : '—', sub: e.frpSumMw != null ? `ΣFRP · max ${mwText(e.frpMaxMw ?? 0, 0)} MW` : 'keine FRP-Angabe' },
+    { lbl: 'Stärke', val: e.frpSumMw != null ? `${mwText(e.frpSumMw, 0)} MW` : '—', sub: e.frpSumMw != null ? `Summe aller Überflüge (ΣFRP), Höchstwert ${mwText(e.frpMaxMw ?? 0, 0)} MW` : 'keine FRP-Angabe' },
     { lbl: 'Zeitraum', val: spanLabel(e), sub: e.statusKind === 'out' ? 'beendet' : e.statusKind === 'active' ? 'aktiv zum Stand' : 'kein Signal zum Stand' },
   ];
 }
+
+/** Area the tile stands for: mapped, else the estimate, else the upper bound; a plant has none. */
+const tileHa = (e: HistoryIndexEntry): number | null => (e.areaHa != null && e.areaKind === 'mapped' ? e.areaHa : e.anomalyKind === 'site' ? null : e.estHa ?? e.areaHa ?? null);
+
+/** `historyStatTiles` with a small graphic each, the same form as the live dossier. */
+export function HistoryStats({ e, tiles }: { e: HistoryIndexEntry; tiles: ReturnType<typeof historyStatTiles> }) {
+  const ha = tileHa(e), grey = e.anomalyKind === 'site', year = new Date(e.firstMs).getUTCFullYear();
+  const art: Record<string, ReactNode> = {
+    Fläche: ha != null && <><AreaScale ha={ha} />{areaCompare(ha) && <span className="dl-cmpx">{areaCompare(ha)}</span>}</>,
+    Detektionen: e.overpasses > 0 && <PassDots n={e.overpasses} />,
+    Stärke: e.frpSumMw != null && <StrengthBar mw={e.frpSumMw} grey={grey} />,
+    Zeitraum: <SpanStrip firstMs={e.firstMs} lastMs={e.lastMs} fromMs={Date.UTC(year, 0, 1)} toMs={Math.max(e.lastMs, Date.UTC(year + 1, 0, 1))} color="#dd6a2b" />,
+  };
+  return (
+    <KeyStats>
+      {tiles.map((t) => <StatTile key={t.lbl} label={t.lbl} value={t.val} caption={t.sub} art={art[t.lbl] || undefined} />)}
+    </KeyStats>
+  );
+}
+
+const statusLine = (ev: HistoryEvent): string => (ev.status.kind === 'out'
+  ? `Der Brand gilt als beendet${ev.status.source ? ` (Quelle: ${ev.status.source})` : ''}.`
+  : ev.status.kind === 'active' ? 'Zum Stand der Auswertung war der Brand aktiv.'
+    : `Kein Signal seit ${ev.status.sinceMs != null ? `dem ${fmtDay(ev.status.sinceMs)}` : 'der letzten Detektion.'} Ein Ende ist nicht bestätigt.`);
 
 /**
  * BDE-D — die **Wetterführung** eines zurückliegenden Brands. Dieselbe Karte wie im
@@ -355,8 +376,8 @@ function HistoryDriversCard({ entry, spreadBearingDeg, width }: { entry: History
   return (
     <section className="br-ds-card br-ds-drv" aria-label="Wetterführung im Brandzeitfenster">
       <div className="br-ds-cardhead">
-        <span className="br-ds-eyebrow is-terra">Wetterführung</span>
-        <span className="br-ds-cardsub">Im Brandzeitfenster · abgeleitet, keine Messung</span>
+        <span className="br-ds-eyebrow is-terra">Feuerwetter</span>
+        <span className="br-ds-cardsub">Modellwerte am Brandort, keine Messung</span>
       </div>
       {wx === 'loading' && <p className="br-muted br-wx-loading">Stundenreihe des Brandzeitfensters wird aus dem Archiv geholt …</p>}
       {wx === null && <p className="br-note">Archivreihe nicht erreichbar — ohne sie gibt es weder Windrose noch Einstufung. Es wird nichts geschätzt.</p>}
@@ -367,7 +388,7 @@ function HistoryDriversCard({ entry, spreadBearingDeg, width }: { entry: History
 
 /** Ein Ereignis-Dossier-Raster: Verlauf · Wetterlage · Wetterführung · (aside) · Einordnung & Evidenz · Merkmale. */
 export function HistoryDossierBody({ entry, aside, head }: {
-  entry: HistoryIndexEntry; /** Kopfkarte des Ereignisses (Teil von „Brand“). */ head?: ReactNode; /** Ohne Wirkung seit 2026-10-14: die Diagramme füllen die Karte, die Breite misst nivo. */ chartWidth?: number;
+  entry: HistoryIndexEntry; /** Kopfkarte des Ereignisses (Teil von „Brand“); bekommt die Karte, die unter dem Namen steht. */ head?: (map: ReactNode) => ReactNode; /** Ohne Wirkung seit 2026-10-14: die Diagramme füllen die Karte, die Breite misst nivo. */ chartWidth?: number;
   /** Minikarte — bekommt die FIRMS-Pixelfläche (`null`, solange der Shard lädt oder ohne Detektionen). */
   aside?: ReactNode | ((area: HistoryPixelArea | null) => ReactNode);
 }) {
@@ -400,6 +421,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
   const w = weather !== 'loading' ? weather : null;
   const lc = ev?.effis?.landcover ?? null;
   const lcRows = lc ? LANDCOVER_KEYS.map((k) => [LANDCOVER_LABEL[k], lc[k] ?? 0] as const).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]) : [];
+  const lcParts = lc ? LANDCOVER_KEYS.map((k) => ({ key: k, label: LANDCOVER_LABEL[k], n: Math.round(lc[k] ?? 0), color: LANDCOVER_COLOR[k] })).filter((p) => p.n > 0).sort((a, b) => b.n - a.n) : [];
   // BDE-D: die Ausbreitungsrichtung kommt aus DERSELBEN `dynamicsOf` wie live — der
   // Index trägt sie nicht, die Überflüge des Shards schon. Ohne Shard bleibt sie `null`,
   // und die Karte sagt „nicht bestimmbar" statt zu raten.
@@ -411,15 +433,13 @@ export function HistoryDossierBody({ entry, aside, head }: {
       <DossierChapterTabs value={chapter} onChange={setChapter} />
       {chapter === 1 && (
         <>
-          {head}
+          {head ? head(asideNode) : asideNode}
           <div className="br-ds-grid">
-      {asideNode}
-
 
       <section className="br-ds-card br-ds-verlauf" aria-label="Verlauf">
         <div className="br-ds-cardhead">
           <span className="br-ds-eyebrow is-red">Verlauf</span>
-          <span className="br-ds-cardsub">ΣFRP je Überflug · log-Achse — endet mit der letzten Detektion</span>
+          <span className="br-ds-cardsub">Wie stark das Feuer bei jedem Überflug strahlte</span>
         </div>
         {shard.kind === 'loading' && <p className="br-note">Detail wird geladen … (eine Zelle, eine Datei)</p>}
         {shard.kind === 'error' && <p className="br-note">Detail nicht erreichbar ({shard.message}) — die Kennzahlen oben stammen aus dem Index.</p>}
@@ -430,10 +450,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
         {entry.hotspots === 1 && <p className="br-note">Einzeldetektion — keine Bestätigung durch einen weiteren Überflug.</p>}
         {shard.kind === 'ok' && ev && passes.length === 0 && <p className="br-note">Keine Detektionen im Shard — dieses Ereignis besteht nur aus der EFFIS-Kartierung.</p>}
         {ev && passes.length > 0 && (
-          <dl className="fire-fp-dl br-ds-dl">
-            <dt>Überflüge</dt>
-            <dd>{passes.length} · {dayN} ☀ Tag / {nightN} ☾ Nacht · Satelliten {ev.satellites.length ? ev.satellites.join(', ') : '—'}</dd>
-          </dl>
+          <p className="dl-status is-foot"><b>{passes.length} {passes.length === 1 ? 'Überflug' : 'Überflüge'}</b>: {dayN} am Tag, {nightN} in der Nacht. Satelliten: {ev.satellites.length ? ev.satellites.join(', ') : 'keine Angabe'}</p>
         )}
       </section>
 
@@ -442,6 +459,10 @@ export function HistoryDossierBody({ entry, aside, head }: {
         <div className="br-ds-cardhead">
           <span className="br-ds-eyebrow">Einordnung &amp; Evidenz</span>
         </div>
+        {ev && <p className="dl-status">{statusLine(ev)}</p>}
+        {ev?.confidence && <StackBar title="Wie deutlich sind die Signale?" parts={confidenceParts(ev.confidence)} note="Konfidenz laut NASA, je Detektion" />}
+        {lcParts.length > 0 && <StackBar title="Was wächst dort?" unit=" %" parts={lcParts} note="Anteile der kartierten Fläche (EFFIS/CORINE)" />}
+        <Fold label="Quellen, Sensoren und Status">
         <dl className="fire-fp-dl br-ds-dl">
           <dt>Ort</dt>
           <dd>
@@ -489,6 +510,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
             {ev.anomaly.reasons.map((r, i) => <li key={i}>{r}</li>)}
           </ul>
         )}
+        </Fold>
         {shard.kind === 'ok' && !ev && <p className="br-note">Ereignis nicht im Shard — Index und Detail stammen aus verschiedenen Ständen.</p>}
       </section>
 
@@ -497,6 +519,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
           <span className="br-ds-eyebrow">Merkmale</span>
         </div>
         {ev?.features ? (
+          <Fold label="Merkmalsatz für Auswertungen">
           <dl className="fire-fp-dl br-ds-dl is-features">
             <dd className="fire-fp-dd-wide">
               <ul className="fire-fp-features" aria-label={`Merkmalsatz v${ev.features.featureVersion}`}>
@@ -513,6 +536,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
               </div>
             </dd>
           </dl>
+          </Fold>
         ) : (
           <p className="br-note">{shard.kind === 'loading' ? 'Detail wird geladen …' : 'Kein Merkmalsatz im Shard-Detail für dieses Ereignis.'}</p>
         )}
@@ -527,7 +551,7 @@ export function HistoryDossierBody({ entry, aside, head }: {
         <section className="br-ds-card br-ds-satbild" aria-label="Satellitenbild vorher, während und nachher">
           <div className="br-ds-cardhead">
             <span className="br-ds-eyebrow">Satellitenbild</span>
-            <span className="br-ds-cardsub">Vorher · während · nachher — wenn die Wolken es zulassen</span>
+            <span className="br-ds-cardsub">Vorher, während und nachher, wenn die Wolken es zulassen</span>
           </div>
           {/* Rahmen = die Fläche von „Karte · markiert" (FIRMS-Pixel); die Ereignis-BBox bestimmt weiter nur den Bildausschnitt. */}
           <SatImageryBlock t={{ lat: entry.lat, lon: entry.lon, bbox: ev?.bbox ?? null, firstMs: entry.firstMs, lastMs: entry.lastMs, shape: frameShape }} nowMs={Date.now()} />
@@ -537,40 +561,29 @@ export function HistoryDossierBody({ entry, aside, head }: {
       )}
       {chapter === 3 && (
         <div className="br-ds-grid">
+      {/* BDE-D: dieselbe Wetterführung wie im Live-Dossier — EINE Darstellung, zwei Quellen. */}
+      <HistoryDriversCard entry={entry} spreadBearingDeg={spreadBearingDeg} />
+
       <section className="br-ds-card is-steel br-ds-wetter" aria-label="Wetterlage am Brandtag">
         <div className="br-ds-cardhead">
           <span className="br-ds-eyebrow is-steel">Wetterlage am Brandtag</span>
+          {w && <span className="br-ds-cardsub">{w.dateISO.split('-').reverse().join('.')}{w.day?.station ? `, Station ${w.day.station.name}` : ''}</span>}
         </div>
-        <div className="br-wx">
+        <div className="dl-day">
           {weather === 'loading' && <p className="br-wx-loading br-muted">Tages- und Stundenwerte werden geholt …</p>}
           {w?.day && (
-            <div className="br-wx-tile">
-              <span className="br-wx-lbl">Tag · {w.dateISO.split('-').reverse().join('.')}</span>
-              <span className="br-wx-stats">
-                <WxStat lbl="Höchsttemp." val={`${num(w.day.tMaxC, ' °C', 1)}${w.day.modelFilled.includes('tMaxC') ? '*' : ''}`} />
-                <WxStat lbl="Feuchte" val={`${num(w.day.humidityPct, ' %')}${w.day.modelFilled.includes('humidityPct') ? '*' : ''}`} />
-                <WxStat lbl="Wind max." val={`${num(w.day.windMaxKmh, ' km/h')}${w.day.modelFilled.includes('windMaxKmh') ? '*' : ''}`} />
-                <WxStat lbl="Regen" val={`${num(w.day.precipMm, ' mm', 1)}${w.day.modelFilled.includes('precipMm') ? '*' : ''}`} />
-              </span>
-            </div>
+            <NowTiles tiles={[
+              { icon: 'thermo', label: 'Höchstwert', value: `${num(w.day.tMaxC, ' °C', 1)}${w.day.modelFilled.includes('tMaxC') ? '*' : ''}` },
+              { icon: 'drop', label: 'Feuchte', value: `${num(w.day.humidityPct, ' %')}${w.day.modelFilled.includes('humidityPct') ? '*' : ''}` },
+              { icon: 'wind', label: 'Wind höchstens', value: `${num(w.day.windMaxKmh, ' km/h')}${w.day.modelFilled.includes('windMaxKmh') ? '*' : ''}` },
+              { icon: 'rain', label: 'Regen', value: `${num(w.day.precipMm, ' mm', 1)}${w.day.modelFilled.includes('precipMm') ? '*' : ''}` },
+            ]} />
           )}
           {w?.hour && (
-            <div className="br-wx-tile">
-              <span className="br-wx-lbl">Stunde {fmtClock(w.hour.atMs)}</span>
-              <span className="br-wx-stats">
-                <WxStat lbl="Temperatur" val={num(w.hour.tempC, ' °C', 1)} />
-                <WxStat lbl="Wind" val={num(w.hour.windKmh, ' km/h')} />
-                <WxStat lbl="Regen" val={num(w.hour.precipMm, ' mm', 1)} />
-              </span>
-            </div>
+            <p className="dl-hour">Um <b>{fmtClock(w.hour.atMs)} Uhr</b>, beim ersten Signal: {num(w.hour.tempC, ' °C', 1)}, Wind {num(w.hour.windKmh, ' km/h')}, Regen {num(w.hour.precipMm, ' mm', 1)}</p>
           )}
-          {w && (
-            <div className="br-wx-tile">
-              <span className="br-wx-lbl">Trockenphase</span>
-              <span className="br-wx-big">{rainLabel(w)}</span>
-              {!w.day && <span className="br-wx-sub">Tagesreihe fehlt</span>}
-            </div>
-          )}
+          {w && <DryDays days={w.daysSinceRain} text={rainLabel(w)} />}
+          {w && !w.day && <p className="br-note">Tagesreihe fehlt</p>}
           {weather === null && <p className="br-note">Wetterlage nicht verfügbar — Ausfall der Historie-Quellen, kein Wert erfunden.</p>}
           {w?.notes.map((n, i) => <p key={i} className="br-note">{n}</p>)}
           <NoteFold>
@@ -583,16 +596,13 @@ export function HistoryDossierBody({ entry, aside, head }: {
         </div>
       </section>
 
-      {/* BDE-D: dieselbe Wetterführung wie im Live-Dossier — EINE Darstellung, zwei Quellen. */}
-      <HistoryDriversCard entry={entry} spreadBearingDeg={spreadBearingDeg} />
-
       {/* BDE-E: dasselbe Brandprofil wie im Live-Dossier. Der Anker ist hier immer eine
           Detektion — Historie-Ereignisse ohne Detektion tragen den Beginn der Kartierung
           in `firstMs`, also gilt derselbe Zeitpunkt wie in der Liste. */}
       <section className="br-ds-card br-ds-profile" aria-label="Brandprofil im Ortsvergleich">
         <div className="br-ds-cardhead">
           <span className="br-ds-eyebrow is-warn">Brandprofil</span>
-          <span className="br-ds-cardsub">Rang gegen die letzten 30 Tage am selben Punkt · abgeleitet</span>
+          <span className="br-ds-cardsub">War das Wetter ungewöhnlich für diesen Ort? Vergleich mit den 30 Tagen davor</span>
         </div>
         <FireProfileBlock lat={entry.lat} lon={entry.lon} anchorMs={entry.firstMs} />
       </section>

@@ -32,6 +32,7 @@ import Typography from '@mui/material/Typography';
 import IconButton from '@mui/material/IconButton';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import { ChapterIcon } from './FireLook';
 
 export type DossierBreakpoint = 'mobile' | 'tablet' | 'desktop';
 
@@ -110,7 +111,7 @@ export function DossierCard({ title, tone = 'stone', subtitle, label, children, 
         <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-label={`${label} auf- oder zuklappen`}>
           <Box sx={{ minWidth: 0 }}>
             <Overline tone={tone}>{title}</Overline>
-            {subtitle && <Typography variant="caption" component="span" sx={{ display: 'block' }}>{subtitle}</Typography>}
+            {subtitle && <span className="br-ds-cardsub">{subtitle}</span>}
           </Box>
         </AccordionSummary>
         <AccordionDetails>{children}</AccordionDetails>
@@ -127,8 +128,7 @@ export function DossierCard({ title, tone = 'stone', subtitle, label, children, 
     >
       <CardHeader
         title={<Overline tone={tone} component="h3">{title}</Overline>}
-        subheader={subtitle ? <Typography variant="caption" component="span">{subtitle}</Typography> : undefined}
-        sx={{ '& .MuiCardHeader-content': { display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' } }}
+        subheader={subtitle ? <span className="br-ds-cardsub">{subtitle}</span> : undefined}
       />
       <CardContent>{children}</CardContent>
     </Card>
@@ -148,6 +148,8 @@ export interface StatTileProps {
    * Mobil ZUSÄTZLICH sichtbar — **nie ein stummer Wert** (Prüfliste §6 Punkt 1).
    */
   reason?: string;
+  /** Small graphic between value and caption (size scale, strength, overpasses). */
+  art?: ReactNode;
 }
 
 const VALUE_COLOR: Partial<Record<NonNullable<StatTileProps['tone']>, string>> = {
@@ -158,7 +160,7 @@ const VALUE_COLOR: Partial<Record<NonNullable<StatTileProps['tone']>, string>> =
 };
 
 /** Eine der vier Kennzahlen: Label (overline) · Wert (h4) · Untertitel (caption). */
-export function StatTile({ label, value, caption, tone, dotColor, reason }: StatTileProps) {
+export function StatTile({ label, value, caption, tone, dotColor, reason, art }: StatTileProps) {
   const bp = useDossierBreakpoint();
   const tile = (
     <Box
@@ -177,14 +179,15 @@ export function StatTile({ label, value, caption, tone, dotColor, reason }: Stat
         {dotColor && <Box component="span" aria-hidden="true" sx={{ width: 11, height: 11, borderRadius: '4px', bgcolor: dotColor, flex: '0 0 auto' }} />}
         {value}
       </Typography>
+      {art && <span className="dl-art">{art}</span>}
       {caption != null && (
         <Typography variant="caption" component="span" sx={{ mt: '6px', color: tone === 'mapped' ? 'fire.sage' : 'text.secondary' }}>
           {caption}
         </Typography>
       )}
-      {/* Touch hat kein Hover: auf Mobil steht der Grund sichtbar unter dem Wert. */}
+      {/* Touch hat kein Hover: auf Mobil steht der Grund als „Erklärung“ zum Aufklappen unter dem Wert. */}
       {reason && bp === 'mobile' && (
-        <Typography variant="caption" component="span" sx={{ mt: '4px', color: 'text.disabled', fontSize: 12.5 }}>{reason}</Typography>
+        <details className="dl-why-tile"><summary>Erklärung</summary>{reason}</details>
       )}
     </Box>
   );
@@ -192,14 +195,15 @@ export function StatTile({ label, value, caption, tone, dotColor, reason }: Stat
   return <Tooltip title={reason}>{tile}</Tooltip>;
 }
 
-/** Das Raster der vier Kennzahlen: 4 Spalten auf Desktop, 2 auf Tablet und Mobil. */
+/** Das Raster der vier Kennzahlen: zwei mal zwei, damit jede Kachel Platz für ihre Grafik hat. */
 export function KeyStats({ children }: { children: ReactNode }) {
   const bp = useDossierBreakpoint();
   return (
     <Box
+      className="dl-stats"
       sx={{
         display: 'grid',
-        gridTemplateColumns: bp === 'desktop' ? 'repeat(4, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))',
+        gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
         gap: bp === 'desktop' ? '12px' : '9px',
       }}
     >
@@ -244,7 +248,7 @@ export function FactRow({ term, children, reason, wide = false }: FactRowProps) 
       <Typography component="dd" variant="body2" sx={{ m: 0, minWidth: 0, overflowWrap: 'anywhere', color: 'text.secondary' }}>
         {children}
         {reason && bp === 'mobile' && (
-          <Typography variant="caption" component="span" sx={{ display: 'block', mt: '2px', color: 'text.disabled', fontSize: 12.5 }}>{reason}</Typography>
+          <Typography variant="caption" component="span" sx={{ display: 'block', mt: '2px', color: 'text.secondary', fontSize: 14 }}>{reason}</Typography>
         )}
       </Typography>
     </Box>
@@ -369,7 +373,7 @@ export function DossierChapterTabs({ value, onChange }: { value: DossierChapter;
           className={`br-ds-tab${value === c.id ? ' is-active' : ''}`}
           onClick={() => onChange(c.id)}
         >
-          <span className="br-ds-tab-n" aria-hidden="true">{c.id}</span>
+          <ChapterIcon id={c.id} />
           <span className="br-ds-tab-tx">
             <span className="br-ds-tab-t">{c.title}</span>
             <span className="br-ds-tab-h">{c.hint}</span>

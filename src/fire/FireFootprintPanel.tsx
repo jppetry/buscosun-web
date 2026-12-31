@@ -46,7 +46,8 @@ import {
   FIRE_WEATHER_ARCHIVE_LABEL, FIRE_WEATHER_ARCHIVE_ATTRIBUTION, type FireWeatherAtPoint,
 } from './detail/fireWeatherAtPoint';
 import { FlameIcon, IndustryIcon } from './fireIcons';
-import { InfoTileGrid, iconForReason } from './dossier/InfoTiles';
+import { InfoTileGrid } from './dossier/InfoTiles';
+import { AreaScale, Contributions, DryDays, FireHours, Fold, PassDots, ScoreDial, StackBar, areaCompare, confidenceParts, verdictText } from './dossier/FireLook';
 import {
   type FireRecord, type RecordSort, type RecordFilter, type FireStatusKind,
   STATUS_LABEL, STATUS_COLOR, METHOD_LABEL, statusLabel, areaLabel, confidenceLabel,
@@ -78,7 +79,7 @@ import { BR_BADGE_LABEL, badgeOf } from './brandradarMeta';
 import { siteLabel } from './anomaly/classify';
 import { FireCardBody } from './list/FireCard';
 import { FireThumb } from './list/FireThumb';
-import { PassStrip } from './list/FireCardParts';
+import { PassStrip, StrengthBar } from './list/FireCardParts';
 import { THUMB_NOTE_LIVE } from './list/thumbMath';
 
 export type EffisScope = 'week' | 'season';
@@ -223,6 +224,8 @@ export interface RecordStatTile {
   /** Zustandsklasse der Tendenz (`is-growing` …) für die Listenkarte. */
   valClass?: string;
   dot?: string;
+  /** Small graphic of the dossier tile (not used by the list card). */
+  art?: ReactNode;
 }
 
 /**
@@ -249,6 +252,7 @@ export function recordStatTiles(r: FireRecord, nowMs: number, wide = false): Rec
       sub: wide && prov ? `${origin.text} · ${prov.value.replace(/^[^(]*\(/, '').replace(/\)$/, '')}` : origin.text,
       tone: origin.tone,
       title: prov?.value ?? areaLabel(r),
+      art: wide && origin.tone !== 'none' ? <><AreaScale ha={r.areaHa.value} />{areaCompare(r.areaHa.value) && <span className="dl-cmpx">{areaCompare(r.areaHa.value)}</span>}</> : undefined,
     },
     {
       lbl: 'Detektionen',
@@ -257,6 +261,7 @@ export function recordStatTiles(r: FireRecord, nowMs: number, wide = false): Rec
         ? `letzte ${ageText(Math.max(0, nowMs - r.lastMs))}${wide && r.overpasses != null ? ` · ${r.overpasses} ${r.overpasses === 1 ? 'Überflug' : 'Überflüge'}` : ''}`
         : 'keine im Fenster',
       title: r.hotspots == null ? (missingReason(r, 'hotspots') ?? '') : `${r.overpasses ?? 0} Überflüge · Satelliten ${r.satellites?.join(', ') || '—'}`,
+      art: wide && r.overpasses ? <PassDots n={r.overpasses} /> : undefined,
     },
     {
       lbl: 'Stärke',
@@ -266,6 +271,7 @@ export function recordStatTiles(r: FireRecord, nowMs: number, wide = false): Rec
         ? 'Summe der Feuerstrahlungsleistung über Pixel UND Überflüge — eine Leistung, keine Fläche und keine Energie. Ausdehnung = konvexe Hülle der Detektionsorte, nicht die verbrannte Fläche.'
         : (missingReason(r, 'hotspots') ?? ''),
       dot: r.sources.cluster ? (r.suspectedStatic ? STATIC_GREY : clusterColorOf(r.sources.cluster)) : undefined,
+      art: wide && r.sources.cluster ? <StrengthBar mw={r.sources.cluster.sumFrp} grey={r.suspectedStatic} /> : undefined,
     },
     {
       lbl: 'Tendenz',
@@ -275,6 +281,7 @@ export function recordStatTiles(r: FireRecord, nowMs: number, wide = false): Rec
         ? (act.observation ? (act.observation === 'confirmed' ? 'Sicht gegeben' : 'nicht beobachtbar') : 'Beobachtung unbestimmt')
         : act?.state ? `${act.passCount} Überflüge` : (act?.stateNote ?? 'nicht bestimmbar'),
       title: act?.state === 'no-signal' ? (act.observationNote ?? '') : (act?.stateNote ?? ''),
+      art: wide && r.passes.length > 1 ? <PassStrip passes={r.passes} fromMs={r.passes[0].atMs} toMs={Math.max(r.passes[r.passes.length - 1].atMs, r.passes[0].atMs + 3_600_000)} color="#dd6a2b" /> : undefined,
     },
   ];
 }
@@ -295,7 +302,7 @@ export function RecordStats({ r, nowMs, wide = false }: { r: FireRecord; nowMs: 
         {tiles.map((s) => (
           <StatTile
             key={s.lbl} label={s.lbl} value={s.val} caption={s.sub} reason={s.title || undefined}
-            dotColor={s.dot}
+            dotColor={s.art ? undefined : s.dot} art={s.art}
             tone={s.valClass ? (s.valClass.replace('is-', '') as 'growing') : (s.tone ? TILE_TONE[s.tone] : undefined)}
           />
         ))}
@@ -846,7 +853,7 @@ export function DriversBlock({ r, nowMs, width }: { r: FireRecord; nowMs: number
   if (wx.kind === 'loading') return <ChartSkeleton height={200} note="Modellwerte für den Brandort werden geladen …" />;
   return (
     <DriversView
-      w={wx.data} spreadBearingDeg={r.activity?.spreadBearingDeg ?? null} width={width}
+      dryDays w={wx.data} spreadBearingDeg={r.activity?.spreadBearingDeg ?? null} width={width}
       anchorNote={fireWindowAnchor(r)?.kind === 'effis' ? EFFIS_ANCHOR_NOTE : undefined}
     />
   );
@@ -857,8 +864,9 @@ export function DriversBlock({ r, nowMs, width }: { r: FireRecord; nowMs: number
  * hinein (`fetchFireWeatherArchive`), die Live-Ansicht ihre ICON-Reihe. EIN Rechenweg,
  * eine Einstufung, eine Windrose — der Unterschied steht in `w.source` und wird gesagt.
  */
-export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: FireWeatherAtPoint; spreadBearingDeg: number | null; width?: number; anchorNote?: string }) {
+export function DriversView({ w, spreadBearingDeg, width, anchorNote, dryDays = false }: { w: FireWeatherAtPoint; spreadBearingDeg: number | null; width?: number; anchorNote?: string; /** Show the days without rain here (the history shows them with the station's values). */ dryDays?: boolean }) {
   const era5 = w.source === 'era5';
+  const dec = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('de-DE', { maximumFractionDigits: n < 1 ? 2 : 1 }));
   if (w.windowHours.length === 0) {
     // Stufe 2 (§2.3): der ganze Block fehlt, der Grund ist bekannt — ein Kasten mit dem
     // bestehenden Satz. KEIN leeres Chart, kein „0"-Achsenkreuz.
@@ -885,47 +893,34 @@ export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: Fir
   return (
     <Stack className="br-drv" spacing={1.25}>
       {rating ? (
-        <Box className={`br-drv-verdict is-${rating.level}`} sx={{ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }}>
-          <Chip
-            size="small" variant="outlined" className="br-drv-lbl" label={DRIVER_LABEL[rating.level]}
-            sx={{
-              fontSize: 13, letterSpacing: '.08em', textTransform: 'uppercase', borderRadius: '999px',
-              bgcolor: 'transparent',
-              color: rating.level === 'driving' ? 'fire.extreme' : rating.level === 'damping' ? 'fire.steel' : 'text.disabled',
-              borderColor: 'currentColor',
-            }}
-          />
-          <Typography variant="caption" component="span">
-            — abgeleitete Einstufung aus {rating.hours} Modellstunde{rating.hours === 1 ? '' : 'n'}
-            {inDet.length === 0 && (anchorNote
-              ? ' (nur die Stunde des Branddatums — die Kartierung nennt keinen Zeitraum, nur einen Beginn)'
-              : ' (nur die Stunde der Erstdetektion — die Detektionen liegen innerhalb einer Stunde)')}
-            {', Punktsumme '}{rating.score > 0 ? `+${rating.score}` : rating.score}
-          </Typography>
-        </Box>
+        <div className={`dl-verdict br-drv-verdict is-${rating.level}`}>
+          <ScoreDial score={rating.score} level={rating.level} />
+          <div>
+            <h4>{verdictText(rating.level)}</h4>
+            <Chip
+              size="small" variant="outlined" className="br-drv-lbl" label={DRIVER_LABEL[rating.level]}
+              sx={{
+                fontSize: 14, borderRadius: '999px', bgcolor: 'transparent', borderColor: 'currentColor',
+                color: rating.level === 'driving' ? 'fire.extreme' : rating.level === 'damping' ? 'fire.steel' : 'text.disabled',
+              }}
+            />
+            <p>
+              Eine abgeleitete Einstufung aus {rating.hours} Modellstunde{rating.hours === 1 ? '' : 'n'}
+              {inDet.length === 0 && (anchorNote
+                ? ' (nur die Stunde des Branddatums — die Kartierung nennt keinen Zeitraum, nur einen Beginn)'
+                : ' (nur die Stunde der Erstdetektion — die Detektionen liegen innerhalb einer Stunde)')}
+              . Punktsumme {rating.score > 0 ? `+${rating.score}` : rating.score}, ab +{DRIVER_RULES.drivingFrom} gilt das Wetter als brandtreibend.
+            </p>
+          </div>
+        </div>
       ) : (
         <MissingBlock>Keine Einstufung — für den Zeitraum der Detektionen liegt keine Modellstunde vor.</MissingBlock>
       )}
-      {rating && <ScoreMeter score={rating.score} level={rating.level} />}
-      {rating && (
-        <InfoTileGrid
-          className="br-drv-reasons"
-          minWidth={210}
-          tiles={rating.reasons.map((x) => ({
-            key: x.text,
-            icon: iconForReason(x.text),
-            valueClass: 'br-drv-pt',
-            value: x.points > 0 ? `+${x.points}` : x.points === 0 ? '±0' : `${x.points}`,
-            caption: x.text,
-            title: x.text,
-            tone: x.points > 0 ? 'up' as const : x.points < 0 ? 'down' as const : undefined,
-          }))}
-        />
-      )}
+      {/* br-drv-reasons with br-drv-pt per line: every size with its points, nothing hidden. */}
+      {rating && <Contributions reasons={rating.reasons} />}
+      {dryDays && <DryDays days={w.daysSinceRain} text={rainLabelLive(w)} />}
       {anchorNote && <p className="br-note">{anchorNote}</p>}
-      <NoteFold>
-        <Typography variant="caption" component="p" className="br-note" sx={{ m: 0 }}>{DRIVER_RULE_TEXT}</Typography>
-      </NoteFold>
+      <FireHours w={w} />
 
       <Box className="br-drv-wind" sx={{ display: 'flex', gap: 2, alignItems: 'flex-start', flexWrap: 'wrap' }}>
         <WindRoseChart rose={rose} spreadBearingDeg={spreadBearingDeg} dominantFromDeg={dom.fromDeg} />
@@ -937,8 +932,8 @@ export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: Fir
                 key: 'dom', icon: 'compass', label: 'Vorherrschender Wind',
                 value: dom.fromDeg != null ? `aus ${compassLabel(dom.fromDeg)} (${dom.fromDeg}°)` : 'keine Richtung',
                 caption: dom.fromDeg != null
-                  ? `Ø ${dom.meanKmh} km/h${dom.maxGustKmh != null ? ` · Böen bis ${Math.round(dom.maxGustKmh)}` : ''}`
-                  : `Beständigkeit ${dom.steadiness ?? '—'} unter ${STEADY_MIN}${dom.meanKmh != null ? ` · Ø ${dom.meanKmh} km/h` : ''}`,
+                  ? `im Mittel ${dec(dom.meanKmh)} km/h${dom.maxGustKmh != null ? ` · Böen bis ${Math.round(dom.maxGustKmh)}` : ''}`
+                  : `Beständigkeit ${dec(dom.steadiness)} unter ${dec(STEADY_MIN)}${dom.meanKmh != null ? `, im Mittel ${dec(dom.meanKmh)} km/h` : ''}`,
                 title: `geschwindigkeitsgewichtetes Vektormittel über ${dom.hours} Stunden; „Beständigkeit" 1 = konstant, 0 = dreht ständig`,
               },
               {
@@ -951,7 +946,7 @@ export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: Fir
               },
               ...(series ? [{
                 key: 'idx', icon: 'index' as const, label: 'FFMC / ISI',
-                value: atFirst ? `${atFirst.ffmc.toFixed(1)} / ${atFirst.isi.toFixed(1)}` : '—',
+                value: atFirst ? `${dec(atFirst.ffmc)} / ${dec(atFirst.isi)}` : '—',
                 caption: atFirst
                   ? `bei Erstdetektion${atFirst.spinup ? ' · noch im Vorlauf der Kette — nur als Größenordnung' : ''}`
                   : 'keine Stunde der Erstdetektion in der Kette',
@@ -962,9 +957,12 @@ export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: Fir
         </Box>
       </Box>
 
-      <DriverSeriesChart hours={w.windowHours} detectionRange={w.detectionRange} index={series} width={width} />
+      <Fold label="Alle Werte als Kurven">
+        <DriverSeriesChart hours={w.windowHours} detectionRange={w.detectionRange} index={series} width={width} />
+      </Fold>
 
       <NoteFold>
+        <Typography variant="caption" component="p" className="br-note" sx={{ m: 0 }}>{DRIVER_RULE_TEXT}</Typography>
         {series && <Typography variant="caption" component="p" className="br-note" sx={{ m: 0 }}>{FIRE_INDEX_NOTE}</Typography>}
         <Typography variant="caption" component="p" className="br-note" sx={{ m: 0 }}>
           Der Gesamt-FWI steht bewusst nicht hier. Wer ihn braucht:{' '}
@@ -982,30 +980,6 @@ export function DriversView({ w, spreadBearingDeg, width, anchorNote }: { w: Fir
         {era5 ? FIRE_WEATHER_ARCHIVE_LABEL : FIRE_WEATHER_SOURCE_LABEL} · {era5 ? FIRE_WEATHER_ARCHIVE_ATTRIBUTION : FIRE_WEATHER_ATTRIBUTION}.
       </Typography>
     </Stack>
-  );
-}
-
-/**
- * Die Punktsumme der Einstufung auf einer Skala dämpfend | neutral | brandtreibend. Die Grenzen sind die der Regel
- * (`DRIVER_RULES`), die Marke steht an der Summe — wer „-2" liest, sieht auch, wo das auf der Skala liegt.
- */
-const METER_MIN = -6;
-const METER_MAX = 8;
-function ScoreMeter({ score, level }: { score: number; level: 'driving' | 'neutral' | 'damping' }) {
-  const pos = (v: number) => `${((Math.min(METER_MAX, Math.max(METER_MIN, v)) - METER_MIN) / (METER_MAX - METER_MIN)) * 100}%`;
-  const lo = DRIVER_RULES.dampingFrom + 0.5, hi = DRIVER_RULES.drivingFrom - 0.5;
-  return (
-    <div className={`br-drv-meter is-${level}`} role="img" aria-label={`Punktsumme ${score > 0 ? '+' : ''}${score}: ${DRIVER_LABEL[level]} (dämpfend ab ${DRIVER_RULES.dampingFrom}, brandtreibend ab +${DRIVER_RULES.drivingFrom})`}>
-      <div className="br-drv-meter-track">
-        <i className="is-damping" style={{ left: 0, width: pos(lo) }} />
-        <i className="is-neutral" style={{ left: pos(lo), width: `calc(${pos(hi)} - ${pos(lo)})` }} />
-        <i className="is-driving" style={{ left: pos(hi), right: 0 }} />
-        <b className="br-drv-meter-mark" style={{ left: pos(score) }}><span>{score > 0 ? `+${score}` : score}</span></b>
-      </div>
-      <div className="br-drv-meter-lbl" aria-hidden="true">
-        <span>dämpfend</span><span>neutral</span><span>brandtreibend</span>
-      </div>
-    </div>
   );
 }
 
@@ -1206,7 +1180,7 @@ export function DetailFactTiles({ r, nowMs }: { r: FireRecord; nowMs: number }) 
   }
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '8px', mt: 1.5 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(max(140px, 45%), 1fr))', gap: '8px', mt: 1.5 }}>
       {tiles.map((t) => (
         <Tooltip key={t.key} title={t.title ?? ''} disableHoverListener={!t.title}>
           <Box sx={{
@@ -1220,9 +1194,9 @@ export function DetailFactTiles({ r, nowMs }: { r: FireRecord; nowMs: number }) 
               <FactTileIcon k={t.icon} />
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography component="div" sx={{ fontSize: 11, letterSpacing: '.1em', textTransform: 'uppercase', fontWeight: 700, color: 'text.disabled' }}>{t.label}</Typography>
+              <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.2, color: 'text.secondary' }}>{t.label}</Typography>
               <Typography component="div" sx={{ fontSize: 16.5, lineHeight: 1.25, fontWeight: 700, color: 'text.primary', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{t.value}</Typography>
-              {t.caption && <Typography component="div" sx={{ fontSize: 12.5, lineHeight: 1.35, color: 'text.secondary' }}>{t.caption}</Typography>}
+              {t.caption && <Typography component="div" sx={{ fontSize: 14, lineHeight: 1.3, color: 'text.secondary' }}>{t.caption}</Typography>}
             </Box>
           </Box>
         </Tooltip>
@@ -1240,6 +1214,7 @@ export function DetailVerlauf({ r, nowMs, compact = false, wide = false, wideWid
         ? <FirePassChart passes={r.passes} nowMs={nowMs} compact={compact} wide={wide} wideWidth={wideWidth} />
         : <MissingBlock>Kein Überflug im Fenster — es gibt keinen zeitlichen Verlauf, nur die Kartierung.</MissingBlock>}
       {act && act.passCount > 0 && (
+        <Fold label="Tendenz, Ausbreitung und jeder Überflug">
         <FactList>
           <FactRow term="Tendenz" reason="FRP-Verlauf der letzten Überflüge derselben Tageshälfte; nicht die Tendenz der Ereignis-Einordnung">
             {act.state && act.state !== 'no-signal'
@@ -1265,7 +1240,7 @@ export function DetailVerlauf({ r, nowMs, compact = false, wide = false, wideWid
                 {act.windAgreement === 'agree' && <> · <span className="fire-fp-wind is-agree">mit dem ICON-D2-Wind ({act.windFromDeg}° aus)</span></>}
                 {act.windAgreement === 'disagree' && <> · <span className="fire-fp-wind is-disagree">gegen den ICON-D2-Wind ({act.windFromDeg}° aus) — Schwerpunkt verzerrt oder zwei Feuer?</span></>}
                 {act.windAgreement === null && act.windFromDeg != null && <> · <Muted>Wind ({act.windFromDeg}° aus) weder klar dafür noch dagegen</Muted></>}
-                {act.windFromDeg == null && <> · <Muted>kein Windabgleich hier (Windlayer aus); der Abgleich gegen die Modell-Stundenreihe steht unter „Wetterführung"</Muted></>}
+                {act.windFromDeg == null && <> · <Muted>kein Windabgleich hier (Windlayer aus); der Abgleich gegen die Modell-Stundenreihe steht unter „Wetter"</Muted></>}
                 {act.spreadSpeedMh != null && act.spreadSpanMs != null && (
                   <> · <b>{act.spreadSpeedMh.toLocaleString('de-DE')} m/h</b> über {Math.round(act.spreadSpanMs / 3_600_000)} h</>
                 )}
@@ -1299,6 +1274,7 @@ export function DetailVerlauf({ r, nowMs, compact = false, wide = false, wideWid
             </FactRow>
           )}
         </FactList>
+        </Fold>
       )}
     </>
   );
@@ -1417,6 +1393,19 @@ export function DetailEinordnungRows({ r, atContext = null }: { r: FireRecord; a
           ))}
           <Muted> — amtlicher Warntext (Zitat), keine Brandbestätigung</Muted>
         </FactRow>
+      )}
+    </>
+  );
+}
+
+/** Confidence of the signals and land cover as bars — the visible part of "Einordnung", the wording stands folded below. */
+export function EinordnungBars({ r }: { r: FireRecord }) {
+  const conf = r.confidence.firms;
+  return (
+    <>
+      {conf && <StackBar title="Wie deutlich sind die Signale?" parts={confidenceParts(conf)} note="Konfidenz laut NASA, je Detektion" />}
+      {r.landcover && r.landcover.length > 0 && (
+        <StackBar title="Was wächst dort?" unit=" %" parts={r.landcover.slice(0, 6).map((l) => ({ key: l.key, label: LANDCOVER_LABEL[l.key], n: Math.round(l.pct), color: LANDCOVER_COLOR[l.key] }))} note="Anteile der kartierten Fläche (EFFIS/CORINE)" />
       )}
     </>
   );

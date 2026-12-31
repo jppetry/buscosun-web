@@ -45,6 +45,25 @@ export interface PassTimeline {
 
 const logH = (frp: number, yMax: number) => (frp <= 0 ? 0 : Math.log10(1 + frp) / Math.log10(1 + yMax));
 
+const dayMark = (d: Date): string => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' });
+
+/** Marks of the time axis for the width at hand: midnights carry the date, the hours between them the clock — never the same date twice. */
+export function timeTicks(fromMs: number, toMs: number, innerWidth: number): { ms: number; label: string; date: boolean }[] {
+  const perHour = innerWidth / Math.max(1, (toMs - fromMs) / 3_600_000);
+  const step = [6, 12, 24, 48, 96, 168, 336, 720].find((h) => h * perHour >= 56) ?? 1440;
+  const out: { ms: number; label: string; date: boolean }[] = [];
+  const d = new Date(fromMs); d.setHours(0, 0, 0, 0);
+  for (; d.getTime() <= toMs; step >= 24 ? d.setDate(d.getDate() + step / 24) : d.setHours(d.getHours() + step)) {
+    if (d.getTime() < fromMs) continue;
+    const date = d.getHours() === 0;
+    out.push({ ms: d.getTime(), label: date ? dayMark(d) : `${d.getHours()} Uhr`, date });
+  }
+  // Without a midnight in front the first mark says the day itself, if there is room.
+  if (out.length > 1 && !out[0].date && out.some((q) => q.date) && step * perHour >= 90) out[0].label = `${dayMark(new Date(out[0].ms))}, ${out[0].label}`;
+  if (!out.some((q) => q.date)) { const mid = (fromMs + toMs) / 2; return [{ ms: mid, label: dayMark(new Date(mid)), date: true }]; }
+  return out;
+}
+
 /** Lokale Mitternachten innerhalb [from, to] — Ticks der Zeitachse. */
 export function midnightsBetween(fromMs: number, toMs: number): number[] {
   const out: number[] = [];
@@ -128,6 +147,13 @@ export function verifyPassTimeline(): { checks: TimelineCheck[]; passed: number;
   add('22 h seit dem letzten Überflug ⇒ Nachlauf-Lücke bis jetzt', stale.gaps.some((g) => g.trailing && g.hours === 22), stale.gaps.map((g) => `${g.hours}${g.trailing ? 't' : ''}`).join(','));
 
   const one = passTimeline([pass(t0, 3, true)], t0 + H_MS)!;
+  const from0 = new Date(2026, 7, 14, 1, 35).getTime();
+  const axis = (h: number, w: number) => timeTicks(from0, from0 + h * H_MS, w);
+  const far = (h: number, w: number) => { const q = axis(h, w); return q.every((t, k) => k === 0 || ((t.ms - q[k - 1].ms) / (h * H_MS)) * w >= 55); };
+  add('Zeitachse: jede Marke nur einmal, von 3 h bis 90 Tagen und 160 bis 1000 px',
+    [3, 26, 48, 240, 2160].every((h) => [160, 330, 1000].every((w) => { const l = axis(h, w).map((q) => `${q.label}@${q.ms}`); const days = axis(h, w).filter((q) => q.date).map((q) => q.label); return l.length > 0 && new Set(days).size === days.length; })));
+  add('Zeitachse: Marken mindestens 55 px auseinander', [26, 48, 240, 2160].every((h) => far(h, 330) && far(h, 1000)));
+  add('Zeitachse: Mitternacht trägt das Datum, dazwischen steht die Uhrzeit', axis(26, 1000).some((q) => q.date && q.label === '15.8.') && axis(26, 1000).some((q) => /12 Uhr$/.test(q.label)));
   add('ein Überflug: Fenster auf 24 h aufgezogen, Balken rechts', one.toMs - one.fromMs >= 24 * H_MS && one.bars[0].x > 0.9, `${(one.toMs - one.fromMs) / H_MS} h, x=${one.bars[0].x.toFixed(2)}`);
   add('Ticks tragen dd.MM. und liegen im Bild', tl.ticks.every((t) => /^\d\d\.\d\d\.$/.test(t.label) && t.x >= 0 && t.x <= 1));
 

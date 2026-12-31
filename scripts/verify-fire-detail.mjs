@@ -1140,8 +1140,8 @@ const codeOnly = (src) => src
     && /satEnabled\(\) &&/.test(dos));
 
   // Mobil: Accordion — zugeklappt heißt nicht gestrichen.
-  add('[mui] mobil sind die Karten ein Accordion-Stapel; Verlauf und Satellitenbild starten OFFEN (Wetterlage-Karte entfällt, Jan 14.10.)',
-    /<Accordion/.test(prim) && (dos.match(/defaultExpanded/g) ?? []).length === 2
+  add('[mui] mobil sind die Karten ein Accordion-Stapel; Verlauf, Einordnung, Satellitenbild und Feuerwetter starten OFFEN (Jan 31.12.: ein Reiter mit nur zugeklappten Karten sah leer aus), Merkmale und Brandprofil zu',
+    /<Accordion/.test(prim) && (dos.match(/defaultExpanded/g) ?? []).length === 4
     && /title="Verlauf"[\s\S]{0,200}defaultExpanded/.test(dos));
   add('[mui] mobil zeigt D4 zwei Zeilen UND einen Weg zu allen fünf (nicht drei gestrichene)',
     /Alle fünf Größen zeigen/.test(d4) && /mobileKeys/.test(d4) && /setAllRows\(true\)/.test(d4));
