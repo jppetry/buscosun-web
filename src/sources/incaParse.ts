@@ -93,3 +93,18 @@ export function parseIncaNetcdf(buf: ArrayBuffer, opts: { secondary?: (mmph: num
   }
   return { frames, corners };
 }
+
+/**
+ * Kind of precipitation of the run (parameter `pt`, HD rain radar): one byte n, n bytes lead time in steps of 15 min, then n pictures,
+ * one byte per cell, north-up like the rate frames — 1 rain, 3 freezing rain, 5 snow, 7 rain and snow, 255 none. The server leaves
+ * out steps that have passed, hence the lead times. Null when the file does not carry the parameter.
+ */
+export function incaKindPlane(buf: ArrayBuffer): Uint8Array | null {
+  const f = new H5File(buf, 'inca.nc') as unknown as { keys: string[]; get(p: string): { shape: number[]; value: ArrayLike<number> } };
+  if (!f.keys.includes('pt')) return null;
+  const pt = f.get('pt'), [nt, ny, nx] = pt.shape, v = pt.value, lead = f.get('leadtime').value, out = new Uint8Array(1 + nt + nt * ny * nx);
+  out[0] = nt;
+  for (let t = 0; t < nt; t++) out[1 + t] = Math.round(lead[t] * 4);
+  for (let t = 0; t < nt; t++) for (let r = 0; r < ny; r++) for (let c = 0, a = (t * ny + r) * nx, b = 1 + nt + (t * ny + ny - 1 - r) * nx; c < nx; c++) { const q = v[a + c]; out[b + c] = q > 0 && q < 255 ? q : 255; }
+  return out;
+}

@@ -43,6 +43,8 @@ import {
 import { hxFileName, hxUrl, decodeHx } from '../../src/sources/dwdHx.ts';
 import { readdirSync, existsSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
+import { incaKindPlane } from '../../src/sources/incaParse.ts';
 import { decodePng } from '../lib/png.mjs';
 import { RADAR_IMG_CLUTTER_FILE, radarImgStampToMs } from '../../src/sources/radarImg.ts';
 import { clutterStep, clutterSitesCache } from './clutter-step.mjs';
@@ -321,6 +323,14 @@ if (source === 'rv') {
   const meta = makeIncaImgMeta(stamp, Date.now(), parsed.corners, metaFrames, dual);
   if (!parseIncaImgMeta(JSON.parse(JSON.stringify(meta)))) throw new Error('inca: eigene meta.json besteht den Client-Prüfer nicht');
   put('meta.json', JSON.stringify(meta) + '\n');
+  // HD rain radar (audit/hd-regenradar.md): the kind of precipitation (`pt`) of the run stays in the job, for `radar-dach.mjs`.
+  // A file without it, or a failure, changes nothing for the pictures.
+  if (process.env.INCA_PT_DIR) {
+    try {
+      const kind = incaKindPlane(rawBuf);
+      if (kind) { mkdirSync(process.env.INCA_PT_DIR, { recursive: true }); writeFileSync(join(process.env.INCA_PT_DIR, `${stamp}.bin.gz`), gzipSync(kind, { level: 4 })); }
+    } catch (e) { console.error(`inca: Niederschlagsart nicht lesbar (${e.message})`); }
+  }
 } else if (source === 'rzc') {
   const parsed = parseRzcHdf5(rawBuf, secondary);
   const png = encodePng(parsed.width, parsed.height, parsed.values, 1);

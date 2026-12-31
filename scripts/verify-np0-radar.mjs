@@ -63,9 +63,9 @@ add('A2 Rückblick: 24 Slots, Fenster 115 min, Pfad rv-past/<YYMMDDHHMM>',
     !rvPastEligible(ts, t + RV_IMG_GATE_MS - 1) && rvPastEligible(ts, t + RV_IMG_GATE_MS)
     && rvPastEligible(ts, t + 115 * 60_000) && !rvPastEligible(ts, t + 115 * 60_000 + 1));
 }
-add('A4 Aufbewahrungstabelle: rv/inca 12, rv-past/rzc/konrad3d/Blitze 24, Altersregel für die fünf, Untergrenze 2',
+add('A4 Aufbewahrungstabelle: rv/inca 12, rv-past/rzc/konrad3d/Blitze 24, dach 25, Altersregel für die sechs, Untergrenze 2',
   RADAR_IMG_KEEP.rv === 12 && RADAR_IMG_KEEP.inca === 12 && ['rv-past', 'rzc', 'konrad3d', 'lightning-de', 'lightning-mtg'].every((k) => RADAR_IMG_KEEP[k] === 24)
-  && RADAR_IMG_AGE_RULE.length === 5 && RADAR_IMG_MIN_KEEP === 2 && LIGHTNING_KEEP === 24);
+  && RADAR_IMG_KEEP.dach === 25 && RADAR_IMG_AGE_RULE.length === 6 && RADAR_IMG_MIN_KEEP === 2 && LIGHTNING_KEEP === 24);
 {
   const c = lightningGridCorners();
   const near = (a, b) => Math.abs(a - b) < 0.02;
@@ -296,7 +296,7 @@ try {
   add('C6 V-NP0-4: der `.tmp-`-Rest auf main ist weg; im Bestand: alter Rest gelöscht, frischer bleibt, aber nie im Repo',
     ![...ta.keys()].some((p) => p.includes('.tmp-')) && before.has(`${img}inca/20260920T0030.tmp-3300/f015.png`) && a.oldGone && a.freshKept);
   const st = JSON.parse(git(join(T, 'bare.git'), ['show', 'main:radar/status.json']));
-  add('C7 status.json Schema 3 mit Aufbewahrung je Quelle und Altersregel', st.schema === 3 && st.imgKeep?.['rv-past'] === 24 && st.imgAgeRule?.length === 5 && st.pastKeep === 24);
+  add('C7 status.json Schema 3 mit Aufbewahrung je Quelle und Altersregel', st.schema === 3 && st.imgKeep?.['rv-past'] === 24 && st.imgAgeRule?.length === 6 && st.pastKeep === 24);
 
   // C-b Rückweg auf denselben Seed (erst main auf den Seed zurück)
   execFileSync('git', ['push', '--quiet', '--force', join(T, 'bare.git'), 'main'], { cwd: seed });
