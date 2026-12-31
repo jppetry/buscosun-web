@@ -95,6 +95,12 @@ const HD250_SRC = process.env.RADAR_HD250_SRC === 'hx' ? 'hx' : 'px250';
 // "setze alles aktiv"; = the copy in the data repo `6a7d113bd`) — `RADAR_NC=0` switches the two derive steps off. A failure
 // takes only the derived product of the slot, never the analysis or the push.
 const NC_ON = process.env.RADAR_NC !== '0' && !!APP_DIR && existsSync(join(APP_DIR, 'src', 'sources', 'radarNowcastImg.ts'));
+// HD rain radar (buscosun-web/audit/hd-regenradar.md, Jan 31.12.2026): after every RV slot ONE picture for DE + AT + CH with the kind
+// of precipitation, `img/dach/<stamp>/` + `img/dach/latest/meta.json` (`radar-dach.mjs`, child process, ≈ 4 s). Only when the web
+// clone carries the step; off: `RADAR_DACH=0`. A failure takes only this product of the slot, never the pictures above or the push.
+const DACH_SCRIPT = APP_DIR ? join(APP_DIR, 'scripts', 'radar-mirror', 'radar-dach.mjs') : '';
+const DACH_ON = process.env.RADAR_DACH !== '0' && PAST_ON && !!APP_DIR && existsSync(DACH_SCRIPT);
+const INCA_PT_DIR = join(MIRROR, 'inca-pt');   // kind of precipitation of the INCA runs, stays in the job
 const LIGHTNING_HOOK = APP_DIR ? join(APP_DIR, 'scripts', 'lightning', 'lightning-mirror.mjs') : '';
 const LIGHTNING_ON = process.env.LIGHTNING !== '0';
 const LIGHTNING_DIRS = ['lightning-de', 'lightning-mtg'];
@@ -105,9 +111,9 @@ let lightning = null;
 let pendingRvSlotMs = null;
 const rvQuiet = () => pendingRvSlotMs != null && Date.now() - pendingRvSlotMs >= 170_000 && Date.now() - pendingRvSlotMs <= 330_000;
 /** Slots je Bild-Quelle — dieselbe Tabelle wie `RADAR_IMG_KEEP` (src/sources/radarImg.ts, `verify:np0-radar` vergleicht). */
-export const IMG_KEEP = { rv: KEEP, inca: KEEP, 'rv-past': PAST_KEEP, rzc: PAST_ON ? PAST_KEEP : KEEP, konrad3d: PAST_ON ? PAST_KEEP : KEEP, 'lightning-de': 24, 'lightning-mtg': 24, 'rzc-nc': KEEP, 'inca-5m': KEEP };
+export const IMG_KEEP = { rv: KEEP, inca: KEEP, 'rv-past': PAST_KEEP, rzc: PAST_ON ? PAST_KEEP : KEEP, konrad3d: PAST_ON ? PAST_KEEP : KEEP, 'lightning-de': 24, 'lightning-mtg': 24, 'rzc-nc': KEEP, 'inca-5m': KEEP, dach: 25 };
 /** Quellen mit Altersregel (nur mit PAST_ON; sonst Zählregel wie vor NP-0a). */
-export const IMG_AGE_RULE = ['rv-past', 'rzc', 'konrad3d', 'lightning-de', 'lightning-mtg'];
+export const IMG_AGE_RULE = ['rv-past', 'rzc', 'konrad3d', 'lightning-de', 'lightning-mtg', 'dach'];
 export const IMG_MIN_KEEP = 2;
 const TMP_MAX_AGE_MS = 10 * 60_000;
 
@@ -195,7 +201,7 @@ function storePut(p, file, buf) {
 
 // ── Bild-Bestand (RD3): je Quelle Slot-VERZEICHNISSE `img/<quelle>/<stempel>/` ──
 function imgSrcDir(source) { return join(MIRROR, 'img', source); }
-function imgSlots(source) { return existsSync(imgSrcDir(source)) ? readdirSync(imgSrcDir(source)).filter((f) => !f.startsWith('.') && !f.includes('.tmp-')).sort() : []; }
+function imgSlots(source) { return existsSync(imgSrcDir(source)) ? readdirSync(imgSrcDir(source)).filter((f) => !f.startsWith('.') && !f.includes('.tmp-') && f !== 'latest').sort() : []; }
 
 /** Gültigkeitszeit eines Bild-Stempels: `YYMMDDHHMM` (rv, rv-past), `YYYYMMDDTHHMM` (inca, rzc, Blitze), `…HHMM00` (KONRAD). */
 export function imgSlotMs(stamp) {
@@ -236,6 +242,7 @@ function imgCopyFilter(src) {
   const name = basename(src);
   if (name.includes('.tmp-')) return false;
   if (name === 'rv-past' && !PAST_ON) return false;
+  if (name === 'dach' && !DACH_ON) return false;   // a picture nobody renews must not stay as "latest"
   if (LIGHTNING_DIRS.includes(name) && !LIGHTNING_ON) return false;
   return true;
 }
@@ -334,6 +341,23 @@ function deriveHd250(stamp, tarPath) {
   }
 }
 
+/** HD rain radar: the combined picture of the slot from the store. Null = none (logged); the push runs anyway. */
+function deriveDach(stamp) {
+  if (!DACH_ON || !DERIVE) return null;
+  try {
+    const t0 = Date.now();
+    const stdout = execFileSync(process.execPath, [
+      '--experimental-strip-types', '--import', pathToFileURL(join(APP_DIR, 'scripts', 'lib', 'register-ts.mjs')).href,
+      DACH_SCRIPT, join(MIRROR, 'img'), stamp, join(MIRROR, 'dach-cache'),
+    ], { encoding: 'utf8', timeout: 90_000, env: { ...process.env, INCA_PT_DIR }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const j = JSON.parse(stdout.trim().split('\n').pop());
+    return { ms: Date.now() - t0, files: j.files, bytes: j.bytes, made: j.made, src: j.src, nodes: j.nodes };
+  } catch (e) {
+    log(`dach ${stamp}: FEHLGESCHLAGEN (${String(e.stderr ?? e.message).split('\n').find((l) => l.trim()) ?? 'unbekannt'}) — Slot ohne Gesamtbild`);
+    return null;
+  }
+}
+
 /** Beim Start: was `main` schon hat, in den Bestand übernehmen (Nachfolger-Job nach der Naht). */
 export function storeSeed() {
   for (const p of Object.values(PRODUCTS)) {
@@ -357,7 +381,7 @@ export function storeSeed() {
 // `status.json` liest kein Code nach Schema — reine Telemetrie (D-NP0-3).
 const status = {
   schema: 3, keep: KEEP, pastKeep: PAST_KEEP, imgKeep: IMG_KEEP, imgAgeRule: PAST_ON ? IMG_AGE_RULE : [],
-  pollSec: POLL_SEC, derive: DERIVE, hd250: HD250_ON, hd250Src: HD250_ON ? HD250_SRC : null, nc: NC_ON,
+  pollSec: POLL_SEC, derive: DERIVE, hd250: HD250_ON, hd250Src: HD250_ON ? HD250_SRC : null, nc: NC_ON, dach: DACH_ON,
   job: process.env.GITHUB_RUN_ID ?? 'local', startedAt: nowIso(), recent: [], lightning: null,
 };
 
@@ -415,6 +439,7 @@ function noteRow(row) {
 
 // ── RD3: INCA (GeoSphere) — leichter Metadaten-Poll, dann NetCDF holen und ableiten ──
 const inca = { nextCheckAt: 0, lastReftime: '' };
+let incaPlain = false;
 async function pollInca() {
   if (!DERIVE || Date.now() < inca.nextCheckAt) return;
   inca.nextCheckAt = Date.now() + INCA_CHECK_SEC * 1000;
@@ -430,10 +455,15 @@ async function pollInca() {
   const stamp = imgStampOf(new Date(ms));
   if (imgSlots('inca').includes(stamp)) { inca.lastReftime = reftime; return; }
   let dl;
-  try { dl = await download(INCA_GRID_URL); } catch (e) { log(`inca grid: ${e.message} — nächster Versuch`); return; }
+  // HD rain radar: the same request also asks for the kind of precipitation (`pt`); after a failed one the next try goes without it.
+  const withKind = DACH_ON && !incaPlain;
+  try { dl = await download(withKind ? INCA_GRID_URL.replace('parameters=rr', 'parameters=rr&parameters=pt') : INCA_GRID_URL); incaPlain = false; }
+  catch (e) { incaPlain = withKind; log(`inca grid: ${e.message} — nächster Versuch`); return; }
   const tmpIn = join(MIRROR, 'inca-latest.nc');
   writeFileSync(tmpIn, dl.buf);
+  if (withKind) process.env.INCA_PT_DIR = INCA_PT_DIR; else delete process.env.INCA_PT_DIR;
   const d = derive('inca', tmpIn, stamp);
+  if (withKind && existsSync(INCA_PT_DIR)) for (const f of readdirSync(INCA_PT_DIR).sort().slice(0, -8)) rmSync(join(INCA_PT_DIR, f), { force: true });
   if (!d) return;
   inca.lastReftime = reftime;
   const nc = deriveNc('inca-5m', stamp);
@@ -551,9 +581,10 @@ async function main() {
       const d = p.derive ? derive(p.derive, join(storeDir(p), file), p.imgStamp(st.slot, s)) : null;
       // Phase R250: die 250-m-Kacheln der Analyse (nur RV, nur mit Bild-Ablage) — vor dem Push, damit sie mitfahren.
       const hd = k === 'rv' && d ? deriveHd250(p.imgStamp(st.slot, s), join(storeDir(p), file)) : null;
+      const da = k === 'rv' && d ? deriveDach(p.imgStamp(st.slot, s)) : null;
       const pub = publish(`radar: ${file}`);
       lastPushAt = Date.now();
-      const row = { product: k, file, slot: st.slot.toISOString(), dwdAt, seenAt, bytes: dl.buf.length, downloadMs: dl.ms, deriveMs: d?.ms ?? null, imgBytes: d?.bytes ?? null, hd250: hd ? { ms: hd.ms, bytes: hd.bytes, tiles: hd.tiles, src: hd.src, sites: hd.sites, missing: hd.missing } : null, pushedAt: pub.pushedAt, pushMs: pub.pushMs ?? null, attempt: pub.attempt ?? null };
+      const row = { product: k, file, slot: st.slot.toISOString(), dwdAt, seenAt, bytes: dl.buf.length, downloadMs: dl.ms, deriveMs: d?.ms ?? null, imgBytes: d?.bytes ?? null, hd250: hd ? { ms: hd.ms, bytes: hd.bytes, tiles: hd.tiles, src: hd.src, sites: hd.sites, missing: hd.missing } : null, dach: da, pushedAt: pub.pushedAt, pushMs: pub.pushMs ?? null, attempt: pub.attempt ?? null };
       noteRow(row);
       const lag = dwdAt ? ((Date.parse(pub.pushedAt) - Date.parse(dwdAt)) / 1000).toFixed(0) : '—';
       log(`${k} ${file} · DWD ${dwdAt?.slice(11, 19) ?? '?'} · gesehen ${seenAt.slice(11, 19)} (${st.polls}) · ${(dl.buf.length / 1024).toFixed(0)} KB in ${dl.ms} ms${d ? ` · derive ${d.ms} ms → ${(d.bytes / 1024).toFixed(0)} KB` : ''}${hd ? ` · hd250 ${hd.ms} ms → ${hd.tiles} Kacheln ${(hd.bytes / 1024).toFixed(0)} KB (${hd.src ?? 'px250'}, ${hd.sites}/17 Standorte)` : ''} · Push ${pub.pushedAt.slice(11, 19)}${pub.attempt > 1 ? ` (Versuch ${pub.attempt})` : ''} · DWD→Push ${lag} s`);
