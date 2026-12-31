@@ -983,7 +983,7 @@ Alle Wetterwerte stammen aus `buildDashboardVM` mit Zeitraum 14 Tage. Keine neue
 ### 15.1 Der Ort
 
 - **Daten:** Vektorkacheln von OpenFreeMap, Zoom 14 (dieselbe Quelle wie die Karte): Hausumrisse mit Höhe und Farbe, Kirchen, Wald, Gewässer, Straßen. Gelände: Terrarium Zoom 13. Eigener kleiner Kachelleser `mvt.ts`, keine neue Abhängigkeit.
-- **Blick:** 900 m nördlich des Orts, 85 m darüber, nach Süden (Osten links). Gezeichnet wird von 560 bis 1 750 m Entfernung. Liegt ein Kirchturm knapp daneben, rückt der Ausschnitt bis zu 220 m zur Seite, der Ort bleibt im Bild (`viewOf`).
+- **Blick:** 900 m nördlich des Orts, 85 m darüber, nach Süden (Osten links). Gezeichnet wird von 560 bis 1 750 m Entfernung. Liegt ein Kirchturm knapp daneben, rückt der Ausschnitt bis zu 220 m zur Seite, der Ort bleibt im Bild (`viewOf`). Steht ein Wahrzeichen zu nah oder hinter dem Betrachter, tritt er bis zu 300 m nach Norden zurück (`stepBack`; live an Köln gefunden: der Dom fehlte).
 - **Zeichnung:** `skyTownDraw.ts` malt den Ort einmal in drei feste Bilder (Tag, Nacht, Fensterlicht), grün und bei Neuschnee weiß; die Szene blendet nur über. Gemalt wird in Schritten von höchstens etwa 12 ms.
 - **Laden:** erst nach der vollständigen Seite, niedrige Priorität, höchstens 6 Kacheln (Handy meist 1 bis 4; 120 bis 540 KB je Kachel). Bis dahin nur die Wiese. Mit Datensparen oder bei Ausfall bleibt das gezeichnete Dorf, und „Quellen und Rechenweg“ sagt es.
 - **Gesetzt, nicht bekannt:** Haushöhen, wo OSM keine kennt (Garage 3 m, Haus 7–11 m, größere 9–13 m), Kirchtürme ohne eigenen Umriss (am Westende), Dachform, Farben, Fenster, Bäume. Steile Hänge sind abgeflacht (`soften`), damit sie die Berge dahinter nicht verdecken.
@@ -999,7 +999,7 @@ Alle Wetterwerte stammen aus `buildDashboardVM` mit Zeitraum 14 Tage. Keine neue
 
 | Gate | Ergebnis |
 |---|---|
-| `verify:sky` | 93/93, neu: Sonnenstunden, Kachelleser an selbst gebauter Kachel, Umrisse, Kirchturm, Blickrichtung |
+| `verify:sky` | 94/94, neu: Sonnenstunden, Kachelleser an selbst gebauter Kachel, Umrisse, Kirchturm, Blickrichtung |
 | `verify:dashboard` · `verify:share` | 80/80 · 517/517 |
 | Bedientest im Browser | 45/45 |
 | Ohne Hauskacheln, ohne Höhen, mit Datensparen | gezeichnetes Dorf, Text richtig, keine Fehler |

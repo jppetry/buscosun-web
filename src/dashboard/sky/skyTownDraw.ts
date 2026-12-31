@@ -129,7 +129,7 @@ export async function drawTown(t: Town, w: number, h: number, dpr: number, white
     const d = CAM_D - o.y, s = v.f / d, low = seen(...([project(v, o.x, o.y, o.foot)[0], d] as const));
     if (project(v, o.x, o.y, o.foot + o.h)[1] > low) return;
     const f = fog(d), P = (x: number, y: number, z: number): [number, number] => { const p = project(v, x, y, z); return [p[0], Math.min(p[1], low)]; };
-    const church = o.kind === 'church' || o.kind === 'tower', great = church && o.h > 60, wall = named(o.colour, great ? [168, 162, 150] : church ? [230, 220, 200] : WALLS[Math.floor(o.r * 97) % WALLS.length]);
+    const church = o.kind === 'church' || o.kind === 'tower' || o.stone === true, great = church && o.h > 60, wall = named(o.colour, great ? [168, 162, 150] : church ? [230, 220, 200] : WALLS[Math.floor(o.r * 97) % WALLS.length]);
     const roof = white ? mix(SNOW, [200, 208, 218], o.r * 0.35) : o.kind === 'flat' ? mix(wall, [126, 124, 120], 0.65) : ROOFS[Math.floor(o.r * 31) % ROOFS.length];
     const shade = (nx: number, ny: number) => 0.84 + 0.16 * (nx * 0.8 + ny * 0.6), W3 = (c: Rgb, li: number) => mix([c[0] * li, c[1] * li, c[2] * li], HAZE, f);
     const vx = -o.uy, vy = o.ux, base = o.foot - 1.5, half = Math.min(o.b, o.a);
@@ -140,7 +140,7 @@ export async function drawTown(t: Town, w: number, h: number, dpr: number, white
     };
     const windows = (p0: [number, number], p1: [number, number], q0: [number, number], q1: [number, number], high: number) => {
       const wide = Math.abs(p1[0] - p0[0]), tall = Math.min(p0[1] - q0[1], p1[1] - q1[1]);
-      if (wide < 5 || tall < 4 || o.kind === 'tower') return;
+      if (wide < 5 || tall < 4 || o.kind === 'tower' || o.stone) return;
       const rows = clamp(Math.floor(high / (church ? 12 : 3.1)), 1, 14), n = clamp(Math.floor(wide / Math.max(3.4, 3.6 * s)), 1, 40), ww = Math.max(1, Math.min(1.7, 1.4 * s)), wh = church ? tall * 0.5 : Math.max(1.1, 1.5 * s);
       for (let a = 0; a < rows; a++) for (let b = 0; b < n; b++) {
         const e = (b + 0.5) / n, u = (a + 0.42) / rows, x = p0[0] + (p1[0] - p0[0]) * e - ww / 2, y0 = p0[1] + (p1[1] - p0[1]) * e, y1 = q0[1] + (q1[1] - q0[1]) * e, y = y1 + (y0 - y1) * u - wh / 2;

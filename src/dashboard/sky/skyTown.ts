@@ -10,6 +10,8 @@ import { readTile, type VtLayer } from './mvt';
 export const CAM_D = 900, CAM_UP = 85, NEAR = 560, FAR = 1750;
 /** The picture may turn aside by this much (m) to take in the churches. */
 export const ASIDE = 220;
+/** … and step back north by this much when a landmark would otherwise stand too close or behind the viewer. */
+export const BACK = 300;
 const PLANET = 'https://tiles.openfreemap.org/planet', Z = 14, DEM_Z = 13, MAX_TILES = 6, MAX_HOUSES = 5000;
 const LAYERS = ['building', 'poi', 'water', 'waterway', 'landcover', 'landuse', 'transportation'] as const;
 
@@ -21,6 +23,8 @@ export interface House {
   /** Direction of the long side (unit vector), half length, half width. */
   ux: number; uy: number; a: number; b: number;
   ring: number[];
+  /** Belongs to a church: stone, no rows of windows. */
+  stone?: boolean;
   /** 0…1, fixed per house: colours and small differences. */
   r: number;
 }
@@ -68,13 +72,29 @@ export function addChurch(houses: House[], x: number, y: number): void {
   if (!c || c.kind === 'church' || c.kind === 'tower') return;
   const nave = c, near = houses.filter((h) => h !== nave && h.b < (h.h > 90 ? 18 : 9) && h.h > 18 && h.h > nave.h * 1.25 && Math.hypot(h.x - nave.x, h.y - nave.y) < nave.a + 20);
   if (nave.b < 9 && nave.a < 9 && nave.h > 18) { nave.kind = 'tower'; return; }
+  const great = near.some((t) => t.h > 60), rim = great ? 14 : 2;
+  for (const p of houses) {
+    const dx = p.x - nave.x, dy = p.y - nave.y;
+    if (p !== nave && Math.abs(dx * nave.ux + dy * nave.uy) < nave.a + rim && Math.abs(dy * nave.ux - dx * nave.uy) < nave.b + rim && (!great || p.h > 18 || p.a < nave.a / 3)) { p.stone = true; p.colour = great ? '#a8a296' : nave.colour; }
+  }
   nave.kind = 'church';
   if (nave.b > 16) nave.b = 16;
   nave.h = Math.max(nave.h, Math.min(24, 6 + nave.b * 1.1));
-  if (near.some((t) => t.h > 60)) { nave.colour = '#a8a296'; nave.r = 0; } // a cathedral: stone and slate
+  if (great) { nave.colour = '#a8a296'; nave.r = 0; } // a cathedral: stone and slate
   if (near.length) { for (const t of near) { t.kind = 'tower'; t.r = nave.r; t.colour = nave.colour ?? t.colour; t.b = Math.min(t.b, 11); t.a = Math.min(t.a, 11); } return; }
   const west = nave.ux > 0 ? -1 : 1, s = Math.min(4.5, 1.6 + nave.b * 0.3), k = west * (nave.a - s * 0.6), big = 4 * nave.a * nave.b;
   houses.push({ ...nave, kind: 'tower', x: nave.x + nave.ux * k, y: nave.y + nave.uy * k, a: s, b: s, h: Math.min(62, Math.max(nave.h + 5, 14 + Math.sqrt(big) * 1.25)), ring: [] });
+}
+
+/** How far north the viewer steps back (m) so that the towers of the place stand in the picture. Stays where it is when nothing is gained. */
+export function stepBack(houses: readonly House[], half: number): number {
+  const towers = houses.filter((h) => h.kind === 'tower' && h.h > 14);
+  let out = 0, best = -1;
+  for (let y0 = 0; y0 <= BACK; y0 += 25) {
+    const v = towers.reduce((s, h) => { const d = CAM_D + y0 - h.y; return s + (Math.abs(h.x) < (half * d) / FAR + ASIDE / 2 ? (h.h ** 1.6 / d) * Math.max(0, Math.min(1, (d - 590) / 60)) : 0); }, 0) * (1 - (0.2 * y0) / BACK);
+    if (v > best + 1e-9) { best = v; out = y0; }
+  }
+  return out;
 }
 
 const COVER: Record<string, AreaKind> = { grass: 'grass', farmland: 'field', wood: 'wood', sand: 'sand', rock: 'rock', ice: 'ice', wetland: 'grass' };
@@ -94,7 +114,7 @@ export function buildTown(lat: number, lon: number, tiles: TileAt[], z: Town['z'
         const h = toHouse(r, Number(tags.render_height ?? 5), typeof tags.colour === 'string' ? tags.colour : null);
         if (!h) continue;
         const u = h.x / M + X0 - t.x, v = Y0 - h.y / M - t.y, d = CAM_D - h.y;
-        if (u < 0 || u >= 1 || v < 0 || v >= 1 || d < NEAR || d > FAR || Math.abs(h.x) > (half * d) / FAR + 30 + ASIDE) continue; // borders: the neighbour tile has it too
+        if (u < 0 || u >= 1 || v < 0 || v >= 1 || d < NEAR - BACK || d > FAR || Math.abs(h.x) > (half * (d + BACK)) / FAR + 30 + ASIDE) continue; // borders: the neighbour tile has it too
         town.houses.push(h);
       }
     });
@@ -110,7 +130,16 @@ export function buildTown(lat: number, lon: number, tiles: TileAt[], z: Town['z'
   }
   if (town.houses.length > MAX_HOUSES) town.houses = town.houses.sort((p, q) => q.a * q.b * q.h - p.a * p.b * p.h).slice(0, MAX_HOUSES);
   for (const [x, y] of churches) addChurch(town.houses, x, y);
-  for (const h of town.houses) h.foot = z(h.x, h.y);
+  const back = stepBack(town.houses, half);
+  if (back) {
+    const move = (r: number[]) => { for (let i = 1; i < r.length; i += 2) r[i] -= back; };
+    for (const h of town.houses) { h.y -= back; move(h.ring); }
+    for (const a of town.areas) a.rings.forEach(move);
+    for (const q of town.ways) move(q.line);
+    town.z = (x, y) => z(x, y + back);
+  }
+  town.houses = town.houses.filter((h) => CAM_D - h.y >= NEAR && CAM_D - h.y <= FAR);
+  for (const h of town.houses) h.foot = town.z(h.x, h.y);
   town.houses.sort((p, q) => p.y - q.y); // far (south) first
   return town;
 }
@@ -125,10 +154,10 @@ const tileUrl = () => (template ??= fetch(PLANET).then((r) => { if (!r.ok) throw
 /** `span` = half the width of the picture at its far edge, in metres. Throws when the buildings cannot be loaded. */
 export async function loadTown(lat: number, lon: number, span: number, signal: AbortSignal): Promise<Town> {
   const half = span + ASIDE, url = await tileUrl(), M = tileMetres(lat), [X, Y] = tileXY(lat, lon), want: Array<[number, number, number]> = [];
-  for (let x = Math.floor(X - half / M); x <= Math.floor(X + half / M); x++) for (let y = Math.floor(Y - (CAM_D - NEAR) / M); y <= Math.floor(Y + (FAR - CAM_D) / M); y++) want.push([x, y, Math.hypot(x + 0.5 - X, y + 0.5 - Y)]);
+  for (let x = Math.floor(X - half / M); x <= Math.floor(X + half / M); x++) for (let y = Math.floor(Y - (CAM_D - NEAR + BACK) / M); y <= Math.floor(Y + (FAR - CAM_D) / M); y++) want.push([x, y, Math.hypot(x + 0.5 - X, y + 0.5 - Y)]);
   want.sort((a, b) => a[2] - b[2]);
   const dLat = 1 / 111_320, dLon = dLat / Math.cos((lat * Math.PI) / 180);
-  const dem = loadElevationLookup({ latMin: lat - (FAR - CAM_D) * dLat, latMax: lat + CAM_D * dLat, lngMin: lon - half * dLon, lngMax: lon + half * dLon }, DEM_Z, signal);
+  const dem = loadElevationLookup({ latMin: lat - (FAR - CAM_D) * dLat, latMax: lat + (CAM_D + BACK) * dLat, lngMin: lon - half * dLon, lngMax: lon + half * dLon }, DEM_Z, signal);
   const load = Promise.all(want.slice(0, MAX_TILES).map(async ([x, y], i) => {
     try {
       const r = await fetch(url.replace('{z}', String(Z)).replace('{x}', String(x)).replace('{y}', String(y)), { signal, priority: 'low' });
