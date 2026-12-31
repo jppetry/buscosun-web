@@ -163,7 +163,7 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   add('(F) E-DB-20: das Karten-JS (MapView) wird erst nach der ersten Fusionsausgabe angefordert', bg && firstOut != null && t.mv.start > firstOut, JSON.stringify(t));
   add('(F) E-DB-20: danach lädt es im Hintergrund, sobald das ganze Fenster da ist — die Karte bleibt unmontiert', bg && t.mv.start >= (t.core ?? firstOut) && t.canvases === 0, JSON.stringify(t));
   await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte').click(), true`);
-  const mounted = await p.until(`!!document.querySelector('.maplibregl-canvas')`, 30_000);
+  const mounted = await p.until(`!!document.querySelector('.mdk-root .maplibregl-canvas')`, 30_000);
   add('(F) erster Wechsel zur Karte montiert sie', mounted);
   add('(F) E-DB-20: der Wechsel holt das Karten-JS nicht noch einmal (ein Abruf, aus dem Hintergrund)', (await p.ev(res('MapView')))?.n === 1);
   await p.ev(`document.querySelector('.mdk-root .maplibregl-canvas').dataset.dbMark = 'first', true`);

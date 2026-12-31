@@ -970,7 +970,7 @@ Alle Wetterwerte stammen aus `buildDashboardVM` mit Zeitraum 14 Tage. Keine neue
 | `verify:sky` (neu) | 71/71: Sonne und Mond gegen bekannte Zeiten, Horizont an gezeichneter Wand, Zeitumstellung, Sätze, Bahnen, Warnhöhen, Wortwahl |
 | `verify:dashboard` · `verify:share` · `verify:routing` | 80/80 · 517/517 · im vollen Bau grün |
 | Bedientest im Browser (390, 360, 700, 1024, 1440, 1920 px; Garmisch, Bern, Berlin, Freiburg) | 45 Prüfungen grün: Band, Tasten, alle 334 Stunden ohne Fehlwerte, Blätter, Warnungen, Ortswechsel, Karte, Zurück, Ausfall der Warnungen, fehlende Höhen, kein Ort |
-| `verify:dashboard-switch` | auf `db=alt` umgestellt; lokal ohne Live-Daten 34/39: drei Punkte brauchen die Fusion, zwei („7 Tage“, „Zurück“) im gezielten Test mit Daten grün |
+| `verify:dashboard-switch` | auf `db=alt` umgestellt; live 37/39. Rot sind (B) und (F) „Karte unmontiert“: Das Skript zählt die kleine Karte im Dashboard mit. Beide waren vor dem Umbau live genauso rot. |
 | Flüssigkeit, CPU 4-fach gebremst, ohne Grafikkarte | 22 Bilder/s in Ruhe, 20 beim Ziehen |
 | `budget` | totalJs 2 369,8 KB, Grenze 2 355 → 2 372; eagerJs 117,9 unverändert |
 
