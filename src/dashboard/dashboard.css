@@ -1166,3 +1166,6 @@
 
 /* Jan: no „Über diese Ansicht" chip in the dashboard view (the text stays in the DOM for crawlers). */
 body.dbd-active .rsb { display: none; }
+
+/* §14: way back from the detailed page to the sky dashboard. */
+.dbd-content > .dbd-to-sky { min-height: 44px; margin: 0 0 12px; }

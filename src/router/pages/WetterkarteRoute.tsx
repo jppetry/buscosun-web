@@ -46,7 +46,7 @@ import NotFoundRoute from './NotFoundRoute';
 // Phase DB (audit/dashboard.md §5.1): das Dashboard ist eine ANSICHT dieser Route (`?ansicht=dashboard`), kein eigener
 // Pfad — ein Routenwechsel baute MapView ab. Der Zustand steht als durchgereichter Query-Schlüssel in `extra`
 // (E-DB-3: kein Eingriff in das eager `urlState.ts` und kein Neubau des Edge-Bündels). Code liegt im eigenen Lazy-Chunk.
-import { dashViewOf, dashRangeOf, withDashState, dashStateValid, type DashRange } from '../../dashboard/dashUrl';
+import { dashViewOf, dashDetailedOf, dashRangeOf, withDashState, dashStateValid, type DashRange } from '../../dashboard/dashUrl';
 import type { DashboardView as DashView } from '../../dashboard/ViewToggle';
 const DashboardView = lazy(() => import('../../dashboard/DashboardView'));
 const MapViewLazy = lazy(loadMapView);
@@ -124,6 +124,8 @@ export default function WetterkarteRoute({ fixedPrimary }: { fixedPrimary?: Laye
   if (syncedKeyRef.current !== loc.key) {
     const ownWrite = syncedKeyRef.current !== null && lastWrittenRef.current === loc.pathname + loc.search;
     syncedKeyRef.current = loc.key;
+    // Used up: coming back to the same URL later (browser back) is not our write, the state has to follow the URL then.
+    lastWrittenRef.current = null;
     if (!ownWrite) {
       const s = st.current;
       s.layers = urlLayers;
@@ -259,6 +261,13 @@ export default function WetterkarteRoute({ fixedPrimary }: { fixedPrimary?: Laye
     s.extra = withDashState(s.extra, { view: v });
     push();
   }, [push]);
+  // §14: sky dashboard ⇄ detailed page, with a history entry like the view switch.
+  const onDetailed = useCallback((on: boolean) => {
+    const s = st.current!;
+    s.extra = withDashState(s.extra, { detailed: on });
+    push();
+    window.scrollTo(0, 0);
+  }, [push]);
   const onOpenDashboard = useCallback(() => onSelectView('dashboard'), [onSelectView]);
   // Phase DB (§5.3): den Abruf von buscosun Fusion schon hier starten — parallel zum Laden des Dashboard-Chunks, statt
   // erst nach ihm. Derselbe Eintrag wird vom Dashboard übernommen (`forecastStore`, ein Abruf je Ort).
@@ -313,6 +322,8 @@ export default function WetterkarteRoute({ fixedPrimary }: { fixedPrimary?: Laye
             country={country}
             range={range}
             onRange={onRangeChange}
+            detailed={dashDetailedOf(parsed.extra)}
+            onDetailed={onDetailed}
             onSelectView={onSelectView}
             onSelectLocation={onSelectLocation}
             onBack={nav.goHome}

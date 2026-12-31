@@ -5,6 +5,7 @@
  *   node scripts/verify-dashboard-switch.mjs --base=…                   (npm schluckt `--`-Argumente ⇒ direkt aufrufen)
  *
  * Headless-Chromium über CDP (scripts/lib/cdpBrowser.mjs), keine neue Abhängigkeit. Prüft im echten Browser:
+ *   (Since 31.12.2026 A–F open the detailed page, `db=alt`; the sky dashboard has `verify:sky` and J/L open it.)
  *   A  Karte → Dashboard: URL trägt `ansicht=dashboard`, alle übrigen Schlüssel und der Pfad bleiben; die Karte liegt
  *      unsichtbar und inert dahinter.
  *   B  kein GPU-Render-Loop hinter dem Dashboard: gezählte WebGL-Draw-Aufrufe über 3 s = 0 (Gegenprobe: auf der Karte > 0).
@@ -89,12 +90,12 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
 // ---------------------------------------------------------------------------
 {
   const p = await page();
-  await p.go(`${PLACE}?radar=0&z=9&lat=47.4917&lon=11.0955`);
+  await p.go(`${PLACE}?radar=0&z=9&lat=47.4917&lon=11.0955&db=alt`);
   const mapReady = await p.until(`!!document.querySelector('.maplibregl-canvas') && !!document.querySelector('.mdk-topbar .vt-toggle')`, 45_000);
   add('(A) Karte lädt mit Umschalter „Dashboard | Karte" nach der Marke', mapReady && await p.ev(`(() => { const b = document.querySelector('.mdk-topbar .mdk-brand'); return b && b.nextElementSibling && b.nextElementSibling.classList.contains('vt-toggle'); })()`));
   await sleep(2500);
   const onMap = await draws(p, 2000);
-  await p.ev(`document.querySelector('.maplibregl-canvas').dataset.dbMark = 'orig', true`);
+  await p.ev(`document.querySelector('.mdk-root .maplibregl-canvas').dataset.dbMark = 'orig', true`);
   const before = await p.ev(loc);
   const histBefore = await p.ev('history.length');
   await p.ev(`document.querySelector('.mdk-topbar .vt-btn').click(), true`);
@@ -117,10 +118,10 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   const afterRange = await p.ev(loc);
   add('(C) Zeitraum 7 Tage ⇒ zeitraum=7-tage per replaceState (kein Verlaufseintrag), Ansicht bleibt', /zeitraum=7-tage/.test(afterRange) && /ansicht=dashboard/.test(afterRange) && (await p.ev('history.length')) === h1, afterRange);
   add('(C) 7 Tage ⇒ 7 Tageskarten', (await p.ev(`document.querySelectorAll('.dbd-day').length`)) === 7);
-  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte').click(), true`);
+  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte').click(), true`);
   const back = await p.until(`!document.querySelector('.dbd-root') && !document.querySelector('.mdk-root').classList.contains('mdk-suspended')`, 10_000);
   const afterKarte = await p.ev(loc);
-  const same = await p.ev(`document.querySelectorAll('.maplibregl-canvas').length === 1 && document.querySelector('.maplibregl-canvas').dataset.dbMark === 'orig'`);
+  const same = await p.ev(`document.querySelectorAll('.maplibregl-canvas').length === 1 && document.querySelector('.mdk-root .maplibregl-canvas').dataset.dbMark === 'orig'`);
   add('(D) zurück zur Karte: URL ohne ansicht, Zeitraum und übrige Schlüssel bleiben', back && !/ansicht=/.test(afterKarte) && /zeitraum=7-tage/.test(afterKarte) && /radar=0/.test(afterKarte), afterKarte);
   add('(D) dasselbe Canvas-Element wie vor dem Wechsel ⇒ MapLibre nicht neu initialisiert', same);
   await sleep(600);
@@ -128,7 +129,7 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   add('(D) der Render-Loop läuft nach dem Zurückwechseln wieder', resumed > 0, `${resumed} Draws in 2 s`);
   await p.ev('history.back(), true');
   const bk = await p.until(`!!document.querySelector('.dbd-root') && /ansicht=dashboard/.test(location.search)`, 10_000);
-  add('(E) Browser-Zurück ⇒ wieder Dashboard (Karte bleibt dieselbe)', bk && await p.ev(`document.querySelector('.maplibregl-canvas').dataset.dbMark === 'orig'`));
+  add('(E) Browser-Zurück ⇒ wieder Dashboard (Karte bleibt dieselbe)', bk && await p.ev(`document.querySelector('.mdk-root .maplibregl-canvas').dataset.dbMark === 'orig'`));
   await p.ev('history.forward(), true');
   const fw = await p.until(`!document.querySelector('.dbd-root') && !/ansicht=/.test(location.search)`, 10_000);
   add('(E) Browser-Vorwärts ⇒ wieder Karte', fw);
@@ -141,7 +142,7 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
 // ---------------------------------------------------------------------------
 {
   const p = await page();
-  await p.go(`${PLACE}?ansicht=dashboard&zeitraum=14-tage`);
+  await p.go(`${PLACE}?ansicht=dashboard&zeitraum=14-tage&db=alt`);
   const up = await p.until(`!!document.querySelector('.dbd-root .dbd-day')`, 20_000);
   add('(F) Teilen-Link öffnet direkt das Dashboard mit 14 Tageskarten und aktivem „14 Tage"', up && (await p.ev(`document.querySelectorAll('.dbd-day').length`)) === 14
     && (await p.ev(`document.querySelector('.dbd-seg button.is-active').textContent`)) === '14 Tage');
@@ -161,14 +162,14 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   const firstOut = t.first ?? t.core;
   add('(F) E-DB-20: das Karten-JS (MapView) wird erst nach der ersten Fusionsausgabe angefordert', bg && firstOut != null && t.mv.start > firstOut, JSON.stringify(t));
   add('(F) E-DB-20: danach lädt es im Hintergrund, sobald das ganze Fenster da ist — die Karte bleibt unmontiert', bg && t.mv.start >= (t.core ?? firstOut) && t.canvases === 0, JSON.stringify(t));
-  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte').click(), true`);
+  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte').click(), true`);
   const mounted = await p.until(`!!document.querySelector('.maplibregl-canvas')`, 30_000);
   add('(F) erster Wechsel zur Karte montiert sie', mounted);
   add('(F) E-DB-20: der Wechsel holt das Karten-JS nicht noch einmal (ein Abruf, aus dem Hintergrund)', (await p.ev(res('MapView')))?.n === 1);
-  await p.ev(`document.querySelector('.maplibregl-canvas').dataset.dbMark = 'first', true`);
+  await p.ev(`document.querySelector('.mdk-root .maplibregl-canvas').dataset.dbMark = 'first', true`);
   await p.ev('history.back(), true');
   const bk = await p.until(`!!document.querySelector('.dbd-root') && /zeitraum=14-tage/.test(location.search)`, 10_000);
-  add('(F) Zurück ⇒ Dashboard mit 14 Tagen; die Karte bleibt montiert (dasselbe Canvas)', bk && await p.ev(`document.querySelector('.maplibregl-canvas')?.dataset.dbMark === 'first'`));
+  add('(F) Zurück ⇒ Dashboard mit 14 Tagen; die Karte bleibt montiert (dasselbe Canvas)', bk && await p.ev(`document.querySelector('.mdk-root .maplibregl-canvas')?.dataset.dbMark === 'first'`));
   add('(I) keine ungefangene Ausnahme im Ablauf F', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
   await p.close();
 }
@@ -195,7 +196,7 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   const out1 = t.first ?? t.core;
   add('(J) E-DB-20: zwischen Ortswahl und erster Fusionsausgabe wird kein Karten-JS angefragt (davor: Leerlauf-Vorwärmen der Startseite)',
     bg && out1 != null && (t.mv.start < t.click || t.mv.start > out1), JSON.stringify(t));
-  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte')?.click(), true`);
+  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte')?.click(), true`);
   const onMap = inDash && await p.until(`!!document.querySelector('.maplibregl-canvas') && !document.querySelector('.dbd-root') && !/ansicht=/.test(location.search)`, 30_000);
   add('(J) Umschalter ⇒ die Karte am selben Ort (Pfad bleibt, ohne ansicht)', onMap && (await p.ev('location.pathname')) === new URL(BASE + url).pathname);
   add('(I) keine ungefangene Ausnahme im Ablauf J', p.errors.length === 0, p.errors.slice(0, 3).join(' | '));
@@ -205,9 +206,9 @@ const FAV_SEED = `try { localStorage.setItem('buscosun.favorites.v1', JSON.strin
   // K: Wechsel zur Karte, BEVOR das Karten-JS im Hintergrund da ist ⇒ Ladeanzeige (AppLoader), dann die Karte.
   const p = await page();
   await p.go(`${PLACE}?ansicht=dashboard`);
-  await p.until(`!!document.querySelector('.dbd-top > .vt-toggle .vt-btn')`, 20_000);
+  await p.until(`!!document.querySelector('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')`, 20_000);
   const before = await p.ev(res('MapView'));
-  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte')?.click(), true`);
+  await p.ev(`[...document.querySelectorAll('.dbd-top > .vt-toggle .vt-btn, .sky-top .vt-toggle .vt-btn')].find((b) => b.textContent === 'Karte')?.click(), true`);
   const mounted = await p.until(`!!document.querySelector('.maplibregl-canvas') && !document.querySelector('.dbd-root')`, 45_000);
   add('(K) E-DB-20: Wechsel zur Karte vor dem Hintergrund-Laden (Karten-JS noch nicht angefragt) ⇒ die Karte kommt trotzdem',
     before == null && mounted && (await p.ev(res('MapView')))?.n === 1, JSON.stringify({ before }));

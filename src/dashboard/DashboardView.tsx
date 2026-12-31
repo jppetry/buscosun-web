@@ -27,12 +27,17 @@ import { NowcastTile, NowCard, Val, WarningsTile } from './tiles';
 import { WindBadge } from './windDetail';
 import { ForecastZone } from './ForecastZone';
 import { pfLogFrom } from '../pointForecast/pfFlags';
+import { DashSearch } from './DashSearch';
+import SkyDashboard from './sky/SkyDashboard';
 
 interface Props {
   place: Location | null;
   country: Country;
   range: DashRange;
   onRange: (r: DashRange) => void;
+  /** §14: the former page with its cards (`?db=alt`) instead of the sky dashboard. */
+  detailed: boolean;
+  onDetailed: (on: boolean) => void;
   onSelectView: (v: View) => void;
   onSelectLocation: (l: Location) => void;
   onBack: () => void;
@@ -79,7 +84,8 @@ const INIT_HAIL: HailIn = { state: 'loading', text: null };
 const initTerrain = (halfKm: 10 | 20 | 50): TerrainIn => ({ state: 'loading', halfKm, axisDeg: 225, profile: [], stations: [], outside: [], note: null });
 const INIT_ICOND2: IconD2In = { state: 'loading', thunderMax: null, rotationMax: null, snowFresh24: null, gustMax: null, run: null, note: null };
 
-function useInView<T extends Element>(): [RefObject<T | null>, boolean] {
+/** `key` changes whenever the element may have appeared (place chosen, other look) — until 31.12. it looked only once. */
+function useInView<T extends Element>(key: string): [RefObject<T | null>, boolean] {
   const ref = useRef<T | null>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
@@ -88,8 +94,13 @@ function useInView<T extends Element>(): [RefObject<T | null>, boolean] {
     const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { rootMargin: '300px 0px' });
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [seen]);
+  }, [seen, key]);
   return [ref, seen];
+}
+
+/** Class at the body while the dashboard is open (dashboard.css: no „Über diese Ansicht“ chip). */
+function useDashBody() {
+  useEffect(() => { document.body.classList.add('dbd-active'); return () => document.body.classList.remove('dbd-active'); }, []);
 }
 
 function useNow(periodMs = 60_000): number {
@@ -99,7 +110,9 @@ function useNow(periodMs = 60_000): number {
 }
 
 function LiveDashboard(props: Props) {
-  const { place: loc, range } = props;
+  const { place: loc } = props;
+  // The sky dashboard always shows the whole horizon; the period belongs to the detailed page.
+  const range: DashRange = props.detailed ? props.range : '14-tage';
   const place: PlaceIn | null = useMemo(() => (loc ? { name: loc.name, lat: loc.lat, lon: loc.lon, country: loc.country } : null), [loc?.name, loc?.lat, loc?.lon, loc?.country]);
   const nowMs = useNow();
   const [fc, setFc] = useState<ForecastState | null>(null);
@@ -113,10 +126,11 @@ function LiveDashboard(props: Props) {
   const [terrain, setTerrain] = useState<TerrainIn>(() => initTerrain(10));
   const [iconD2, setIconD2] = useState<IconD2In>(INIT_ICOND2);
   const [axisDeg, setAxisDeg] = useState<number | null>(null);
-  const [nowcastRef, nowcastSeen] = useInView<HTMLElement>();
-  const [terrainRef, terrainSeen] = useInView<HTMLElement>();
-  const [icond2Ref, icond2Seen] = useInView<HTMLElement>();
   const placeKey = place ? `${place.country}:${place.lat}:${place.lon}` : '';
+  const viewKey = `${placeKey}|${props.detailed}`;
+  const [nowcastRef, nowcastSeen] = useInView<HTMLElement>(viewKey);
+  const [terrainRef, terrainSeen] = useInView<HTMLElement>(viewKey);
+  const [icond2Ref, icond2Seen] = useInView<HTMLElement>(viewKey);
 
   // Ortswechsel: alles zurück auf „lädt".
   useEffect(() => {
@@ -246,6 +260,15 @@ function LiveDashboard(props: Props) {
   }, [fc?.fusion]);
 
   const retry = useCallback(() => { if (place) retryDashboardForecast(place); }, [place]);
+  useDashBody();
+  if (!props.detailed) {
+    return (
+      <SkyDashboard
+        vm={vm} place={loc} mapGo={mapGo} radarRef={nowcastRef} onRetry={retry} onDetailed={() => props.onDetailed(true)}
+        onSelectView={props.onSelectView} onSelectLocation={props.onSelectLocation} onBack={props.onBack} onOpenFeature={props.onOpenFeature}
+      />
+    );
+  }
   return (
     <DashboardPage
       {...props} vm={vm} onHalfKm={setHalfKm} onRetry={retry} mapGo={mapGo}
@@ -263,6 +286,7 @@ function FixtureDashboard(props: Props) {
   const [vm, setVm] = useState<DashboardVM | null>(null);
   useEffect(() => { void import('./fixture').then((m) => setVm(m.templateVM())); }, []);
   const { onComplete } = props;
+  useDashBody();
   useEffect(() => { if (vm) onComplete?.(); }, [vm, onComplete]);
   if (!vm) return <div className="dbd-root" />;
   return <DashboardPage {...props} vm={vm} onHalfKm={() => {}} onRetry={() => {}} mapGo refs={null} log={null} />;
@@ -297,7 +321,7 @@ function useMedia(q: string): boolean {
   return m;
 }
 
-function DashboardPage({ vm, place, range, onRange, onSelectView, onSelectLocation, onBack, onOpenFeature, onRetry, mapGo, refs, log }: Props & {
+function DashboardPage({ vm, place, range, onRange, onSelectView, onSelectLocation, onBack, onOpenFeature, onDetailed, onRetry, mapGo, refs, log }: Props & {
   vm: DashboardVM; onHalfKm: (km: 10 | 20 | 50) => void; onRetry: () => void; /** The map tile may start (page complete). */ mapGo: boolean; refs: Refs; log: ForecastState | null;
 }) {
   const tablet = useTablet();
@@ -316,8 +340,6 @@ function DashboardPage({ vm, place, range, onRange, onSelectView, onSelectLocati
   const warnOpener = useRef<HTMLButtonElement>(null);
   const [dayIdx, setDayIdx] = useState<number | null>(null);
   const dayOpener = useRef<HTMLElement | null>(null);
-  // Mobil sitzt der Chip „Über diese Ansicht" im Dashboard unten (dashboard.css) — Klasse am body, solange es offen ist.
-  useEffect(() => { document.body.classList.add('dbd-active'); return () => document.body.classList.remove('dbd-active'); }, []);
   const placeName = vm.top.place.t ? (tablet ? shortName(vm.top.place.t) : vm.top.place.t) : null;
   const status = (
     <span className={`dbd-status is-${vm.top.status.tone === 'ok' ? 'ok' : vm.top.status.tone}`} data-origin="P05"><i /><span>{vm.top.status.text}</span></span>
@@ -369,6 +391,7 @@ function DashboardPage({ vm, place, range, onRange, onSelectView, onSelectLocati
       </header>
 
       <main className="dbd-content">
+        <button type="button" className="dbd-retry dbd-to-sky" onClick={() => onDetailed(false)}>Zur einfachen Ansicht</button>
         {vm.status === 'noplace' ? (
           <section className="dbd-card dbd-sand-card dbd-state" aria-label="Kein Ort">
             <span className="dbd-eyebrow">KEIN ORT GEWÄHLT</span>
@@ -494,60 +517,6 @@ function DeckBarSearch({ placeholder, onSelect }: { placeholder: string; onSelec
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function DashSearch({ label, onSelect }: { label: string; onSelect: (l: Location) => void }) {
-  const [q, setQ] = useState('');
-  const [focus, setFocus] = useState(false);
-  const [hits, setHits] = useState<Location[] | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
-  const acRef = useRef<AbortController | null>(null);
-  useLocationSuggest(q, setHits, focus);
-  const search = async () => {
-    const query = q.trim();
-    if (!query) return;
-    acRef.current?.abort();
-    const ac = new AbortController();
-    acRef.current = ac;
-    setMsg('sucht …');
-    try {
-      const { geocodeDACH } = await import('../geocode');
-      const r = await geocodeDACH(query, ac.signal);
-      if (r.length === 1) { onSelect(r[0]); setQ(''); setHits(null); setMsg(null); (document.activeElement as HTMLElement | null)?.blur(); return; }
-      setHits(r); setMsg(r.length ? null : 'Kein Ort in DE/AT/CH gefunden.');
-    } catch (e) {
-      if ((e as { name?: string })?.name !== 'AbortError') setMsg('Suche gerade nicht möglich.');
-    }
-  };
-  return (
-    <div className="dbd-search">
-      <label className="dbd-search-box">
-        <svg width="14" height="14" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6" stroke="#8B7355" strokeWidth="1.6" /><line x1="12.5" y1="12.5" x2="16" y2="16" stroke="#8B7355" strokeWidth="1.6" strokeLinecap="round" /></svg>
-        <input
-          className="dbd-search-input"
-          value={focus ? q : ''}
-          placeholder={focus ? 'Ort suchen …' : label}
-          aria-label={`Ort suchen (aktuell: ${label})`}
-          size={Math.max(8, label.length)}
-          onFocus={() => setFocus(true)}
-          onBlur={() => window.setTimeout(() => { setFocus(false); setHits(null); setMsg(null); }, 150)}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') void search(); if (e.key === 'Escape') (e.target as HTMLInputElement).blur(); }}
-        />
-      </label>
-      {focus && (hits?.length || msg) ? (
-        <div className="dbd-search-drop" role="listbox">
-          {msg && <div className="dbd-search-msg">{msg}</div>}
-          {hits?.map((h) => (
-            <button key={`${h.lat},${h.lon}`} type="button" role="option" aria-selected="false" className="dbd-search-hit"
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { onSelect(h); setQ(''); setHits(null); (document.activeElement as HTMLElement | null)?.blur(); }}>
-              {h.name} · {h.country}
-            </button>
-          ))}
-        </div>
-      ) : null}
     </div>
   );
 }

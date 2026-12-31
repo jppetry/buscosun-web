@@ -5,8 +5,9 @@
  *   `ansicht=dashboard`                      Standard `karte` ⇒ nie geschrieben
  *   `zeitraum=heute|7-tage|14-tage`          Standard `3-tage` (Vorlage) ⇒ nie geschrieben
  *   `teil=details`                           Standard `ueberblick` ⇒ nie geschrieben (E-DB-24, Reiter)
+ *   `db=alt`                                 Standard: das Himmel-Dashboard (§14) ⇒ nie geschrieben; `alt` = ausführliche Ansicht
  * Sie reisen als durchgereichte Schlüssel in `parseMapSearch(...).extra` (E-DB-3): `urlState.ts` bleibt unberührt,
- * das Bündel der Edge Function auch. Reihenfolge fest: `ansicht`, `zeitraum`, `teil`, hinter allen übrigen Extras.
+ * das Bündel der Edge Function auch. Reihenfolge fest: `ansicht`, `zeitraum`, `teil`, `db`, hinter allen übrigen Extras.
  */
 import type { DashboardView } from './ViewToggle';
 import { DASH_VIEW_KEY, DASH_VIEW_DASHBOARD, isDashboardSearch } from './viewKey';
@@ -30,6 +31,10 @@ export const DASH_PARTS: readonly DashPart[] = Object.freeze(['ueberblick', 'det
 export const DASH_PART_DEFAULT: DashPart = 'ueberblick';
 export const DASH_PART_LABEL: Readonly<Record<DashPart, string>> = Object.freeze({ ueberblick: 'Überblick', details: 'Details' });
 
+/** §14: `db=alt` opens the former page with its cards. */
+export const DASH_LOOK_KEY = 'db';
+export const DASH_LOOK_DETAILED = 'alt';
+
 type Extra = ReadonlyArray<readonly [string, string]>;
 
 function get(extra: Extra, key: string): string | null {
@@ -46,6 +51,10 @@ export function dashPartOf(extra: Extra): DashPart {
   return v && (DASH_PARTS as readonly string[]).includes(v) ? v as DashPart : DASH_PART_DEFAULT;
 }
 
+export function dashDetailedOf(extra: Extra): boolean {
+  return get(extra, DASH_LOOK_KEY) === DASH_LOOK_DETAILED;
+}
+
 export function dashRangeOf(extra: Extra): DashRange {
   const v = get(extra, DASH_RANGE_KEY);
   return v && (DASH_RANGES as readonly string[]).includes(v) ? v as DashRange : DASH_RANGE_DEFAULT;
@@ -59,18 +68,21 @@ export function dashStateValid(extra: Extra): boolean {
   if (r != null && (r === DASH_RANGE_DEFAULT || !(DASH_RANGES as readonly string[]).includes(r))) return false;
   const t = get(extra, DASH_PART_KEY);
   if (t != null && (t === DASH_PART_DEFAULT || !(DASH_PARTS as readonly string[]).includes(t))) return false;
+  const l = get(extra, DASH_LOOK_KEY);
+  if (l != null && l !== DASH_LOOK_DETAILED) return false;
   return true;
 }
 
 /** Neue Extras: übrige Schlüssel in ihrer Reihenfolge, dahinter `ansicht`, `zeitraum`, `teil` — Standardwerte entfallen. */
-export function withDashState(extra: Extra, next: { view?: DashboardView; range?: DashRange; part?: DashPart }): Array<[string, string]> {
+export function withDashState(extra: Extra, next: { view?: DashboardView; range?: DashRange; part?: DashPart; detailed?: boolean }): Array<[string, string]> {
   const view = next.view ?? dashViewOf(extra);
   const range = next.range ?? dashRangeOf(extra);
   const part = next.part ?? dashPartOf(extra);
-  const out: Array<[string, string]> = extra.filter(([k]) => k !== DASH_VIEW_KEY && k !== DASH_RANGE_KEY && k !== DASH_PART_KEY).map(([k, v]) => [k, v]);
+  const out: Array<[string, string]> = extra.filter(([k]) => k !== DASH_VIEW_KEY && k !== DASH_RANGE_KEY && k !== DASH_PART_KEY && k !== DASH_LOOK_KEY).map(([k, v]) => [k, v]);
   if (view === 'dashboard') out.push([DASH_VIEW_KEY, DASH_VIEW_DASHBOARD]);
   if (range !== DASH_RANGE_DEFAULT) out.push([DASH_RANGE_KEY, range]);
   if (part !== DASH_PART_DEFAULT) out.push([DASH_PART_KEY, part]);
+  if (next.detailed ?? dashDetailedOf(extra)) out.push([DASH_LOOK_KEY, DASH_LOOK_DETAILED]);
   return out;
 }
 
@@ -99,6 +111,10 @@ export function verifyDashUrl(): string[] {
   ok(JSON.stringify(wt) === JSON.stringify([['radar', '0'], ['ansicht', 'dashboard'], ['zeitraum', '7-tage'], ['teil', 'details']]), `Reihenfolge ansicht, zeitraum, teil: ${JSON.stringify(wt)}`);
   ok(withDashState(wt, { part: 'ueberblick' }).every(([k]) => k !== 'teil'), 'Überblick wird nicht geschrieben');
   ok(JSON.stringify(withDashState(wt, { view: 'karte' })) === JSON.stringify([['radar', '0'], ['zeitraum', '7-tage'], ['teil', 'details']]), 'Zur Karte: Zeitraum und Reiter bleiben für die Rückkehr');
+  // §14: the look.
+  ok(!dashDetailedOf([]) && dashDetailedOf([['db', 'alt']]) && !dashStateValid([['db', 'neu']]) && dashStateValid([['db', 'alt']]), 'db: nur „alt" gilt');
+  const wl = withDashState([['radar', '0'], ['ansicht', 'dashboard']], { detailed: true });
+  ok(JSON.stringify(wl) === JSON.stringify([['radar', '0'], ['ansicht', 'dashboard'], ['db', 'alt']]) && withDashState(wl, { detailed: false }).every(([k]) => k !== 'db') && dashDetailedOf(withDashState(wl, { view: 'karte' })), `db: Rundlauf ${JSON.stringify(wl)}`);
   // E-DB-20: the start-chunk check (`viewKey.ts`, router + prefetch) reads a query exactly like `dashViewOf`.
   for (const q of ['', '?ansicht=dashboard', '?ansicht=Dashboard', '?ansicht=karte', '?radar=0&ansicht=dashboard&zeitraum=7-tage', '?ansicht=karte&ansicht=dashboard', '?ansicht=dashboard&ansicht=karte']) {
     ok(isDashboardSearch(q) === (dashViewOf([...new URLSearchParams(q)]) === 'dashboard'), `viewKey und dashViewOf gleich für „${q}"`);

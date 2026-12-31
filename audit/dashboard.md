@@ -931,3 +931,47 @@ Wechsel, und Staffel 3 (`useInView`) startet erst, wenn Details sichtbar wird.
 
 **Die fünf Fragen:** (1) nichts entfernt, alles umgruppiert und in einem Klick erreichbar; (2) Desktop: gewollt neu sind nur die
 Reiterleiste und die Sprungzeile; (3) Reiter mobil 44 px, Sprungzeile ≥ 44 px; (4) keine Ausnahme ((I) in M); (5) keine neue Rechnung.
+
+## 14. Himmel-Dashboard (31.12.2026)
+
+> Jan 31.12.: „Schau dir jetzt bitte mal das Dashboard an … noch simplifizieren, noch besser für den Anwender machen, doch moderner, noch innovativer, noch informativer?“, nach der klickbaren Vorlage: **„Richtig so baue direkt auf Main ein“**.
+
+### 14.1 Diagnose
+
+Erster Handy-Bildschirm bisher: „Wind aus unklar“, eine Karte, ein leeres Radar-Diagramm. Warnungen erst weiter unten und ohne Höhenangabe (Garmisch: Warnung oberhalb 2 000 m neben „Böen 4 m/s“). Fachsprache (Lauf 18Z, Anker-Zeit n. v., p10–p90). UV, Pollen und Wolkenhöhen wurden berechnet, aber nicht mehr gezeigt.
+
+### 14.2 Aufbau
+
+| Teil | Inhalt | Datei |
+|---|---|---|
+| Himmel | Blick nach Süden: echter Horizont, Sonne, Mond, Wolken in drei Höhen, Regen oder Schnee der gewählten Stunde; Temperatur und ein Wort | `skyScene.ts` (Canvas 2D, kein WebGL), `skyAstro.ts`, `skyline.ts` |
+| Warnstreifen | Überschrift wörtlich, dazu die im Text genannte Höhe; Ausfall, Laden und „nicht verfügbar“ werden so benannt, nie als „keine Warnung“ | `SkyDashboard.tsx` |
+| Satz und Zeitband | ein Satz je Tag; das Band verschiebt alles auf der Seite (Finger, Maus, Tastatur) | `skyModel.ts`, `parts.tsx` |
+| Auf einen Blick | Regen, Sonne (über dem echten Horizont), Frost, Böen ab 39 km/h; vergangene Stunden schraffiert | `parts.tsx` |
+| 14 Tage | Spanne mit Bandbreite p10–p90, Trennlinie ab dem Trend | `parts.tsx` |
+| Radar und Karte | wie bisher `nowcast` und `MiniMap`, erst nach der vollständigen Seite | `SkyDashboard.tsx` |
+| Weitere Werte | acht Kacheln mit Detailblatt: Sonne, Wind, Wolken, Schneefallgrenze, Feuchte, Druck, UV, Pollen | `tiles.tsx` |
+
+Alle Wetterwerte stammen aus `buildDashboardVM` mit Zeitraum 14 Tage. Keine neue Rechnung am Wetter, keine neue Wetterquelle. **Neu gesetzt** (Anzeige, nicht gelernt): Schneeanteil ohne `pSnow` nach Temperatur (0 / 2 °C), „Sonne“ bei Bewölkung unter 65 %, Böen-Bahn ab 39 km/h (Bft 6), weiße Wiese ab 1 mm Schnee (Wasserwert) in den 24 h davor, Trend ab „sehr unsicher“, spätestens Tag 7.
+
+**Horizont:** Terrarium-Höhenkacheln (schon vorhandene Quelle, Zoom 11 bis 9 km, Zoom 9 bis 60 km), Auge 40 m über dem Ort, vier Bergketten je 0,5°. Lädt erst, wenn die Seite vollständig ist, mit niedriger Priorität; danach im `localStorage` (12 Orte, ≈ 30 KB je Ort). Fehlen Kacheln, bleibt der Horizont flach, und „Quellen und Rechenweg“ sagt es. Höhen sind zur Sichtbarkeit überhöht, für Sonne und Berge im selben Maß.
+
+**Funktionserhalt:** Die frühere Seite ist unverändert unter „Ausführliche Ansicht öffnen“ erreichbar (`?ansicht=dashboard&db=alt`), zurück mit „Zur einfachen Ansicht“. „Stunde für Stunde“ und „Radar genauer ansehen“ öffnen die bestehenden Detailfenster.
+
+### 14.3 Dabei behoben
+
+- `WetterkarteRoute`: Zurück auf eine Adresse, die die Route zuletzt selbst geschrieben hatte, galt als eigene Änderung; der nächste Wechsel schrieb dann den veralteten Zustand in die URL. Der Merker wird jetzt nach Gebrauch gelöscht.
+- `useInView` sah nur einmal beim Einhängen nach. Wer das Dashboard ohne Ort öffnete und dann einen wählte, bekam keinen Radar-Nowcast.
+
+### 14.4 Prüfungen
+
+| Gate | Ergebnis |
+|---|---|
+| `verify:sky` (neu) | 71/71: Sonne und Mond gegen bekannte Zeiten, Horizont an gezeichneter Wand, Zeitumstellung, Sätze, Bahnen, Warnhöhen, Wortwahl |
+| `verify:dashboard` · `verify:share` · `verify:routing` | 80/80 · 517/517 · im vollen Bau grün |
+| Bedientest im Browser (390, 360, 700, 1024, 1440, 1920 px; Garmisch, Bern, Berlin, Freiburg) | 45 Prüfungen grün: Band, Tasten, alle 334 Stunden ohne Fehlwerte, Blätter, Warnungen, Ortswechsel, Karte, Zurück, Ausfall der Warnungen, fehlende Höhen, kein Ort |
+| `verify:dashboard-switch` | auf `db=alt` umgestellt; lokal ohne Live-Daten 34/39: drei Punkte brauchen die Fusion, zwei („7 Tage“, „Zurück“) im gezielten Test mit Daten grün |
+| Flüssigkeit, CPU 4-fach gebremst, ohne Grafikkarte | 22 Bilder/s in Ruhe, 20 beim Ziehen |
+| `budget` | totalJs 2 369,8 KB, Grenze 2 355 → 2 372; eagerJs 117,9 unverändert |
+
+**Offen:** V-DB-S1 auf echtem Telefon ansehen (auch iPhone/Safari). V-DB-S2 die Warnabfrage für die Schweiz braucht 9–11 s (schon vorher so); bis dahin steht „werden abgefragt“.
