@@ -2,7 +2,8 @@
  * Autobahn page — which surface and which level an address opens:
  * `/autobahnwetter` all motorways · `/autobahnwetter/a8` one motorway · `/autobahnwetter/a8/km-034` a segment ·
  * `/autobahnwetter/a8?punkt=P871` a measuring point · `/autobahnwetter?von=Salzburg&nach=Nürnberg&ab=3` the own trip (junction
- * `Irschenberg~a8~34.5`, other town `Hoppstädten~49.6~7.2`), without a chosen one `?ansicht=strecke`.
+ * `Irschenberg~a8~34.5`, other town `Hoppstädten~49.6~7.2`), without a chosen one `?ansicht=strecke`; `&weg=2` the second way,
+ * `&fahrt=1` the same trip through the windscreen · `?ansicht=autobahnen` the signs · `?ansicht=messwerte&wert=wg` all measured values.
  * The measuring view of before stays under `?aw=alt`, and every query it ever wrote (station, hour, tab, segment) opens it.
  */
 import { roadSegIdFromLink, roadSegPath } from '../roadLink';
@@ -41,21 +42,28 @@ export function abPlaceFrom(s: string | null): AbPlace | null {
   return lat > 45 && lat < 57 && y > 4 && y < 18 ? { n, p: [y, lat] } : null;
 }
 
-export interface AbUrl { from: AbPlace | null; to: AbPlace | null; dep: number }
+export interface AbUrl { from: AbPlace | null; to: AbPlace | null; dep: number; /** 1 = the second way */ way: 0 | 1 }
 export function parseAbUrl(search: string): AbUrl {
   const q = new URLSearchParams(search), dep = Number(q.get('ab'));
-  return { from: abPlaceFrom(q.get('von')), to: abPlaceFrom(q.get('nach')), dep: (AB_DEPARTURES as readonly number[]).includes(dep) ? dep : 0 };
+  return { from: abPlaceFrom(q.get('von')), to: abPlaceFrom(q.get('nach')), dep: (AB_DEPARTURES as readonly number[]).includes(dep) ? dep : 0, way: q.get('weg') === '2' ? 1 : 0 };
 }
 export const AB_TRIP_URL = `${ROOT}?ansicht=strecke`;
-export const buildAbUrl = (s: { from: AbPlace; to: AbPlace; dep?: number }): string =>
-  `${ROOT}?von=${encodeURIComponent(placeText(s.from))}&nach=${encodeURIComponent(placeText(s.to))}${s.dep ? `&ab=${s.dep}` : ''}`;
+export const AB_DRIVE_URL = `${ROOT}?ansicht=strecke&fahrt=1`;
+export const AB_SIGNS_URL = `${ROOT}?ansicht=autobahnen`;
+export const abValuesUrl = (kind?: string): string => `${ROOT}?ansicht=messwerte${kind ? `&wert=${kind}` : ''}`;
+export const buildAbUrl = (s: { from: AbPlace; to: AbPlace; dep?: number; way?: 0 | 1; drive?: boolean }): string =>
+  `${ROOT}?von=${encodeURIComponent(placeText(s.from))}&nach=${encodeURIComponent(placeText(s.to))}${s.dep ? `&ab=${s.dep}` : ''}${s.way ? '&weg=2' : ''}${s.drive ? '&fahrt=1' : ''}`;
 
 /** The level an address opens. `road` may also name a corridor ("a8-2"), `seg` is a segment id ("A8-034"). */
-export type AbPlaceOf = { level: 'start' } | { level: 'trip' } | { level: 'road'; road: string } | { level: 'segment'; road: string; seg: string } | { level: 'point'; road: string | null; point: string };
+export type AbPlaceOf = { level: 'start' } | { level: 'signs' } | { level: 'values' } | { level: 'trip' } | { level: 'drive' } | { level: 'road'; road: string } | { level: 'segment'; road: string; seg: string } | { level: 'point'; road: string | null; point: string };
 export function abLevelOf(road: string | null, segSlug: string | null, search: string): AbPlaceOf {
   const q = new URLSearchParams(search), point = q.get('punkt');
   if (point && /^[\w-]{1,20}$/.test(point)) return { level: 'point', road, point };
-  if (!road) return q.get('ansicht') === 'strecke' || q.has('von') || q.has('nach') ? { level: 'trip' } : { level: 'start' };
+  if (!road) {
+    const v = q.get('ansicht');
+    if (v === 'strecke' || q.has('von') || q.has('nach')) return { level: q.get('fahrt') === '1' ? 'drive' : 'trip' };
+    return { level: v === 'autobahnen' ? 'signs' : v === 'messwerte' ? 'values' : 'start' };
+  }
   const seg = segSlug ? roadSegIdFromLink(road, segSlug) : null;
   return seg ? { level: 'segment', road, seg } : { level: 'road', road };
 }

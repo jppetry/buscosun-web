@@ -40,8 +40,11 @@ export interface AbModel {
   hz: AbHz | null;
 }
 
+/** The stations write ä, ö, ü as two letters; these names really have them. */
+const ASCII_NAME = /^(Soest|Coesfeld|Moers|Raesfeld|Straelen|Itzehoe|Oldesloe|Buchloe|Baerl|Goethe|Michael|Kevelaer|Laer|Poel)/;
 /** "GMA Bruecke Nord A1" → "Brücke Nord". */
-export const abPointName = (n: string): string => n.replace(/^GMA /, '').replace(/ A\d+$/, '').replace(/Bruecke/g, 'Brücke').replace(/bruecke/g, 'brücke');
+export const abPointName = (n: string): string => n.replace(/^GMA /, '').replace(/ A\d+$/, '').split(' ').map((w) => (ASCII_NAME.test(w) ? w : w
+  .replace(/(^|[^aeqAEQ])([uU])e(?!u)/g, (_, a: string, c: string) => a + (c === 'u' ? 'ü' : 'Ü')).replace(/([aA])e/g, (_, c: string) => (c === 'a' ? 'ä' : 'Ä')).replace(/([oO])e/g, (_, c: string) => (c === 'o' ? 'ö' : 'Ö')))).join(' ');
 
 const near = (p: LonLat, c: AbCorridor): boolean => c.line.some((q) => Math.hypot((q[0] - p[0]) * 70, (q[1] - p[1]) * 111) < 6);
 const last = (c: AbCorridor): LonLat => c.line[c.line.length - 1];

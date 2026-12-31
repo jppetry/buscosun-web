@@ -1,13 +1,13 @@
 /**
- * Autobahn page — the weather of the road in four levels, traffic as a side note: all motorways (dark map and signs) → one motorway
+ * Autobahn page — the levels below map and signs, traffic as a side note: one motorway
  * (height profile, segments) → a segment (view through the windscreen, next hours, plan from above) → a measuring point (cut
  * through mast and road, distance to freezing, 24 h measured and 48 h computed). Every level is an address of its own.
  */
 import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AB_NOW_DEAD_MS, abShort, clamp, type AbNow, type AbPlace } from './abNet';
-import { AB_VIEWS, AB_VIEW_KEY, abBase, abCamOf, abHitAt, abZoom, drawBigMap, type AbBigHit, type AbCam, type AbView } from './abBigMap';
+import { abCamOf, drawBigMap } from './abBigMap';
 import { abCourse, abPaper, abScale, abSensor, abSpark, drawPlan, drawProfile, type AbFlag, type AbRing } from './abPics';
-import { abChecks, abLook, abLooks, abHeadline, abPicks, abRoadHead, type AbCheck, type AbLook, type AbPick } from './abLook';
+import { abChecks, abLook, abRoadHead, type AbCheck, type AbLook } from './abLook';
 import { AB_LOUD, abApart, abCelsius, abClsState, abClsWord, abDeg, abFcAt, abMsgText, abNamed, abSegMsg, abSegName, abSegWx, abTempColor, abVal, type AbModel, type AbMotorway, type AbPoint, type AbSeg } from './abRoads';
 import { AB_PATCH, AB_WORD, abTime, type AbIcon, type AbKnown } from './abSay';
 import { drawScene } from './abScene';
@@ -22,100 +22,11 @@ const HR = 3_600_000;
 const vars = (o: Record<`--${string}`, string | number>): React.CSSProperties => o as React.CSSProperties;
 const html = (s: string) => ({ dangerouslySetInnerHTML: { __html: s } });
 const calm = () => window.matchMedia('(prefers-reduced-motion:reduce)').matches;
-const HM = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin' });
 /** A hazard as the one large word of a segment. */
 const WORD: Readonly<Record<AbHazard, string>> = Object.freeze({ g: 'Glätte möglich', s: 'Schnee', b: 'Gewitter', n: 'Nebel möglich', w: 'Seitenwind', r: 'Viel Wasser', l: 'Tiefe Sonne', h: 'Hitze' });
 const list = (a: string[]): string => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} und ${a[a.length - 1]}`);
 
 interface Base { M: AbModel; known: AbKnown; size: number }
-
-// ---------- 1 all motorways ----------------------------------------------------------------------
-
-/** Where the map was left: coming back from a motorway it shows the same place, view and hour. */
-/** Kept free above and below the country: the hours, the key and the views lie there. */
-const PAD = (): readonly [number, number] => (window.innerWidth < 1001 ? [34, 112] : [30, 100]);
-const keep: { cam: AbCam; view: AbView; hour: number; pick: AbPick['id'] | null } = { cam: { z: 1, x: 0, y: 0 }, view: 'state', hour: 0, pick: null };
-
-export function AbStart({ M, known, size, overview, loading, trip }: Base & { overview: AbNow | null | undefined; loading: boolean; trip: { url: string; text: string } }) {
-  const open = useContext(AbOpen), cv = useRef<HTMLCanvasElement>(null), hits = useRef<AbBigHit[]>([]), raf = useRef(0);
-  const [view, setView] = useState(keep.view), [hour, setHour] = useState(keep.hour), [near, setNear] = useState(keep.cam.z > 1), [tip, setTip] = useState<{ x: number; y: number; hit: AbBigHit } | null>(null), [want, setWant] = useState(keep.pick);
-  const now = overview && M.now - overview.slotMs <= AB_NOW_DEAD_MS ? overview : null, hours = !!now?.x, h = hours ? hour : 0;
-  const looks = useMemo(() => abLooks(M, now, h), [M, now, h]), picks = useMemo(() => abPicks(looks, h), [looks, h]), chosen = picks.find((p) => p.id === want) ?? null, only = useMemo(() => (chosen ? new Set(chosen.of.map((l) => l.road)) : null), [chosen]);
-  const focus = useRef<AbMotorway | null>(null);
-  const room = (c: HTMLCanvasElement) => c.clientHeight - PAD()[0] - PAD()[1];
-  const draw = useCallback(() => {
-    raf.current = 0;
-    if (cv.current) hits.current = drawBigMap(cv.current, { M, now, cam: keep.cam, view, hour: h, focus: focus.current, looks, only, pad: PAD() });
-  }, [M, now, view, h, looks, only]);
-  const drawRef = useRef(draw);
-  drawRef.current = draw;
-  const soon = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(() => drawRef.current()); }, []);
-  useLayoutEffect(draw, [draw, size]);
-  useEffect(() => () => { cancelAnimationFrame(raf.current); raf.current = 0; }, []);
-  const pick = (r: AbMotorway | null) => { if (focus.current !== r) { focus.current = r; soon(); } };
-  const zoom = useCallback((f: number, px?: number, py?: number) => {
-    const c = cv.current;
-    if (!c) return;
-    const w = c.clientWidth, H = room(c);
-    keep.cam = abZoom(keep.cam, f, px ?? w / 2, py == null ? H / 2 : py - PAD()[0], w, H); setNear(keep.cam.z > 1); setTip(null); soon();
-  }, [soon]);
-  // React listens to the wheel passively; the map needs to keep the page still while it zooms, and lets it scroll when it cannot zoom out further.
-  useEffect(() => {
-    const c = cv.current;
-    if (!c) return;
-    const wheel = (e: WheelEvent) => { if (e.deltaY > 0 && keep.cam.z <= 1) return; e.preventDefault(); const r = c.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * 0.0016), e.clientX - r.left, e.clientY - r.top); };
-    c.addEventListener('wheel', wheel, { passive: false });
-    return () => c.removeEventListener('wheel', wheel);
-  }, [zoom]);
-  const down = useRef(new Map<number, [number, number]>()), moved = useRef(0);
-  const at = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const; };
-  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    const [x, y] = at(e), o = down.current.get(e.pointerId), c = e.currentTarget;
-    if (!o) {
-      if (e.pointerType === 'touch') return;
-      const q = abHitAt(hits.current, x, y);
-      c.style.cursor = q ? 'pointer' : near ? 'grab' : ''; setTip(q ? { x, y, hit: q } : null); pick(q?.road ?? null);
-      return;
-    }
-    down.current.set(e.pointerId, [x, y]);
-    if (down.current.size === 2) {
-      const q = [...down.current].find(([i]) => i !== e.pointerId)?.[1] as [number, number];
-      moved.current = 99; zoom(Math.hypot(x - q[0], y - q[1]) / (Math.hypot(o[0] - q[0], o[1] - q[1]) || 1), (x + q[0]) / 2, (y + q[1]) / 2);
-      return;
-    }
-    moved.current += Math.abs(x - o[0]) + Math.abs(y - o[1]);
-    if (moved.current > 6 && keep.cam.z > 1) { const s = abBase(c.clientWidth, room(c)) * keep.cam.z; keep.cam = { ...keep.cam, x: keep.cam.x - (x - o[0]) / s, y: keep.cam.y - (y - o[1]) / s }; setTip(null); soon(); }
-  };
-  const say = abHeadline(looks), gone = abMissing({ ...known, gap: [] }, ''), choose = (id: AbPick['id'] | null) => { keep.pick = id; setWant(id); }, tipLook = tip && !tip.hit.st ? looks.find((l) => l.road.id === tip.hit.road.id) : null;
-  return (
-    <main className="abx-start">
-      <section className="abx-map">
-        <canvas ref={cv} role="img" aria-label="Karte aller Autobahnen in Deutschland mit den Messpunkten. Die Schilder daneben führen zu denselben Seiten." style={{ touchAction: near ? 'none' : 'pan-y' }}
-          onPointerDown={(e) => { down.current.set(e.pointerId, [...at(e)]); moved.current = down.current.size > 1 ? 99 : 0; e.currentTarget.setPointerCapture(e.pointerId); }}
-          onPointerMove={move}
-          onPointerUp={(e) => { down.current.delete(e.pointerId); if (moved.current < 7) { const q = abHitAt(hits.current, ...at(e)); if (q) open(q.st ? abPointUrl(q.road.id, q.st.id) : abRoadUrl(q.road.id)); } }}
-          onPointerCancel={(e) => { down.current.delete(e.pointerId); }}
-          onPointerLeave={() => { setTip(null); pick(null); }} />
-        {hours && <div className="abx-chips" role="group" aria-label="Zeit">{[0, 1, 2, 3, 4, 5, 6].map((n) => <button key={n} type="button" aria-pressed={n === h} onClick={() => { keep.hour = n; setHour(n); }}>{n ? `+${n} h` : 'Jetzt'}</button>)}</div>}
-        <div className="abx-zoom"><button type="button" aria-label="Näher" onClick={() => zoom(1.6)}>+</button><button type="button" aria-label="Weiter weg" onClick={() => zoom(0.625)} disabled={!near}>−</button></div>
-        <div className="abx-key">{AB_VIEW_KEY[view].map(([c, n]) => <span key={n}><i style={vars({ '--c': c })} />{n}</span>)}<span><i className="is-nd" />keine Daten</span>{view === 'state' && !h && <span><i className="is-dot" />Stau, gesperrt</span>}</div>
-        <div className="abx-chips is-view" role="group" aria-label="Was die Karte zeigt">{AB_VIEWS.map(([v, n]) => <button key={v} type="button" aria-pressed={v === view} onClick={() => { keep.view = v; setView(v); }}>{n}</button>)}</div>
-        {tip && <div className="abx-tip" style={{ left: Math.min(tip.x + 14, (cv.current?.clientWidth ?? 400) - 200), top: tip.y + 14 }}>{tip.hit.st ? <><b>{tip.hit.st.n}</b>{tip.hit.road.road}, Fahrbahn {abCelsius(tip.hit.st.rs)}</> : <><b>{tip.hit.road.road}</b>{tipLook?.word}</>}</div>}
-      </section>
-      <section className="abx-roads">
-        <h1>{loading ? 'Autobahnen werden geladen …' : say.head}</h1>
-        {!loading && <p>{h ? `Berechnet für ${HM.format((Math.round(M.now / HR) + h) * HR)} Uhr. ` : ''}{say.sub}{!h && gone ? ` ${gone}` : ''}</p>}
-        {!loading && picks.length > 0 && <div className="abx-pick" role="group" aria-label="Schilder eingrenzen">
-          <button type="button" aria-pressed={!chosen} onClick={() => choose(null)}>Alle</button>
-          {picks.map((p) => <button key={p.id} type="button" aria-pressed={p === chosen} onClick={() => choose(p === chosen ? null : p.id)}><Icon k={p.icon} size={22} />{p.name} <b>{p.of.length}</b></button>)}</div>}
-        <Go to={trip.url} className="abx-mine"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 19c0-7 12-6 12-13M6 19a2 2 0 1 0 0 .1M18 4a2 2 0 1 0 0 .1" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg><span><b>Wetter auf meiner Strecke</b>{trip.text}</span></Go>
-        <div className="ab-shields">{!loading && (chosen?.of ?? looks).map(({ road: r, tone, word }) => { const jam = !h && (r.traffic.tone === 'zu' || r.traffic.tone === 'warn') ? r.traffic : null; return (
-          <Go key={r.id} to={abRoadUrl(r.id)} className={tone ? `is-${tone}` : ''} title={jam ? `Verkehr: ${jam.word}` : undefined} onMouseEnter={() => pick(r)} onMouseLeave={() => pick(null)}>{r.road}<small>{chosen?.id === 'jam' && jam ? jam.word : word}</small>{jam && <i className="abx-jam"><Icon k={jam.word === 'Teil gesperrt' ? 'zu' : jam.tone === 'zu' ? 'stau' : 'hin'} size={20} /></i>}{jam && <span className="ab-only">, Verkehr: {jam.word}</span>}</Go>
-        ); })}</div>
-      </section>
-    </main>
-  );
-}
 
 // ---------- shared by the levels below -----------------------------------------------------------
 

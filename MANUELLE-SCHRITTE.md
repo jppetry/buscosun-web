@@ -5481,3 +5481,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/autobahnwetter`, Karte mit zwei Fingern vergrößern, ein Schild antippen, einen Abschnitt, einen Messpunkt.
 - [ ] **Stunden auf der Karte:** erscheinen, sobald der laufende Job `road-traffic` von seinem Nachfolger abgelöst ist (in der Nacht zum 31.12.). Fehlen sie danach noch, den Job im Pipeline-Repo ansehen.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 336 KB, Grenze in `budget.json` von 2 313 auf 2 338 KB angehoben. Sinkt nur, wenn die Messwerte-Ansicht entfällt.
+
+## 157. AB — Autobahn mit vier Reitern (`audit/autobahn-neu.md` Abschnitt 8), 2026-12-31
+
+- [x] **Einbau und Push von `main`** (Jan 31.12., nach der Vorlage: „In den Unterpunkten soll diese Art von Topbar eingebaut werden … Macht das bitte“). Rückweg: je Besucher `?aw=alt`, für alle den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/autobahnwetter`, einen Messpunkt antippen, „Mehr“, mit dem Finger über die Karte gleiten, „Messwerte“ (über die Skala ziehen), „Strecke“, von einer Unterseite zurück.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 352,8 KB, Grenze in `budget.json` von 2 338 auf 2 355 KB angehoben. Der Start der Seite wird nicht schwerer, der Zuwachs lädt erst mit der Autobahnseite.

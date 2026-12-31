@@ -799,7 +799,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, onSimple, po
           {!inDossier && sourceTile}
           <MapGestureHint map={mapInst} feature="autobahn" subject="road" accent="#1F5FAE" pickSpots={hintSpots} always enabled={!inDossier && mobTab === 'map'} />
           <div className="aw-m-top">
-            <button type="button" className="aw-m-brand" aria-label="Zurück zu „Meine Strecke“" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+            <button type="button" className="aw-m-brand" aria-label="Zurück zum Autobahnwetter" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
             {inDossier ? <div className="aw-m-top-times">{times}</div> : mPill}<ShareButton className="aw-m-share" compact /></div>
           {!inDossier && <div className="aw-m-times">{times}</div>}
           {!inDossier && emptyMap}
@@ -810,7 +810,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, onSimple, po
         {mobTab !== 'map' && (mobTab !== 'hazards' || hz) && (
           <div className="aw-m-dock aw-m-page" role="dialog" aria-label={mobTab === 'roads' ? 'Autobahn wählen' : mobTab === 'hazards' ? 'Gefahren' : mobTab === 'stations' ? 'Messpunkte' : 'Ebenen'}>
             <div className="aw-m-dock-head">
-              <button type="button" className="aw-m-brand" aria-label="Zurück zu „Meine Strecke“" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+              <button type="button" className="aw-m-brand" aria-label="Zurück zum Autobahnwetter" onClick={() => onSimple(corridor?.id ?? null)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
               <strong>{mobTab === 'roads' ? 'Autobahn wählen' : mobTab === 'hazards' ? 'Gefahren' : mobTab === 'stations' ? 'Messpunkte' : 'Ebenen'}</strong>
               {mobTab === 'roads' && <button type="button" onClick={() => setDir((d) => (d ? 0 : 1))} aria-label="Fahrtrichtung wechseln">⇄ Richtung</button>}
               <ShareButton className="aw-m-share" compact />
@@ -870,7 +870,7 @@ export default function RoadPage({ initial, onUrlState, onCorridor, onSimple, po
           <span className="aw-topdiv" aria-hidden="true" />
           <span className="aw-topbar-sub">Autobahnwetter DACH</span>
           <div className="aw-topbar-right">
-            <button type="button" className="aw-back" onClick={() => onSimple(corridor?.id ?? null)}>Zurück zu „Meine Strecke“</button>
+            <button type="button" className="aw-back" onClick={() => onSimple(corridor?.id ?? null)}>Zurück zum Autobahnwetter</button>
             <span className={`aw-live is-${liveTone}`} role="status"><span className="aw-live-dot" aria-hidden="true"><span /><span /></span>{liveTone === 'live' ? 'Live' : liveTone === 'stale' ? 'Veraltet' : loadingObs ? 'Lädt' : 'Keine Daten'}</span>
             <span className="aw-topbar-stand">
               {obs && !noData ? <>Messung <strong>{hm(obs.slotMs)}</strong> · {summary.activeGroups} von {summary.totalGroups} DWD-Reihen</> : loadingObs ? 'Messung lädt …' : 'derzeit keine Messdaten'}

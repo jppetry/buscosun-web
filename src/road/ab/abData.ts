@@ -6,6 +6,7 @@ import { loadRoadHz } from '../roadHzClient';
 import { ROAD_FC_DEAD_MS, type RoadFcIndex } from '../roadFc';
 import type { RoadHzFile } from '../roadHazards';
 import { roadStampToMs, type RoadObsFile, type RoadPoint } from '../roadContract';
+import { abClean, abOdd, type AbOdd } from './abKinds';
 import { AB_LATEST_PATH, AB_NET_PATH, AB_NOW_PATH, AB_REPO_DIR, parseAbLatest, parseAbNet, parseAbNow, type AbLatest, type AbNet, type AbNow } from './abNet';
 import type { AbRing } from './abPics';
 import type { AbHz } from './abRoads';
@@ -52,6 +53,8 @@ export interface AbData {
   tr: AbLatest | null | undefined;
   overview: AbNow | null | undefined;
   obs: RoadObsFile | null | undefined;
+  /** Values of sensors that are plainly broken; the forecast mix never sees them. */
+  odd: AbOdd;
   /** Weather of a corridor; `undefined` while its forecast is loading. */
   wx: (id: string) => AbCorrWx | undefined;
   /** Own forecast of a measuring point, once its corridor is loaded. */
@@ -101,9 +104,10 @@ export function useAbData(corridors: readonly string[], overviewOn: boolean): Ab
 
   const fresh = (t: number | undefined) => t != null && now - t <= OBS_DEAD_MS;
   const o = obs && !obs.killed && fresh(obs.slotMs) ? obs : null, z = hz && !hz.killed && fresh(hz.slotMs) ? hz : null;
+  const odd = useMemo(() => abOdd(o?.points ?? []), [o]);
   // One stable reader per state of the data: the trip is only computed again when something arrived.
   const wx = useMemo(() => {
-    const points = o ? new Map<string, RoadPoint>(o.points.map((p) => [p.id, p])) : null, store = new Map<string, AbCorrWx>();
+    const points = o ? new Map<string, RoadPoint>(abClean(o.points, odd).map((p) => [p.id, p])) : null, store = new Map<string, AbCorrWx>();
     return (id: string): AbCorrWx | undefined => {
       const have = store.get(id), c = net?.c.find((q) => q.id === id), f = fc.get(id);
       if (have || !c || !f) return have;
@@ -111,14 +115,14 @@ export function useAbData(corridors: readonly string[], overviewOn: boolean): Ab
       store.set(id, v);
       return v;
     };
-  }, [net, o, z, fc]);
+  }, [net, o, odd, z, fc]);
   const fcOf = useMemo(() => { const m = new Map<string, AbStationFc>(); for (const f of fc.values()) for (const [id, v] of f.st ?? []) if (Date.now() - v.t0 <= ROAD_FC_DEAD_MS) m.set(id, v); return (id: string) => m.get(id); }, [fc]);
   const hazards = useMemo((): AbHz | null => {
     if (!z || !net) return null;
     const store = new Map<string, AbCorrWx['z']>(), by = new Map(net.c.map((c) => [c.id, c]));
     return { slotMs: z.slotMs, fc: !z.missing.includes('fc'), of: (id) => { let v = store.get(id); if (!v) { const c = by.get(id); store.set(id, (v = c ? abHazardsOf(c, z.seg) : [])); } return v; } };
   }, [net, z]);
-  return { hz: hazards, now, net, netFailed, retryNet: loadNet, tr, overview, obs: obs === undefined ? undefined : o, wx, fcOf, ready: !!want && hz !== undefined && obs !== undefined && want.split(',').every((id) => fc.has(id)) };
+  return { odd, hz: hazards, now, net, netFailed, retryNet: loadNet, tr, overview, obs: obs === undefined ? undefined : o, wx, fcOf, ready: !!want && hz !== undefined && obs !== undefined && want.split(',').every((id) => fc.has(id)) };
 }
 
 const EMPTY: ReadonlyMap<string, AbRing> = new Map();

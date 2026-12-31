@@ -81,3 +81,23 @@ Auftrag Jan: „Setze es so um, mache es übersichtlich und modern“ (nach dem 
 - **Stunden auf der Karte:** `now.json` trägt dafür zusätzlich `at` und `x` (109 KB, gepackt 7,7 KB). Der laufende Job schreibt noch die alte Form, sein Nachfolger übernimmt den neuen Stand von `main` selbst. Bis dahin zeigt die Karte nur „Jetzt“.
 - Budget: `totalJs` 2 336 KB, Grenze von 2 313 auf 2 338 KB angehoben.
 - Geprüft: `verify:ab` 95/95, Klickweg durch alle Stufen, zehn alte und ungültige Adressen, fehlende Daten je Datei, Desktop, Tablet und Handy im Browser, dazu ein künstlicher Wintertag mit Schnee, Glätte, Nebel, Wind und tiefer Sonne. Nicht auf einem echten Telefon.
+
+## 8. Vier Reiter, große Karte, gleiche Leiste überall (31.12., dritter Schritt)
+
+Auftrag Jan: Karte wieder groß und breit, Leiste oben und unten, höchstens eine Infokachel, Messpunkte dick genug zum Antippen, Suchfeld für Autobahnen, eigener Reiter für Messwerte, und auf allen Unterseiten dieselbe Kopfzeile, „sodass man immer wieder zurückkommt“. Vorher als klickbare Vorlage gezeigt und freigegeben.
+
+| Reiter | Adresse | Was dort steht |
+|---|---|---|
+| Karte | `/autobahnwetter` | randlose dunkle Karte mit allen Messpunkten. Antippen öffnet eine einzige Kachel unten mit vier Werten, Pfeilen zum nächsten Messpunkt derselben Autobahn und „Mehr“ (Blatt mit allen Werten und 24 Stunden). In den Stunden +1 bis +6 zeigt ein Tipp auf die Straße die Prognose |
+| Autobahnen | `?ansicht=autobahnen` | Suche nach Nummer, Ort oder Auffahrt, Eingrenzen nach Wetter, Schilder |
+| Strecke | `?ansicht=strecke`, `?von=&nach=&ab=&weg=2` | bis zu zwei Wege nebeneinander, sieben Abfahrten mit ruhigster Zeit, Zeitleiste; von dort Fahrt durch die Windschutzscheibe (`&fahrt=1`) mit allem, was „Meine Strecke“ vorher zeigte |
+| Messwerte | `?ansicht=messwerte&wert=rs…vis` | Fahrbahn, Luft, Wasser, Wind, Sicht: jeder Messpunkt ist ein Punkt auf der Skala, Ziehen grenzt ein, dazu Suche und „Nähe“ (Standort erst nach dem Antippen) |
+
+- **Kopfzeile auf jeder Seite:** links das buscosun-Zeichen (Startseite), rechts Teilen, dazwischen auf Unterseiten „zurück zu …“ (Messpunkt und Abschnitt → Autobahn, Autobahn → Alle Autobahnen, Fahrt → Meine Strecke). Unter 1000 px bleibt unten die Leiste mit den vier Reitern auch auf Unterseiten; ab 1000 px stehen die Reiter oben, darunter der Pfad.
+- **Stau** ist auf der Karte aus und lässt sich unter „Was soll die Karte zeigen?“ zuschalten. Dort steht auch der Weg zu Radar, amtlichen Warnungen und Gefahren-Tabelle (`?aw=alt`).
+- **Kaputte Fühler** (`abOdd`): Fahrbahn, Luft oder Böen, die weit von allen Messpunkten im Umkreis von 80 km abweichen (8 Grad nach Höhenausgleich, 60 km/h), zählen in Karte, Kachel, Liste und Streckenwetter nicht mit und werden in der Liste genannt.
+- **Behoben:** Glätte und Schnee werden getrennt gezählt (die Überschrift nannte vorher nur Schnee); Namen der Messpunkte mit ä, ö, ü; die Symbole der Seitenleiste am PC waren unsichtbar.
+- Code: `AbShell.tsx` (Rahmen), `AbMap.tsx`, `AbSigns.tsx`, `AbWay.tsx`, `AbDrive.tsx`, `AbValues.tsx`, `AbSheet.tsx`, `abTabs.css`; rein und getestet: `abFind.ts`, `abKinds.ts`, `abWays` in `abTrip.ts`; Zeichnen `abPointMap.ts`; Merken `abKeep.ts`.
+- **Ruhigste Abfahrt** nur noch, wenn für mindestens 80 % der Strecke eine Prognose da ist; fehlende Daten sehen nie ruhiger aus.
+- Budget: `totalJs` 2 352,8 KB, Grenze von 2 338 auf 2 355 KB angehoben.
+- Geprüft: `verify:ab` 106/106, Rundgang durch alle Seiten mit Logo, Zurück und Teilen, fehlende Daten je Datei, 360 bis 1366 px im Browser. Nicht auf einem echten Telefon.

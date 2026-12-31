@@ -110,9 +110,12 @@ const SHARE: ReadonlyArray<readonly [AbRoadState, string]> = [['ice', 'Glätte m
 export function abShares(w: AbDay['w']): string {
   return SHARE.map(([s, word]): [number, string] => [w.filter((x) => x.s === s).length / (w.length || 1), word]).filter((x) => x[0] >= 0.04).slice(0, 2).map(([p, word]) => `${Math.round(p * 100)}\u00a0% ${word}`).join(', ');
 }
-/** Index of the clearly calmest departure, or 0 when waiting gains nothing. */
-export function abBest(rows: ReadonlyArray<AbDay['w']>): number {
-  const c = rows.map(abCost);
+/** Enough of the way has a state to compare it with another hour or way: missing data must never look calmer. */
+export const abFull = (w: AbDay['w']): boolean => w.length > 0 && w.filter((x) => x.s !== 'none').length / w.length >= 0.8;
+/** Index of the clearly calmest departure, 0 when waiting gains nothing, `null` when the forecast does not allow an answer. */
+export function abBest(rows: ReadonlyArray<AbDay['w']>): number | null {
+  if (!rows.length || !abFull(rows[0]) || !rows.slice(1).some(abFull)) return null;
+  const c = rows.map((w) => (abFull(w) ? abCost(w) : Infinity));
   let b = 0;
   c.forEach((x, i) => { if (x < c[b] - 0.12) b = i; });
   return b;

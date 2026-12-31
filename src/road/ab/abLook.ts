@@ -39,11 +39,13 @@ export function abLook(M: AbModel, now: AbNow | null, road: AbMotorway, h = 0): 
     const z = M.hz.of(s.c.id)[s.i];
     if (z) for (const g of AB_HAZARDS) { const v = z[g]?.[i] ?? 0; if (v >= AB_NAMED[g]) add(g, v, s.b - s.a, s); }
   }
+  // Ice and snow are asked one by one: a motorway with snow in the file can still have ice on another stretch.
+  const told = new Set(by.keys());
   for (const { c } of road.cs) [...abRow(M, now, c, 'state', h)].forEach((l, n) => {
     const len = Math.min(AB_CELL_KM, c.len - n * AB_CELL_KM), g = l === 'i' ? 'g' : l === 's' ? 's' : null;
     km[g ? 'white' : l === 'w' || l === 'h' ? 'wet' : l === 'd' ? 'dry' : 'none'] += Math.max(0, len);
     // A measured surface the hazard file does not know of.
-    if (g && !by.get('g') && !by.get('s')) { const k = n * AB_CELL_KM, seg = road.seg.find((s) => s.c === c && k >= s.a && k < s.b); if (seg) add(g, 1, len, seg); }
+    if (g && !told.has(g)) { const k = n * AB_CELL_KM, seg = road.seg.find((s) => s.c === c && k >= s.a && k < s.b); if (seg) add(g, 1, len, seg); }
   });
   const z = [...by.values()].sort((a, b) => Number(b.v >= SEVERE[b.g]) - Number(a.v >= SEVERE[a.g]) || AB_HAZARDS.indexOf(a.g) - AB_HAZARDS.indexOf(b.g));
   const sum = km.wet + km.dry + km.white, known = !!M.hz;
@@ -123,7 +125,7 @@ export function abChecks(M: AbModel, segs: readonly AbSeg[], back: boolean, h = 
   const wetKm = segs.reduce((a, s, i) => a + ((lv.wet(W[i]) ?? 0) > 0 ? s.b - s.a : 0), 0), one = segs.length === 1;
   const snow = W.some((w) => w.s === 'snow' || (w.z.s ?? 0) > 0), slip = W.some((w) => w.s === 'ice' || (w.z.g ?? 0) > 0);
   const mid = segs[Math.floor(segs.length / 2)], el = mid ? sunHeight(M.now + h * HR, kmPoint(mid.c, (mid.a + mid.b) / 2)) : 0, sun = bars('sun'), next = sun.findIndex((v, n) => n > h && !!v), clock = (n: number) => HOUR.format((Math.round(M.now / HR) + n) * HR);
-  const dist = (km: number) => (km >= 9.9 ? 'über 10 km' : km < 1 ? `${Math.round(km * 100) * 10} m` : `${abVal(km)} km`);
+  const dist = (km: number) => (km >= 9.9 ? 'über 10 km' : km < 0.985 ? `${Math.round(km * 100) * 10} m` : `${abVal(km)} km`);
   return [
     make('ice', 'Glätte', snow && !slip ? 'snow' : 'ice', 1, 2, (l) => [l ? (slip ? 'möglich' : 'Schnee') : 'keine Anzeichen', cold ? `Fahrbahn${one ? '' : ' ab'} ${abVal(-cold.v)} °C` : ''], cold),
     make('wet', 'Nässe', 'rain', 2, 3, (l) => [l >= 2 ? 'viel Wasser' : l ? (one ? 'nass' : `nass auf ${Math.round(wetKm)} km`) : 'trocken', film && film.v >= 0.1 ? `Wasserfilm${one ? '' : ' bis'} ${abVal(film.v)} mm` : rain && rain.v >= 0.05 ? `Regen${one ? '' : ' bis'} ${abVal(rain.v)} mm/h` : rain ? 'kein Regen' : ''], film ?? rain),

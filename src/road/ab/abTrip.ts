@@ -45,7 +45,27 @@ export function abTrip(net: AbNet, A: AbPlace, B: AbPlace): AbTrip | null {
   return t;
 }
 
+/**
+ * The shortest way and, where there is one, a really different second one: the middle of its longest stretches is closed one after
+ * the other. A detour of more than 30 % (+15 km), or one that is mostly the same road, is no alternative.
+ */
+export function abWays(net: AbNet, A: AbPlace, B: AbPlace): AbTrip[] {
+  const first = abTrip(net, A, B);
+  if (!first) return [];
+  const cells = (t: AbTrip) => new Set(t.S.slice(0, Math.floor(t.len) + 1).map((s) => `${s.c}:${Math.round(s.k / 6)}`)), own = cells(first), other: AbTrip[] = [];
+  for (const l of [...first.legs].sort((x, y) => Math.abs(y.b - y.a) - Math.abs(x.b - x.a)).slice(0, 3)) {
+    const m = (l.a + l.b) / 2, w = Math.min(12, Math.abs(l.b - l.a) * 0.2);
+    const t = abTrip({ ...net, c: net.c.map((c, i) => (i === l.c ? { ...c, ub: [...(c.ub ?? []), [m - w, m + w] as [number, number]] } : c)) }, A, B);
+    if (!t || t.len > first.len * 1.3 + 15) continue;
+    const s = cells(t);
+    if ([...s].filter((x) => own.has(x)).length / s.size < 0.7) other.push({ ...t, net });
+  }
+  return other.length ? [first, other.sort((x, y) => x.len - y.len)[0]] : [first];
+}
+
 /** Name of the junction nearest to a kilometre of the way. */
+/** The motorways of a way in their order, without the few metres of a junction. */
+export const abRoadsOf = (t: AbTrip): string[] => t.legs.filter((l) => Math.abs(l.b - l.a) > 3).map((l) => t.net.c[l.c].road).filter((r, i, a) => r !== a[i - 1]);
 export function abNameAt(t: AbTrip, r: number): string {
   const s = abSpot(t, r), c = t.net.c[s.c];
   return c.j.length ? abShort(c.j.reduce((m, x) => (Math.abs(x[0] - s.k) < Math.abs(m[0] - s.k) ? x : m))[1]) : c.from;

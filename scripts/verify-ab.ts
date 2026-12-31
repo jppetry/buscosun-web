@@ -7,13 +7,15 @@
 import { abTimes, berlinMs, buildAbNet, mapAbMessage, mapAbMessages, type AbCorridorIn, type AbRaw, type AbSegmentIn } from '../src/road/ab/abBuild.ts';
 import { AB_DEAD_MS, abOnce, abRouteKm, abServiceOk, abShort, parseAbLatest, parseAbNet, parseAbNow, type AbLatest, type AbMsg, type AbNet, type LonLat } from '../src/road/ab/abNet.ts';
 import { abAhead, abAnswer, abBest, abItems, abShares, type AbKnown } from '../src/road/ab/abSay.ts';
-import { AB_SPEED, abDay, abEvents, abRoadOn, abTrip, type AbTrip } from '../src/road/ab/abTrip.ts';
+import { AB_SPEED, abDay, abEvents, abRoadOn, abRoadsOf, abTrip, abWays, type AbTrip } from '../src/road/ab/abTrip.ts';
 import { abShields } from '../src/road/ab/abDraw.ts';
 import { abFcAt, abMotorwayOf, abMotorways, abPoints, abSegMsg, abSegName, abSegWx, abTempColor, type AbModel } from '../src/road/ab/abRoads.ts';
-import { abLevelOf, abOldUrl, abEnabledFrom, abPointUrl, abSegUrl, buildAbUrl, parseAbUrl } from '../src/road/ab/abUrl.ts';
+import { AB_DRIVE_URL, AB_SIGNS_URL, AB_TRIP_URL, abLevelOf, abOldUrl, abEnabledFrom, abPointUrl, abSegUrl, abValuesUrl, buildAbUrl, parseAbUrl } from '../src/road/ab/abUrl.ts';
 import { abChecks, abHeadline, abLook, abLooks, abPicks, abRoadHead } from '../src/road/ab/abLook.ts';
 import { abHazardsOf, abNowMore, abNowRow, abStationFcOf, abWindLetter, abWxAt, type AbCorrWx } from '../src/road/ab/abWeather.ts';
 import { abCity } from '../src/road/ab/abCities.ts';
+import { abFindPoints, abFindRoads, abFold, abNumber } from '../src/road/ab/abFind.ts';
+import { abBinOf, abClean, abKind, abOdd, abSightText, abValueOf } from '../src/road/ab/abKinds.ts';
 // @ts-expect-error plain module
 import { Messages } from './road/road-traffic.mjs';
 
@@ -117,6 +119,8 @@ if (rain.fc) for (const p of rain.fc.p) p.rr = Array.from({ length: hours }, (_,
 if (rain.fc) for (const p of rain.fc.p) p.pp = Array.from({ length: hours }, (_, i) => (i < 5 ? 90 : 0));
 const rows = [0, 1, 6].map((o) => abRoadOn(t1, () => rain, at(o), NOW));
 ok('departures: waiting for the end of the rain is best; no gain = now', abBest(rows) === 2 && abBest([rows[2], rows[2]]) === 0, rows.map(abShares));
+const holes = rows[2].map((w) => ({ ...w, s: 'none' as const }));
+ok('departures: an hour without a forecast is never the calmest', abBest([rows[0], holes, rows[2]]) === 2 && abBest([rows[0], holes]) === null && abBest([holes, rows[2]]) === null && abBest([]) === null);
 
 // --- addresses -------------------------------------------------------------------------------------------------------------------
 const muc = abCity('München'), nue = abCity('Nürnberg');
@@ -131,6 +135,9 @@ const lv = (road: string | null, seg: string | null, q = '') => { const p = abLe
 ok('address: the four levels and the trip', lv(null, null) === 'start' && lv(null, null, '?ansicht=alle') === 'start' && lv('a8', null) === 'road a8' && lv('a8', 'km-034') === 'segment A8-034' && lv('a8', 'x') === 'road a8' && lv('a8', null, '?punkt=P871') === 'point P871'
   && lv(null, null, '?von=München&nach=Nürnberg') === 'trip' && lv(null, null, '?ansicht=strecke') === 'trip' && lv('a8', null, '?punkt=<b>') === 'road a8');
 ok('address: links the levels write', abSegUrl('A8.2-034') === '/autobahnwetter/a8-2/km-034' && abPointUrl('a8', 'P871') === '/autobahnwetter/a8?punkt=P871');
+
+ok('address: the tabs, the second way and the drive', [AB_TRIP_URL, AB_DRIVE_URL, AB_SIGNS_URL, abValuesUrl('wg'), abValuesUrl()].map((u) => lv(null, null, u.split('?')[1])).join() === 'trip,drive,signs,values,values' && [AB_DRIVE_URL, AB_SIGNS_URL, abValuesUrl('wg')].every((u) => abEnabledFrom(`?${u.split('?')[1]}`))
+  && (() => { const u = buildAbUrl({ from: muc!, to: nue!, dep: 2, way: 1, drive: true }).split('?')[1], b = parseAbUrl(u); return lv(null, null, u) === 'drive' && lv(null, null, u.replace('&fahrt=1', '')) === 'trip' && b.way === 1 && b.dep === 2 && parseAbUrl('weg=7').way === 0; })());
 
 // --- the motorways and their levels ----------------------------------------------------------------------------------------------
 const whole = M({ a: 10, b: 30, m: 34 }), part = M({ a: 14, b: 20, m: 14 });
@@ -167,6 +174,22 @@ ok('trip: weather is the word, the jam comes after', (() => { const c = (id: str
 ok('point: own forecast in °C and mm/h, nothing beyond its end', own.size === 1 && abFcAt(own.get('s1'), 'rs', NOW + 2 * HR) === -3.1 && abFcAt(own.get('s1'), 'rr', NOW) === 0.25 && abFcAt(own.get('s1'), 't', NOW + 90 * HR) === null && abFcAt(undefined, 't', NOW) === null);
 ok('segment: road temperature is that of its own points, now and later', abSegWx(model, mws[0].seg[0]).rs === 1.2 && abSegWx(model, mws[0].seg[0], 2).rs === -3.1);
 ok('colour: no value is never a temperature', abTempColor(null) === '#8A8272' && abTempColor(-0.1) !== abTempColor(0.1));
+const frosty = hzM({ [sg[0]]: { lv: { nass: lv7(2) } }, [sg[1]]: { lv: { schnee: lv7(2) } } });
+ok('headline: ice and snow are named apart', /Glätte/.test(abHeadline(abLooks(frosty, nowRow, 0)).head) && abLook(frosty, nowRow, mws[0]).z.map((z) => z.g).sort().join() === 'g,s', [abHeadline(abLooks(frosty, nowRow, 0)), abLook(frosty, nowRow, mws[0]).z.map((z) => z.g)]);
+
+// --- searching, the second way, measured values ----------------------------------------------------------------------------------
+ok('search: numbers and spellings', abNumber('A 8') === '8' && abNumber('a8') === '8' && abNumber('8') === null && abNumber('8', true) === '8' && abFold('Brücke') === abFold('bruecke') && abFold('Straße') === 'strasse');
+const TOWNS = [{ name: 'Kleinort', lat: 50.4, lon: 9.5, pop: 9000 }];
+ok('search: a motorway by number, junction and town', abFindRoads(mws, '2')?.map((r) => r.id).join() === 'a2' && abFindRoads(mws, 'fern')?.map((r) => r.id).join() === 'a3' && abFindRoads(mws, 'kleinort', TOWNS)?.map((r) => r.id).join() === 'a2' && abFindRoads(mws, 'xyz')?.length === 0 && abFindRoads(mws, ' ') === null, abFindRoads(mws, 'fern')?.map((r) => r.id));
+ok('search: a measuring point by name and motorway', abFindPoints([...pts.values()], mws, 'bruecke')?.length === 1 && abFindPoints([...pts.values()], mws, 'A 1')?.length === 1 && abFindPoints([...pts.values()], mws, 'A 2')?.length === 0 && abFindPoints([...pts.values()], mws, '') === null);
+const ring = parseAbNet(JSON.parse(JSON.stringify(buildAbNet([corr('a10', 'A10', line([9, 50], [10, 50]), 71.5), corr('a11', 'A11', line([9, 50], [9, 50.1]), 11), corr('a12', 'A12', line([9, 50.1], [10, 50.1]), 71.5), corr('a13', 'A13', line([10, 50], [10, 50.1]), 11)], [], '').net))) as AbNet, both = abWays(ring, J('a10', 0, 'x'), J('a10', 71.5, 'y'));
+ok('ways: the shortest first, the second over another road', both.length === 2 && abRoadsOf(both[0]).join() === 'A10' && abRoadsOf(both[1]).includes('A12') && both[1].len > both[0].len && both[1].net === ring, both.map((t) => [abRoadsOf(t), t.len]));
+ok('ways: one where there is no other', abWays(net, J('a1', 0, 'West'), J('a2', 89, 'Süd')).length === 1 && abWays(net, J('a1', 0, 'x'), J('a3', 1, 'y')).length === 0);
+const near = Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, lat: 50 + i * 0.05, lon: 9, h: 200, rs: 1 + i * 0.2, ta: 2, wg: 5, wf: 0, vis: 2000 })), wild = [...near, { ...near[0], id: 'bad', lat: 50.1, rs: 24 }, { ...near[0], id: 'high', lat: 50.12, h: 1200, rs: -5 }] as never as Parameters<typeof abOdd>[0], odd = abOdd(wild);
+ok('sensors: far from all neighbours is broken, cold on a mountain is not', [...odd.rs].join() === 'bad' && !odd.ta.size && abClean(wild, odd).find((p) => p.id === 'bad')?.rs === null && abClean(wild, odd).find((p) => p.id === 'bad')?.ta === 2, [...odd.rs]);
+const kr = abKind('rs', [-3.2, 0, 14.1]), kw = abKind('wg', [20, 97]);
+ok('values: every one lies on the scale, below zero is said', kr.bins[0][0] <= -3.2 && kr.bins.at(-1)![1] > 14.1 && kr.bins[abBinOf(kr, 0)][0] === 0 && kr.bins[abBinOf(kr, -0.1)][1] === 0 && kr.sub([-3.2, 0, 14.1]).includes('Einer davon liegt unter null') && kr.head(-3.2).includes('−3,2 °C') && kw.bins.at(-1)![1] >= 100, kr.sub([-3.2, 0, 14.1]));
+ok('values: gusts in km/h, long sight as "at least"', abValueOf({ ...near[0], wg: 10 } as never, 'wg') === 36 && abValueOf({ ...near[0], rs: null } as never, 'rs') === null && abSightText(400) === '400 m' && abSightText(2000) === 'ab 2 km');
 const more = abNowMore(c0, wxOf(0, 0), NOW), now0 = { schema: 1, product: 'road-tr-now', slotMs: NOW, c: { a1: abNowRow(c0, wxOf(0, 0), NOW) } };
 ok('map file: four views, seven hours each', more.every((r) => r.length === 18 * 7) && more[3][0] === 'd' && abWindLetter(90) === 'a' && abWindLetter(null) === '-', more.map((r) => r.slice(0, 3)));
 ok('map file: old and new form are read, a broken addition is dropped', parseAbNow(now0) !== null && !parseAbNow(now0)?.x && !!parseAbNow({ ...now0, at: NOW, x: { a1: more } })?.x && parseAbNow({ ...now0, at: NOW, x: { a1: ['d', '', '', ''] } })?.x === undefined && parseAbNow({ ...now0, at: NOW, x: { a1: ['d'] } }) !== null);
