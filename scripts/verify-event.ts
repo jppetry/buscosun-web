@@ -5,13 +5,13 @@
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-event.ts
  */
 import { evDayText, evHm, evHour, evLead, evMs, evNextSaturday } from '../src/event/evTime.ts';
-import { evEdit, evNewPlan, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
+import { evEdit, evIndoors, evInside, evMessage, evNewPlan, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
 import { evWxOf, type EvWx } from '../src/event/evWeather.ts';
 import { evDayRow, evJudge } from '../src/event/evJudge.ts';
 import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, type EvCtx } from '../src/event/evAdvice.ts';
 import { evTasks, evToggle } from '../src/event/evTasks.ts';
 import { evIcs } from '../src/event/evCal.ts';
-import { evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
+import { evClean, evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
 import { evDelete, evPlans, evReadSeen, evSave, evWriteSeen, type EvBox } from '../src/event/evStore.ts';
 import { evSun } from '../src/event/evSun.ts';
 import { evRain, evRainText } from '../src/event/evRadar.ts';
@@ -203,6 +203,17 @@ ok('band: weather in words', evWxText(Pt(18, 2), { level: 'passt', tempC: 4.4, r
 ok('band: more rain is darker blue, no value is no colour', evRainColor(null) !== evRainColor(0) && evRainColor(0) !== evRainColor(40) && evRainColor(40) !== evRainColor(90));
 const LG = evLight({ dawn: 7, rise: 8, set: 16, dusk: 17 }, 8, 24, false);
 ok('band: light runs with the band', LG.startsWith('linear-gradient(to bottom') && evLight({ dawn: 7, rise: 8, set: 16, dusk: 17 }, 8, 24, true).startsWith('linear-gradient(to right') && LG.includes('50.00%') && !evLight(null, 8, 24, true).includes('gradient'), LG);
+
+// --- task 9
+const two = [Pt(18, 2, 'out', 'a'), Pt(20, 2, 'tent', 'b')];
+ok('plan B: only the named points go inside', evIndoors(two, ['a']).map((p) => p.spot).join() === 'in,tent');
+ok('plan B: message', evMessage({ ...plan(two), alt: 'Gasthaus am Hafen' }, ['a', 'b']) === 'Grillabend am Sa, 9. Januar: Wegen des Wetters sind wir bei a und b drinnen, Gasthaus am Hafen. Die Uhrzeiten bleiben.'
+  && evMessage(plan(two), ['a']) === 'Grillabend am Sa, 9. Januar: Wegen des Wetters sind wir bei a drinnen. Die Uhrzeiten bleiben.'
+  && evMessage(plan(two), []) === 'Grillabend am Sa, 9. Januar: Es bleibt alles wie geplant.');
+
+ok('plan B: three names read well', evMessage(plan([Pt(14, 1, 'out', 'a'), Pt(15, 1, 'out', 'b'), Pt(16, 1, 'out', 'c')]), ['a', 'b', 'c']).includes('bei a, b und c drinnen'));
+const took: EvPlan = { ...plan([Pt(18, 2, 'in', 'a'), Pt(20, 2, 'out', 'b')]), inside: ['a', 'b', 'x'] };
+ok('plan B: what was taken inside stays known, unless it is outside again', evInside(took).join() === 'a' && evClean(JSON.parse(JSON.stringify(took)))?.inside.join() === 'a,b' && evClean({ ...took, inside: undefined })?.inside.length === 0, evClean(took)?.inside);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);

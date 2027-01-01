@@ -1,5 +1,6 @@
 /** Event planner — the plan: occasions, their first programme, and every change to it (pure). */
 import type { Location } from '../types';
+import { evDayText } from './evTime';
 
 export type EvKind = 'hochzeit' | 'grillen' | 'eigen';
 export type EvSpot = 'out' | 'tent' | 'in';
@@ -12,6 +13,8 @@ export interface EvLimits { gustKmh: number; rainPct: number }
 export interface EvPlan {
   id: string; kind: EvKind; title: string; place: Location | null; dateISO: string;
   points: EvPoint[]; limits: EvLimits; alt: string;
+  /** Points that plan B took inside; the message to all keeps naming them. */
+  inside: string[];
   /** Ticked tasks keep their title, so they stay readable when their reason is gone. */
   done: { id: string; title: string }[]; own: { id: string; title: string }[]; updatedMs: number;
 }
@@ -42,7 +45,7 @@ export function evStartPoints(kind: EvKind, kit: readonly EvKit[], name: string)
 
 export function evNewPlan(o: { kind: EvKind; kit: readonly EvKit[]; name: string; place: Location | null; dateISO: string; nowMs: number }): EvPlan {
   const title = o.kind === 'hochzeit' ? 'Hochzeit' : o.kind === 'grillen' ? 'Grillabend' : o.name.trim() || 'Mein Event';
-  return { id: evId(), kind: o.kind, title, place: o.place, dateISO: o.dateISO, points: evStartPoints(o.kind, o.kit, o.name), limits: { ...EV_LIMITS }, alt: '', done: [], own: [], updatedMs: o.nowMs };
+  return { id: evId(), kind: o.kind, title, place: o.place, dateISO: o.dateISO, points: evStartPoints(o.kind, o.kit, o.name), limits: { ...EV_LIMITS }, alt: '', inside: [], done: [], own: [], updatedMs: o.nowMs };
 }
 
 const half = (x: number) => Math.round(x * 2) / 2, clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
@@ -69,5 +72,15 @@ export function evShift(points: readonly EvPoint[], hours: number): EvPoint[] {
   if (!points.length) return [];
   const by = clamp(hours, -Math.min(...points.map((p) => p.start)), EV_LAST_HOUR - Math.max(...points.map((p) => p.start + p.hours)));
   return points.map((p) => ({ ...p, start: p.start + by }));
+}
+/** Plan B: the named points go inside, all others stay. */
+export const evIndoors = (points: readonly EvPoint[], ids: readonly string[]): EvPoint[] => points.map((p) => (ids.includes(p.id) ? { ...p, spot: 'in' } : p));
+/** The points plan B took inside, as long as they are still there and still inside. */
+export const evInside = (plan: EvPlan): string[] => plan.inside.filter((id) => plan.points.some((p) => p.id === id && p.spot === 'in'));
+const listed = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}` : names.join(''));
+/** The message to everyone, ready to copy. */
+export function evMessage(plan: EvPlan, ids: readonly string[]): string {
+  const names = plan.points.filter((p) => ids.includes(p.id)).map((p) => p.name), head = `${plan.title} am ${evDayText(plan.dateISO)}: `;
+  return head + (names.length ? `Wegen des Wetters sind wir bei ${listed(names)} drinnen${plan.alt.trim() ? `, ${plan.alt.trim()}` : ''}. Die Uhrzeiten bleiben.` : 'Es bleibt alles wie geplant.');
 }
 export const evRemember = (stack: readonly EvUndo[], now: EvUndo): EvUndo[] => [...stack, now].slice(-UNDO_STEPS);

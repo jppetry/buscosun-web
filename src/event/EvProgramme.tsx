@@ -7,6 +7,7 @@ import { evAnswer, evBestShift, evGoodStarts, type EvCtx } from './evAdvice';
 import { evDrag, evLanes, evLight, evRainColor, evRange, evSpotText, evWxText } from './evBand';
 import EvFar, { EV_HORIZON } from './EvFar';
 import { EV_WORD, evJudge, type EvLevel } from './evJudge';
+import { MAX_POINTS } from './evLink';
 import { useEvWarnings } from './evLoad';
 import type { EvViewProps } from './EvPage';
 import { evAdd, evEdit, evShift, type EvPoint as Point } from './evPlan';
@@ -91,7 +92,7 @@ export default function EvProgramme({ readOnly = false, top, ...view }: EvViewPr
           {canBest && <button type="button" className="ev-btn" onClick={best}>Beste Zeit finden</button>}
           {weather.state === 'failed' && !far && <button type="button" className="ev-btn" onClick={weather.reload}>Noch einmal laden</button>}
           {undo && <button type="button" className="ev-round" aria-label="Rückgängig" title="Rückgängig" onClick={undo}><Ico k="undo" /></button>}
-          <button type="button" className="ev-btn is-lite ev-add" onClick={add}><Ico k="plus" size={20} />Punkt<span className="ev-vh"> hinzufügen</span></button>
+          {plan.points.length < MAX_POINTS && <button type="button" className="ev-btn is-lite ev-add" onClick={add}><Ico k="plus" size={20} />Punkt<span className="ev-vh"> hinzufügen</span></button>}
         </div>}
       </div>
       {warnings.map((w, i) => <a key={`${i}${w.headline}`} className="ev-official" href="/warnungen"><Ico k="warn" /><span><b>{w.headline ?? 'Warnung'}</b>{w.sender ? `Amtliche Warnung: ${w.sender}` : 'Amtliche Warnung'}</span><Ico k="go" size={20} /></a>)}

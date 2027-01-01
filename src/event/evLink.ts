@@ -5,7 +5,8 @@
 import type { Location } from '../types';
 import { evId, type EvKind, type EvLimits, type EvPlan, type EvPoint, type EvSpot } from './evPlan';
 
-const VERSION = 1, MAX_POINTS = 24, MAX_TEXT = 60;
+export const MAX_POINTS = 24;
+const VERSION = 1, MAX_TEXT = 60;
 export const EV_GUST: readonly [number, number] = [20, 90], EV_RAIN: readonly [number, number] = [10, 90];
 const KINDS: readonly EvKind[] = ['hochzeit', 'grillen', 'eigen'], SPOTS: readonly EvSpot[] = ['out', 'tent', 'in'], LANDS = ['DE', 'AT', 'CH'];
 
@@ -38,7 +39,7 @@ export function evClean(x: unknown): EvPlan | null {
   const L = (p.limits ?? {}) as Partial<EvLimits>;
   return {
     id: typeof p.id === 'string' && p.id ? p.id.slice(0, 20) : evId(), kind: p.kind as EvKind, title: str(p.title) || 'Mein Event', place, dateISO: p.dateISO, points: points as EvPoint[],
-    limits: { gustKmh: into(L.gustKmh, EV_GUST, 50), rainPct: into(L.rainPct, EV_RAIN, 40) }, alt: str(p.alt), done: notesOf(p.done), own: notesOf(p.own), updatedMs: num(p.updatedMs) ? p.updatedMs : 0,
+    limits: { gustKmh: into(L.gustKmh, EV_GUST, 50), rainPct: into(L.rainPct, EV_RAIN, 40) }, alt: str(p.alt), inside: (Array.isArray(p.inside) ? p.inside : []).filter((i): i is string => typeof i === 'string' && (points as EvPoint[]).some((q) => q.id === i)), done: notesOf(p.done), own: notesOf(p.own), updatedMs: num(p.updatedMs) ? p.updatedMs : 0,
   };
 }
 

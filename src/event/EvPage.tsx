@@ -5,15 +5,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FeatureRail } from '../nav/featureRail';
 import { useAppNav } from '../router/useAppNav';
+import EvDay from './EvDay';
+import EvPlanB from './EvPlanB';
 import { EvDetails, EvStart, evPlaceName } from './EvStart';
 import { useEvWeather } from './evLoad';
 import EvProgramme from './EvProgramme';
 import { evRemember, type EvPlan, type EvUndo } from './evPlan';
 import { evBox, evDelete, evPlans, evSave } from './evStore';
 import { evDayText, evToday } from './evTime';
+import EvTodo from './EvTodo';
 import { Ico } from './evUi';
 import { EV_TABS, evUrl, evView } from './evView';
 import './ev.css';
+
+const VIEWS = { tag: EvDay, ablauf: EvProgramme, aufgaben: EvTodo, planb: EvPlanB };
 
 export interface EvViewProps {
   plan: EvPlan;
@@ -66,6 +71,8 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
   const title = plan?.title.trim() || 'Event', where = plan ? [evPlaceName(plan.place), evDayText(plan.dateISO)].filter(Boolean).join(' · ') : '';
   const link = (url: string) => ({ href: url, onClick: (e: React.MouseEvent) => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(url); } });
 
+  const View = VIEWS[tab];
+
   return (
     <div className={`ev${plan ? ' has-plan' : ''}`}>
       <FeatureRail active="event" onOpenFeature={(f) => nav.openFeature(f)} onHome={nav.goHome} navClass="ev-rail" btnClass="ev-rail-btn" activeClass="is-active" spacerClass="ev-rail-spacer" />
@@ -80,7 +87,7 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
           </> : <b className="ev-name">Eventplaner</b>}
         </header>
         {plan && !kept && <p className="ev-warn" role="status">Dieser Plan wird nicht gespeichert. Er gilt nur, solange die Seite offen ist.</p>}
-        {view ? tab === 'ablauf' ? <EvProgramme key={view.plan.id} {...view} /> : <main />
+        {view ? <View key={`${view.plan.id}${tab}`} {...view} />
           : id ? <main className="ev-lost"><h1>Diesen Plan gibt es in diesem Browser nicht</h1><p>Pläne bleiben dort, wo du sie angelegt hast, und 30 Tage nach dem Event verschwinden sie.</p><button type="button" className="ev-btn" onClick={() => go(evUrl())}>Zum Start</button></main>
             : <EvStart plans={plans} nowMs={nowMs} kept={kept} onMake={(p) => { keep(p); go(evUrl(p.id)); }} onOpen={(x) => go(evUrl(x))} />}
         {plan && <nav className="ev-bar" aria-label="Bereiche">{EV_TABS.map(([t, n]) => <a key={t} {...link(evUrl(plan.id, t))} aria-current={t === tab ? 'page' : undefined}><Ico k={t} size={27} />{n}</a>)}</nav>}
