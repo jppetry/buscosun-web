@@ -11,6 +11,8 @@ import { evDayRow, evJudge } from '../src/event/evJudge.ts';
 import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, type EvCtx } from '../src/event/evAdvice.ts';
 import { evTasks, evToggle } from '../src/event/evTasks.ts';
 import { evIcs } from '../src/event/evCal.ts';
+import { evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
+import { evDelete, evPlans, evReadSeen, evSave, evWriteSeen, type EvBox } from '../src/event/evStore.ts';
 import type { PointForecastV2 } from '../src/pointForecast/fusion/output.ts';
 
 let bad = 0, n = 0;
@@ -123,6 +125,33 @@ const ics = evIcs(own, evTasks(own, C([]), null), NOW);
 ok('ics: event in UTC, tasks all day, text escaped', ics.includes('DTSTART:20270109T170000Z') && ics.includes('DTEND:20270109T190000Z') && ics.includes('DTSTART;VALUE=DATE:20270107') && ics.includes('SUMMARY:Kuchen\\; Kerzen\\, Gäste'));
 ok('ics: CRLF, lines up to 75 bytes, ids unique', ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75) && new Set(ics.match(/UID:.*/g)).size === ics.match(/BEGIN:VEVENT/g)?.length);
 ok('ics: no programme is an all-day event', evIcs(plan([]), [], NOW).includes('DTSTART;VALUE=DATE:20270109') && !/Infinity|NaN/.test(evIcs(plan([]), [], NOW)));
+
+// --- task 5
+const full = { ...own, title: 'Fest für Jörg & Zoë', alt: 'Gasthaus „Hafen“', limits: { gustKmh: 45, rainPct: 30 }, done: [{ id: 'raum', title: 'x' }] };
+const back = evDecode(evEncode(full));
+ok('link: there and back', !!back && back.title === full.title && back.alt === full.alt && back.dateISO === D && back.place?.name === 'Konstanz' && back.limits.gustKmh === 45 && short(back.points) === short(full.points), back);
+ok('link: tasks stay at home', back?.own.length === 0 && back.done.length === 0);
+ok('link: broken ones are refused', ['', '#p=', '#p=abc', evEncode(full).slice(0, -9), '#x=1'].every((h) => evDecode(h) === null));
+const forged = (x: object) => evDecode(evEncode({ ...full, ...x } as EvPlan));
+ok('link: foreign country and impossible date refused', forged({ place: { name: 'Paris', lat: 48.85, lon: 2.35, country: 'FR' } }) === null && forged({ dateISO: '2027-02-31' }) === null);
+ok('link: values are bounded', forged({ limits: { gustKmh: 999, rainPct: -5 } })?.limits.gustKmh === 90 && (forged({ title: 'x'.repeat(500) })?.title.length ?? 999) <= 60 && (forged({ points: Array.from({ length: 99 }, (_, i) => Pt(8, 1, 'out', `p${i}`)) })?.points.length ?? 99) <= 24);
+ok('link: before release it carries the switch', evShareUrl(full, 'https://x.de', false).startsWith('https://x.de/eventplaner?ev=1#p=') && evShareUrl(full, 'https://x.de', true).startsWith('https://x.de/eventplaner#p='));
+
+const box = (): EvBox & { m: Map<string, string> } => { const m = new Map<string, string>(); return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, s) => { m.set(k, s); } }; };
+const b1 = box(), mk = (id: string, updatedMs: number, dateISO = D) => ({ ...full, id, updatedMs, dateISO }), today = '2027-01-02';
+const b2 = box(); evSave(b1, mk('a', 1), today); evPlans(b1, today); evSave(b2, mk('a', 1), today); evSave(b2, mk('b', 2), today);
+for (const [k, s] of b2.m) b1.m.set(k, s); // the other window wrote in between
+evSave(b1, mk('a', 3), today);
+ok('store: two windows keep both plans', evPlans(b1, today).map((p) => p.id).join() === 'a,b');
+for (let i = 0; i < 25; i++) evSave(b1, mk(`n${i}`, 10 + i), today);
+ok('store: 20 at most, the oldest goes', evPlans(b1, today).length === 20 && evPlans(b1, today)[0].id === 'n24');
+ok('store: past plans stay 30 days', evPlans(b1, '2027-02-08').length === 20 && evPlans(b1, '2027-02-09').length === 0);
+ok('store: full or broken', evSave({ getItem: () => null, setItem: () => { throw new Error('full'); } }, mk('a', 1), today) === false && evPlans({ getItem: () => '{kaputt', setItem: () => {} }, today).length === 0);
+
+const gone = box(); evSave(gone, mk('a', 1), today); evSave(gone, mk('b', 2), today);
+ok('store: delete one', evDelete(gone, 'a', today) && evPlans(gone, today).map((p) => p.id).join() === 'b');
+evWriteSeen(gone, 'b', before);
+ok('store: last visit, and only for plans that exist', evReadSeen(gone, 'b')?.rainAtMs === before.rainAtMs && evReadSeen(gone, 'a') === null && evDelete(gone, 'b', today) && evReadSeen(gone, 'b') === null);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);
