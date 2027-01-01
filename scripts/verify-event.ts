@@ -5,10 +5,12 @@
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-event.ts
  */
 import { evDayText, evHm, evHour, evLead, evMs, evNextSaturday } from '../src/event/evTime.ts';
-import { evEdit, evRemember, evStartPoints, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
+import { evEdit, evNewPlan, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
 import { evWxOf, type EvWx } from '../src/event/evWeather.ts';
 import { evDayRow, evJudge } from '../src/event/evJudge.ts';
 import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, type EvCtx } from '../src/event/evAdvice.ts';
+import { evTasks, evToggle } from '../src/event/evTasks.ts';
+import { evIcs } from '../src/event/evCal.ts';
 import type { PointForecastV2 } from '../src/pointForecast/fusion/output.ts';
 
 let bad = 0, n = 0;
@@ -104,6 +106,23 @@ ok('changes: a point moved by hand is no news', evChanges(before, evEdit(T, 'a',
 const dry = C([W(8, 24, 0)]);
 ok('changes: own new limits, another day or place are no news', evChanges(before, T, { ...dry, lim: { gustKmh: 50, rainPct: 70 } }).length === 0
   && evChanges({ ...before, dateISO: '2027-01-10' }, T, dry).length === 0 && evChanges(before, T, dry, 'Bern').length === 0);
+
+// --- task 4
+const plan = (points: EvPoint[], dateISO = D): EvPlan => ({ ...evNewPlan({ kind: 'grillen', kit: [], name: '', place: { name: 'Konstanz', lat: 47.66, lon: 9.175, country: 'DE' }, dateISO, nowMs: NOW }), points });
+const ids = (p: EvPlan, wx: EvWx[] = [], sun: number | null = 16.7, now = NOW) => evTasks(p, { dateISO: p.dateISO, wx, lim: LIM, nowMs: now }, sun).map((t) => `${t.id}:${t.dateISO ?? 'jetzt'}`).join(' ');
+ok('tasks: tent, evening', ids(plan([Pt(18, 2, 'tent')])) === 'zelt:jetzt raum:jetzt entscheiden:2027-01-07 licht:2027-01-08 bescheid:2027-01-08 radar:2027-01-09', ids(plan([Pt(18, 2, 'tent')])));
+ok('tasks: outside past 21', ids(plan([Pt(20, 2)])).includes('decken:2027-01-08') && !ids(plan([Pt(20, 2)])).includes('zelt'));
+ok('tasks: hot afternoon', ids(plan([Pt(14, 2)]), [W(14, 16, 0, 10, 25)], 21).includes('schatten:2027-01-08') && !ids(plan([Pt(14, 2)]), [W(14, 16, 0, 10, 24)], 21).includes('schatten'));
+ok('tasks: first forecast only beyond 14 days', ids(plan([Pt(14, 2)], '2027-06-12'), [], 21).includes('vorhersage:2027-05-29') && !ids(plan([Pt(14, 2)])).includes('vorhersage'));
+ok('tasks: a date gone by moves to now', ids(plan([Pt(14, 2)]), [], 21, evMs(D, 9)) === 'raum:jetzt entscheiden:jetzt bescheid:jetzt radar:2027-01-09');
+ok('tasks: no programme', ids(plan([])) === 'bescheid:2027-01-08');
+const t0 = evTasks(plan([Pt(18, 2, 'tent')]), C([]), null), ticked = evToggle(plan([Pt(18, 2, 'tent')]), t0[0]);
+ok('tasks: a ticked one stays without its condition', evTasks({ ...ticked, points: [Pt(18, 2, 'in')] }, C([]), null).some((t) => t.id === 'zelt' && t.done));
+const own = { ...plan([Pt(18, 2)]), own: [{ id: 'o1', title: 'Kuchen; Kerzen, Gäste' }] };
+const ics = evIcs(own, evTasks(own, C([]), null), NOW);
+ok('ics: event in UTC, tasks all day, text escaped', ics.includes('DTSTART:20270109T170000Z') && ics.includes('DTEND:20270109T190000Z') && ics.includes('DTSTART;VALUE=DATE:20270107') && ics.includes('SUMMARY:Kuchen\\; Kerzen\\, Gäste'));
+ok('ics: CRLF, lines up to 75 bytes, ids unique', ics.split('\r\n').every((l) => new TextEncoder().encode(l).length <= 75) && new Set(ics.match(/UID:.*/g)).size === ics.match(/BEGIN:VEVENT/g)?.length);
+ok('ics: no programme is an all-day event', evIcs(plan([]), [], NOW).includes('DTSTART;VALUE=DATE:20270109') && !/Infinity|NaN/.test(evIcs(plan([]), [], NOW)));
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);
