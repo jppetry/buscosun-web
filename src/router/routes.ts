@@ -14,6 +14,7 @@
 
 import type { FeatureId } from '../App';
 import { FUSION_EXPLAINER_LIVE } from '../fusionExplainer/fxFlag';
+import { EV_LIVE } from '../event/evFlag';
 import { ALL_LAYER_KEYS } from '../map/layerTypes';
 import { LAYER_SLUGS, LAYER_SLUG_TITLE, LAYER_SLUG_DESCRIPTION } from './urlState';
 import { ogCardPath } from '../share/ogCard';
@@ -36,7 +37,7 @@ export const SITE_NAME = 'buscosun';
 
 export type RouteId =
   | 'home' | 'wetterkarte' | 'warnungen' | 'regenradar' | 'tourenplanung'
-  | 'wetterarchiv' | 'atmosphaere' | 'globus' | 'waldbrand' | 'autobahnwetter' | 'seewetter' | 'gletscher' | 'buscosun-fusion' | 'feedback' | 'validierung' | 'mobiletest';
+  | 'wetterarchiv' | 'atmosphaere' | 'globus' | 'waldbrand' | 'autobahnwetter' | 'seewetter' | 'gletscher' | 'eventplaner' | 'buscosun-fusion' | 'feedback' | 'validierung' | 'mobiletest';
 
 export interface RouteMeta {
   /** `<title>` (ohne Marken-Suffix — der wird zentral angehängt). */
@@ -275,6 +276,18 @@ export const ROUTES: readonly RouteDef[] = [
     },
   },
   {
+    // Eventplaner (docs/superpowers/specs/2027-01-01-eventplaner-design.md): nur mit `?ev=1`, noindex und ohne Sitemap, bis Jan `EV_LIVE` umlegt.
+    id: 'eventplaner', path: '/eventplaner', aliases: [], featureId: 'event', subs: null,
+    meta: {
+      title: 'Eventplaner: dein Fest und das Wetter',
+      description: 'Hochzeit, Grillabend oder etwas anderes: Ablauf, Wetter je Programmpunkt, Aufgaben und Plan B für Orte in Deutschland, Österreich und der Schweiz.',
+      h1: 'Plane dein Fest mit dem Wetter',
+      lead: 'Sag, was du planst, wo und wann. Der Eventplaner von buscosun zeigt für jeden Programmpunkt, ob das Wetter passt, was du sonst tun kannst und wie genau die Vorhersage zu diesem Zeitpunkt schon ist. Ohne Konto, gespeichert nur in deinem Browser.',
+      noindex: !EV_LIVE,
+      updated: '2027-01-02',
+    },
+  },
+  {
     // Phase FX-UI (audit/fusion-erklaerung.md): was das Postprocessing „buscosun Fusion" tut, ohne die Abstimmung zu verraten. Die Route gibt es nur
     // mit dem Flag (`FUSION_EXPLAINER_LIVE`, `?fx=1`); bis Jan es umlegt, ist sie noindex und in keiner Sitemap (E-FXU-4).
     id: 'buscosun-fusion', path: '/buscosun-fusion', aliases: [], featureId: 'fusion', subs: null,
@@ -334,6 +347,7 @@ export const FEATURE_PATH: Readonly<Record<FeatureId, string>> = {
   road: '/autobahnwetter',
   sea: '/seewetter',
   glacier: '/gletscher',
+  event: '/eventplaner',
   fusion: '/buscosun-fusion',
   feedback: '/feedback',
   validation: '/validierung',
@@ -587,6 +601,7 @@ export function verifyRoutes(): { checks: RouteCheck[]; passed: number; failed: 
   add('[GL] /gletscher/ch-grosser-aletschgletscher trägt den Gletscher als Segment (die Seite entscheidet): indexierbar, Canonical = /gletscher', routeForPath('/gletscher/ch-grosser-aletschgletscher')?.subSlug === 'ch-grosser-aletschgletscher' && !metaForPath('/gletscher/ch-grosser-aletschgletscher').noindex && canonicalPath('/gletscher/ch-grosser-aletschgletscher') === '/gletscher');
   add('[GL] seit 01.11. indexierbar: /gletscher genau einmal in der Sitemap, kein Gletscher-Pfad', !ROUTE_BY_ID.gletscher.meta.noindex && sitemapPaths().filter((x) => x.path.startsWith('/gletscher')).map((x) => x.path).join() === '/gletscher');
   add('[GL] zwei Segmente (/gletscher/a/b) sind keine Route', routeForPath('/gletscher/ch-a/b') === null);
+  add('[EV] /eventplaner ist eine Route; bis EV_LIVE noindex und ohne Sitemap', routeForPath('/eventplaner')?.def.id === 'eventplaner' && metaForPath('/eventplaner').noindex === !EV_LIVE && sitemapPaths().some((x) => x.path === '/eventplaner') === EV_LIVE);
   const failed = checks.filter((c) => !c.ok).length;
   return { checks, passed: checks.length - failed, failed };
 }

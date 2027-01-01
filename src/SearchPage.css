@@ -797,6 +797,13 @@
 .deck-pal-input { flex: 1; border: none; outline: none; background: transparent; font-size: 16px; color: var(--ink-900); font-family: inherit; }
 .deck-pal-input::placeholder { color: var(--stone-400); }
 .deck-pal-list { max-height: 52vh; overflow: auto; padding: 8px; }
+/* Eventplaner (src/EventIcon.tsx): flacher Streifen über alle Spalten, links der Text, rechts der Tag als Band. */
+.tile-plan { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 24px 48px; }
+.tile-plan-text { flex: 1 1 0; min-width: 0; }
+.tile-plan-svg { flex: 0 1 560px; min-width: 0; width: 100%; height: auto; display: block; }
+.tile-plan-now { animation: deck-plan-now 16s linear infinite; }
+@keyframes deck-plan-now { from { transform: translateX(-2px); } to { transform: translateX(560px); } }
+@media (prefers-reduced-motion: reduce) { .tile-plan-now { animation: none; transform: translateX(192px); } }
 .deck-pal-section { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; color: var(--stone-400); padding: 8px 12px 4px; }
 .deck-pal-empty { padding: 14px 12px; font-size: 13px; color: var(--stone-500); }
 .deck-pal-item {
@@ -847,6 +854,7 @@
   .tile-nowcast { order: 8; }
   .tile-road    { order: 9; }
   .tile-coast   { order: 10; }
+  .tile-plan    { order: 10; }   /* eigene Reihe unter Seewetter */
   .tile-feedback{ order: 11; }
   .tile-globus  { order: 12; }
   .tile-threed  { order: 13; }
@@ -922,6 +930,8 @@
   .tile-fire { order: 2; }
   .tile-glacier { order: 3; }
   .tile-tour { order: 4; }
+  .tile-plan { order: 4; flex-direction: column; align-items: stretch; gap: 14px; }   /* hinter Tour; das Band unter dem Text */
+  .tile-plan-svg { flex: none; }
   .tile-nowcast { order: 5; }
   .tile-road { order: 6; }
   .tile-coast { order: 7; }

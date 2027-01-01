@@ -12,10 +12,11 @@ import { pathForFeature } from '../router/routes';
 import { roadFlagFrom } from '../road/roadFlag';
 import { seaFlagFrom } from '../sea/seaFlag';
 import { glacierFlagFrom } from '../glacier/glacierFlag';
+import { evFlagFrom } from '../event/evFlag';
 
 export type RailFeature =
   | 'map2d' | 'nowcast' | 'route' | 'history' | 'atmosphere' | 'globe'
-  | 'fire' | 'road' | 'sea' | 'glacier' | 'feedback';
+  | 'fire' | 'road' | 'sea' | 'glacier' | 'event' | 'feedback';
 
 export function IconRailMap({ size = 21 }: { size?: number }) {
   return (
@@ -115,6 +116,15 @@ export function IconRailGlacier({ size = 21 }: { size?: number }) {
     </svg>
   );
 }
+/** Event planner: calendar sheet with a sun. */
+export function IconRailEvent({ size = 21 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 6.5 H20 V20 H4 Z M4 10 H20 M8.5 4 V8 M15.5 4 V8" />
+      <circle cx="12" cy="15" r="1.9" /><path d="M12 11.7 V11.9 M12 18.1 V18.3 M8.7 15 H8.9 M15.1 15 H15.3" />
+    </svg>
+  );
+}
 export function IconRailHome({ size = 20 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -138,6 +148,8 @@ export const FEATURE_RAIL_ITEMS: Array<{ id: RailFeature; label: string; icon: R
   { id: 'sea', label: 'Seewetter', icon: <IconRailSea /> },
   // Phase GL: nur mit `?gl=1` bis Gate D (`GLACIER_LIVE`, `src/glacier/glacierFlag.ts`); auf der eigenen Seite immer.
   { id: 'glacier', label: 'Gletscher', icon: <IconRailGlacier /> },
+  // Event planner: only with `?ev=1` until Jan switches `EV_LIVE` on (`src/event/evFlag.ts`); always on its own page.
+  { id: 'event', label: 'Eventplaner', icon: <IconRailEvent /> },
   { id: 'atmosphere', label: 'Vertikalschnitt · 3D-Wetter', icon: <IconRailSection /> },
 ];
 
@@ -176,7 +188,7 @@ export function FeatureRail({
           Deck-Handler übernimmt (preventDefault), nur ohne Handler navigiert der
           Link selbst. Optik über dieselben Klassen; die Decks setzen display/
           color/border auf der Klasse, nicht auf dem Tag. */}
-      {FEATURE_RAIL_ITEMS.filter((it) => (it.id !== 'road' || active === 'road' || roadFlagFrom()) && (it.id !== 'sea' || active === 'sea' || seaFlagFrom()) && (it.id !== 'glacier' || active === 'glacier' || glacierFlagFrom())).map((it) => {
+      {FEATURE_RAIL_ITEMS.filter((it) => (it.id !== 'road' || active === 'road' || roadFlagFrom()) && (it.id !== 'sea' || active === 'sea' || seaFlagFrom()) && (it.id !== 'glacier' || active === 'glacier' || glacierFlagFrom()) && (it.id !== 'event' || active === 'event' || evFlagFrom())).map((it) => {
         const isActive = it.id === active;
         const to = pathForFeature(it.id);
         const onClick = (e: MouseEvent<HTMLAnchorElement>) => {

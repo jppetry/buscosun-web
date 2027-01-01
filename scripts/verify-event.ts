@@ -21,6 +21,8 @@ import type { RadarNowcastSampler } from '../src/pointForecast/radarNowcast.ts';
 import type { RankedStation } from '../src/history/meteostatSource.ts';
 import { makeArchive } from '../src/history/archive.ts';
 import type { DailyRecord } from '../src/history/historyModel.ts';
+import { EV_LIVE, evFlagFrom } from '../src/event/evFlag.ts';
+import { evUrl, evView } from '../src/event/evView.ts';
 import type { PointForecastV2 } from '../src/pointForecast/fusion/output.ts';
 
 let bad = 0, n = 0;
@@ -183,6 +185,10 @@ const u30 = evUsualOf(hist(1997, 2026), 6, 12);
 ok('usual: span and years with rain', u30?.lo === 20 && u30.hi === 29 && u30.years === 30 && u30.wetYears === 10, u30);
 ok('usual: too few years say nothing', evUsualOf(hist(2015, 2026), 6, 12) === null);
 ok('radar: a short look ahead says how far', evRainText(evRain(radar(() => 0, 13, 60), 47, 9, NOW)) === 'Die nächsten 60 Minuten trocken');
+
+// --- task 7
+ok('flag: off until Jan says so, query beats storage', EV_LIVE === false && !evFlagFrom('', null) && evFlagFrom('?ev=1', '0') && !evFlagFrom('?ev=0', '1') && evFlagFrom('', '1') && evFlagFrom('', null, true));
+ok('address: views', evUrl() === '/eventplaner' && evUrl('k1') === '/eventplaner?plan=k1' && evUrl('k1', 'tag') === '/eventplaner?plan=k1&bereich=tag' && evView('?plan=k1&bereich=quatsch').tab === 'ablauf' && evView('').id === null);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);

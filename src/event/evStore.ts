@@ -9,6 +9,10 @@ import { evAddDays } from './evTime';
 
 const PLANS = 'ev.plans', SEEN = 'ev.seen', MAX_PLANS = 20, KEEP_DAYS = 30;
 export type EvBox = Pick<Storage, 'getItem' | 'setItem'>;
+/** The browser's own store; where it is blocked, nothing is read and every write answers `false`. */
+export function evBox(): EvBox {
+  try { return window.localStorage; } catch { return { getItem: () => null, setItem: () => { throw new Error('no store'); } }; }
+}
 
 function read(box: EvBox, key: string): unknown { try { return JSON.parse(box.getItem(key) ?? 'null'); } catch { return null; } }
 function write(box: EvBox, key: string, value: unknown): boolean { try { box.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }

@@ -40,6 +40,7 @@ import { SEA_LIVE } from '../src/sea/seaFlag.ts';
 import { GLACIER_LIVE } from '../src/glacier/glacierFlag.ts';
 import { WIDE, basemapFonts, basemapUrls, earlyTilesScript } from '../src/map/basemapWarm.ts';
 import { DATA_INDEX_CDN_URL } from '../src/sources/liveManifest.ts';
+import { EV_LIVE } from '../src/event/evFlag.ts';
 import { FUSION_EXPLAINER_LIVE } from '../src/fusionExplainer/fxFlag.ts';
 import { flagGateScript } from './seo/flagGate.mjs';
 import { PLACES_UPDATED } from './seo/places.mjs';
@@ -459,11 +460,14 @@ const PRECONNECT_BY_ROUTE = {
   seewetter: ['https://cdn.buscosun-data.com', 'https://tiles.openfreemap.org'],
   // Globus (26.12.): Daten und Umrisse kommen von der eigenen Adresse; der Eintrag schaltet nur die Vorladeliste frei.
   globus: [],
+  // Eventplaner: Vorhersage, Radar, Warnungen und Archiv kommen von der eigenen Datenadresse.
+  eventplaner: ['https://cdn.buscosun-data.com'],
 };
 // Routen, deren Seite ein eigener Lazy-Chunk HINTER dem Route-Chunk ist (`lazy(() => import('…Page'))` im Wrapper): ohne diese
 // Liste lädt die Shell nur den kleinen Wrapper vor, Seite und MapLibre kämen erst in einer dritten Runde.
 const PAGE_CHUNKS_BY_ROUTE = {
   gletscher: ['GlacierPage'],
+  eventplaner: ['EvPage'],
   // Autobahnwetter: die einfache Ansicht (die Messwerte-Ansicht `RoadPage` öffnet nur mit `?aw=alt` und alten Links).
   autobahnwetter: ['AbShell'],
   // Seewetter: die Seite (lazy in SeaRoute) mit MapLibre — gemessen kamen SeaRoute, SeaPage und maplibre in drei Runden.
@@ -597,7 +601,7 @@ for (const route of ROUTES) {
   const preload = routePreloadLinks(route.id);
   shell = withPreloads(shell, preload);
   // V-AW-12: a flag-gated route empties its lead at parse time for visitors with the flag off (no flash before "404").
-  const gate = route.id === 'autobahnwetter' ? flagGateScript('road', ROAD_LIVE) : route.id === 'seewetter' ? flagGateScript('sea', SEA_LIVE) : route.id === 'gletscher' ? flagGateScript('gl', GLACIER_LIVE) : route.id === 'buscosun-fusion' ? flagGateScript('fx', FUSION_EXPLAINER_LIVE) : '';
+  const gate = route.id === 'autobahnwetter' ? flagGateScript('road', ROAD_LIVE) : route.id === 'seewetter' ? flagGateScript('sea', SEA_LIVE) : route.id === 'gletscher' ? flagGateScript('gl', GLACIER_LIVE) : route.id === 'eventplaner' ? flagGateScript('ev', EV_LIVE) : route.id === 'buscosun-fusion' ? flagGateScript('fx', FUSION_EXPLAINER_LIVE) : '';
   shell = shell.replace('<div id="root"></div>', `<div id="root">${renderRouteRootContent(route, route.id === 'gletscher' ? glacierRouteLinksHtml() : '')}</div>${gate}`);
   writeFileSync(join(DIST, `${route.id}.html`), shell, 'utf8');
   routeShells++;
