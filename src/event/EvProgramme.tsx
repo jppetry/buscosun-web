@@ -25,7 +25,7 @@ function useWide(): boolean {
 }
 const hours = (n: number): string => (n === 1 ? 'eine Stunde' : n === 0.5 ? 'eine halbe Stunde' : `${String(n).replace('.', ',')} Stunden`);
 
-export default function EvProgramme({ readOnly = false, top, ...view }: EvViewProps & { readOnly?: boolean; top?: ReactNode }) {
+export default function EvProgramme({ readOnly = false, top, children, ...view }: EvViewProps & { readOnly?: boolean; top?: ReactNode; children?: ReactNode }) {
   const { plan, change, undo, weather, nowMs, say } = view, { dateISO, limits: lim } = plan, wide = useWide();
   const [sel, setSel] = useState<string | null>(null), [drag, setDrag] = useState<{ id: string; from: number; at: number; start: number; px: number } | null>(null);
   const band = useRef<HTMLDivElement>(null), moved = useRef(false);
@@ -79,7 +79,7 @@ export default function EvProgramme({ readOnly = false, top, ...view }: EvViewPr
     say(`Alles ${hours(Math.abs(by))} ${by < 0 ? 'früher' : 'später'}.`);
   };
   const add = () => { const next = evAdd(plan.points); change({ ...plan, points: next }, true); setSel(next[next.length - 1].id); };
-  const headline = !plan.place ? 'Wo findet es statt?' : weather.state === 'loading' && !far ? 'Vorhersage wird geladen …' : weather.state === 'failed' && !far ? 'Die Vorhersage lädt gerade nicht' : evAnswer(points, c);
+  const headline = !plan.place ? (readOnly ? 'Der Ort steht noch nicht fest' : 'Wo findet es statt?') : weather.state === 'loading' && !far ? 'Vorhersage wird geladen …' : weather.state === 'failed' && !far ? 'Die Vorhersage lädt gerade nicht' : evAnswer(points, c);
   const sub = [show && named('heikel') && `Zu heikel: ${named('heikel')}`, show && named('knapp') && `Knapp: ${named('knapp')}`, sun && `Sonnenuntergang ${evHm(sun.set)}`].filter(Boolean);
   const source = fine.length ? `buscosun Fusion${weather.stampMs ? `, geladen um ${evHm(evHour(dateISO, weather.stampMs) - Math.floor(evHour(dateISO, weather.stampMs) / 24) * 24)} Uhr` : ''}. ${fine.length > 1 ? `Stufen von ${fine.join(' und ')} Stunden` : fine[0] === 1 ? 'Stundenwerte' : `Werte für je ${fine[0]} Stunden`}${fine.includes(6) ? ', noch grob' : ''}. Regenrisiko und Böen gelten für die ganze Stufe.` : '';
 
@@ -88,15 +88,15 @@ export default function EvProgramme({ readOnly = false, top, ...view }: EvViewPr
       {top}
       <div className="ev-headline">
         <div aria-live="polite"><h1>{headline}</h1><p>{sub.map((t) => <span key={String(t)}>{t}</span>)}</p></div>
-        {!readOnly && <div className="ev-do">
+        {(!readOnly || weather.state === 'failed') && <div className="ev-do">
           {canBest && <button type="button" className="ev-btn" onClick={best}>Beste Zeit finden</button>}
           {weather.state === 'failed' && !far && <button type="button" className="ev-btn" onClick={weather.reload}>Noch einmal laden</button>}
-          {undo && <button type="button" className="ev-round" aria-label="Rückgängig" title="Rückgängig" onClick={undo}><Ico k="undo" /></button>}
-          {plan.points.length < MAX_POINTS && <button type="button" className="ev-btn is-lite ev-add" onClick={add}><Ico k="plus" size={20} />Punkt<span className="ev-vh"> hinzufügen</span></button>}
+          {!readOnly && undo && <button type="button" className="ev-round" aria-label="Rückgängig" title="Rückgängig" onClick={undo}><Ico k="undo" /></button>}
+          {!readOnly && plan.points.length < MAX_POINTS && <button type="button" className="ev-btn is-lite ev-add" onClick={add}><Ico k="plus" size={20} />Punkt<span className="ev-vh"> hinzufügen</span></button>}
         </div>}
       </div>
       {warnings.map((w, i) => <a key={`${i}${w.headline}`} className="ev-official" href="/warnungen"><Ico k="warn" /><span><b>{w.headline ?? 'Warnung'}</b>{w.sender ? `Amtliche Warnung: ${w.sender}` : 'Amtliche Warnung'}</span><Ico k="go" size={20} /></a>)}
-      {far && <EvFar plan={plan} weather={weather} />}
+      {far && <EvFar plan={plan} weather={weather} readOnly={readOnly} />}
       <div className="ev-scroll">
         <div ref={band} className={`ev-band${wide ? ' is-flat' : ''}`} style={wide ? { minWidth: span * 60, '--rows': rows } as CSSProperties : { height: span * PX_UP }}>
           <div className="ev-wx">
@@ -128,6 +128,7 @@ export default function EvProgramme({ readOnly = false, top, ...view }: EvViewPr
       </div>
       {source && <p className="ev-source">{source}</p>}
       <div className="ev-under">
+        {children}
         {!readOnly && (chosen ? <EvPoint key={chosen.id} {...view} far={far || !ready} id={chosen.id} onClose={close} /> : wide && points.length > 0 && <p className="ev-card">Klick einen Punkt an, um ihn zu ändern, oder zieh ihn am Griff an eine andere Zeit.</p>)}
         {points.length > 0 && <ol className="ev-list">{[...judged].sort((x, y) => x.p.start - y.p.start).map(({ p, v }) => (
           <li key={p.id}>{show && <EvMark level={v.level} />}<time>{evHm(p.start)} bis {evHm(p.start + p.hours)}</time><span><b>{p.name}, {evSpotText(p.spot)}</b>{show ? [p.spot === 'in' ? '' : EV_WORD[v.level], evWxText(p, v)].filter(Boolean).join(': ') : ''}</span></li>))}</ol>}

@@ -4,17 +4,17 @@
  *
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-event.ts
  */
-import { evDayText, evHm, evHour, evLead, evMs, evNextSaturday } from '../src/event/evTime.ts';
-import { evEdit, evIndoors, evInside, evMessage, evNewPlan, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
+import { evDayText, evHm, evHour, evLead, evMs, evNextSaturday, evSince } from '../src/event/evTime.ts';
+import { evEdit, evIndoors, evInside, evLater, evMessage, evNewPlan, evPast, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
 import { evWxOf, type EvWx } from '../src/event/evWeather.ts';
 import { evDayRow, evJudge } from '../src/event/evJudge.ts';
-import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, type EvCtx } from '../src/event/evAdvice.ts';
+import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, evSeenDue, type EvCtx } from '../src/event/evAdvice.ts';
 import { evTasks, evToggle } from '../src/event/evTasks.ts';
 import { evIcs } from '../src/event/evCal.ts';
 import { evClean, evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
 import { evDelete, evPlans, evReadSeen, evSave, evWriteSeen, type EvBox } from '../src/event/evStore.ts';
 import { evSun } from '../src/event/evSun.ts';
-import { evRain, evRainText } from '../src/event/evRadar.ts';
+import { evHoldOff, evRain, evRainText, type EvRain } from '../src/event/evRadar.ts';
 import { evStation, evUsualOf } from '../src/event/evUsual.ts';
 import { evLatest } from '../src/event/evLoad.ts';
 import type { RadarNowcastSampler } from '../src/pointForecast/radarNowcast.ts';
@@ -214,6 +214,20 @@ ok('plan B: message', evMessage({ ...plan(two), alt: 'Gasthaus am Hafen' }, ['a'
 ok('plan B: three names read well', evMessage(plan([Pt(14, 1, 'out', 'a'), Pt(15, 1, 'out', 'b'), Pt(16, 1, 'out', 'c')]), ['a', 'b', 'c']).includes('bei a, b und c drinnen'));
 const took: EvPlan = { ...plan([Pt(18, 2, 'in', 'a'), Pt(20, 2, 'out', 'b')]), inside: ['a', 'b', 'x'] };
 ok('plan B: what was taken inside stays known, unless it is outside again', evInside(took).join() === 'a' && evClean(JSON.parse(JSON.stringify(took)))?.inside.join() === 'a,b' && evClean({ ...took, inside: undefined })?.inside.length === 0, evClean(took)?.inside);
+
+// --- task 10
+ok('today: only what has not begun moves', evLater([Pt(16, 2, 'out', 'a'), Pt(18, 2, 'out', 'b'), Pt(28, 2, 'in', 'c')], D, evMs(D, 17)).map((p) => p.start).join() === '16,19,28');
+
+const dayOf = (points: EvPoint[]) => plan(points), at = (h: number) => evMs(D, h);
+ok('today: over after the last point, without points after midnight', !evPast(dayOf([Pt(18, 2)]), at(19.9)) && evPast(dayOf([Pt(18, 2)]), at(20)) && !evPast(dayOf([]), at(23)) && evPast(dayOf([]), at(24)) && !evPast(dayOf([Pt(23, 3)]), at(25)));
+const soon: EvRain = { kind: 'ahead', wet: false, changeMin: 50, horizonMin: 120 }, stops: EvRain = { kind: 'ahead', wet: true, changeMin: 30, horizonMin: 120 };
+ok('today: an hour later only helps what begins outside in this rain', evHoldOff([Pt(18, 2)], D, soon, at(17)) && evHoldOff([Pt(18, 2)], D, stops, at(17.75))
+  && !evHoldOff([Pt(18, 2)], D, stops, at(17)) && !evHoldOff([Pt(18, 2)], D, soon, at(12)) && !evHoldOff([Pt(18, 2, 'in')], D, soon, at(17)) && !evHoldOff([Pt(18, 2)], D, soon, at(18.5)));
+ok('today: no button without a look ahead or without rain', !evHoldOff([Pt(18, 2)], D, { kind: 'now', wet: true }, at(17.9)) && !evHoldOff([Pt(18, 2)], D, { kind: 'none' }, at(17.9)) && !evHoldOff([Pt(18, 2)], D, { ...soon, changeMin: null }, at(17.9))
+  && evHoldOff([Pt(18, 2)], D, { ...stops, changeMin: null }, at(17)));
+const was = evSeen(T, { ...dry, nowMs: NOW }, 'x'), later = (h: number, p = T) => evSeen(p, { ...dry, nowMs: NOW + h * 3_600_000 }, 'x');
+ok('last visit: kept anew after six hours or after an own change', evSeenDue(null, was) && !evSeenDue(was, later(5.9)) && evSeenDue(was, later(6)) && evSeenDue(was, later(1, evEdit(T, 'a', { start: 10 }))) && evSeenDue(was, { ...later(1), where: 'y' }));
+ok('last visit: day and time in words', evSince(evMs(D, 9.25), evMs(D, 20)) === 'heute, 9:15 Uhr' && evSince(evMs(D, -4), evMs(D, 8)) === 'gestern, 20:00 Uhr' && evSince(evMs(D, -40), evMs(D, 8)) === 'Do, 7. Januar, 8:00 Uhr', [evSince(evMs(D, 9.25), evMs(D, 20)), evSince(evMs(D, -40), evMs(D, 8))]);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);

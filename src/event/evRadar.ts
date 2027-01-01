@@ -1,5 +1,7 @@
 /** Event planner — rain on the day itself, from the radar and its extrapolation (up to two hours), apart from the forecast. */
 import type { RadarNowcastSampler } from '../pointForecast/radarNowcast';
+import type { EvPoint } from './evPlan';
+import { evMs } from './evTime';
 
 const MIN = 60_000, LOOK_MIN = 120, STEP_MIN = 5, WET_MMH = 0.1, LAST_PICTURE_MIN = 15;
 export type EvRain =
@@ -21,6 +23,13 @@ export function evRain(s: RadarNowcastSampler | null, lat: number, lon: number, 
     if (v !== null && v >= WET_MMH !== wet) return { kind: 'ahead', wet, changeMin: m, horizonMin };
   }
   return { kind: 'ahead', wet, changeMin: null, horizonMin };
+}
+
+/** Would an hour later help? Only with a look ahead, and when something outside is still to begin in the rain or has it coming. */
+export function evHoldOff(points: readonly EvPoint[], dateISO: string, r: EvRain, nowMs: number): boolean {
+  if (r.kind !== 'ahead' || (!r.wet && r.changeMin === null)) return false;
+  const from = nowMs + (r.wet ? 0 : r.changeMin ?? 0) * MIN, to = nowMs + (r.wet ? r.changeMin ?? r.horizonMin : r.horizonMin) * MIN;
+  return points.some((p) => p.spot === 'out' && evMs(dateISO, p.start) > nowMs && evMs(dateISO, p.start) < to && evMs(dateISO, p.start + p.hours) > from);
 }
 
 export function evRainText(r: EvRain): string | null {

@@ -42,6 +42,11 @@ export function evDayText(dateISO: string): string {
   const d = new Date(dayStart(dateISO));
   return `${WD[d.getUTCDay()]}, ${d.getUTCDate()}. ${MONTH[d.getUTCMonth()]}`;
 }
+/** A past moment as it is said today: „heute, 9:15 Uhr“. */
+export function evSince(ms: number, nowMs: number): string {
+  const day = evToday(ms), ago = evLead(evToday(nowMs), ms);
+  return `${ago === 0 ? 'heute' : ago === 1 ? 'gestern' : evDayText(day)}, ${evHm(evHour(day, ms))} Uhr`;
+}
 export function evHm(hour: number): string {
   const min = Math.round(hour * 60), h = Math.floor(min / 60);
   return `${min > 24 * 60 ? h - 24 : h}:${String(min % 60).padStart(2, '0')}`;

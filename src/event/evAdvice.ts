@@ -135,6 +135,13 @@ export function evSeen(points: readonly EvPoint[], c: EvCtx, where = ''): EvSeen
   };
 }
 
+const SEEN_FOR_MS = 6 * H;
+/** The state is kept anew after six hours, or at once after an own change, so that news is always about the plan as it is. */
+export function evSeenDue(before: EvSeen | null, now: EvSeen): boolean {
+  const own = (s: EvSeen): string => JSON.stringify([s.dateISO, s.where, s.lim.gustKmh, s.lim.rainPct, s.points.map((p) => [p.id, p.start, p.hours, p.spot])]);
+  return !before || now.atMs - before.atMs >= SEEN_FOR_MS || own(before) !== own(now);
+}
+
 const TOLD: readonly EvLevel[] = ['passt', 'knapp', 'heikel'], WORD = { passt: 'passt', knapp: 'knapp', heikel: 'zu heikel' } as Record<EvLevel, string>;
 /** News since the last visit: another verdict, or rain and wind at least two hours earlier or later. Own changes are no news. */
 export function evChanges(before: EvSeen, points: readonly EvPoint[], c: EvCtx, where = ''): string[] {

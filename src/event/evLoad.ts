@@ -125,3 +125,14 @@ export function useEvWarnings(place: Location | null, fromMs: number, toMs: numb
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return got.key === key && key ? got.items.filter((w) => (w.onsetMs ?? 0) < toMs && (w.expiresMs ?? Infinity) > fromMs) : NO_WARNINGS;
 }
+
+/** The time, read again every minute while the page is seen. */
+export function useEvNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => { if (!document.hidden) setNow(Date.now()); }, t = window.setInterval(tick, 60_000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, []);
+  return now;
+}

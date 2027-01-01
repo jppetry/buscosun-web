@@ -1,6 +1,6 @@
 /** Event planner — the plan: occasions, their first programme, and every change to it (pure). */
 import type { Location } from '../types';
-import { evDayText } from './evTime';
+import { evDayText, evMs } from './evTime';
 
 export type EvKind = 'hochzeit' | 'grillen' | 'eigen';
 export type EvSpot = 'out' | 'tent' | 'in';
@@ -73,6 +73,11 @@ export function evShift(points: readonly EvPoint[], hours: number): EvPoint[] {
   const by = clamp(hours, -Math.min(...points.map((p) => p.start)), EV_LAST_HOUR - Math.max(...points.map((p) => p.start + p.hours)));
   return points.map((p) => ({ ...p, start: p.start + by }));
 }
+/** On the day itself: what has not begun yet moves an hour later, as far as the band goes. */
+export const evLater = (points: readonly EvPoint[], dateISO: string, nowMs: number): EvPoint[] =>
+  points.map((p) => (evMs(dateISO, p.start) > nowMs ? { ...p, start: Math.min(EV_LAST_HOUR - p.hours, p.start + 1) } : p));
+/** Over: after the last point, without points after midnight. */
+export const evPast = (plan: Pick<EvPlan, 'points' | 'dateISO'>, nowMs: number): boolean => nowMs >= evMs(plan.dateISO, plan.points.length ? Math.max(...plan.points.map((p) => p.start + p.hours)) : 24);
 /** Plan B: the named points go inside, all others stay. */
 export const evIndoors = (points: readonly EvPoint[], ids: readonly string[]): EvPoint[] => points.map((p) => (ids.includes(p.id) ? { ...p, spot: 'in' } : p));
 /** The points plan B took inside, as long as they are still there and still inside. */

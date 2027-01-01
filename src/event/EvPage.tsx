@@ -6,19 +6,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FeatureRail } from '../nav/featureRail';
 import { useAppNav } from '../router/useAppNav';
 import EvDay from './EvDay';
+import EvGuest from './EvGuest';
 import EvPlanB from './EvPlanB';
+import { EvShare } from './EvShare';
 import { EvDetails, EvStart, evPlaceName } from './EvStart';
-import { useEvWeather } from './evLoad';
+import { useEvNow, useEvWeather } from './evLoad';
 import EvProgramme from './EvProgramme';
-import { evRemember, type EvPlan, type EvUndo } from './evPlan';
+import { evLater, evRemember, type EvPlan, type EvUndo } from './evPlan';
 import { evBox, evDelete, evPlans, evSave } from './evStore';
 import { evDayText, evToday } from './evTime';
+import { EvNews, EvRadar } from './EvToday';
 import EvTodo from './EvTodo';
 import { Ico } from './evUi';
 import { EV_TABS, evUrl, evView } from './evView';
 import './ev.css';
 
-const VIEWS = { tag: EvDay, ablauf: EvProgramme, aufgaben: EvTodo, planb: EvPlanB };
 
 export interface EvViewProps {
   plan: EvPlan;
@@ -29,20 +31,22 @@ export interface EvViewProps {
   say: (text: string) => void;
 }
 
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = () => { if (!document.hidden) setNow(Date.now()); }, t = window.setInterval(tick, 60_000);
-    document.addEventListener('visibilitychange', tick);
-    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', tick); };
-  }, []);
-  return now;
+/** The owner's programme: radar and news above it, and the one way out when rain is coming. */
+function Ablauf(v: EvViewProps) {
+  const later = () => { v.change({ ...v.plan, points: evLater(v.plan.points, v.plan.dateISO, Date.now()) }, true); v.say('Alles, was noch nicht begonnen hat, ist eine Stunde später.'); };
+  return <EvProgramme {...v} top={<><EvRadar plan={v.plan} nowMs={v.nowMs} onLater={later} /><EvNews plan={v.plan} weather={v.weather} nowMs={v.nowMs} /></>} />;
+}
+const VIEWS = { tag: EvDay, ablauf: Ablauf, aufgaben: EvTodo, planb: EvPlanB };
+
+interface EvPageProps { search: string; hash: string; go: (url: string, replace?: boolean) => void }
+export default function EvPage(p: EvPageProps) {
+  const nav = useAppNav();
+  return p.hash.startsWith('#p=') ? <div className="ev"><FeatureRail active="event" onOpenFeature={(f) => nav.openFeature(f)} onHome={nav.goHome} navClass="ev-rail" btnClass="ev-rail-btn" activeClass="is-active" spacerClass="ev-rail-spacer" /><EvGuest hash={p.hash} go={p.go} onHome={nav.goHome} /></div> : <EvOwner {...p} />;
 }
 
-export default function EvPage({ search, hash, go }: { search: string; hash: string; go: (url: string, replace?: boolean) => void }) {
-  const nav = useAppNav(), box = useMemo(evBox, []), nowMs = useNow(), today = evToday(nowMs), { id, tab } = useMemo(() => evView(search), [search]);
-  void hash;
-  const [plans, setPlans] = useState<EvPlan[]>(() => evPlans(box, evToday(Date.now()))), [kept, setKept] = useState(true), [editing, setEditing] = useState(false);
+function EvOwner({ search, go }: EvPageProps) {
+  const nav = useAppNav(), box = useMemo(evBox, []), nowMs = useEvNow(), today = evToday(nowMs), { id, tab } = useMemo(() => evView(search), [search]);
+  const [plans, setPlans] = useState<EvPlan[]>(() => evPlans(box, evToday(Date.now()))), [kept, setKept] = useState(true), [editing, setEditing] = useState(false), [sharing, setSharing] = useState(false);
   const [steps, setSteps] = useState<{ id: string; list: EvUndo[] }>({ id: '', list: [] });
   const [note, setNote] = useState(''), timer = useRef(0);
   const say = useCallback((text: string) => { window.clearTimeout(timer.current); setNote(text); timer.current = window.setTimeout(() => setNote(''), 5000); }, []);
@@ -53,7 +57,7 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
   }, [box, kept]);
-  useEffect(() => { window.scrollTo(0, 0); setEditing(false); }, [id, tab]);
+  useEffect(() => { window.scrollTo(0, 0); setEditing(false); setSharing(false); }, [id, tab]);
 
   const plan = plans.find((p) => p.id === id) ?? null, weather = useEvWeather(plan?.place ?? null);
   const keep = (next: EvPlan) => {
@@ -84,6 +88,7 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
             <button type="button" className="ev-title" aria-label={`${title}, ${where}. Event ändern`} onClick={() => setEditing(true)}><b>{title}</b><span>{where}</span></button>
             <nav className="ev-tabs" aria-label="Bereiche">{EV_TABS.map(([t, n]) => <a key={t} {...link(evUrl(plan.id, t))} aria-current={t === tab ? 'page' : undefined}>{n}</a>)}</nav>
             <button type="button" className="ev-btn is-lite ev-edit" onClick={() => setEditing(true)}>Event ändern</button>
+            <button type="button" className="ev-tile" aria-label="Plan teilen" title="Plan teilen" onClick={() => setSharing(true)}><Ico k="share" size={24} /></button>
           </> : <b className="ev-name">Eventplaner</b>}
         </header>
         {plan && !kept && <p className="ev-warn" role="status">Dieser Plan wird nicht gespeichert. Er gilt nur, solange die Seite offen ist.</p>}
@@ -94,6 +99,7 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
       </div>
       {plan && editing && <EvDetails plan={plan} nowMs={nowMs} onChange={(p) => change(p, p.dateISO !== plan.dateISO)} onClose={() => setEditing(false)}
         onDelete={() => { evDelete(box, plan.id, today); setPlans((all) => all.filter((x) => x.id !== plan.id)); setEditing(false); go(evUrl(), true); say(`„${title}“ ist gelöscht.`); }} />}
+      {plan && sharing && <EvShare plan={plan} onClose={() => setSharing(false)} />}
       <div className="ev-say" role="status">{note && <p>{note}</p>}</div>
     </div>
   );

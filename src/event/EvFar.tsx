@@ -5,7 +5,7 @@ import { evAddDays, evDayText } from './evTime';
 
 export const EV_HORIZON = 14;
 
-export default function EvFar({ plan, weather }: Pick<EvViewProps, 'plan' | 'weather'>) {
+export default function EvFar({ plan, weather, readOnly }: Pick<EvViewProps, 'plan' | 'weather'> & { readOnly?: boolean }) {
   const { state, usual: u, station } = useEvUsual(plan.place, weather.heightM, plan.dateISO, true), day = evDayText(plan.dateISO).split(', ')[1];
   const wait = state === 'loading' && weather.state !== 'failed', deg = (x: number) => `${Math.round(x)}°`;
   return (
@@ -19,7 +19,7 @@ export default function EvFar({ plan, weather }: Pick<EvViewProps, 'plan' | 'wea
         </dl>
         <p>Gemessen an der Station {station.name}, {Math.round(station.distanceKm)} km entfernt.</p>
       </> : <p role="status">{wait ? 'Wird geladen …' : 'Für diesen Ort gibt es keine passende Messreihe in der Nähe.'}</p>}
-      <p><b>Die erste Vorhersage gibt es am {evDayText(evAddDays(plan.dateISO, -EV_HORIZON))}.</b> Plane bis dahin mit einem Ort, an dem ihr auch drinnen sein könnt.</p>
+      <p><b>Die erste Vorhersage gibt es am {evDayText(evAddDays(plan.dateISO, -EV_HORIZON))}.</b>{readOnly ? '' : ' Plane bis dahin mit einem Ort, an dem ihr auch drinnen sein könnt.'}</p>
     </section>
   );
 }
