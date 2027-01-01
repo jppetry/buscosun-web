@@ -5540,3 +5540,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **V-VS-1 freigegeben** (Jan 01.01.2027: „gehe dem nach und korrigiere ihn“): buscosun Fusion ist an Gipfeln ohne Station teils mehrere Grad zu warm (Treffauer +2,4 °C, nach Messungen daneben rund −5 °C).
 - [ ] **Alte Dateien löschen?** Die frühere Ansicht in `src/atmosphere/` (`AtmospherePage.tsx`, `AtmosphereDeck.tsx`, `atmosphereStore.tsx` und was nur daran hängt) wird nicht mehr verwendet. Vorher prüfen: einige Prüfskripte lesen diese Dateien.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 470,3 KB zusammen mit dem Wetterarchiv, Grenze in `budget.json` von 2 460 auf 2 472 KB angehoben. Der Start der Seite wird nicht schwerer.
+
+## 166. FH — buscosun Fusion 17, Temperatur an Gipfeln (`audit/fusion-hoehe.md`), 2027-01-01
+
+- [x] **Einschalten, Commit und Push** (Jan 01.01.2027: „gehe dem nach und korrigiere ihn und pushe ihn“). Rückweg: `FUSION17_LEARNED_HEIGHT = 0` in `src/pointForecast/fusion/fusionRelease.ts`; zum Vergleichen `?lh=0` an die Adresse hängen.
+- [ ] **Sichtprüfung:** ein vertrauter Gipfel ohne Station im Vertikalschnitt und im Tourenplaner.
+- [ ] **Entscheiden: Nachfit der Lernstufe** (V-FH-2). Die Tabelle ist 91 Tage alt und kennt für die nächsten Tage nur Sommerdaten; ab 120 Tagen meldet sie sich als veraltet, wirkt aber weiter.

@@ -56,6 +56,18 @@ export function heightRuleWeight(dhM: number, tier: 't1' | 't2' | 't3'): number 
   return Math.min(w, maxWeight[tier]);
 }
 
+/**
+ * buscosun Fusion 17 — how much the learned temperature gives way to the height rule for a point `dhM` above the model ground: the ramp of the
+ * height rule WITHOUT the t3 cap (0 up to `d0M`, 1 from `d1M`). The learned stage (form K) takes the temperature at the MODEL GROUND and has to
+ * learn the decrease up to the point itself; its run route saw 97 summer days and mostly valley stations, so in winter only ≈ 2 K per
+ * 1 000 m were left and summits came out 4–6 K too warm. Measured (`audit/fusion-hoehe.md`, frozen rule 6fdd1ae1…, unseen days 05.–29.12.2026,
+ * T at dh > 300 m): t1 −2,0 K, t2 −3,6 K, t3 −1,1 K mean absolute error.
+ */
+export function learnedHeightShare(dhM: number): number {
+  const { d0M, d1M } = HEIGHT_RULE_SET;
+  return Number.isFinite(dhM) ? Math.min(1, Math.max(0, (dhM - d0M) / (d1M - d0M))) : 0;
+}
+
 export interface HeightRuleResult { t: number; weight: number; free: number | null }
 
 /**
@@ -93,5 +105,8 @@ export function heightRuleSelfTest(): { ok: boolean; checks: Array<{ what: strin
   // above 700 hPa: from t700 with the standard lapse
   const high = freeAtmosphereT(-2, 1500, 3800, 840, lv);
   checks.push({ what: 'above 700 hPa colder than t700', ok: high != null && high < -6, got: high });
+  // Fusion 17: the share of the height rule against the learned stage — same ramp, no tier cap, 0 in the valley
+  const sh = [-400, 100, 300, 500, 1200].map(learnedHeightShare);
+  checks.push({ what: 'learned share −400/100/300/500/1 200 m = 0/0/0,5/1/1', ok: JSON.stringify(sh) === '[0,0,0.5,1,1]', got: sh });
   return { ok: checks.every((c) => c.ok), checks };
 }

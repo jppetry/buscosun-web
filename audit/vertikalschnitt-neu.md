@@ -42,6 +42,8 @@ Link: `bild`, `linie`, `punkt`, `ebenen` neu neben `t` und `schnitt`; alte Links
 
 ## 4. Befund außerhalb des Schnitts: V-VS-1
 
+**Behoben am 01.01.2027 mit buscosun Fusion 17** (`audit/fusion-hoehe.md`): die Lernstufe setzte die Höhenkorrektur über dem Modellboden zurück.
+
 buscosun Fusion war am 01.01.2027 gegen 18 Uhr an Gipfeln ohne Station im Kaisergebirge rund 7 Grad zu warm.
 
 | Stelle | Höhe | Wert |

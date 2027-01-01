@@ -20,10 +20,10 @@ const A = await import('./fusionfit/lib/archiveAdapter.mjs');
 const st = hr.heightRuleSelfTest();
 add('1 Selbsttest der Regel (Rampe, Talpunkt, Kappe t3, freie Atmosphäre, ohne ps, unter 925 hPa, über 700 hPa)', st.ok, st.checks.filter((c) => !c.ok).map((c) => c.what).join('; '));
 
-// 2 — the register: entry n 16 with the option, the road candidate on n 17, the switch `?hr=0`
-const e16 = rel.FUSION_RELEASES.find((r) => r.n === 16), e17 = rel.FUSION_RELEASES.find((r) => r.n === 17);
-add('2 Register: n 16 = Option freeAtmT mit Schalter ?hr=0, n 17 = Straßenwetter (obsRoad)', e16?.option === 'freeAtmT' && e16?.io?.key === 'freeAtmT' && e16?.io?.flag === '?hr=0' && e17?.option === 'obsRoad',
-  `16 ${e16?.option} · 17 ${e17?.option} · Wert 16 = ${e16?.value}`);
+// 2 — the register: n 16 and n 17 with option and switch, the road candidate on n 18
+const e16 = rel.FUSION_RELEASES.find((r) => r.n === 16), e17 = rel.FUSION_RELEASES.find((r) => r.n === 17), e18 = rel.FUSION_RELEASES.find((r) => r.n === 18);
+add('2 Register: n 16 = freeAtmT (?hr=0), n 17 = learnedHeight (?lh=0), n 18 = Straßenwetter (obsRoad)', e16?.option === 'freeAtmT' && e16?.io?.key === 'freeAtmT' && e16?.io?.flag === '?hr=0' && e17?.option === 'learnedHeight' && e17?.io?.flag === '?lh=0' && e18?.option === 'obsRoad',
+  `Werte 16 = ${e16?.value}, 17 = ${e17?.value}, 18 = ${e18?.value}`);
 
 // 3 — reader planes and cache key
 const off = { stage: 'fs', freeAtmT: false }, test = { freeAtmT: true };
@@ -34,7 +34,8 @@ add('3 Erstantwort: mit der Regel zusätzlich t850/t700, sonst die 39 Ebenen wie
   `aktiv: Stufe ${cs.heightRuleActive({ stage: 'fs' })}, ?hr=1 ${cs.heightRuleActive(test)}, ?hr=0 ${cs.heightRuleActive(off)}`);
 add('3b Cache-Schlüssel: ohne Feld unverändert, ?hr=1 / ?hr=0 je ein eigener Anhang',
   cs.cubeIoVariantKey({ stage: 'fs' }) === cs.cubeIoVariantKey({ stage: 'fs' }) && cs.cubeIoVariantKey({ stage: 'fs', freeAtmT: true }).endsWith('|hr') && cs.cubeIoVariantKey({ stage: 'fs', freeAtmT: false }).endsWith('|hr0')
-  && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|hr'));
+  && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|hr') && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|lh')
+  && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: false }).endsWith('|lh0') && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: true }).endsWith('|lh'));
 
 // 4 — engine on a real archive slot
 const tree = execFileSync('git', ['-C', ARCH, 'ls-tree', '-r', 'origin/main'], { encoding: 'utf8', maxBuffer: 64 << 20 })
@@ -64,6 +65,28 @@ else {
   add('4c Wirkung am Gipfel: Temperatur ändert sich, im Mittel um weniger als 6 K', diffs.some((d) => Math.abs(d) > 0.01) && Math.abs(mean) < 6, `Mittel ${mean.toFixed(2)} K über ${diffs.length} Stunden`);
   add('4d Flacher Punkt (|Höhe − Modellboden| < 60 m): Option 1 = ohne, Byte für Byte', same(fBase, fOn), `${flat.name} ${flat.elev} m`);
   add('4e Notiz nennt die Regel nur mit Option', hOn.notes.some((n) => n.startsWith('freeAtmT:')) && !hBase.notes.some((n) => n.startsWith('freeAtmT:')));
+}
+
+// 5 — buscosun Fusion 17: with the learned tables the summit keeps the height rule, the flat point and the fallbacks stay byte-identical
+if (hi && flat) {
+  const { loadRegister, withTablePaths } = await import('./pruefstand/lib/register.mjs');
+  const RP = await import('./pruefstand/lib/replay.mjs');
+  const { ClimaField } = await import('../src/ml/climaField.ts'); const { readFileSync } = await import('node:fs');
+  const climaField = new ClimaField(JSON.parse(readFileSync(new URL('../public/climaGrid.json', import.meta.url), 'utf8')));
+  const reg = withTablePaths(loadRegister('fusion-16')), tables = RP.loadTables(reg), feat = RP.features().byPoint;
+  const run = (p, o) => { const row = { ...feat[p.id], id: p.id }, cube = {}; for (const t of ['t1', 't2', 't3']) { const s = A.archiveSeries(slot, t, p.id); if (s) cube[t] = s; }
+    return cs.fuseCubePoint(A.inputFromArchive(slot, row, { cube, clima: climaField, learned: tables.learned, learnedClima: tables.clima, nowMs: slot.slotAtMs, window: { fromMs: floor, toMs: floor + 120 * H, stepH: 1 } }), { ...reg.options, ...o }); };
+  const same = (a, b) => JSON.stringify(a.steps) === JSON.stringify(b.steps);
+  // the summit that stands highest above its model ground (Säntis is only ≈ 460 m above it)
+  const above = (p) => p.elev - (slot.cube.t2?.byPoint?.[p.id]?.hModEffM ?? Infinity);
+  const top = slot.points.filter((p) => feat[p.id] && slot.cube.t1?.byPoint?.[p.id] && Number.isFinite(above(p))).sort((x, y) => above(y) - above(x))[0];
+  const h16 = run(top, {}), h0 = run(top, { learnedHeight: 0 }), h17 = run(top, { learnedHeight: 1 }), h15 = run(top, { freeAtmT: 0 }), h15b = run(top, { freeAtmT: 0, learnedHeight: 1 });
+  add('5a Negativkontrolle: learnedHeight 0 = Fusion 16, und ohne Höhenregel (?hr=0) bleibt es Fusion 15 (Byte für Byte)', same(h16, h0) && same(h15, h15b));
+  const gap = (r) => { let s = 0, n = 0; for (const x of r.steps) { const mu = x.fused?.temperature?.dist?.mu; if (mu != null && x.vertical && x.vertical.dhM >= 500 && x.leadH <= 48 && x.flags.includes('learned')) { s += Math.abs(mu - x.vertical.t); n++; } } return n ? s / n : null; };
+  const g16 = gap(h16), g17 = gap(h17);
+  add('5b Gipfel ≥ 500 m über dem Modellboden: die Ausgabe bis 48 h (danach mischt die Langfrist Klima ein) folgt der Höhenregel (Abstand < 0,05 K), vorher nicht', g17 != null && g17 < 0.05 && g16 > 0.5, `${top.name} ${top.elev} m: ${g16?.toFixed(2)} → ${g17?.toFixed(3)} K`);
+  add('5c Taupunkt nie über der Temperatur, Notiz nennt die Regel', h17.steps.some((x) => x.fused?.dewPoint) && h17.steps.every((x) => !x.fused?.dewPoint || !x.fused?.temperature || x.fused.dewPoint.dist.mu <= x.fused.temperature.dist.mu + 0.3) && h17.notes.some((n) => n.startsWith('learnedHeight:')) && !h16.notes.some((n) => n.startsWith('learnedHeight:')));
+  add('5d Flacher Punkt: mit und ohne learnedHeight Byte für Byte gleich', same(run(flat, {}), run(flat, { learnedHeight: 1 })), flat.name);
 }
 
 const ok = results.every((r) => r.ok);

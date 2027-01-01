@@ -1,0 +1,17 @@
+{
+ "schema": 1, "kind": "fusion-hoehe/freeze", "frozenAt": "2027-01-01",
+ "question": "High above the model ground the learned stage (form K) undoes the height correction. Does one of two rules repair temperature there without harm elsewhere?",
+ "data": { "archive": "C:/dev/buscosun-archiv", "choose": ["2026-09-14", "2026-11-30"], "judge": ["2026-12-05", "2026-12-29"], "chooseEveryNthSlot": 3, "judgeEveryNthSlot": 1,
+  "stations": "every archive point with a feature row whose height is more than 100 m above the model ground of the tier at the step", "truth": "archiveTruth of all slots, network of the country, same valid time",
+  "input": "cube only: no station product, no measurements, no nowcast; climatology of the point leave-station-out; options and tables of register fusion-16" },
+ "variants": {
+  "now": "buscosun Fusion 16 as it is",
+  "fade": "T = (1-r)*learned + r*Trule, r = ramp(dh, 100 m, 500 m) without the t3 cap, Trule = PAP 4 + height rule",
+  "flat": "T = (1-r)*learned + r*learned0, learned0 = the same table with the input at the point: y = Trule, dh = 0 and dTsfc = 0 in every column",
+  "off": "only reported: Trule alone" },
+ "dewpoint": { "clip": "Td as now, clipped to the new T", "shift": "Td moved by the same amount as T (dew-point depression kept), then clipped" },
+ "choice": "on the choose period: the variant (fade|flat) with the smaller mean over t1,t2,t3 of the MAE of T at dh > 300 m; for Td the variant (clip|shift) with the smaller mean over the tiers of the MAE at dh > 300 m",
+ "verdict": { "interval": { "level": 0.9, "draws": 2000, "seed": 20270101, "over": "stations and issue days, both resampled, the larger interval counts" },
+  "carries": "judge period, chosen variant minus now, MAE of T: dh > 300 m upper bound < 0 in t1 and in t2; t3 not worse (lower bound <= 0); dh 100-300 m estimate <= +0.05 K in every tier",
+  "dewpoint": "the chosen Td variant is not worse than now at dh > 300 m (lower bound <= 0) in every tier" }
+}
