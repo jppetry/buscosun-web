@@ -23,6 +23,7 @@ import { makeArchive } from '../src/history/archive.ts';
 import type { DailyRecord } from '../src/history/historyModel.ts';
 import { EV_LIVE, evFlagFrom } from '../src/event/evFlag.ts';
 import { evUrl, evView } from '../src/event/evView.ts';
+import { evDrag, evLanes, evLight, evRainColor, evRange, evWxText } from '../src/event/evBand.ts';
 import type { PointForecastV2 } from '../src/pointForecast/fusion/output.ts';
 
 let bad = 0, n = 0;
@@ -189,6 +190,19 @@ ok('radar: a short look ahead says how far', evRainText(evRain(radar(() => 0, 13
 // --- task 7
 ok('flag: off until Jan says so, query beats storage', EV_LIVE === false && !evFlagFrom('', null) && evFlagFrom('?ev=1', '0') && !evFlagFrom('?ev=0', '1') && evFlagFrom('', '1') && evFlagFrom('', null, true));
 ok('address: views', evUrl() === '/eventplaner' && evUrl('k1') === '/eventplaner?plan=k1' && evUrl('k1', 'tag') === '/eventplaner?plan=k1&bereich=tag' && evView('?plan=k1&bereich=quatsch').tab === 'ablauf' && evView('').id === null);
+
+// --- task 8
+ok('band: 8 to 24, grows to 0 and 30', evRange([Pt(18, 2)]).join() === '8,24' && evRange([Pt(6.5, 1), Pt(23, 3.5)]).join() === '6,27' && evRange([]).join() === '8,24');
+ok('band: drag snaps to half hours and stays inside', evDrag(18, 2, 30, 44) === 18.5 && evDrag(18, 2, 9, 44) === 18 && evDrag(18, 2, 9999, 44) === 28 && evDrag(18, 2, -9999, 44) === 0);
+const L = evLanes([Pt(14, 2, 'out', 'a'), Pt(15, 2, 'out', 'b'), Pt(18, 1, 'out', 'c')]);
+ok('band: overlapping side by side', L.a.of === 2 && L.b.of === 2 && L.a.lane !== L.b.lane && L.c.of === 1, L);
+
+ok('band: weather in words', evWxText(Pt(18, 2), { level: 'passt', tempC: 4.4, rainPct: 30, gustKmh: 35, snow: false, stepH: 1, missing: [] }) === '4° · Regen 30 % · Böen 35 km/h'
+  && evWxText(Pt(18, 2, 'in'), { level: 'passt', tempC: 3, rainPct: 30, gustKmh: 35, snow: false, stepH: 1, missing: [] }) === 'Draußen 3°'
+  && evWxText(Pt(18, 2), { level: 'offen', tempC: null, rainPct: null, gustKmh: null, snow: false, stepH: null, missing: ['all'] }) === '');
+ok('band: more rain is darker blue, no value is no colour', evRainColor(null) !== evRainColor(0) && evRainColor(0) !== evRainColor(40) && evRainColor(40) !== evRainColor(90));
+const LG = evLight({ dawn: 7, rise: 8, set: 16, dusk: 17 }, 8, 24, false);
+ok('band: light runs with the band', LG.startsWith('linear-gradient(to bottom') && evLight({ dawn: 7, rise: 8, set: 16, dusk: 17 }, 8, 24, true).startsWith('linear-gradient(to right') && LG.includes('50.00%') && !evLight(null, 8, 24, true).includes('gradient'), LG);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);

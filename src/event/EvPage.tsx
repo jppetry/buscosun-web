@@ -7,6 +7,7 @@ import { FeatureRail } from '../nav/featureRail';
 import { useAppNav } from '../router/useAppNav';
 import { EvDetails, EvStart, evPlaceName } from './EvStart';
 import { useEvWeather } from './evLoad';
+import EvProgramme from './EvProgramme';
 import { evRemember, type EvPlan, type EvUndo } from './evPlan';
 import { evBox, evDelete, evPlans, evSave } from './evStore';
 import { evDayText, evToday } from './evTime';
@@ -79,7 +80,7 @@ export default function EvPage({ search, hash, go }: { search: string; hash: str
           </> : <b className="ev-name">Eventplaner</b>}
         </header>
         {plan && !kept && <p className="ev-warn" role="status">Dieser Plan wird nicht gespeichert. Er gilt nur, solange die Seite offen ist.</p>}
-        {view ? <main><h1>{view.plan.points.length} Programmpunkte</h1></main>
+        {view ? tab === 'ablauf' ? <EvProgramme key={view.plan.id} {...view} /> : <main />
           : id ? <main className="ev-lost"><h1>Diesen Plan gibt es in diesem Browser nicht</h1><p>Pläne bleiben dort, wo du sie angelegt hast, und 30 Tage nach dem Event verschwinden sie.</p><button type="button" className="ev-btn" onClick={() => go(evUrl())}>Zum Start</button></main>
             : <EvStart plans={plans} nowMs={nowMs} kept={kept} onMake={(p) => { keep(p); go(evUrl(p.id)); }} onOpen={(x) => go(evUrl(x))} />}
         {plan && <nav className="ev-bar" aria-label="Bereiche">{EV_TABS.map(([t, n]) => <a key={t} {...link(evUrl(plan.id, t))} aria-current={t === tab ? 'page' : undefined}><Ico k={t} size={27} />{n}</a>)}</nav>}
