@@ -231,7 +231,9 @@ export function FirePassChart({ passes, nowMs, compact = false, wide = false, wi
       for (const b of [...tl.bars].filter((q) => q.hasFrp).sort((m, n) => n.frpMw - m.frpMw)) {
         // The figure at the left edge moves inwards: the peak often is the first overpass and must not lose its number.
         const w = tw(`${mwText(b.frpMw)} MW`), x = Math.max(w / 2 + 4, px(b.atMs)), l = x - w / 2 - 4, r = x + w / 2 + 4;
-        if (r > innerWidth + margin.right - 4 || placed.some(([pl, pr]) => l < pr && r > pl)) continue;
+        // A taller bar under the figure would cross it: then the figure is left out, the hover box still names it.
+        const crossed = tl.bars.some((q) => q.hasFrp && q.frpMw > b.frpMw && px(q.atMs) > l - 4 && px(q.atMs) < r + 4);
+        if (crossed || r > innerWidth + margin.right - 4 || placed.some(([pl, pr]) => l < pr && r > pl)) continue;
         mwAt.set(b.key, x); placed.push([l, r]);
       }
       let lg = -1e9;
