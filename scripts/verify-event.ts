@@ -13,6 +13,14 @@ import { evTasks, evToggle } from '../src/event/evTasks.ts';
 import { evIcs } from '../src/event/evCal.ts';
 import { evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
 import { evDelete, evPlans, evReadSeen, evSave, evWriteSeen, type EvBox } from '../src/event/evStore.ts';
+import { evSun } from '../src/event/evSun.ts';
+import { evRain, evRainText } from '../src/event/evRadar.ts';
+import { evStation, evUsualOf } from '../src/event/evUsual.ts';
+import { evLatest } from '../src/event/evLoad.ts';
+import type { RadarNowcastSampler } from '../src/pointForecast/radarNowcast.ts';
+import type { RankedStation } from '../src/history/meteostatSource.ts';
+import { makeArchive } from '../src/history/archive.ts';
+import type { DailyRecord } from '../src/history/historyModel.ts';
 import type { PointForecastV2 } from '../src/pointForecast/fusion/output.ts';
 
 let bad = 0, n = 0;
@@ -152,6 +160,29 @@ const gone = box(); evSave(gone, mk('a', 1), today); evSave(gone, mk('b', 2), to
 ok('store: delete one', evDelete(gone, 'a', today) && evPlans(gone, today).map((p) => p.id).join() === 'b');
 evWriteSeen(gone, 'b', before);
 ok('store: last visit, and only for plans that exist', evReadSeen(gone, 'b')?.rainAtMs === before.rainAtMs && evReadSeen(gone, 'a') === null && evDelete(gone, 'b', today) && evReadSeen(gone, 'b') === null);
+
+// --- task 6
+const near = (x: number | undefined, a: number, b: number) => x !== undefined && x > a && x < b;
+ok('sun: Konstanz in June and January', near(evSun('2027-06-12', 47.66, 9.175)?.set, 21.2, 21.5) && near(evSun('2027-01-01', 47.66, 9.175)?.set, 16.5, 16.8));
+const radar = (f: (min: number) => number | null, frames = 25, last = 120) => ({ sample: (_a: number, _b: number, ms: number) => f((ms - NOW) / 60_000), meta: { source: 'radolan_rv', country: 'DE', frameCount: frames, validFromMs: NOW, validUntilMs: NOW + last * 60_000 } }) as RadarNowcastSampler;
+ok('radar: rain ahead', evRainText(evRain(radar((m) => (m >= 50 ? 1 : 0)), 47, 9, NOW)) === 'Regen in etwa 50 Minuten');
+ok('radar: rain ends', evRainText(evRain(radar((m) => (m < 30 ? 1 : 0)), 47, 9, NOW)) === 'Der Regen hört in etwa 30 Minuten auf');
+ok('radar: one picture only', evRainText(evRain(radar((m) => (m < 5 ? 1 : null), 1, 0), 47, 9, NOW)) === 'Es regnet gerade' && evRainText(evRain(null, 47, 9, NOW)) === null);
+ok('radar: dry for two hours', evRainText(evRain(radar(() => 0), 47, 9, NOW)) === 'Die nächsten 2 Stunden trocken');
+const rs = (id: string, distanceKm: number, elevation: number | null) => ({ id, distanceKm, elevation }) as RankedStation;
+ok('usual: station within 40 km and 300 m', evStation([rs('a', 41, 400), rs('b', 10, 701), rs('c', 40, 700)], 400)?.id === 'c' && evStation([rs('a', 10, null)], 400) === null && evStation([], 400) === null);
+const seen: string[] = [], run = evLatest<string>((v) => { seen.push(v); }), wait = (ms: number, v: string) => () => new Promise<string>((r) => { setTimeout(() => r(v), ms); });
+run(wait(40, 'Köln')); run(wait(5, 'Bern')); await new Promise((r) => { setTimeout(r, 80); });
+ok('load: the slower first place never shows', seen.join() === 'Bern', seen);
+
+const hist = (from: number, to: number) => makeArchive(Array.from({ length: (Date.UTC(to + 1, 0, 1) - Date.UTC(from, 0, 1)) / 86_400_000 }, (_, i) => {
+  const d = new Date(Date.UTC(from, 0, 1 + i)), year = d.getUTCFullYear();
+  return { dateISO: d.toISOString().slice(0, 10), year, month: d.getUTCMonth() + 1, day: d.getUTCDate(), doy: 1, tMaxC: 20 + (year % 10), tMinC: 10, tMeanC: 15, precipMm: year % 3 ? 0 : 1, sunshineH: 5, windMaxKmh: 20 } as DailyRecord;
+}));
+const u30 = evUsualOf(hist(1997, 2026), 6, 12);
+ok('usual: span and years with rain', u30?.lo === 20 && u30.hi === 29 && u30.years === 30 && u30.wetYears === 10, u30);
+ok('usual: too few years say nothing', evUsualOf(hist(2015, 2026), 6, 12) === null);
+ok('radar: a short look ahead says how far', evRainText(evRain(radar(() => 0, 13, 60), 47, 9, NOW)) === 'Die nächsten 60 Minuten trocken');
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);
