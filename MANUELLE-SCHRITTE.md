@@ -5545,4 +5545,11 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 
 - [x] **Einschalten, Commit und Push** (Jan 01.01.2027: „gehe dem nach und korrigiere ihn und pushe ihn“). Rückweg: `FUSION17_LEARNED_HEIGHT = 0` in `src/pointForecast/fusion/fusionRelease.ts`; zum Vergleichen `?lh=0` an die Adresse hängen.
 - [ ] **Sichtprüfung:** ein vertrauter Gipfel ohne Station im Vertikalschnitt und im Tourenplaner.
-- [ ] **Entscheiden: Nachfit der Lernstufe** (V-FH-2). Die Tabelle ist 91 Tage alt und kennt für die nächsten Tage nur Sommerdaten; ab 120 Tagen meldet sie sich als veraltet, wirkt aber weiter.
+- [x] **Nachfit der Lernstufe** (V-FH-2): für Temperatur und Taupunkt bis 48 h erledigt mit Fusion 18 (§167); offen für die übrigen Größen und Tage. Die alte Tabelle ist 91 Tage alt und kennt für die nächsten Tage nur Sommerdaten; ab 120 Tagen meldet sie sich als veraltet, wirkt aber weiter.
+
+## 167. WF — buscosun Fusion 18, mit Wintertagen gelernt (`audit/fusion-winterfit.md`), 2027-01-01
+
+- [x] **Einschalten, Tabelle auf den Datenspeicher, Push** (Jan 01.01.2027: „da hast du absolut mein Ja, Fusion 18 zu machen“). Die Tabelle liegt seit Dezember auf R2 (Produkt `static` in `buscosun-pipeline`), nicht mehr im alten Daten-Repo. Rückweg: `FUSION18_LEARNED_NEAR = 0`; zum Vergleichen `?ln=0` an die Adresse hängen.
+- [ ] **Sichtprüfung:** ein vertrauter Talort in den Alpen, heute und morgen früh.
+- [ ] **Im Juni neu anlernen** (V-WF-1): im Sommer 2026 war die neue Tabelle 0,04 K schlechter.
+- [ ] **Entscheiden: was als Nächstes verbessert wird** (`audit/fusion-ideen.md`).

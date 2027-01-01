@@ -1,0 +1,29 @@
+{
+  "topic": "fusion-winterfit: refit of the learned stage of buscosun Fusion with autumn and winter days (V-FH-1, V-FH-2)",
+  "frozen": "2027-01-01, before any result",
+  "rows": {
+    "archive": "point archive 2026-09-14 … 2026-12-31, one issue per day, native steps, input of the learned stage taken from the engine (tap), no station product, no measurement, no nowcast",
+    "run": "hindcast whole runs 2026-06-17 … 2026-09-13, one issue per day, rotating 00/06/12/18 UTC",
+    "proxy": "hindcast day 0 / dyn 2026-01-01 … 2026-06-16, every second day; never before 2025-09-01 (vault of the bench)"
+  },
+  "groups": { "g1": "0–48 h (bins 0–2 pooled, without leadFrac)", "g2": "49–120 h", "g3": "121–240 h", "g4": "241–336 h" },
+  "train": "valid time before 2026-12-01",
+  "judge": "archive issues 2026-12-05 … 2026-12-30, touched once, after the choice",
+  "candidates": {
+    "now": "table in use plus the height precedence of Fusion 17",
+    "K": "same design as today, refitted; with fade (Fusion 17)",
+    "H": "the learned stage gets the height-corrected value (T after PAP 4 and height rule; Td minus 1.8 K/km · dh) instead of the value at the model ground; with and without fade",
+    "Hna": "H without the annual columns (dSin1, dCos1, dSin2, dCos2, sink·dCos1, dh·dCos1)",
+    "prox": "each of them with and without the proxy rows"
+  },
+  "fit": "ridge with target (gram.ts), lambda and target (1 or rho) from half-month folds with ±1 half-month purge",
+  "choose": "lowest out-of-fold MAE of T on archive rows 2026-09-14 … 2026-11-30, mean over the four groups and the six height bands that hold at least 8 stations; candidates within 2 % of the best: the one with the lowest season-out MAE (trained on valid times up to 2026-09-30 without proxies, tested on archive November) wins",
+  "heightBandsM": [-300, -100, 100, 300, 600],
+  "adopt": {
+    "perGroupAndVariable": "MAE difference new minus now on the judge days: upper end of the 90 % interval (block bootstrap over issue days, block 5 days, 1000 draws) below 0",
+    "noHarm": "no height band with at least 8 stations worse by more than 0.05 K with the lower end of its interval above 0",
+    "crps": "CRPS of the normal distribution (refitted sigma) not worse than now",
+    "else": "the group keeps the table in use"
+  },
+  "other": "u, v, gust, cloud cover: refit K only, reported, not adopted here (speed law and cloud atoms hang on them)"
+}

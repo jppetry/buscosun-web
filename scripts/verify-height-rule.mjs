@@ -20,10 +20,10 @@ const A = await import('./fusionfit/lib/archiveAdapter.mjs');
 const st = hr.heightRuleSelfTest();
 add('1 Selbsttest der Regel (Rampe, Talpunkt, Kappe t3, freie Atmosphäre, ohne ps, unter 925 hPa, über 700 hPa)', st.ok, st.checks.filter((c) => !c.ok).map((c) => c.what).join('; '));
 
-// 2 — the register: n 16 and n 17 with option and switch, the road candidate on n 18
-const e16 = rel.FUSION_RELEASES.find((r) => r.n === 16), e17 = rel.FUSION_RELEASES.find((r) => r.n === 17), e18 = rel.FUSION_RELEASES.find((r) => r.n === 18);
-add('2 Register: n 16 = freeAtmT (?hr=0), n 17 = learnedHeight (?lh=0), n 18 = Straßenwetter (obsRoad)', e16?.option === 'freeAtmT' && e16?.io?.key === 'freeAtmT' && e16?.io?.flag === '?hr=0' && e17?.option === 'learnedHeight' && e17?.io?.flag === '?lh=0' && e18?.option === 'obsRoad',
-  `Werte 16 = ${e16?.value}, 17 = ${e17?.value}, 18 = ${e18?.value}`);
+// 2 — the register: n 16, n 17 and n 18 with option and switch, the road candidate on n 19
+const e16 = rel.FUSION_RELEASES.find((r) => r.n === 16), e17 = rel.FUSION_RELEASES.find((r) => r.n === 17), e18 = rel.FUSION_RELEASES.find((r) => r.n === 18), e19 = rel.FUSION_RELEASES.find((r) => r.n === 19);
+add('2 Register: n 16 = freeAtmT (?hr=0), n 17 = learnedHeight (?lh=0), n 18 = learnedNear (?ln=0), n 19 = Straßenwetter (obsRoad)', e16?.option === 'freeAtmT' && e16?.io?.key === 'freeAtmT' && e16?.io?.flag === '?hr=0' && e17?.option === 'learnedHeight' && e17?.io?.flag === '?lh=0' && e18?.option === 'learnedNear' && e18?.io?.flag === '?ln=0' && e19?.option === 'obsRoad',
+  `Werte 16 = ${e16?.value}, 17 = ${e17?.value}, 18 = ${e18?.value}, 19 = ${e19?.value}`);
 
 // 3 — reader planes and cache key
 const off = { stage: 'fs', freeAtmT: false }, test = { freeAtmT: true };
@@ -35,7 +35,7 @@ add('3 Erstantwort: mit der Regel zusätzlich t850/t700, sonst die 39 Ebenen wie
 add('3b Cache-Schlüssel: ohne Feld unverändert, ?hr=1 / ?hr=0 je ein eigener Anhang',
   cs.cubeIoVariantKey({ stage: 'fs' }) === cs.cubeIoVariantKey({ stage: 'fs' }) && cs.cubeIoVariantKey({ stage: 'fs', freeAtmT: true }).endsWith('|hr') && cs.cubeIoVariantKey({ stage: 'fs', freeAtmT: false }).endsWith('|hr0')
   && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|hr') && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|lh')
-  && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: false }).endsWith('|lh0') && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: true }).endsWith('|lh'));
+  && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: false }).endsWith('|lh0') && cs.cubeIoVariantKey({ stage: 'fs', learnedHeight: true }).endsWith('|lh') && !cs.cubeIoVariantKey({ stage: 'fs' }).includes('|ln') && cs.cubeIoVariantKey({ stage: 'fs', learnedNear: false }).endsWith('|ln0') && cs.cubeIoVariantKey({ stage: 'fs', learnedNear: true }).endsWith('|ln'));
 
 // 4 — engine on a real archive slot
 const tree = execFileSync('git', ['-C', ARCH, 'ls-tree', '-r', 'origin/main'], { encoding: 'utf8', maxBuffer: 64 << 20 })
@@ -87,6 +87,21 @@ if (hi && flat) {
   add('5b Gipfel ≥ 500 m über dem Modellboden: die Ausgabe bis 48 h (danach mischt die Langfrist Klima ein) folgt der Höhenregel (Abstand < 0,05 K), vorher nicht', g17 != null && g17 < 0.05 && g16 > 0.5, `${top.name} ${top.elev} m: ${g16?.toFixed(2)} → ${g17?.toFixed(3)} K`);
   add('5c Taupunkt nie über der Temperatur, Notiz nennt die Regel', h17.steps.some((x) => x.fused?.dewPoint) && h17.steps.every((x) => !x.fused?.dewPoint || !x.fused?.temperature || x.fused.dewPoint.dist.mu <= x.fused.temperature.dist.mu + 0.3) && h17.notes.some((n) => n.startsWith('learnedHeight:')) && !h16.notes.some((n) => n.startsWith('learnedHeight:')));
   add('5d Flacher Punkt: mit und ohne learnedHeight Byte für Byte gleich', same(run(flat, {}), run(flat, { learnedHeight: 1 })), flat.name);
+
+  // 6 — buscosun Fusion 18: the winter table acts on T and Td up to 48 h and on nothing else
+  const { validateTables } = await import('../src/point/fusionFit/tables.ts'), { nearShare } = await import('../src/point/fusionFit/near.ts');
+  const doc = JSON.parse(readFileSync(process.env.F18_TABLE ?? 'C:/dev/buscosun-hindcast/publish/2027-01-01-f18/fusion.client.json', 'utf8')), { near, ...rest } = doc;
+  add('6a Tabelle gültig, alte Abschnitte unverändert, kaputter Abschnitt wird abgelehnt', validateTables(doc).length === 0 && JSON.stringify(rest) === JSON.stringify(tables.learned) && validateTables({ ...doc, near: { ...near, vars: { ...near.vars, t: { ...near.vars.t, beta: [1] } } } }).length === 1);
+  const old = tables.learned, with18 = (p, o) => { tables.learned = doc; try { return run(p, { learnedHeight: 1, ...o }); } finally { tables.learned = old; } };
+  for (const p of [flat, top]) {
+    const b = run(p, { learnedHeight: 1 }), n = with18(p, { learnedNear: 1 });
+    add(`6b ${p.name}: Option 0, Tabelle ohne Abschnitt und ?lh=0 Byte für Byte wie vorher`, same(b, with18(p, { learnedNear: 0 })) && same(b, run(p, { learnedHeight: 1, learnedNear: 1 })) && same(run(p, {}), with18(p, { learnedHeight: 0, learnedNear: 1 })));
+    const others = ['wind', 'windSpeed', 'gust', 'clouds', 'precipitation'], pick = (x) => JSON.stringify(others.map((k) => x.fused?.[k] ?? null));
+    const late = n.steps.every((x, i) => x.leadH < 49 || JSON.stringify(x.fused) === JSON.stringify(b.steps[i].fused)), chg = n.steps.filter((x, i) => x.leadH <= 42 && x.fused?.temperature?.dist?.mu !== b.steps[i].fused?.temperature?.dist?.mu).length;
+    add(`6c ${p.name}: nur T und Td, nur bis 48 h`, late && chg > 30 && n.steps.every((x, i) => pick(x) === pick(b.steps[i])), `${chg} Stunden geändert`);
+    add(`6d ${p.name}: Taupunkt nie über der Temperatur, Notiz genannt`, n.steps.every((x) => !x.fused?.dewPoint || !x.fused?.temperature || x.fused.dewPoint.dist.mu <= x.fused.temperature.dist.mu + 0.3) && n.notes.some((q) => q.startsWith('learnedNear:')) && !b.notes.some((q) => q.startsWith('learnedNear:')));
+  }
+  add('6e Übergang: voll bis 42 h, 0 ab 49 h', nearShare(near, 0) === 1 && nearShare(near, 42) === 1 && nearShare(near, 45) > 0.5 && nearShare(near, 49) === 0);
 }
 
 const ok = results.every((r) => r.ok);

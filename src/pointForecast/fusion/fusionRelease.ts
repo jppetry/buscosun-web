@@ -193,8 +193,18 @@ export const FUSION16_HEIGHT_RULE: 0 | 1 = 1;
  */
 export const FUSION17_LEARNED_HEIGHT: 0 | 1 = 1;
 /**
- * Candidate for buscosun Fusion 18 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; until 29.11. the third part
- * of the candidate entry n 15, moved to n 16 by Jan's ruling of 29.11. (task H), to n 17 on 05.12. when the height rule took n 16 and to n 18 on 01.01.2027;
+ * buscosun Fusion 18 — temperature and dew point of the first 48 h learned anew with winter days (`src/point/fusionFit/near.ts`, section
+ * `near` of `point/fusion.client.json`, `audit/fusion-winterfit.md`; Jan 01.01.2027 „da hast du absolut mein Ja, Fusion 18 zu machen"). The fit
+ * reads the value after PAP 4 and the height rule instead of the value at the model ground, so it needs no fade with height. From 49 h on,
+ * for every other variable and with a table without the section: Fusion 17. Acts only together with `learnedHeight` (`?lh=0` stays exactly
+ * Fusion 16). Measured on 23 unseen days 05.–30.12.2026 (frozen rule 1560bbed…, member before the anchor): MAE of T 1,24 → 1,14 K, of Td
+ * 1,59 → 1,04 K, at stations the fit never saw 1,15 and 1,04 K; summer 2026 T and Td 0,04 K worse. No bench verdict. Value 0 = Fusion 17.
+ * Named fallback: `CubeIo.learnedNear: false` (`?ln=0`).
+ */
+export const FUSION18_LEARNED_NEAR: 0 | 1 = 1;
+/**
+ * Candidate for buscosun Fusion 19 — the road weather stations (task G, 29.11.2026, `audit/fusion-15.md` §4; until 29.11. the third part
+ * of the candidate entry n 15, moved to n 16 by Jan's ruling of 29.11. (task H), to n 17 on 05.12. when the height rule took n 16 and to n 18, then n 19 on 01.01.2027;
  * value 0 = NOT a stand): for points treated as DE inside
  * `OBS_ROAD_BOX` (the SWIS catalogue plus 50 km) the READER also loads `obs/v1r` (SWIS air temperature after the
  * frozen check chain and the offset per 3-h window of `audit/fusion-15/g/`, `scripts/obs/road-obs.mjs`; readings ≤ 45 min) into the
@@ -203,10 +213,10 @@ export const FUSION17_LEARNED_HEIGHT: 0 | 1 = 1;
  * of the stand, the engine has no such option and ignores it. With the value on, `fusionStageIo()` sets `CubeIo.obsRoad: true` and
  * `?swis=0` is the fallback to Fusion 15; while off, `?swis=1` turns it on for testing. Not measured on the bench.
  */
-export const FUSION18_OBS_ROAD: 0 | 1 = 0;
+export const FUSION19_OBS_ROAD: 0 | 1 = 0;
 
 /** The `CubeIo` fields a stand (or the reader part of a stand) can be taken back with (`false` = the named fallback). */
-export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad' | 'freeAtmT' | 'learnedHeight';
+export type FusionIoSwitch = 'nowcastHourMean' | 'anchorAtObsTime' | 'obsDense' | 'sigmaScaleHour' | 'rucMember' | 'obsMountain' | 'valleyCaseA' | 'obsRoad' | 'freeAtmT' | 'learnedHeight' | 'learnedNear';
 
 export interface FusionRelease {
   /** The number of the stand: „buscosun Fusion <n>". Ascending, without gaps. */
@@ -316,8 +326,15 @@ export const FUSION_RELEASES: readonly FusionRelease[] = Object.freeze([
     offLabel: 'Höhenvorrang per Schalter aus',
   },
   {
-    n: 18, publicLabel: 'Straßenwetterstationen', date: '2026-11-29', ref: 'Straßenwetter G (audit/fusion-15.md §4), bis 29.11. dritter Teil des Kandidaten n 15, bis 05.12. Kandidat n 16, bis 01.01.2027 n 17; Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
-    option: 'obsRoad', value: FUSION18_OBS_ROAD,
+    n: 18, publicLabel: 'Winter gelernt', date: '2027-01-01', ref: 'Jan 01.01.2027: „da hast du absolut mein Ja, Fusion 18 zu machen“ (audit/fusion-winterfit.md; Regel 1560bbed…, ungesehen 05.–30.12.2026); ohne Prüfstand-Urteil',
+    option: 'learnedNear', value: FUSION18_LEARNED_NEAR,
+    note: 'Temperatur und Taupunkt bis 48 h aus der Tabelle mit Wintertagen (Eingang nach der Höhenregel); ab 49 h und für alle anderen Größen wie Fusion 17',
+    io: { key: 'learnedNear', flag: '?ln=0' },
+    offLabel: 'Wintertabelle per Schalter aus',
+  },
+  {
+    n: 19, publicLabel: 'Straßenwetterstationen', date: '2026-11-29', ref: 'Straßenwetter G (audit/fusion-15.md §4), bis 29.11. dritter Teil des Kandidaten n 15, bis 05.12. Kandidat n 16, bis 01.01.2027 n 17/18; Kandidat (Wert aus, kein Stand; nicht am Prüfstand gemessen)',
+    option: 'obsRoad', value: FUSION19_OBS_ROAD,
     note: 'Temperatur in DE zusätzlich aus den Straßenwetterstationen (obs/v1r: SWIS nach Prüfkette und Versatz), im selben Pool wie die Bergstationen',
     io: { key: 'obsRoad', set: true, flag: '?swis=0' },
     offLabel: 'Straßenmessungen per Schalter aus', needs: 'measurement',

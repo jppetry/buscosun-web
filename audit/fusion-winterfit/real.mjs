@@ -1,0 +1,19 @@
+// fusion-winterfit: the built engine (option learnedNear) on judge days with the December-blind table: member-free check of the whole chain, and the step at 48/49 h.
+//   node … audit/fusion-winterfit/real.mjs <dir> <day,day,…> <out>
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'; import { join } from 'node:path';
+const [dir, dl, out] = process.argv.slice(2), H = 36e5, NL = 54;
+const A = await import('../../scripts/fusionfit/lib/archiveAdapter.mjs'), RP = await import('../../scripts/pruefstand/lib/replay.mjs'), { loadProtocol } = await import('../../scripts/pruefstand/lib/protokoll.mjs'), { loadRegister, withTablePaths } = await import('../../scripts/pruefstand/lib/register.mjs');
+const { validateTables } = await import('../../src/point/fusionFit/tables.ts'), { channelsOf } = await import('../../src/pruefstand/adapter.ts'), { QUANTITY_VARS } = await import('../../src/pruefstand/protokoll.ts');
+const reg = withTablePaths(loadRegister('fusion-16')), tables = RP.loadTables(reg), eng = await RP.loadEngine('C:/dev/buscosun-web'), p0 = loadProtocol(), proto = { ...p0, leads: { ...p0.leads, sixHourlyToH: NL } };
+const fin = JSON.parse(readFileSync('C:/dev/buscosun-hindcast/publish/2027-01-01-f18/fusion.client.json')), B = JSON.parse(readFileSync(join(dir, 'betas.json'))), SG = JSON.parse(readFileSync(join(dir, 'crps.json')));
+const near = structuredClone(fin.near); for (const v of ['t', 'td']) { near.vars[v].beta = B[`${v}|Hna|1`].beta; near.vars[v].variance = SG[v].sigma; } tables.learned = { ...tables.learned, near };
+const e = validateTables(tables.learned).concat(validateTables(fin)); if (e.length) throw new Error(e.join('; '));
+const truth = {}; for (const f of readdirSync(dir).filter((f) => /^truth-\d+\.json$/.test(f))) for (const [id, m] of Object.entries(JSON.parse(readFileSync(join(dir, f))))) Object.assign(truth[id] ??= {}, m);
+const leads = Array.from({ length: NL }, (_, i) => i + 1), nq = p0.quantiles.length, mid = p0.quantiles.indexOf(0.5), chN = channelsOf(nq), S = {}, J = {};
+for (const d of dl.split(',')) { const r = [join(dir, 'archiv-neu', d), join('C:/dev/buscosun-archiv', d)].find(existsSync); if (!r) continue; const f = readdirSync(r).filter((x) => /^\d{4}\.json\.gz$/.test(x)).sort().at(-1), slot = A.readArchiveSlot(join(r, f)), fl = Math.floor(slot.slotAtMs / H) * H;
+  const run = (n) => RP.predictArchive(eng, tables, { ...reg, options: { ...reg.options, learnedHeight: 1, learnedNear: n } }, proto, slot, leads, { obsMode: 'archive' }), a = run(0), b = run(1);
+  proto.scored.forEach((s, si) => { for (const [v, yi] of [['t', 0], ['td', 1]]) { const vi = QUANTITY_VARS.indexOf(v), at = (x, l) => x.data[(si * NL + l - 1) * chN + vi * nq + mid];
+    for (const l of leads) { const y = truth[s.id]?.[fl + l * H]?.[yi], qa = at(a, l), qb = at(b, l); if (y == null || !Number.isFinite(qa) || !Number.isFinite(qb)) continue; const w = S[`${v}|${s.role}|${l <= 6 ? '01–06' : l <= 24 ? '07–24' : l <= 42 ? '25–42' : l <= 48 ? '43–48' : '49–54'}`] ??= [0, 0, 0, 0]; w[0]++; w[1] += Math.abs(qa - y); w[2] += Math.abs(qb - y); w[3] += qa !== qb; }
+    for (const l of [30, 42, 45, 48, 49, 50]) { const j = (x) => Math.abs(at(x, l + 1) - at(x, l)), p = j(a), q = j(b); if (!Number.isFinite(p + q)) continue; const w = J[`${v}|${l}→${l + 1}`] ??= [0, 0, 0]; w[0]++; w[1] += p; w[2] += q; } } });
+  process.stderr.write(`${d} (Fehler ${a.info.errors}/${b.info.errors}) `); }
+writeFileSync(out, JSON.stringify({ S, J })); for (const [k, w] of Object.entries(S).sort()) console.log(k, w[0], (w[1] / w[0]).toFixed(3), '→', (w[2] / w[0]).toFixed(3), 'geändert', (100 * w[3] / w[0]).toFixed(0) + ' %'); for (const [k, w] of Object.entries(J)) console.log('Schritt', k, (w[1] / w[0]).toFixed(3), '→', (w[2] / w[0]).toFixed(3));

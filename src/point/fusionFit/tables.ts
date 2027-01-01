@@ -10,6 +10,7 @@ import type { OccurrenceEntry, AmountEntry } from './fitPrecip';
 import type { ClimaEntry } from './fitClima';
 import type { SpeedEntry } from './fitSpeed';
 import type { AtomsEntry } from './fitAtoms';
+import { nearErrors, type NearTables } from './near';
 import { FIT_VARS, type FitVar, type FoldScheme } from './strata';
 import { SPEED_NAMES } from './fitSpeed';
 import { Z_NAMES } from './features';
@@ -95,6 +96,8 @@ export interface FusionTables {
    * builds the `cloudMix` only where BOTH sides of a stratum are written.
    */
   atoms?: Record<string, AtomsEntry>;
+  /** buscosun Fusion 18 (`near.ts`): T and Td for 0–48 h from the height-corrected value. Optional — read only by a stand with `learnedNear`. */
+  near?: NearTables;
   /** Climatology per point id and variable, plus pooled fallbacks per `band|country`. */
   clima: { byPoint: Record<string, Partial<Record<string, ClimaEntry>>>; pooled: Record<string, Partial<Record<string, ClimaEntry>>>; rho: Record<string, Array<{ lagH: number; rho: number | null; n: number }>> } | null;
   /** Anchor persistence per variable (lead 1…48). */
@@ -166,6 +169,7 @@ export function validateTables(doc: unknown): string[] {
     if (e.status === 'written' && (!Array.isArray(e.beta) || e.beta.length !== AT_NAMES.length || e.beta.some((x) => !Number.isFinite(x)))) errs.push(`atoms ${k}: beta`);
     if (errs.length > 12) break;
   }
+  if (d.near != null) errs.push(...nearErrors(d.near, Z_NAMES.length + K_MODS.length + INTER_NAMES.length + CLIMA_NAMES.length, V_NAMES.length));
   // phase FX-4: an estimated-μ_c block, when present, carries C_DIM coefficients per station and variable
   if (d.climaMu != null) {
     const bp = d.climaMu.byPoint;
