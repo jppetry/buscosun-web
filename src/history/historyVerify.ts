@@ -17,6 +17,10 @@ import {
   DEFAULT_SETTINGS, encodeState, decodeState, resolveYearRange, parseQuestion, QUESTION_TILES, type HistorySettings,
 } from './historyState';
 import { dayInsight, dayCondition, monthInsight, yearInsight, monthNormal } from './historyExplore';
+import { makeArchive, trendOf } from './archive';
+import { QUESTIONS, answer, applyView, questionOf, settle, viewOf } from './questions';
+import { rankStations } from './meteostatSource';
+import { shortPlace } from './words';
 
 export interface Check { case: string; ok: boolean; detail: string }
 const mk = () => { const checks: Check[] = []; return { checks, add: (c: string, ok: boolean, d = '') => checks.push({ case: c, ok, detail: d }) }; }
@@ -241,12 +245,67 @@ export function verifyHistoryExplore(): { checks: Check[]; passed: number; faile
 }
 
 // Headless-Runner: nur wenn direkt ausgeführt (durch das Verify-Skript importiert).
+/** Rebuilt archive (audit/wetterarchiv-neu.md): coverage, comparison years, questions, choice of station. */
+export function verifyArchive(): { checks: Check[]; passed: number; failed: number } {
+  const { checks, add } = mk();
+  const long = synthDays(1961, 2026), a = makeArchive(long);
+  const near = (x: number | null | undefined, y: number, tol: number) => x != null && Math.abs(x - y) <= tol;
+
+  add('a year needs 95 % of its days', makeArchive(long.map((d) => (d.year === 2000 && d.month <= 2 ? { ...d, sunshineH: null } : d))).series({ variable: 'sunshine' }).every((r) => r.year !== 2000));
+  const rain = (x: ReturnType<typeof makeArchive>) => x.series({ variable: 'precip' }).find((r) => r.year === 2000)?.value;
+  const holes = makeArchive(long.map((d) => (d.year === 2000 && d.doy % 40 === 1 ? { ...d, precipMm: null } : d)));
+  add('sums are scaled to the full year', near(rain(holes), rain(a)!, rain(a)! * 0.04), `${rain(holes)} / ${rain(a)}`);
+  add('a month with a third missing has no sum', makeArchive(long.map((d) => (d.year === 2000 && d.month === 7 && d.day <= 10 ? { ...d, sunshineH: null } : d))).monthOf(2000, 7).sun === null);
+  add('earlier = 1961–1990 when covered', a.early?.start === 1961 && a.early.end === 1990 && a.early.norm);
+  const mid = makeArchive(synthDays(1998, 2026)), short = makeArchive(synthDays(2012, 2026));
+  add('earlier = first 15 years of a shorter series', mid.early?.start === 1998 && mid.early.end === 2012 && !mid.early.norm, JSON.stringify(mid.early));
+  add('no earlier under 25 years', short.early === null);
+  add('uncovered period is not offered', !mid.covered(NORMAL_PERIODS[0]) && a.covered(NORMAL_PERIODS[0]));
+  const faked = long.map((d, i) => (i === 500 ? { ...d, tMaxC: 60, modelFilled: ['tMaxC' as const] } : d));
+  add('a model value is no record', (makeArchive(faked).records.hot?.value ?? 99) < 50);
+  const gusts = makeArchive(long.map((d) => (d.year < 1990 ? { ...d, windIsMean: true } : d)));
+  add('mean wind and gusts never share a series', !gusts.windIsMean && gusts.series({ variable: 'wind' }).every((r) => r.year >= 1990));
+  const ends = makeArchive(long.map((d) => (d.year < 1990 ? { ...d, tMeanC: null } : { ...d, tMeanC: d.tMeanC! + 1 })));
+  add('one method for the mean in all years', ends.meanFromEnds && near(trendOf(ends.temp)!(2001) - trendOf(ends.temp)!(2000), 0.03, 0.002));
+  add('29 February only in leap years', a.sameDate(2, 29).length === 16, String(a.sameDate(2, 29).length));
+  add('trend per year', near(trendOf(a.temp)!(2001) - trendOf(a.temp)!(2000), 0.03, 0.002));
+
+  const round = QUESTIONS.flatMap((q) => q.views.map((v, i) => { const s = { ...DEFAULT_SETTINGS, ...applyView(v) }; return questionOf(s) === q.id && viewOf(s) === i; }));
+  add('each view leads back to its question', round.length > 15 && round.every(Boolean), round.join());
+  const old = (chart: HistorySettings['chart'], more: Partial<HistorySettings> = {}) => settle({ ...DEFAULT_SETTINGS, mode: 'change', chart, ...more });
+  add('old link: wind rose → wind', old('windrose').chart === 'line' && old('windrose').variable === 'wind');
+  add('old link: calendar → page of the year', old('calendar', { focusYear: 2003 }).mode === 'explore' && old('calendar', { focusYear: 2003 }).exploreYear === 2003);
+  add('old links: records and date → start', old('records').mode === 'start' && old('dateLookup').mode === 'start');
+  const ask = (x: ReturnType<typeof makeArchive>, q: number, v = 0) => answer(x, { ...DEFAULT_SETTINGS, ...applyView(QUESTIONS[q].views[v]) });
+  add('warmer: a number with unit', /^Ja, um \d,\d\u00a0°C$/.test(ask(a, 0).head), ask(a, 0).head);
+  add('short series: no verdict', /zu kurz/.test(ask(short, 0).head), ask(short, 0).head);
+  add('nothing measured: said so', /keine Messreihe/.test(ask(makeArchive(long.map((d) => ({ ...d, sunshineH: null }))), 4).head));
+  add('every answer has words', QUESTIONS.every((q, i) => q.views.every((_, v) => { const r = ask(a, i, v); return !!r.head && !!r.text && !/NaN|undefined|null/.test(r.head + r.text + r.short); })));
+  add('place name without its country', shortPlace('Bern, Schweiz') === 'Bern');
+
+  // id, name, lat, lon, height, first and last year of the list
+  const st: Parameters<typeof rankStations>[0] = [
+    ['dead', 'Ended', 47, 8, 400, 1931, 2026], ['new', 'Young', 47.02, 8, 400, 2015, 2026], ['far', 'Far', 47.15, 8, 420, 1931, 2022], ['top', 'Summit', 47.05, 8, 2500, 1931, 2026],
+  ];
+  const live = new Map([['new', 2015], ['far', 1950], ['top', 1950]]);
+  const now = rankStations(st, live, 2026, 47, 8, 1931, 2026);
+  add('a station that stopped is never chosen', now.every((x) => x.id !== 'dead'));
+  add('long series beats a young neighbour, valley beats summit', now[0]?.id === 'far', now.map((x) => `${x.id} ${x.score.toFixed(1)}`).join());
+  add('a station measuring for one year is no first choice', rankStations([['fresh', 'Fresh', 47, 8, 400, 2026, 2026], st[1]], new Map([['fresh', 2026], ['new', 2015]]), 2026, 47, 8, 1931, 2026)[0]?.id === 'new');
+  add('the distance stays the real one', now[0]?.distanceKm === 17, String(now[0]?.distanceKm));
+  add('a range in the past may use an ended station', rankStations(st, live, 2026, 47, 8, 1980, 2000)[0]?.id === 'dead');
+
+  const passed = checks.filter((c) => c.ok).length;
+  return { checks, passed, failed: checks.length - passed };
+}
+
 export function runAll() {
   const groups: [string, () => { checks: Check[]; passed: number; failed: number }][] = [
     ['model', verifyHistoryModel],
     ['indices', verifyHistoryIndices],
     ['state', verifyHistoryState],
     ['explore', verifyHistoryExplore],
+    ['archive', verifyArchive],
   ];
   let tot = 0, fail = 0;
   for (const [name, fn] of groups) {

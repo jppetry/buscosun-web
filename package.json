@@ -96,6 +96,7 @@
     "fire:calibrate": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/fire/calibrate.mjs",
     "verify:model-source": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-modelsource.mjs",
     "verify:routing": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-routing.mjs",
+    "verify:history": "node --experimental-strip-types --no-warnings --import ./scripts/lib/register-ts.mjs scripts/verify-history.mjs",
     "verify:share": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-share.mjs",
     "verify:layer-erstbild": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-layer-erstbild.mjs",
     "verify:dem-build": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-dem-build.mjs",

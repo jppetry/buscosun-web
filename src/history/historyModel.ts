@@ -25,6 +25,8 @@ export interface DailyRecord {
   precipMm: number | null;
   sunshineH: number | null;
   windMaxKmh: number | null;
+  /** `windMaxKmh` is the day's mean wind because the station reports no gust (older years) — not comparable with gusts. */
+  windIsMean?: boolean;
   windDirDeg: number | null;
   humidityPct: number | null;
   snowCm: number | null;

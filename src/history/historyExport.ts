@@ -1,11 +1,4 @@
-/**
- * Feature „Wetterhistorie" — Export & Teilen (E10).
- *
- * CSV-Tabelle (US-10.2), Diagramm als PNG mit Titel/Ort/Quelle (US-10.1),
- * Download-Helfer. Reines DOM/Browser (kein Headless-Test).
- */
-
-import type { Bucket } from './historyModel';
+/** Weather archive — export: table (CSV), picture (PNG) with title, place and source, code to embed. */
 
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -14,52 +7,60 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Aktuelle Reihe als CSV (US-10.2). */
-// BH4-Nebenbefund: die Quelle kommt vom Aufrufer — Standardquelle ist seit dem Meteostat-Wechsel die
-// Station, nicht ERA5; der feste Text hier nannte in jedem Export die falsche Quelle.
-export function bucketsToCSV(buckets: Bucket[], meta: { label: string; unit: string }, loc: string, source = 'ERA5 / Open-Meteo Archive'): string {
-  const head = `# ${meta.label} (${meta.unit}) · ${loc} · Quelle: ${source}\nPeriode;Jahr;Wert (${meta.unit});Tage`;
-  const rows = buckets.map((b) => `${b.label};${b.year};${b.value == null ? '' : String(b.value).replace('.', ',')};${b.n}`);
-  return [head, ...rows].join('\n');
+/** One line per value. The source comes from the caller: it names the station, not the provider alone. */
+export function rowsToCSV(rows: readonly { label: string; value: number }[], meta: { label: string; unit: string }, place: string, source: string): string {
+  return [`# ${meta.label} (${meta.unit}), ${place}. Quelle: ${source}`, `Zeitraum;Wert (${meta.unit})`, ...rows.map((r) => `${r.label};${String(Math.round(r.value * 100) / 100).replace('.', ',')}`)].join('\n');
 }
 
-/** Serialisiert ein <svg> + zeichnet Titel/Ort/Quelle darunter → PNG-Download (US-10.1). */
-export function svgToPng(svg: SVGSVGElement, opts: { title: string; subtitle: string; source: string; filename: string; scale?: number }) {
-  const scale = opts.scale ?? 2;
-  const vb = svg.viewBox.baseVal;
-  const w = (vb && vb.width) || svg.clientWidth || 920;
-  const h = (vb && vb.height) || svg.clientHeight || 300;
-  const footH = 70;
+const COPIED = ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'text-anchor'];
+/** The picture's colours live in the style sheet (light and dark); a file outside the page knows none of it, so they are written into the copy. */
+function standalone(svg: SVGSVGElement): string {
   const clone = svg.cloneNode(true) as SVGSVGElement;
+  const from = [svg, ...svg.querySelectorAll('*')], to = [clone, ...clone.querySelectorAll('*')];
+  from.forEach((el, i) => { const c = getComputedStyle(el); for (const k of COPIED) (to[i] as SVGElement).style.setProperty(k, c.getPropertyValue(k)); });
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  const svgStr = new XMLSerializer().serializeToString(clone);
-  const img = new Image();
-  const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(svgBlob);
-  img.onload = () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = w * scale; canvas.height = (h + footH) * scale;
-    const ctx = canvas.getContext('2d')!;
-    ctx.scale(scale, scale);
-    ctx.fillStyle = '#FBF7EE'; ctx.fillRect(0, 0, w, h + footH);
-    ctx.drawImage(img, 0, 0, w, h);
-    ctx.fillStyle = '#2C2A26'; ctx.font = 'bold 16px sans-serif'; ctx.fillText(opts.title, 12, h + 24);
-    ctx.fillStyle = '#6F5E45'; ctx.font = '12px sans-serif'; ctx.fillText(opts.subtitle, 12, h + 42);
-    ctx.fillStyle = '#8B7355'; ctx.font = '11px sans-serif'; ctx.fillText(opts.source, 12, h + 60);
-    URL.revokeObjectURL(url);
-    canvas.toBlob((blob) => { if (blob) downloadBlob(blob, opts.filename); }, 'image/png');
-  };
-  img.onerror = () => URL.revokeObjectURL(url);
-  img.src = url;
+  const { width, height } = svg.viewBox.baseVal;
+  clone.setAttribute('width', String(width)); clone.setAttribute('height', String(height));
+  return new XMLSerializer().serializeToString(clone);
 }
 
-/** Findet das erste <svg> in einem Container (für den Export des aktiven Charts). */
-export function firstSvgIn(el: HTMLElement | null): SVGSVGElement | null {
-  return el ? el.querySelector('svg') : null;
+const wrap = (ctx: CanvasRenderingContext2D, text: string, w: number): string[] => {
+  const out: string[] = []; let line = '';
+  for (const word of text.split(' ')) { const t = line ? `${line} ${word}` : word; if (line && ctx.measureText(t).width > w) { out.push(line); line = word; } else line = t; }
+  return [...out, line];
+};
+
+export async function svgToPng(svg: SVGSVGElement, o: { title: string; subtitle: string; source: string; filename: string }): Promise<void> {
+  const { width: w, height: h } = svg.viewBox.baseVal, pad = 20, scale = Math.max(2, Math.min(4, 1600 / w)), root = getComputedStyle(svg.closest('.wa') ?? svg);
+  const ink = root.getPropertyValue('--wa-ink').trim(), mut = root.getPropertyValue('--wa-mut').trim(), bg = root.getPropertyValue('--wa-cream').trim();
+  const url = URL.createObjectURL(new Blob([standalone(svg)], { type: 'image/svg+xml;charset=utf-8' }));
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('picture')); img.src = url; });
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d')!;
+    const font = (px: number, weight: number) => `${weight} ${px}px 'League Spartan', sans-serif`;
+    const lines: { t: string; f: string; c: string; lh: number }[] = [];
+    const add = (t: string, px: number, weight: number, c: string) => { ctx.font = font(px, weight); for (const l of wrap(ctx, t, w)) lines.push({ t: l, f: font(px, weight), c, lh: px * 1.25 }); };
+    add(o.title, 24, 700, ink); add(o.subtitle, 16, 500, mut);
+    const head = lines.length; add(o.source, 13, 500, mut);
+    const th = (a: typeof lines) => a.reduce((s, l) => s + l.lh, 0), top = th(lines.slice(0, head)), foot = th(lines.slice(head));
+    canvas.width = (w + 2 * pad) * scale; canvas.height = (pad + top + 12 + h + 12 + foot + pad) * scale;
+    ctx.scale(scale, scale); ctx.fillStyle = bg; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.textBaseline = 'top';
+    let y = pad;
+    lines.forEach((l, i) => { if (i === head) { ctx.drawImage(img, pad, y + 12, w, h); y += h + 24; } ctx.font = l.f; ctx.fillStyle = l.c; ctx.fillText(l.t, pad, y); y += l.lh; });
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('picture');
+    downloadBlob(blob, o.filename);
+  } finally { URL.revokeObjectURL(url); }
 }
 
-/** Einbett-Schnipsel (US-10.4): hängt embed=1 an, damit die schlanke Ansicht lädt. */
+/** `embed=1` opens the slim view without bars. */
 export function embedSnippet(shareUrl: string): string {
-  const url = shareUrl.includes('embed=1') ? shareUrl : `${shareUrl}${shareUrl.includes('#') ? '&' : '#h=&'}embed=1`;
-  return `<iframe src="${url}" width="640" height="480" style="border:1px solid #E0D6BE;border-radius:12px" title="Wetterhistorie" loading="lazy"></iframe>`;
+  const u = new URL(shareUrl); u.searchParams.set('embed', '1'); u.hash = '';
+  return `<iframe src="${u.toString().replace(/&/g, '&amp;')}" width="640" height="560" style="border:1px solid #E0D6BE;border-radius:12px" title="Wetterarchiv von buscosun" loading="lazy"></iframe>`;
 }
+
+// --- Used only by the former pro layer (`HistoryPro.tsx`, no longer on the page; removal is Jan's call, MANUELLE-SCHRITTE §164).
+export const bucketsToCSV = (b: readonly { label: string; value: number | null }[], meta: { label: string; unit: string }, place: string, source: string) =>
+  rowsToCSV(b.flatMap((x) => (x.value == null ? [] : [{ label: x.label, value: x.value }])), meta, place, source);
+export const firstSvgIn = (el: HTMLElement | null): SVGSVGElement | null => el?.querySelector('svg') ?? null;

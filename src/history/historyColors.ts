@@ -72,3 +72,9 @@ export function divergingLegend(span: number, steps = 5): { label: string; color
   }
   return out;
 }
+
+/** Ink that stays readable on a colour of the scales above. */
+export function inkOn(color: string): string {
+  const [r, g, b] = color.match(/\d+/g)!.map(Number);
+  return r * 0.299 + g * 0.587 + b * 0.114 > 140 ? '#2c2a26' : '#fffdf6';
+}

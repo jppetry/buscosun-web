@@ -5525,3 +5525,10 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [x] **Push von `main`** (Jan 01.01.2027: „Ja mach das“; live geprüft; Auftrag Jan 31.12.: „Kannst du die Anzeige Brand, satelit wetter noch Verbesserung visuell?“). Rückweg: den Commit zurücknehmen.
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/waldbrand/brand/50.74916_6.39084_202608140035`, Reiter „Satellit“: „Vergleich“ antippen und die Linie ziehen; Reiter „Wetter“: das Stundenband ziehen.
 - [ ] **Budget zur Kenntnis:** `totalJs` 2 457,2 KB, Grenze in `budget.json` von 2 452 auf 2 460 KB angehoben. Der Start der Seite wird nicht schwerer.
+
+## 164. WA — Wetterarchiv neu (`audit/wetterarchiv-neu.md`), 2027-01-01
+
+- [ ] **Commit + Push von `main`** (Auftrag Jan 01.01.2027: „Ja mach das“ zum Einbau; der Livegang braucht Jans Wort). Rückweg: den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetterarchiv/hamburg`: über die Klimastreifen ziehen, ein Datum wählen, unter „Veränderung“ den Zeitraum ziehen und ein Bild speichern.
+- [ ] **Alte Dateien löschen?** `src/history/ExploreView.tsx`, `HistoryExtras.tsx`, `HistoryPro.tsx`, `MapPicker.tsx`, `charts/`, `history.css`, `historyDeck.css`, `historySummary.ts` werden nicht mehr verwendet (mit `HistoryPro.tsx` gehen auch `bucketsToCSV` und `firstSvgIn` in `historyExport.ts`).
+- [ ] **Jeden Januar:** `node scripts/history/probe-stations.mjs --write --extend` (rund 30 s), damit neue und beendete Stationen stimmen.

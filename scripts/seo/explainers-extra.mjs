@@ -398,7 +398,7 @@ export const EXPLAINERS_EXTRA = [
   },
 
   // ------------------------------------------------------------- klimastreifen
-  // Numbers: src/history/charts/Stripes.tsx (stripe = deviation from mean of shown years),
+  // Numbers: src/history/archive.ts `refOf` (stripe = deviation from the chosen 30-year period),
   // src/history/historyModel.ts (NORMAL_PERIODS 1961–1990/1971–2000/1991–2020, model-filled share).
   {
     slug: 'klimastreifen',
@@ -439,23 +439,22 @@ export const EXPLAINERS_EXTRA = [
         h2: 'So zeigt es buscosun',
         html:
           '<p>Im <a href="/wetterarchiv">Wetterarchiv</a> (<a href="/funktionen/historie/">Funktion Historie</a>) ' +
-          'ist „Streifen" die erste Darstellung: je Jahr ein Streifen, eingefärbt nach der Abweichung vom ' +
-          '<strong>Mittel der gezeigten Jahre</strong>; die Farbspanne wird aus den Anomalien der Reihe selbst ' +
-          'bestimmt, damit auch kurze Reihen lesbar bleiben. Wer den klassischen Bezug will, wechselt in die ' +
-          'Darstellung „Abweichung vom Normal" — dort stehen die drei WMO-Referenzperioden <strong>1961–1990</strong>, ' +
-          '<strong>1971–2000</strong> und <strong>1991–2020</strong> zur Wahl, und die Grafik nennt den Normalwert. ' +
+          'stehen die Streifen ganz oben: je Jahr ein Streifen, eingefärbt nach der Abweichung vom ' +
+          '<strong>Mittel 1961–1990</strong>, sofern die Station diese Jahre abdeckt; die Farbspanne wird aus den ' +
+          'Abweichungen der Reihe selbst bestimmt, damit auch kurze Reihen lesbar bleiben. Unter „Mehr Einstellungen" ' +
+          'stehen auch <strong>1971–2000</strong> und <strong>1991–2020</strong> zur Wahl. ' +
           'Die Daten stammen aus Stationsreihen über Meteostat (DWD, GeoSphere, MeteoSchweiz); der Anteil an ' +
           'Tagen, an denen der Anbieter Modellwerte statt Messungen eingefüllt hat, wird als Prozentzahl ausgewiesen ' +
-          'und nicht als Messung gezählt. Ein Klick auf einen Streifen öffnet das Tagesband des Jahres; die ' +
+          'und nicht als Messung gezählt. Von jedem Streifen aus lässt sich das Jahr mit allen Tagen öffnen; die ' +
           'Streifen lassen sich als Bild und CSV exportieren. Für Ortsseiten wie <a href="/wetter/berlin/">Berlin</a> ' +
           'oder <a href="/wetter/wien/">Wien</a> ist die nächste Station verlinkt.</p>',
       },
     ],
     faqs: [
       { q: 'Warum sehen Klimastreifen verschiedener Anbieter unterschiedlich aus?', a: 'Weil Bezugswert und Farbspanne frei gewählt werden. Ein Anbieter färbt gegen 1961–1990, ein anderer gegen das Reihenmittel; einer spannt die Farben über die Extremjahre, ein anderer über Standardabweichungen. Derselbe Datensatz kann so deutlich anders wirken.' },
-      { q: 'Welche Referenzperiode ist die richtige?', a: 'Die WMO empfiehlt 1991–2020 als aktuelle Normalperiode und 1961–1990 als feste Referenz für die Bewertung des Klimawandels. buscosun bietet beide sowie 1971–2000 an und zeigt in den Streifen selbst das Mittel des gewählten Zeitraums.' },
-      { q: 'Kann ich Klimastreifen für meinen Ort erstellen?', a: 'Ja, im Wetterarchiv von buscosun: Ort wählen, Variable und Zeitraum einstellen, Darstellung „Streifen". Die Grafik lässt sich als Bild und die Daten als CSV exportieren; Quelle und Stationsdistanz stehen dabei.' },
-      { q: 'Zeigen Klimastreifen auch Niederschlag?', a: 'Grundsätzlich lässt sich jede Jahresreihe so darstellen. buscosun färbt Niederschlag ebenfalls divergierend um das Reihenmittel, kennzeichnet aber, dass die Farbrichtung dort „mehr" und „weniger" bedeutet, nicht „wärmer" und „kälter".' },
+      { q: 'Welche Referenzperiode ist die richtige?', a: 'Die WMO empfiehlt 1991–2020 als aktuelle Normalperiode und 1961–1990 als feste Referenz für die Bewertung des Klimawandels. buscosun bietet beide sowie 1971–2000 an und färbt die Streifen ab Werk gegen 1961–1990.' },
+      { q: 'Kann ich Klimastreifen für meinen Ort erstellen?', a: 'Ja, im Wetterarchiv von buscosun: Ort wählen, unter „Veränderung" die Frage „Wird es wärmer?" öffnen und den Zeitraum einstellen. Die Grafik lässt sich als Bild und die Daten als CSV exportieren; Quelle und Stationsdistanz stehen dabei.' },
+      { q: 'Zeigen Klimastreifen auch Niederschlag?', a: 'Grundsätzlich lässt sich jede Jahresreihe so darstellen. buscosun zeigt Niederschlag als Balken je Jahr, damit niemand Blau und Rot dort als „kälter" und „wärmer" liest.' },
     ],
     sources: [
       { name: 'Ed Hawkins / University of Reading: #ShowYourStripes', url: 'https://showyourstripes.info/' },
@@ -510,14 +509,14 @@ export const EXPLAINERS_EXTRA = [
         id: 'buscosun',
         h2: 'So zeigt es buscosun',
         html:
-          '<p>Im <a href="/wetterarchiv">Wetterarchiv</a> (<a href="/funktionen/historie/">Historie</a>) zählt die ' +
-          'Darstellung „Kenntage" alle fünf Typen pro Jahr aus den Tagesbeobachtungen der nächsten Station und ' +
-          'listet die fünf Rekordjahre je Kenntag. Die Schwellen sind einstellbar, damit sich zum Beispiel Tage ' +
+          '<p>Im <a href="/wetterarchiv">Wetterarchiv</a> (<a href="/funktionen/historie/">Historie</a>) zählen die ' +
+          'Fragen „Gibt es mehr heiße Tage?" und „Gibt es weniger Frost?" alle fünf Typen pro Jahr aus den ' +
+          'Tagesbeobachtungen der nächsten Station und listen die fünf Rekordjahre je Kenntag. Die Schwellen sind einstellbar, damit sich zum Beispiel Tage ' +
           'über 35 °C oder Nächte über 22 °C zählen lassen; der Standard bleibt die DWD-Definition. Zusätzlich ' +
           'erkennt buscosun <strong>Hitzewellen</strong> als mindestens drei aufeinanderfolgende Tage mit ' +
           'Höchstwerten von 28 °C oder mehr — eine eigene, bewusst niedrige Schwelle für Mitteleuropa, keine ' +
-          'amtliche Definition — und weist Beginn, Ende, Dauer und Spitzenwert aus. Fehlende Tage werden je Jahr ' +
-          'als Zahl der ausgewerteten Tage angezeigt, damit ein lückenhaftes Jahr nicht als kühles Jahr erscheint. ' +
+          'amtliche Definition — und weist Beginn, Ende, Dauer und Spitzenwert aus. Jahre, in denen ' +
+          'mehr als fünf Prozent der Tage fehlen, bleiben weg, damit ein lückenhaftes Jahr nicht als kühles Jahr erscheint. ' +
           'Die Zusammenfassung benennt, ob die letzten Jahre deutlich mehr Kenntage zeigen als die frühen Jahre der ' +
           'Reihe. Ortsseiten wie <a href="/wetter/frankfurt-am-main/">Frankfurt</a> oder ' +
           '<a href="/wetter/graz/">Graz</a> verlinken die Station.</p>',
@@ -581,9 +580,9 @@ export const EXPLAINERS_EXTRA = [
         html:
           '<p>Im <a href="/wetterarchiv">Wetterarchiv</a> (<a href="/funktionen/historie/">Historie</a>) rechnet ' +
           'buscosun beide Summen aus den Tagesmitteln der nächsten Station: Wachstumsgradtage mit ' +
-          '<strong>Basis 10 °C</strong>, Heizgradtage mit <strong>Basis 15 °C</strong>, jeweils gerundet je Jahr und ' +
-          'mit der Zahl der ausgewerteten Tage, damit Lücken sichtbar bleiben. Die kumulierte GDD-Kurve eines Jahres ' +
-          'lässt sich gegen andere Jahre legen. Dazu kommt die <strong>frostfreie Periode</strong>: der letzte ' +
+          '<strong>Basis 10 °C</strong>, Heizgradtage mit <strong>Basis 15 °C</strong>, und vergleicht die letzten zwanzig ' +
+          'Jahre mit früher. Jahre mit größeren Lücken bleiben weg. Die kumulierte GDD-Kurve eines Jahres ' +
+          'liegt neben dem üblichen Verlauf. Dazu kommt die <strong>frostfreie Periode</strong>: der letzte ' +
           'Frost vor der Jahresmitte (Tag 183) und der erste Frost danach, ihre Differenz in Tagen sowie über alle ' +
           'Jahre das mittlere Datum des letzten Frühjahrsfrosts mit seiner Schwankung — die Kenngröße für ' +
           'Aussaat- und Pflanztermine. Für einen Standort wie <a href="/wetter/wuerzburg/">Würzburg</a> oder ' +
@@ -651,8 +650,8 @@ export const EXPLAINERS_EXTRA = [
         html:
           '<p>Rückblickend erkennt das <a href="/wetterarchiv">Wetterarchiv</a> (<a href="/funktionen/historie/">Historie</a>) ' +
           'Trockenperioden in den Stationsreihen: <strong>mindestens zehn aufeinanderfolgende Tage mit weniger als ' +
-          '1 mm Niederschlag</strong>, jeweils mit Beginn, Ende und Dauer; das längste Ereignis eines Jahres wird ' +
-          'hervorgehoben. Die Schwelle 1 mm filtert Tau und Nieselreste heraus, ohne einen kurzen Schauer als Ende ' +
+          '1 mm Niederschlag</strong>, mit ihrer Zahl und dem Beginn, Ende und der Dauer der ' +
+          'längsten. Die Schwelle 1 mm filtert Tau und Nieselreste heraus, ohne einen kurzen Schauer als Ende ' +
           'zu übersehen. Vorausschauend zeigt der Brandradar in der Sicht <a href="/waldbrand/trockenheit">Trockenheit</a> ' +
           'den SMI aus dem DWD-Modell ICON-D2 (2,2 km, stündlich) in zwei Tiefen — Oberboden bis 9 cm, Wurzelzone ' +
           'bis 81 cm — und nennt, wie viel Prozent der Bodenfläche im DACH-Raum am oder unter dem Welkepunkt liegen; ' +

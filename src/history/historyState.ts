@@ -20,12 +20,16 @@ export type PeriodPreset = 'last-year' | '10y' | '30y' | 'all' | 'custom';
 
 export interface HistoryLocation { name: string; lat: number; lon: number; admin?: string; country?: string; elevation?: number }
 
-/** Hauptmodus: Veränderung/Trend ODER konkreten Zeitpunkt erkunden. */
-export type HistoryMode = 'change' | 'explore';
+/** The three tabs: Überblick, Nachschlagen (a day, month or year), Veränderung (the questions). */
+export type HistoryMode = 'start' | 'explore' | 'change';
 export type ExploreGranularity = 'day' | 'month' | 'year';
 
 export interface HistorySettings {
   mode: HistoryMode;
+  /** Tab Veränderung: a question is open (false = the list on the phone; a desktop shows the first answer beside it). */
+  detail: boolean;
+  /** A station picked by the user instead of the best one near the place. */
+  station: string | null;
   /** Zeitpunkt-Erkunden (Tag/Monat/Jahr) + konkretes Datum. */
   exploreGran: ExploreGranularity;
   exploreYear: number;
@@ -53,7 +57,7 @@ export interface HistorySettings {
 }
 
 export const DEFAULT_SETTINGS: HistorySettings = {
-  mode: 'change', exploreGran: 'month', exploreYear: new Date().getFullYear() - 1, exploreMonth: 7, exploreDay: 14,
+  mode: 'start', detail: false, station: null, exploreGran: 'day', exploreYear: new Date().getFullYear() - 1, exploreMonth: 7, exploreDay: 14,
   variable: 'tmean', resolution: 'yearly', period: 'all', customStart: 1990, customEnd: new Date().getFullYear(),
   normalPeriodId: '1961-1990', chart: 'stripes', kenntag: 'hot', kenntagThreshold: null, months: [],
   showLabels: false, showTrend: true, lookupMonth: 7, lookupDay: 14, focusYear: null,
@@ -123,6 +127,8 @@ export function decodeState(hash: string): DecodedState | null {
   if (p.get('tr') === '0') s.showTrend = false;
   const d = p.get('d'); if (d) { const [mo, da] = d.split('.').map(Number); if (mo) s.lookupMonth = mo; if (da) s.lookupDay = da; }
   const fy = p.get('fy'); if (fy && Number.isFinite(Number(fy))) s.focusYear = Number(fy);
+  // Those links knew two modes; without `mo` they showed a chart.
+  if (s.mode !== 'explore') { s.mode = s.chart === 'dateLookup' || s.chart === 'records' ? 'start' : 'change'; s.detail = s.mode === 'change'; }
   return { loc, settings: s };
 }
 

@@ -497,11 +497,11 @@ export const TOOLS = [
     answer:
       'Die Wetterhistorie zeigt, wie sich Temperatur, Niederschlag, Wind und weitere Größen an einem Ort über ' +
       'die Jahre verändert haben. Sie ordnet einen Tag gegen Normal und Rekord ein und macht Trends und Kenntage ' +
-      'sichtbar — mit Klimastreifen, Anomaliebalken, Kalender-Heatmap und einem Dutzend weiterer Diagramme, aus ' +
+      'sichtbar — mit Klimastreifen, Rekorden und acht Fragen, die in einem Satz und einem Bild beantwortet werden, aus ' +
       'Stationsmessungen der nächstgelegenen Station.',
     bullets: [
-      'Zwei Modi: „Rückblick" schlägt einen konkreten Tag nach, „Veränderung" zeigt Jahrzehnte',
-      'Zwölf Diagrammtypen — Klimastreifen, Anomalie, Tagesband, Kalender, Overlay, Bänder, Box, Windrose, Kenntage, Rekorde, Datum, Verlauf',
+      'Drei Seiten: „Überblick" mit Klimastreifen und Rekorden, „Nachschlagen" für Tag, Monat und Jahr, „Veränderung" für die Jahrzehnte',
+      'Acht Fragen — zum Beispiel: Wird es wärmer? Gibt es mehr heiße Tage? Gibt es weniger Frost? Regnet es mehr oder weniger?',
       'Sieben Größen: Mittel-, Höchst- und Tiefsttemperatur, Niederschlag, Sonnenstunden, Wind und Luftfeuchte',
       'Kenntage mit klaren Schwellen: Hitzetage ab 30 °C, Sommertage ab 25 °C, Tropennächte ab 20 °C, Frost- und Eistage unter 0 °C',
       'Normalperiode wählbar: 1961–1990, 1971–2000 oder 1991–2020, dazu ein linearer Trend je Jahrzehnt',
@@ -513,15 +513,13 @@ export const TOOLS = [
         h2: "So geht's",
         html:
           '<ol>' +
-          '<li><strong>Ort und Modus wählen.</strong> „Wie war das Wetter?" schlägt einen einzelnen Tag, Monat oder ' +
-          'ein Jahr nach — mit Stundenverlauf, Minimum, Maximum und Niederschlag. „Wie hat sich das Wetter ' +
-          'verändert?" zeigt Klimastreifen, Abweichungen, Kenntage und Trends.</li>' +
-          '<li><strong>Zeitraum setzen.</strong> Letztes Jahr, zehn Jahre, dreißig Jahre, alles oder ein eigener ' +
-          'Bereich; zusätzlich lassen sich einzelne Monate herausfiltern, um etwa nur die Sommer zu ' +
-          'vergleichen.</li>' +
-          '<li><strong>Diagramm wählen.</strong> Klimastreifen für den Gesamteindruck, Anomaliebalken für die ' +
-          'Abweichung vom Normal, Kalender-Heatmap für einzelne Tage, Box-Plots für die Streuung, Windrose für die ' +
-          'Richtungsverteilung.</li>' +
+          '<li><strong>Ort wählen.</strong> Der Überblick zeigt, um wie viel es dort wärmer geworden ist, die ' +
+          'Klimastreifen und die Rekorde der Station.</li>' +
+          '<li><strong>Tag, Monat oder Jahr nachschlagen.</strong> Ein Tag zeigt Höchst- und Tiefstwert, Regen, Sonne, ' +
+          'Wind und den Stundenverlauf und sagt, ob das üblich war. Ein Jahr erscheint als Kalender mit allen Tagen.</li>' +
+          '<li><strong>Eine Frage öffnen.</strong> „Veränderung" beantwortet acht Fragen mit einem Satz und einem Bild. ' +
+          'Unter dem Bild lässt sich der Zeitraum ziehen; Jahreszeiten, einzelne Monate und eigene Schwellen stehen unter ' +
+          '„Mehr Einstellungen".</li>' +
           '<li><strong>Normalperiode festlegen.</strong> Die Abweichung wird gegen 1961–1990, 1971–2000 oder ' +
           '1991–2020 gerechnet. Das ist keine Nebensache: Gegen die jüngste Periode fällt jede Erwärmung kleiner ' +
           'aus, weil die Referenz selbst schon wärmer ist.</li>' +
@@ -542,8 +540,8 @@ export const TOOLS = [
           'Höhe der Station, damit klar ist, worauf sich die Reihe bezieht, und kennzeichnet die Quelle als ' +
           '<em>Messung</em>. Lücken werden nicht stillschweigend interpoliert; wo der Anbieter Tage mit Modellwerten ' +
           'gefüllt hat, wird deren Anteil ausgewiesen statt als Messung mitgezählt.</p>' +
-          '<p>Als Alternative und für Stundenwerte steht die <strong>ERA5-Reanalyse</strong> über das ' +
-          'Open-Meteo-Archiv bereit, zurück bis 1940. Sie ist ausdrücklich als <em>Reanalyse</em> gekennzeichnet: ' +
+          '<p>Den Stundenverlauf eines Tages liefert die <strong>ERA5-Reanalyse</strong> über das ' +
+          'Open-Meteo-Archiv, zurück bis 1940. Sie ist ausdrücklich als <em>Reanalyse</em> gekennzeichnet: ' +
           'modellierte Daten, die mit Beobachtungen assimiliert wurden — flächendeckend, aber in Berglagen mit ' +
           'lokalen Abweichungen. Der Trend entsteht aus einer linearen Regression über die Jahres-Aggregate und wird ' +
           'je Jahrzehnt angegeben; Rekorde beziehen sich auf den geladenen Zeitraum, nicht auf eine amtliche ' +
@@ -555,18 +553,18 @@ export const TOOLS = [
         html:
           '<p>Es ist <strong>kein Klimagutachten und keine Vorhersage</strong>. Eine Station ist ein Punkt: Liegt sie ' +
           '20 Kilometer entfernt oder 400 Meter tiefer, beschreibt sie das eigene Tal nur bedingt — die Entfernung ' +
-          'steht deshalb dabei. Die Klimastreifen färben gegen den Mittelwert der <em>angezeigten</em> Jahre, nicht ' +
-          'gegen eine feste Klimanormale; wer den Zeitraum ändert, ändert auch die Farbskala.</p>' +
+          'steht deshalb dabei, und eine andere Station lässt sich wählen. Die Klimastreifen färben gegen das Mittel ' +
+          '1961–1990, sofern die Station diese Jahre abdeckt; wer eine andere Periode wählt, ändert auch die Farben.</p>' +
           '<p>Einzelne Jahre sind Wetter, kein Klima — ein warmer Sommer belegt nichts, ein Trend über Jahrzehnte ' +
-          'schon eher. Windrichtungen fehlen in der Standardquelle, weshalb die Windrose dort leer bleibt. Und aus ' +
+          'schon eher. Windrichtungen fehlen in den Tageswerten der Stationen. Und aus ' +
           'einer Zeitreihe lässt sich keine Zukunft ablesen: Für die kommenden Tage und die Einordnung eines laufenden ' +
           'Tages ist die <a href="/wetterkarte">Wetterkarte</a> zuständig.</p>',
       },
     ],
     faqs: [
-      { q: 'Worauf basiert die Wetterhistorie?', a: 'Standardmäßig auf Tages-Stationsmessungen der nächstgelegenen Station (für Deutschland überwiegend DWD), zurück bis 1931. Alternativ und für Stundenwerte steht die ERA5-Reanalyse über das Open-Meteo-Archiv bereit; sie ist in der App ausdrücklich als Reanalyse gekennzeichnet.' },
+      { q: 'Worauf basiert die Wetterhistorie?', a: 'Standardmäßig auf Tages-Stationsmessungen der nächstgelegenen Station (für Deutschland überwiegend DWD), zurück bis 1931. Die Stundenwerte eines Tages kommen aus der ERA5-Reanalyse über das Open-Meteo-Archiv; sie ist in der App ausdrücklich als Reanalyse gekennzeichnet.' },
       { q: 'Welche Kenntage rechnet buscosun?', a: 'Fünf: Hitzetage mit Höchsttemperatur ab 30 °C, Sommertage ab 25 °C, Tropennächte mit Tiefsttemperatur ab 20 °C, Frosttage unter 0 °C Tiefstwert und Eistage unter 0 °C Höchstwert. Die Schwelle lässt sich für eigene Fragestellungen verändern.' },
-      { q: 'Warum ändert sich die Farbe der Klimastreifen mit dem Zeitraum?', a: 'Weil die Streifen gegen den Mittelwert der gerade angezeigten Jahre eingefärbt werden, nicht gegen eine feste Klimanormale. Für Abweichungen gegen eine amtliche Referenzperiode gibt es die Anomalie-Ansicht mit wählbarer Normalperiode.' },
+      { q: 'Womit vergleichen die Klimastreifen?', a: 'Mit dem Mittel der Jahre 1961 bis 1990, sofern die Station sie abdeckt; sonst mit frühen Jahren ihrer eigenen Reihe, und das steht dann dabei. Unter „Mehr Einstellungen" lassen sich auch 1971–2000 und 1991–2020 wählen.' },
     ],
     seeAlso: [
       { label: 'Trockenheit aktuell: Boden und Feuerwetter', href: '/waldbrand/trockenheit' },

@@ -22,6 +22,19 @@ export const ARCHIVE_MIN_YEAR = 1940;
 
 export interface HourlyPoint { tMs: number; hour: number; tempC: number | null; precipMm: number | null; windKmh: number | null }
 
+/** The station behind a series. `since`: first year without larger gaps. */
+export interface StationInfo { id: string; name: string; distanceKm: number; elevation: number | null; since: number }
+
+export interface FetchOpts {
+  /** A station the user picked instead of the best one. */
+  stationId?: string | null;
+  onStation?: (s: StationInfo) => void;
+  /** After each year that came in, in any order. */
+  onYear?: (done: number, total: number, days: DailyRecord[]) => void;
+  /** Years that could not be loaded (network), not years without a file. */
+  onMissing?: (years: number[]) => void;
+}
+
 export interface HistorySource {
   readonly id: string;
   readonly label: string;
@@ -31,7 +44,9 @@ export interface HistorySource {
   readonly minYear: number;
   /** Zuletzt aufgelöste Station (nur stationsbasierte Quellen), für die Herkunftsanzeige. */
   lastStation?: { name: string; distanceKm: number; elevation: number | null } | null;
-  fetchDailyRange(lat: number, lon: number, startYear: number, endYear: number, signal?: AbortSignal): Promise<DailyRecord[]>;
+  fetchDailyRange(lat: number, lon: number, startYear: number, endYear: number, signal?: AbortSignal, opts?: FetchOpts): Promise<DailyRecord[]>;
+  /** Stations to choose from, best first (only station sources). */
+  stationsNear?(lat: number, lon: number): Promise<StationInfo[]>;
   fetchHourlyDay(lat: number, lon: number, dateISO: string, signal?: AbortSignal): Promise<HourlyPoint[]>;
 }
 

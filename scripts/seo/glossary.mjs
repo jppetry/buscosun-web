@@ -346,13 +346,13 @@ const TERMS = [
   {
     id: 'klimastreifen', term: 'Klimastreifen (Warming Stripes)',
     short: 'Grafik von Ed Hawkins (2018): jedes Jahr ein Farbstreifen, blau für kälter, rot für wärmer als ein Bezugswert.',
-    html: '<p><strong>Klimastreifen</strong> verzichten auf Achsen und machen den Trend auf einen Blick lesbar. Ihre Farbe hängt vom Bezug ab — buscosun färbt im Wetterarchiv gegen das Mittel der gezeigten Jahre und bietet in der Anomalie-Darstellung die Referenzperioden 1961–1990, 1971–2000 und 1991–2020. Streifen verschiedener Anbieter sind nur mit genanntem Bezug und genannter Farbspanne vergleichbar.</p>',
+    html: '<p><strong>Klimastreifen</strong> verzichten auf Achsen und machen den Trend auf einen Blick lesbar. Ihre Farbe hängt vom Bezug ab — buscosun färbt im Wetterarchiv gegen das Mittel 1961–1990 und bietet auch 1971–2000 und 1991–2020 an. Streifen verschiedener Anbieter sind nur mit genanntem Bezug und genannter Farbspanne vergleichbar.</p>',
     links: ['/wissen/klimastreifen/', '/wetterarchiv'],
   },
   {
     id: 'referenzperiode-1961-1990', term: 'Referenzperiode 1961–1990',
     short: 'Von der WMO als feste Bezugsperiode für die Bewertung des Klimawandels empfohlener Dreißigjahreszeitraum.',
-    html: '<p>Klimatologische Normalwerte werden über 30 Jahre gemittelt. Die <strong>Periode 1961–1990</strong> gilt als weitgehend unbeeinflusste Referenz, während 1991–2020 die aktuelle Normalperiode für „normales Wetter" ist. Die Differenz beider zeigt die Erwärmung der letzten Jahrzehnte. buscosun berechnet Normalwert und Anomalie je Variable über die gewählte Periode und nennt, wie viele Jahre der Reihe in ihr liegen.</p>',
+    html: '<p>Klimatologische Normalwerte werden über 30 Jahre gemittelt. Die <strong>Periode 1961–1990</strong> gilt als weitgehend unbeeinflusste Referenz, während 1991–2020 die aktuelle Normalperiode für „normales Wetter" ist. Die Differenz beider zeigt die Erwärmung der letzten Jahrzehnte. buscosun rechnet Mittel und Abweichung über die gewählte Periode und bietet sie nur an, wenn die Station mindestens 15 ihrer Jahre abdeckt.</p>',
     links: ['/wissen/klimastreifen/', '/wetterarchiv'],
   },
   {
@@ -364,7 +364,7 @@ const TERMS = [
   {
     id: 'trockenperiode', term: 'Trockenperiode',
     short: 'Folge von Tagen praktisch ohne Niederschlag; buscosun zählt mindestens zehn Tage in Folge mit weniger als 1 mm.',
-    html: '<p>Eine <strong>Trockenperiode</strong> ist ein meteorologisches Defizit; ob daraus Dürre wird, entscheiden Bodenfeuchte, Verdunstung und Vorgeschichte. Es gibt keine einheitliche Definition — Schwelle und Mindestdauer müssen genannt werden. buscosun erkennt Trockenperioden rückblickend in den Stationsreihen des Wetterarchivs mit Beginn, Ende und Dauer und zeigt vorausschauend den Bodenfeuchteindex aus ICON-D2 in der Sicht Trockenheit.</p>',
+    html: '<p>Eine <strong>Trockenperiode</strong> ist ein meteorologisches Defizit; ob daraus Dürre wird, entscheiden Bodenfeuchte, Verdunstung und Vorgeschichte. Es gibt keine einheitliche Definition — Schwelle und Mindestdauer müssen genannt werden. buscosun erkennt Trockenperioden rückblickend in den Stationsreihen des Wetterarchivs und zeigt vorausschauend den Bodenfeuchteindex aus ICON-D2 in der Sicht Trockenheit.</p>',
     links: ['/wissen/trockenperioden/', '/wetterarchiv'],
   },
   // ---------------------------------------------------------- Modelle/Fusion

@@ -146,8 +146,8 @@ export async function fireDayWeather(lat: number, lon: number, firstMs: number, 
     const st = src.lastStation ?? null;
     let source = src.label; let kind: 'measured' | 'reanalysis' = src.kind; let station = st ? { name: st.name, distanceKm: st.distanceKm } : null;
     if (!d) {
-      // Das gebündelte Stationsverzeichnis endet für ~die Hälfte der Stationen 2022 (Browser-Befund
-      // GBH4: Hürtgenwald ⇒ Station ohne 2026) — dann die Reanalyse als Tagesquelle, gekennzeichnet.
+      // Die Station kann an diesem Tag eine Lücke haben (gewählt werden seit 2027 nur noch Stationen, die
+      // weiter messen, `rankStations`) — dann die Reanalyse als Tagesquelle, gekennzeichnet.
       out.notes.push(`Station ${st ? `${st.name} (${st.distanceKm.toFixed(0)} km)` : '—'} hat für den ${dateISO} keinen Messwert — Tageswerte aus der ERA5-Reanalyse.`);
       const era = new mod.OpenMeteoArchive();
       days = await era.fetchDailyRange(lat, lon, startYear, year, signal);

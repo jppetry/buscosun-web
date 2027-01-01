@@ -174,8 +174,8 @@ if (!existsSync(file)) {
   // wo die Natura-2000-Angabe als Ternär in der Kartierungszeile hängt (nur mit Wert).
   add('[detail] Landbedeckung nur mit EFFIS-Kartierung, Natura 2000 nur mit Wert', /ev\?\.effis && \(/.test(pnl) && /ev\.effis\.percNa2k != null \?/.test(pnl));
   const exp = readFileSync(join(ROOT, 'src', 'history', 'historyExport.ts'), 'utf8');
-  const pro = readFileSync(join(ROOT, 'src', 'history', 'HistoryPro.tsx'), 'utf8');
-  add('[nebenbefund] CSV-Export nennt die aktive Quelle, nicht fest ERA5', /Quelle: \$\{source\}/.test(exp) && /bucketsToCSV\(buckets, meta, loc\.name, defaultHistorySource\.label\)/.test(pro));
+  const chg = readFileSync(join(ROOT, 'src', 'history', 'Change.tsx'), 'utf8');
+  add('[nebenbefund] CSV-Export nennt die aktive Quelle, nicht fest ERA5', /Quelle: \$\{source\}/.test(exp) && /rowsToCSV\(rows, \{ label: name, unit \}, shortPlace\(loc\.name\), source\)/.test(chg));
   // Meteostat-Parser: Spalten aus dem Header (Nideggen-Schmidt D3591 ohne wpgt/tsun — echte Zeile vom 2026-08-14).
   const csvNideggen = 'year,month,day,temp,temp_source,tmin,tmin_source,tmax,tmax_source,rhum,rhum_source,prcp,prcp_source,snwd,snwd_source,wspd,wspd_source,pres,pres_source,cldc,cldc_source\n2026,8,14,28.6,dwd_daily,20.7,dwd_daily,35.1,dwd_daily,26,dwd_daily,0.0,dwd_daily,,,12.1,metno_forecast,1017.5,metno_forecast,0,metno_forecast\n';
   const csvFull = 'year,month,day,temp,temp_source,tmin,tmin_source,tmax,tmax_source,rhum,rhum_source,prcp,prcp_source,snwd,snwd_source,wspd,wspd_source,wpgt,wpgt_source,pres,pres_source,tsun,tsun_source,cldc,cldc_source\n2026,8,14,27.7,dwd_daily,18.8,dwd_daily,37.6,dwd_daily,31,dwd_daily,0.0,dwd_daily,0,dwd_daily,10.8,dwd_daily,29.5,dwd_daily,1015.7,dwd_daily,783,dwd_daily,1,dwd_daily\n';
@@ -187,9 +187,9 @@ if (!existsSync(file)) {
   const mf = modelFilledSummary([n, f, f, f]);
   add('[V-BH-3] modelFilledSummary: 1 von 4 Tagen ⇒ 25 %, Feld Wind; ohne Füllung null', mf?.pct === 25 && JSON.stringify(mf.fields) === '["windMaxKmh"]' && modelFilledSummary([f]) === null);
   const hp = readFileSync(join(ROOT, 'src', 'history', 'HistoryPage.tsx'), 'utf8');
-  add('[V-BH-3] Historie-Seite: jede Provenance-Zeile bekommt die Modellwert-Quote', (hp.match(/modelFilled=\{modelFilledSummary\(days\)\}/g) ?? []).length === 4 && /nicht als Messung gezählt/.test(hp));
+  add('[V-BH-3] Historie-Seite: die Quellenzeile nennt die Modellwert-Quote, Rekorde zählen sie nicht', /modelFilledSummary\(a\.days\)/.test(hp) && /ein Modellwert, weil die Messung fehlt/.test(hp) && /modelFilled\?\.includes/.test(readFileSync(join(ROOT, 'src', 'history', 'archive.ts'), 'utf8')));
   const ms = readFileSync(join(ROOT, 'src', 'history', 'meteostatSource.ts'), 'utf8');
-  add('[V-BH-4] Meteostat lädt nur die angefragten Jahre (Cache je Station und Jahr)', /const yStart = Math\.max\(this\.minYear, st\.startYear, startYear\)/.test(ms) && /const key = `\$\{st\.id\}:\$\{year\}`/.test(ms));
+  add('[V-BH-4] Meteostat lädt nur die angefragten Jahre (Cache je Station und Jahr)', /const yStart = Math\.max\(this\.minYear, st\.startYear, startYear\)/.test(ms) && /const key = `\$\{id\}:\$\{year\}`/.test(ms));
 }
 
 // (g) BH5 — Saisonverlauf: Modul + Datei (Chart-Endwert = Brände im Saison-Index ohne Anlagen).

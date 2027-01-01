@@ -46,7 +46,7 @@ const GRANS = [['day', 'tag'], ['month', 'monat'], ['year', 'jahr']] as const;
 
 export const HISTORY_QUERY_ORDER = [
   'modus', 'zeitpunkt', 'groesse', 'aufloesung', 'zeitraum', 'normal', 'diagramm',
-  'kenntag', 'schwelle', 'monate', 'beschriftung', 'trend', 'datum', 'jahr',
+  'kenntag', 'schwelle', 'monate', 'beschriftung', 'trend', 'datum', 'jahr', 'station',
   'ort', 'olat', 'olon', 'land',
 ] as const;
 const KNOWN: ReadonlySet<string> = new Set(HISTORY_QUERY_ORDER);
@@ -72,7 +72,8 @@ export function historyPairs(
   const d = DEFAULT_SETTINGS;
   const out: Array<[string, string]> = [];
 
-  if (s.mode !== d.mode) {
+  if (s.mode === 'change' && !s.detail) out.push(['modus', 'veraenderung']);
+  if (s.mode === 'explore') {
     out.push(['modus', 'zeitpunkt']);
     const gran = GRANS.find(([k]) => k === s.exploreGran)?.[1] ?? 'monat';
     out.push(['zeitpunkt', `${gran}:${s.exploreYear}-${s.exploreMonth}-${s.exploreDay}`]);
@@ -83,7 +84,7 @@ export function historyPairs(
     out.push(['zeitraum', s.period === 'custom' ? `${s.customStart}-${s.customEnd}` : slugOf(PERIODS, s.period as Exclude<PeriodPreset, 'custom'>, 'alle')]);
   }
   if (s.normalPeriodId !== d.normalPeriodId) out.push(['normal', s.normalPeriodId]);
-  if (s.chart !== d.chart) out.push(['diagramm', slugOf(CHARTS, s.chart, 'streifen')]);
+  if (s.chart !== d.chart || (s.mode === 'change' && s.detail)) out.push(['diagramm', slugOf(CHARTS, s.chart, 'streifen')]);
   if (s.kenntag !== d.kenntag) out.push(['kenntag', slugOf(KENNTAGE, s.kenntag, 'hitzetage')]);
   if (s.kenntagThreshold != null) out.push(['schwelle', String(s.kenntagThreshold)]);
   if (s.months.length) out.push(['monate', s.months.join(',')]);
@@ -91,6 +92,7 @@ export function historyPairs(
   if (!s.showTrend) out.push(['trend', '0']);
   if (s.chart === 'dateLookup') out.push(['datum', `${String(s.lookupMonth).padStart(2, '0')}-${String(s.lookupDay).padStart(2, '0')}`]);
   if (s.focusYear) out.push(['jahr', String(s.focusYear)]);
+  if (s.station) out.push(['station', s.station]);
 
   if (place && !slug?.inTable) {
     out.push(['ort', place.name], ['olat', String(c4(place.lat))], ['olon', String(c4(place.lon))]);
@@ -132,7 +134,7 @@ export function parseHistoryQuery(search: string): ParsedHistoryQuery {
   if (p.has('zeitpunkt')) {
     const m = /^(tag|monat|jahr):(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(p.get('zeitpunkt') ?? '');
     if (m) {
-      s.exploreGran = (GRANS.find(([, sl]) => sl === m[1])?.[0] ?? 'month');
+      s.exploreGran = (GRANS.find(([, sl]) => sl === m[1])?.[0] ?? 'day');
       s.exploreYear = +m[2]; s.exploreMonth = +m[3]; s.exploreDay = +m[4];
     } else invalid.push('zeitpunkt');
   }
@@ -182,6 +184,13 @@ export function parseHistoryQuery(search: string): ParsedHistoryQuery {
     const n = Number(p.get('jahr'));
     if (Number.isInteger(n) && n > 1800 && n < 2200) s.focusYear = n; else invalid.push('jahr');
   }
+  if (p.has('station')) {
+    if (/^[A-Z0-9]{5}$/.test(p.get('station') ?? '')) s.station = p.get('station'); else invalid.push('station');
+  }
+  // Which tab: `modus` says it; a link from before 2027 has none and means the chart it names. A blank path opens the overview.
+  const chartLink = ['groesse', 'aufloesung', 'zeitraum', 'normal', 'diagramm', 'kenntag', 'schwelle', 'monate', 'beschriftung', 'trend', 'jahr'].some((k) => p.has(k) && !invalid.includes(k));
+  if (p.get('modus') === 'veraenderung') { s.mode = 'change'; s.detail = p.has('diagramm') && !invalid.includes('diagramm'); }
+  else if (s.mode !== 'explore' && chartLink) { s.mode = s.chart === 'dateLookup' || s.chart === 'records' ? 'start' : 'change'; s.detail = s.mode === 'change'; }
 
   let place: HistoryUrlPlace | null = null;
   if (p.has('ort') || p.has('olat') || p.has('olon')) {
@@ -208,7 +217,7 @@ export function verifyHistoryUrl(): { checks: HistoryUrlCheck[]; passed: number;
   add('Standardzustand schreibt nichts', buildHistorySearch(null, d, null) === '', buildHistorySearch(null, d, null));
 
   const stgt = { name: 'Stuttgart', lat: 48.7758, lon: 9.1829 };
-  const s1: HistorySettings = { ...d, variable: 'tmax', chart: 'kenntage', kenntag: 'hot' };
+  const s1: HistorySettings = { ...d, mode: 'change', detail: true, variable: 'tmax', chart: 'kenntage', kenntag: 'hot' };
   add('Tabellenort braucht weder Namen noch Koordinate',
     buildHistorySearch(stgt, s1, { slug: 'stuttgart', inTable: true }) === '?groesse=tmax&diagramm=kenntage', buildHistorySearch(stgt, s1, { slug: 'stuttgart', inTable: true }));
   add('die Werte stehen im Klartext, nicht als Kürzel',
@@ -240,6 +249,14 @@ export function verifyHistoryUrl(): { checks: HistoryUrlCheck[]; passed: number;
     buildHistorySearch(back.place, back.settings, { slug: 'feldberg-schwarzwald', inTable: false }) === q2);
   add('Rundlauf: kein Invalid, kein Extra', back.invalid.length === 0 && back.extra.length === 0);
 
+  const open = (q: string) => parseHistoryQuery(q).settings;
+  add('blanker Pfad öffnet den Überblick', open('').mode === 'start');
+  add('alter Link ohne modus öffnet sein Diagramm', open('?groesse=tmax&diagramm=kenntage').mode === 'change' && open('?groesse=tmax&diagramm=kenntage').detail && open('?groesse=regen').mode === 'change');
+  add('alte Links auf Datum und Rekorde öffnen den Überblick', open('?diagramm=datum&datum=07-14').mode === 'start' && open('?diagramm=rekorde').mode === 'start');
+  add('Veränderung ohne Frage ist die Liste', open('?modus=veraenderung').mode === 'change' && !open('?modus=veraenderung').detail);
+  for (const q of ['?modus=veraenderung', '?diagramm=streifen', '?diagramm=datum&datum=07-14', '?groesse=regen&diagramm=linie&monate=6,7,8', '?modus=zeitpunkt&zeitpunkt=tag:2026-7-14&station=D1639'])
+    add(`Fixpunkt ${q}`, buildHistorySearch(stgt, open(q), { slug: 'stuttgart', inTable: true }) === q, buildHistorySearch(stgt, open(q), { slug: 'stuttgart', inTable: true }));
+
   // Vollständigkeit: jede Aufzählung deckt ihren Typ ab (sonst fiele ein Wert still weg).
   add('alle 7 Größen, 12 Diagramme, 5 Kenntage, 4 Auflösungen haben einen Slug',
     VARIABLES.length === 7 && CHARTS.length === 12 && KENNTAGE.length === 5 && RESOLUTIONS.length === 4);
@@ -253,9 +270,9 @@ export function verifyHistoryUrl(): { checks: HistoryUrlCheck[]; passed: number;
     [...VARIABLES, ...CHARTS, ...KENNTAGE, ...RESOLUTIONS, ...PERIODS].every(([, sl]) => /^[a-z0-9-]+$/.test(sl)));
 
   // Robustheit
-  const bad = parseHistoryQuery('?modus=x&zeitpunkt=x&groesse=x&aufloesung=x&zeitraum=x&normal=x&diagramm=x&kenntag=x&schwelle=x&monate=x&beschriftung=2&trend=1&datum=99-99&jahr=abc&olat=999&olon=1&fremd=1');
+  const bad = parseHistoryQuery('?modus=x&zeitpunkt=x&groesse=x&aufloesung=x&zeitraum=x&normal=x&diagramm=x&kenntag=x&schwelle=x&monate=x&beschriftung=2&trend=1&datum=99-99&jahr=abc&station=x&olat=999&olon=1&fremd=1');
   add('jeder unbrauchbare Wert wird gemeldet',
-    ['modus', 'zeitpunkt', 'groesse', 'aufloesung', 'zeitraum', 'normal', 'diagramm', 'kenntag', 'schwelle', 'monate', 'beschriftung', 'trend', 'datum', 'jahr', 'olat'].every((k) => bad.invalid.includes(k)),
+    ['modus', 'zeitpunkt', 'groesse', 'aufloesung', 'zeitraum', 'normal', 'diagramm', 'kenntag', 'schwelle', 'monate', 'beschriftung', 'trend', 'datum', 'jahr', 'station', 'olat'].every((k) => bad.invalid.includes(k)),
     bad.invalid.join(','));
   add('und der Zustand bleibt der Standard', JSON.stringify(bad.settings) === JSON.stringify(d));
   add('Fremdschlüssel bleiben erhalten', bad.extra.some(([k]) => k === 'fremd'));
