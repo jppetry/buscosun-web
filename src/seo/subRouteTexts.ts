@@ -25,26 +25,25 @@ const LAYER_ENTRIES: Record<string, SeoText> = Object.fromEntries(
 );
 
 const OTHER_ENTRIES: Readonly<Record<string, SeoText>> = {
-  // Belege: src/atmosphere/AtmosphereDeck.tsx (LAYER_ROWS, PointQuery, SectionChart ohne overlay), src/threed/SectionChart.tsx,
-  // src/threed/buildCrossSection.ts (COLUMNS, ANCHORS, FORECAST_HOURS 36, DEM_ZOOM 11, sectionMethod), crossSection.ts (150 m,
-  // topM, SHEAR_THRESHOLD, Böenüberschuss, Wolkenbasis ab 35 %), atmoContract.ts (ICON-D2, ATMO_RUN_EVERY_H, ATMO_GRID), radiosonde.ts.
-  // Eine 0-°C-Linie zeichnet der Schnitt nicht: darum steht die Nullgradgrenze hier nicht (verify-seo prüft das).
+  // Belege: src/atmosphere/section/{field,load,line,words}.ts — K = 36 Säulen mit eigener Bodenvorhersage, BLEND_M 300, SHEAR_KMH 25,
+  // HOURS 37, topOf/botOf, Wolken aus der relativen Feuchte (cloudOf), ceiling (DWD), Ballon höchstens 40 km / 30 h (radiosonde.ts);
+  // atmoContract.ts (ICON-D2, 0,1°-Säulen, Läufe 00/06/12/18 UTC).
   '/atmosphaere/querschnitt': {
-    h1: 'Vertikalschnitt der Atmosphäre: Höhenwind und Böen im Querschnitt über dem Gelände',
-    lead: 'Der Vertikalschnitt zeigt den Querschnitt der Atmosphäre entlang einer frei auf die Karte gezogenen Linie: unten das Höhenprofil des Geländes aus dem Höhenmodell, darüber den Wind in fünf benannten Bändern von unter 15 bis über 60 km/h mit Pfeilen für die Richtung. Zuschaltbar sind Böen, Windscherung, Strömungslinien und die Wolkenbasis. Ein Klick in den Schnitt nennt Höhe, Mittelwind, Böe, Richtung und Temperatur an diesem Punkt, ein Zeit-Regler führt rund 36 Stunden voraus.',
+    h1: 'Vertikalschnitt: Wind, Temperatur und Wolken vom Tal bis über die Gipfel',
+    lead: 'Der Vertikalschnitt zeigt das Wetter von der Seite: unten das Gelände, darüber die Luft. Du wählst einen Ort, buscosun legt die Linie über Berg und Tal. Vier Ansichten zeigen den Wind je Höhe, die Böen am Boden, die Temperatur mit der Nullgradgrenze und die Wolken. Ein Satz nennt das Wichtigste, der Punkt im Bild die Werte an einer Stelle, und die Uhrzeit läuft rund 36 Stunden voraus.',
     body: [
-      'Gerechnet wird mit 64 Spalten entlang der Linie und Höhenstufen von 150 Metern. Wind und Temperatur je Höhe kommen aus einem Höhen-Cube mit den Modellflächen von ICON-D2 des Deutschen Wetterdienstes, neu berechnet für die Läufe 00, 06, 12 und 18 UTC; am Boden ist der Schnitt an fünf Punkten der Linie auf buscosun Fusion verankert. Liegt ein Radiosondenaufstieg höchstens 40 Kilometer neben der Linie und ist höchstens 30 Stunden alt, steht sein gemessener Wind als eigene, beschriftete Säule daneben und wird nie mit dem Modell verrechnet. Die Bildunterschrift nennt Lauf und Rechenweg des aktuellen Schnitts.',
-      'Grenzen: Das Wetter am Boden stammt von fünf Punkten der Linie, dazwischen wird interpoliert, und das Modellgitter von rund 2,2 Kilometern glättet enge Täler und Grate. Der Schnitt reicht bis mindestens 3 000 Meter und bei hohem Gelände gut 1 500 Meter über den höchsten Punkt. Die Böen sind der Böenüberschuss vom Boden, der mit der Höhe ausläuft, keine Messung in der Höhe. Die Wolkenbasis ist eine Näherung aus Temperatur und Feuchte am Boden und erscheint nur bei nennenswerter Bewölkung. Fehlt der Höhen-Cube, schätzt der Schnitt den Wind aus dem Bodenwert und schreibt das dazu. Grenzwerte für Drohne oder Kran prüft die Ansicht nicht.',
+      'Wind, Temperatur, Feuchte und Luftdruck in der Höhe kommen aus den Modellflächen von ICON-D2 des Deutschen Wetterdienstes, neu berechnet für die Läufe 00, 06, 12 und 18 UTC und gespeichert in Säulen alle 7 bis 11 Kilometer. Am Boden rechnet buscosun Fusion für jeden genannten Ort und für 36 Stellen der Linie; in den untersten 300 Metern geht das eine in das andere über. Ist ein Wetterballon höchstens 40 Kilometer neben der Linie und höchstens 30 Stunden vorher aufgestiegen, lässt sich sein gemessener Wind als eigene Säule einblenden. Er wird nie mit dem Modell verrechnet.',
+      'Grenzen: Das Modell glättet das Gelände, einzelne Grate, Leewirbel und Talwinde in engen Tälern fehlen in der Höhe. Böen gibt es nur am Boden, darüber steht der mittlere Wind. Die Wolken sind aus Feuchte und Temperatur berechnet, die Wolkenuntergrenze gibt das Modell selbst aus. Fehlen die Modelldaten, schätzt der Schnitt den Wind in der Höhe aus dem Bodenwind und schreibt das über das Bild. Grenzwerte für Drohne oder Kran prüft die Ansicht nicht.',
       'Der Vertikalschnitt ist kein amtliches Produkt und kein amtliches Flugwetter, und er gibt keine Warnungen heraus. Für Flugentscheidungen gelten die Flugwetterberatung der Wetterdienste, die Regeln des Fluggebiets und die eigene Beobachtung; amtliche Warnungen zeigt buscosun nur als wörtliches Zitat auf der Seite Warnungen.',
     ],
     official: { text: 'Zuständig für Flugwetter in Deutschland:', label: 'Deutscher Wetterdienst, Luftfahrt und Flugwetterberatung', href: 'https://www.dwd.de/DE/fachnutzer/luftfahrt/luftfahrt_node.html' },
     facts: [
-      { label: 'Quellen', text: 'DWD ICON-D2 (Modellflächen, rund 2,2 km) · buscosun Fusion (Boden) · Radiosonden neben der Linie, sofern vorhanden · Terrarium-DEM (rund 76 m/px)' },
-      { label: 'Aktualisierung', text: 'Höhen-Cube alle 6 Stunden (Läufe 00/06/12/18 UTC); Bodenwerte beim Öffnen aus dem neuesten Stand von buscosun Fusion; Zeit-Regler in 15-Minuten-Schritten zwischen Stundenwerten' },
-      { label: 'Auflösung', text: '64 Spalten je Schnitt, Wetter am Boden an 5 Punkten der Linie, Höhenstufen 150 m, rund 36 h voraus' },
-      { label: 'Windbänder', text: '< 15 · 15–30 · 30–45 · 45–60 · > 60 km/h; Scherung ab 25 km/h je 300 m' },
-      { label: 'Abdeckung', text: 'DE, AT, CH (45,5–55,5° N, 5,5–17,5° O); Start über Ort, gezeichnete Linie oder GPX, TCX, FIT, KML' },
-      { label: 'Grenze', text: 'Modellwerte, keine Messung; Böen vom Boden abgeleitet; keine Sichtweite; kein amtliches Produkt, kein amtliches Flugwetter' },
+      { label: 'Quellen', text: 'DWD ICON-D2 (Modellflächen) · buscosun Fusion (Boden) · Wetterballon neben der Linie, sofern vorhanden · Mapzen Terrain Tiles · Namen aus OpenStreetMap' },
+      { label: 'Aktualisierung', text: 'Höhendaten alle 6 Stunden (Läufe 00/06/12/18 UTC); Bodenwerte beim Öffnen aus dem neuesten Stand von buscosun Fusion' },
+      { label: 'Auflösung', text: 'Modellsäulen alle 7 bis 11 km, Bodenvorhersage an 36 Stellen der Linie, stündlich, rund 36 h voraus' },
+      { label: 'Windstufen', text: 'bis 19 · 20–28 · 29–38 · 39–61 · 62–74 · 75–117 · ab 118 km/h; Windscherung ab 25 km/h je 300 m' },
+      { label: 'Abdeckung', text: 'DE, AT, CH; Start über Ort oder Berg, eigene Linie oder GPX, TCX, FIT, KML und KMZ' },
+      { label: 'Grenze', text: 'Vorhersage, keine Messung; Böen nur am Boden; keine Sichtweite; kein amtliches Produkt, kein amtliches Flugwetter' },
     ],
     explainer: 'windboeen-sturm',
   },

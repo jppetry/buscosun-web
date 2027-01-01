@@ -1,7 +1,7 @@
 /**
  * `/atmosphaere/:lens?/:ort?` — einzige Linse im Pfad ist `querschnitt`, der Ort
  * das lesbare letzte Segment, der übrige Zustand steht in der Query
- * (`t`, `nerd`, `marker`, `schnitt` — `src/atmosphere/atmosphereUrl.ts`).
+ * (`t`, `bild`, `linie`, `punkt`, `ebenen`, `schnitt` — `src/atmosphere/atmosphereUrl.ts`).
  * Die alten Ansichten (`fliegen`, `berg-und-weg`, `arbeitsfenster`, `?ansicht=gonogo`)
  * führen auf den Querschnitt: 301 in `netlify.toml`, hier `<Navigate replace>`, Query und Ort bleiben.
  *
@@ -21,10 +21,10 @@
  * Einträge erzeugen.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Navigate, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
-import AtmospherePage, { type DeckSub } from '../../atmosphere/AtmospherePage';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
+import SectionPage from '../../atmosphere/section/SectionPage';
+import { HOURS } from '../../atmosphere/section/field';
 import type { Lens } from '../../atmosphere/atmosphereState';
-import { HOUR_MAX } from '../../atmosphere/atmosphereState';
 import AtmosphereLinkNotice, { type AtmosphereLinkProblem } from '../../atmosphere/AtmosphereLinkNotice';
 import { decodeState as decodeAtmHash } from '../../atmosphere/atmosphereState';
 import { decodeState as decodeThreeD, hasThreeDHash } from '../../threed/threedState';
@@ -40,22 +40,18 @@ import NotFoundRoute from './NotFoundRoute';
 const SLUG_TO_LENS: Record<string, Lens> = {
   [ATMOSPHERE_LENS_SLUGS.section]: 'section',
 };
-/** Sub-Route mit eigener Unterlinse (der Rest kommt aus `?ansicht=`). */
-const SLUG_TO_SUB: Record<string, DeckSub> = {};
-const SUBS: readonly DeckSub[] = ['hoehenwind'];
 
 const STATE_DEBOUNCE_MS = 300;
 
-/** Kanonische URL aus Linse, Unterlinse, Ort und Zustand. Die EINE Stelle. */
-function urlFor(_lens: Lens, _sub: DeckSub, st: AtmosphereUrlState | null, extra: ReadonlyArray<[string, string]>): string {
+/** Kanonische URL aus Ort und Zustand. Die EINE Stelle. */
+function urlFor(_lens: Lens, st: AtmosphereUrlState | null, extra: ReadonlyArray<[string, string]>): string {
   // Der Pfad kennt nur noch den Querschnitt; eine alte Linse aus Link oder Speicher setzt das Deck selbst darauf.
   const base = `/atmosphaere/${ATMOSPHERE_LENS_SLUGS.section}`;
   const slug = st?.place ? slugForPlace(st.place) : null;
   const path = slug ? `${base}/${slug.slug}` : base;
-  // `ansicht` bleibt Query und gehört dem Wrapper — deshalb hier, nicht im Codec.
-  const withSub: Array<[string, string]> = [];
+  // `ansicht` (alte Ansichten) fällt weg.
   const rest = extra.filter(([k]) => k !== 'ansicht');
-  return path + buildAtmosphereSearch(st ?? { place: null, validAtMs: null, nerd: false, marker: null, cut: [] }, slug, [...withSub, ...rest]);
+  return path + buildAtmosphereSearch(st ?? { place: null, validAtMs: null, nerd: false, marker: null, cut: [] }, slug, rest);
 }
 
 export default function AtmosphereRoute() {
@@ -72,14 +68,10 @@ function AtmosphereRouteView() {
   const { lens: slug, ort } = useParams<{ lens?: string; ort?: string }>();
   const loc = useLocation();
   const navigate = useNavigate();
-  const navType = useNavigationType();
   const nav = useAppNav();
 
   const lens = slug ? SLUG_TO_LENS[slug] ?? null : null;
   const parsed = useMemo(() => parseAtmosphereQuery(loc.search, Date.now()), [loc.search]);
-  const ansichtRaw = new URLSearchParams(loc.search).get('ansicht');
-  const subFromQuery = (SUBS as readonly string[]).includes(ansichtRaw ?? '') ? (ansichtRaw as DeckSub) : null;
-  const initialSub = (slug ? SLUG_TO_SUB[slug] : null) ?? subFromQuery;
 
   /**
    * Alt-Link (`#atm=` / `#3d=`) → Pfad + Query, EINMAL beim Ankommen.
@@ -122,8 +114,8 @@ function AtmosphereRouteView() {
     if (parsed.invalid.some((k) => !['ort', 'olat', 'olon', 'land', 'schnitt', 'marker'].includes(k))) out.push('sonst');
     return out;
   })()).current;
-  // A shared time beyond the 48 h window: the scrubber clamps, the notice says so.
-  const beyondAt = parsed.validAtMs != null && parsed.validAtMs > Date.now() + (HOUR_MAX + 1) * 3_600_000 ? parsed.validAtMs : null;
+  // A shared time beyond the hours of the section: the slider stops at the last one, the notice says so.
+  const beyondAt = parsed.validAtMs != null && parsed.validAtMs > Date.now() + HOURS * 3_600_000 ? parsed.validAtMs : null;
 
   const initialUrl = useMemo<AtmosphereUrlState>(() => legacy?.state ?? ({
     place: routePlace.place,
@@ -131,10 +123,13 @@ function AtmosphereRouteView() {
     nerd: parsed.nerd,
     marker: parsed.marker,
     cut: parsed.cut,
-  }), [legacy, routePlace.place, parsed.validAtMs, parsed.nerd, parsed.marker, parsed.cut]);
+    view: parsed.view,
+    along: parsed.along,
+    point: parsed.point,
+    layers: parsed.layers ?? undefined,
+  }), [legacy, routePlace.place, parsed]);
 
-  const lensRef = useRef<Lens | null>(legacy?.lens ?? lens);
-  const subRef = useRef<DeckSub>(initialSub ?? 'hoehenwind');
+  const lensRef = useRef<Lens>('section');
   const stateRef = useRef<AtmosphereUrlState | null>(initialUrl);
   const extraRef = useRef<Array<[string, string]>>(parsed.extra);
   const pendingRef = useRef(false);
@@ -150,9 +145,8 @@ function AtmosphereRouteView() {
       const asReplace = replaceRef.current;
       replaceRef.current = false;
       const l = lensRef.current;
-      if (!l) return;
       const here = window.location.pathname + window.location.search + window.location.hash;
-      const target = urlFor(l, subRef.current, stateRef.current, extraRef.current);
+      const target = urlFor(l, stateRef.current, extraRef.current);
       if (target === here) return;
       void navigate(target, { replace: asReplace });
     });
@@ -170,8 +164,7 @@ function AtmosphereRouteView() {
       timer.current = null;
       if (unmountedRef.current || !window.location.pathname.startsWith('/atmosphaere')) return;
       const l = lensRef.current;
-      if (!l) return;
-      const url = urlFor(l, subRef.current, stateRef.current, extraRef.current);
+      const url = urlFor(l, stateRef.current, extraRef.current);
       if (url !== window.location.pathname + window.location.search) {
         window.history.replaceState(window.history.state, '', url);
       }
@@ -187,22 +180,17 @@ function AtmosphereRouteView() {
   useEffect(() => {
     if (slug && !lens && !legacy) return;
     if (legacy || parsed.invalid.length || routePlace.unresolved || (parsed.place && !ort)) {
-      const l = lensRef.current ?? lens ?? 'section';
-      void navigate(urlFor(l, subRef.current, stateRef.current, extraRef.current), { replace: true });
+      const l = lensRef.current;
+      void navigate(urlFor(l, stateRef.current, extraRef.current), { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const onLensChange = useCallback((l: Lens, initial: boolean) => {
-    lensRef.current = l;
-    syncUrl(initial);
-  }, [syncUrl]);
-
-  // Unterlinsen-Wechsel ist kein Seitenwechsel: immer `replace` (wie bisher).
-  const onSubChange = useCallback((sub: DeckSub) => {
-    subRef.current = sub;
-    syncUrl(true);
-  }, [syncUrl]);
+  // `/atmosphaere` ohne Ansicht zeigt den Schnitt — die Adresse sagt das auch.
+  useEffect(() => {
+    if (!slug) syncUrl(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (slug && !lens) return <NotFoundRoute />;
 
@@ -211,18 +199,7 @@ function AtmosphereRouteView() {
       <StaleLinkNotice at={parsed.timePast ? parsed.wantedAtMs : null} shows="die Lage für jetzt" />
       <StaleLinkNotice reason="horizon" at={beyondAt} />
       <AtmosphereLinkNotice problems={problems} />
-      <AtmospherePage
-        onBack={nav.goHome}
-        onOpenFeature={nav.openFeature}
-        initialLens={legacy?.lens ?? lens}
-        routeLens={navType === 'POP' ? lens : undefined}
-        initialSub={initialSub}
-        routeSub={navType === 'POP' ? initialSub : undefined}
-        onLensChange={onLensChange}
-        onSubChange={onSubChange}
-        initialUrl={initialUrl}
-        onUrlState={onUrlState}
-      />
+      <SectionPage onBack={nav.goHome} onOpenFeature={nav.openFeature} initialUrl={initialUrl} onUrlState={onUrlState} />
     </>
   );
 }

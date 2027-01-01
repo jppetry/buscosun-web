@@ -346,15 +346,15 @@ console.log('\nZurückgezogene Atmosphäre-Ansichten:');
   else ok('dist/', `${files.length} Seiten ohne Link auf eine alte Ansicht (auch Sitemap, llms.txt)`);
   if (claims.length) fail('dist/', `verspricht noch eine alte Ansicht: ${claims.slice(0, 5).join(', ')}`);
   else ok('dist/', `${files.length} Seiten ohne Versprechen einer alten Ansicht`);
-  // Der Schnitt zeichnet keine 0-°C-Linie (SectionChart.tsx, LAYER_ROWS): die Hauptseite dieser Nische darf sie nicht behaupten.
+  // The section has gusts at the ground only and no longer streamlines or a line that has to be drawn first (audit/vertikalschnitt-neu.md).
   const heading = (html, re) => (html.match(re) || [])[1] ?? '';
   for (const [rel, want] of [['atmosphaere--querschnitt.html', /Vertikalschnitt/], ['funktionen/atmosphaere/index.html', /Vertikalschnitt/]]) {
     const html = read(rel);
     const title = heading(html, /<title>([^<]*)<\/title>/), h1 = heading(html, /<h1[^>]*>([^<]*)<\/h1>/);
     if (!want.test(title) || !want.test(h1)) fail(rel, `Title/H1 ohne „Vertikalschnitt": ${title} / ${h1}`);
     else ok(rel, 'Title und H1 nennen den Vertikalschnitt');
-    if (/Nullgrad/.test(html)) fail(rel, 'behauptet eine Nullgradgrenze, die der Schnitt nicht zeigt');
-    else ok(rel, 'keine Nullgradgrenze behauptet');
+    if (/Böen je Höhe|Böenüberschuss|Strömungslinien|Stufen von 150|64 Spalten|fünf Punkten der Linie/.test(html)) fail(rel, 'beschreibt noch den alten Schnitt');
+    else ok(rel, 'beschreibt den heutigen Schnitt (Böen nur am Boden, keine Strömungslinien)');
     if (!/kein amtliches (?:Produkt|Flugwetter)/i.test(html) || !/dwd\.de\/DE\/fachnutzer\/luftfahrt/.test(html)) fail(rel, 'kein Hinweis „kein amtliches Produkt" mit Link zum DWD');
     else ok(rel, 'nennt „kein amtliches Produkt" und verlinkt den DWD');
   }

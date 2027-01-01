@@ -15,13 +15,17 @@
  *
  * Die Linse (`/atmosphaere/<linse>`) und die Unterlinse (`ansicht=`) bleiben,
  * wo sie sind — sie gehören dem Router-Wrapper. Diese Datei kennt nur das,
- * was bisher im Fragment lag: Ort, Zeit, Nerd-Modus, Marker, Schnittlinie.
+ * was bisher im Fragment lag (Ort, Zeit, Nerd-Modus, Marker, Schnittlinie) und seit 01.01.2027 die vier Schlüssel
+ * des neuen Schnitts (`bild`, `linie`, `punkt`, `ebenen`).
  */
 
 import type { Location } from '../types';
 import type { GeoPoint } from '../threed/sectionGeometry';
 import { encodeShareQuery, fmtCoord, formatValidTime, parseValidTime, roundTo } from '../share/shareSchema';
 import { HOUR_MAX, HOUR_MIN, clampHour } from './atmosphereState';
+import type { Layers } from './section/draw';
+import { layersFromWord, layersToWord, pointFromWord, pointToWord, viewFromWord, viewToWord } from './section/state';
+import type { View } from './section/words';
 
 /** Höchstzahl der Stützpunkte einer Schnittlinie (`simplifyToCutLine`, `maxPoints`). */
 export const CUT_MAX_POINTS = 24;
@@ -34,10 +38,15 @@ export interface AtmosphereUrlState {
   /** Profil-Marker; `null` **oder gleich dem Ort** ⇒ steht nicht in der URL. */
   marker: { lat: number; lon: number } | null;
   cut: GeoPoint[];
+  /** Neuer Schnitt (01.01.2027): Bild, zweite Richtung, Messpunkt, Ebenen — alle nur bei Abweichung vom Standard in der URL. */
+  view?: View;
+  along?: boolean;
+  point?: { x: number; z: number } | null;
+  layers?: Layers;
 }
 
 /** Feste Schlüsselreihenfolge — byte-stabile Links, brauchbarer Cache-Schlüssel. */
-export const ATMOSPHERE_QUERY_ORDER = ['t', 'nerd', 'marker', 'schnitt', 'ort', 'olat', 'olon', 'land'] as const;
+export const ATMOSPHERE_QUERY_ORDER = ['t', 'nerd', 'marker', 'bild', 'linie', 'punkt', 'ebenen', 'schnitt', 'ort', 'olat', 'olon', 'land'] as const;
 const KNOWN: ReadonlySet<string> = new Set([...ATMOSPHERE_QUERY_ORDER, 'ansicht']);
 
 /** Weicht der Marker so weit vom Ort ab, dass er in die URL gehört? (≈ 11 m) */
@@ -64,6 +73,11 @@ export function atmospherePairs(
   if (s.validAtMs != null) out.push(['t', formatValidTime(s.validAtMs)]);
   if (s.nerd) out.push(['nerd', '1']);
   if (markerDiffers(s.marker, s.place)) out.push(['marker', pt(s.marker!)]);
+  const bild = s.view && viewToWord(s.view), ebenen = s.layers && layersToWord(s.layers);
+  if (bild) out.push(['bild', bild]);
+  if (s.along && s.cut.length < 2) out.push(['linie', 'laengs']);
+  if (s.point) out.push(['punkt', pointToWord(s.point)]);
+  if (ebenen) out.push(['ebenen', ebenen]);
   if (s.cut.length >= 2) out.push(['schnitt', s.cut.slice(0, CUT_MAX_POINTS).map(pt).join(';')]);
   if (s.place) {
     if (slug?.inTable) {
@@ -98,6 +112,10 @@ export interface ParsedAtmosphereQuery {
   nerd: boolean;
   marker: { lat: number; lon: number } | null;
   cut: GeoPoint[];
+  view: View;
+  along: boolean;
+  point: { x: number; z: number } | null;
+  layers: Layers | null;
   /** Bekannte Schlüssel mit unbrauchbarem Wert — der Aufrufer entfernt sie. */
   invalid: string[];
   /** Fremde Schlüssel (`ansicht` gehört dem Wrapper und bleibt hier draußen). */
@@ -146,6 +164,10 @@ export function parseAtmosphereQuery(search: string, nowMs: number): ParsedAtmos
     if (!marker) invalid.push('marker');
   }
 
+  const read = <T,>(key: string, fn: (v: string | null) => T | null): T | null => { if (!p.has(key)) return null; const v = fn(p.get(key)); if (v == null) invalid.push(key); return v; };
+  const view = read('bild', viewFromWord) ?? 'w', along = read('linie', (v) => (v === 'laengs' ? true : null)) ?? false;
+  const point = read('punkt', pointFromWord), layers = read('ebenen', layersFromWord);
+
   let cut: GeoPoint[] = [];
   if (p.has('schnitt')) {
     const pts = (p.get('schnitt') ?? '').split(';').map(parsePoint).filter((x): x is GeoPoint => !!x);
@@ -167,7 +189,7 @@ export function parseAtmosphereQuery(search: string, nowMs: number): ParsedAtmos
     }
   }
 
-  return { place, validAtMs, timePast, wantedAtMs, nerd, marker, cut, invalid, extra };
+  return { place, validAtMs, timePast, wantedAtMs, nerd, marker, cut, view, along, point, layers, invalid, extra };
 }
 
 /** Absolute Zeit → Scrubber-Stunde (0…48). `null` ⇒ 0 („jetzt"). */
@@ -249,6 +271,15 @@ export function verifyAtmosphereUrl(): { checks: AtmUrlCheck[]; passed: number; 
   const many = Array.from({ length: 40 }, (_, i) => ({ lat: 47 + i * 0.01, lon: 11 + i * 0.01 }));
   const capped = parseAtmosphereQuery(buildAtmosphereSearch({ place: null, validAtMs: null, nerd: false, marker: null, cut: many }, null), now);
   add('Schnittlinie ist auf 24 Punkte gedeckelt', capped.cut.length === CUT_MAX_POINTS, String(capped.cut.length));
+
+  // Neuer Schnitt: vier Schlüssel, im Standard still.
+  const sec: AtmosphereUrlState = { place: ibk, validAtMs: null, nerd: false, marker: null, cut: [], view: 't', along: true, point: { x: 0.811, z: 2246 }, layers: { arrow: true, zero: true, base: false, jump: false, theta: false, balloon: false, hs: false } };
+  const qs = buildAtmosphereSearch(sec, tableSlug), rs = parseAtmosphereQuery(qs, now);
+  add('Schnitt: Bild, Richtung, Punkt und Ebenen stehen lesbar da', qs === '?bild=temperatur&linie=laengs&punkt=811,2246&ebenen=pfeile,nullgrad&land=at', qs);
+  add('Schnitt: Rundlauf', rs.view === 't' && rs.along && rs.point?.x === 0.811 && rs.point.z === 2246 && !!rs.layers?.zero && !rs.layers.base && !rs.invalid.length);
+  add('Schnitt: Standard schreibt nichts', buildAtmosphereSearch({ place: null, validAtMs: null, nerd: false, marker: null, cut: [], view: 'w', along: false, point: null, layers: { arrow: true, zero: false, base: false, jump: false, theta: false, balloon: false, hs: false } }, null) === '');
+  const badSec = parseAtmosphereQuery('?bild=regen&linie=quer&punkt=2000,5&ebenen=foo', now);
+  add('Schnitt: Unbrauchbares wird gemeldet', ['bild', 'linie', 'punkt', 'ebenen'].every((k) => badSec.invalid.includes(k)) && badSec.view === 'w' && badSec.point === null);
 
   const failed = checks.filter((c) => !c.ok).length;
   return { checks, passed: checks.length - failed, failed };

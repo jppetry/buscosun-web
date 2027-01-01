@@ -720,7 +720,7 @@ export const EXPLAINERS_EXTRA = [
         html:
           '<p>Einen Talwind-Tagesgang oder Umkehrzeiten rechnet buscosun nicht aus. Den Bodenwind je Stunde zeigt die ' +
           '<a href="/wetterkarte/wind">Windkarte</a>, den Höhenwind über dem Tal der ' +
-          '<a href="/atmosphaere/querschnitt">Querschnitt</a>, wenn die Linie quer über das Tal gezogen wird. Beides ' +
+          '<a href="/atmosphaere/querschnitt">Querschnitt</a>, den buscosun quer über das Tal legt. Beides ' +
           'sind Modellwerte, in denen enge Täler geglättet sind. Orte wie <a href="/wetter/innsbruck/">Innsbruck</a>, ' +
           '<a href="/wetter/chur/">Chur</a> oder <a href="/wetter/zell-am-ziller/">Zell am Ziller</a> liegen in ' +
           'klassischen Talwindtälern.</p>',
@@ -787,15 +787,15 @@ export const EXPLAINERS_EXTRA = [
         h2: 'So zeigt es buscosun',
         html:
           '<p>Ein Skew-T-Diagramm zeigt buscosun nicht; dieser Beitrag erklärt, wie man es in anderen Quellen liest. ' +
-          'Die Höhe bildet bei buscosun der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a> ab: Wind und Böen ' +
-          'je Höhe entlang einer Linie aus dem <strong>DWD-Modell ICON-D2</strong>, die Temperatur je Höhe per Klick ' +
-          'auf einen Punkt. Liegt ein Radiosondenaufstieg höchstens 40 km neben der Linie und ist höchstens ' +
-          '30 Stunden alt, steht sein gemessener Wind als eigene Säule daneben. Das Gewitterpotenzial aus CAPE und CIN ' +
+          'Die Höhe bildet bei buscosun der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a> ab: Wind, ' +
+          'Temperatur und Wolken je Höhe entlang einer Linie aus dem <strong>DWD-Modell ICON-D2</strong>, auf Wunsch ' +
+          'mit Linien gleicher potenzieller Temperatur. Liegt ein Radiosondenaufstieg höchstens 40 km neben der Linie und ist höchstens ' +
+          '30 Stunden alt, lässt sich sein gemessener Wind als eigene Säule einblenden. Das Gewitterpotenzial aus CAPE und CIN ' +
           'zeigt der Layer <a href="/wetterkarte/gewitter">Gewitter</a>.</p>',
       },
     ],
     faqs: [
-      { q: 'Zeigt buscosun ein Skew-T?', a: 'Nein. buscosun zeigt den Vertikalschnitt mit Wind und Böen je Höhe aus dem Modell ICON-D2 und, wo ein Aufstieg in der Nähe liegt, den gemessenen Wind einer Radiosonde. Skew-T-Diagramme bieten Fachdienste; echte Radiosondenaufstiege gibt es nur an wenigen Stationen zweimal täglich.' },
+      { q: 'Zeigt buscosun ein Skew-T?', a: 'Nein. buscosun zeigt den Vertikalschnitt mit Wind, Temperatur und Wolken je Höhe aus dem Modell ICON-D2 und, wo ein Aufstieg in der Nähe liegt, den gemessenen Wind einer Radiosonde. Skew-T-Diagramme bieten Fachdienste; echte Radiosondenaufstiege gibt es nur an wenigen Stationen zweimal täglich.' },
       { q: 'Wie lese ich CAPE im Skew-T ab?', a: 'CAPE ist die Fläche zwischen der Parcel-Kurve und der Umgebungstemperatur oberhalb des LFC, solange das Paket wärmer ist. Je größer und breiter diese rot markierte Fläche, desto mehr Energie steht Gewittern zur Verfügung; die blaue CIN-Fläche darunter zeigt den Deckel.' },
       { q: 'Warum sind die Isothermen schräg?', a: 'Damit Energie als Fläche ablesbar wird und Temperaturkurven in der Troposphäre annähernd senkrecht verlaufen. Ohne die Schrägstellung würden alle Kurven in einer schmalen Diagonale zusammenfallen und CAPE wäre kaum sichtbar.' },
       { q: 'Was sagt eine kleine Taupunktspreizung?', a: 'Dass die Luft in dieser Höhe nahezu gesättigt ist — Wolken sind wahrscheinlich.' },
@@ -1077,8 +1077,8 @@ export const EXPLAINERS_EXTRA = [
         html:
           '<p>Eine Prüfung gegen deinen Grenzwert auf Arbeits- oder Flughöhe rechnet buscosun nicht. Der Layer ' +
           '<a href="/wetterkarte/boeen">Böen</a> zeigt die Spitzen in 10 m Höhe als ICON-D2-Fläche bis 24 Stunden ' +
-          'voraus. Der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a> zeigt Mittelwind und Böen je Höhe in ' +
-          'Stufen von 150 m entlang einer Linie und nennt sie per Klick für einen Punkt. Der Grenzwert kommt von dir; ' +
+          'voraus. Der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a> zeigt den mittleren Wind je Höhe ' +
+          'entlang einer Linie und Böen am Boden; ein Punkt im Bild nennt den Wert an einer Stelle. Der Grenzwert kommt von dir; ' +
           'buscosun schlägt keinen vor und ersetzt keine Betriebsanleitung. Nur die 3D-Tourenansicht wertet ' +
           'Grenzwerte aus: entlang einer hochgeladenen Strecke, mit Standardgrenzen von 40 km/h Böen, 2 mm/h Regen und ' +
           '0 °C gefühlter Temperatur sowie den Zwischenstufen „knapp" und „unklar". Sie ist für Touren gebaut, nicht ' +

@@ -53,7 +53,7 @@ export function describeCutLink(placeName: string | null, cut: CutInfo, whenText
   const first = cut.points[0], last = cut.points[cut.points.length - 1];
   return {
     title: `Vertikalschnitt${placeName ? ` ${placeName}` : ''} — ${kmText(cut.km)} km Höhenwind${whenText ? ` · Prognose ${whenText}` : ''}`,
-    description: `Höhenwind, Böen, Windscherung und Wolkenbasis entlang einer ${kmText(cut.km)} km langen Linie (${coord(first)} → ${coord(last)}) über dem Gelände: `
+    description: `Wind, Temperatur und Wolken je Höhe und Böen am Boden entlang einer ${kmText(cut.km)} km langen Linie (${coord(first)} → ${coord(last)}) über dem Gelände: `
       + 'Modellwerte aus buscosun Fusion und ICON-D2. Der Link zeigt immer die aktuelle Prognose für diese Linie. Keine amtliche Warnung und keine Freigabe für Flug oder Bergtour.',
   };
 }

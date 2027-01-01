@@ -181,15 +181,15 @@ export const ROUTES: readonly RouteDef[] = [
     id: 'atmosphaere', path: '/atmosphaere', aliases: ['/atmosph%C3%A4re', '/atmosphere'], featureId: 'atmosphere', subParam: 'lens', place: true,
     subs: [
       {
-        slug: ATMOSPHERE_LENS_SLUGS.section, title: 'Vertikalschnitt der Atmosphäre — Höhenwind im Querschnitt', description: 'Höhenwind, Böen, Windscherung und Wolkenbasis entlang einer frei gezogenen Linie: der Querschnitt der Atmosphäre über dem Gelände in DE, AT und CH.', updated: '2026-11-01',
+        slug: ATMOSPHERE_LENS_SLUGS.section, title: 'Vertikalschnitt der Atmosphäre — Höhenwind im Querschnitt', description: 'Das Wetter von der Seite: Wind, Temperatur und Wolken vom Tal bis über die Gipfel, Böen am Boden. Ort wählen, die Linie legt buscosun. DE, AT, CH.', updated: '2027-01-01',
       },
     ],
     meta: {
       title: 'Die Atmosphäre über dir — Vertikalschnitt & Höhenwind',
-      description: 'Höhenwind, Böen und Wolkenbasis als Vertikalschnitt entlang einer frei gezogenen Linie in DE, AT und CH. Kein amtliches Flugwetter.',
+      description: 'Wind, Temperatur und Wolken vom Tal bis über die Gipfel als Vertikalschnitt für jeden Ort in DE, AT und CH. Kein amtliches Flugwetter.',
       h1: 'Die Atmosphäre über dir',
-      lead: 'Die Atmosphäre-Ansicht von buscosun zeigt, was sich über dem Gelände in der Höhe abspielt: Du ziehst auf der Karte eine Linie und siehst entlang dieser Linie den Vertikalschnitt mit Höhenwind, Böen, Windscherung und Wolkenbasis, mit Zeit-Regler und genannter Herkunft. Kein amtliches Flugwetter.',
-      updated: '2026-11-01',
+      lead: 'Die Atmosphäre-Ansicht von buscosun zeigt, was sich über dem Gelände in der Höhe abspielt: Du wählst einen Ort und siehst den Vertikalschnitt durch Berg und Tal mit Wind, Temperatur, Wolken und den Böen am Boden, Stunde für Stunde und mit genannter Herkunft. Kein amtliches Flugwetter.',
+      updated: '2027-01-01',
     },
   },
   {

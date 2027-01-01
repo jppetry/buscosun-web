@@ -158,6 +158,7 @@ const NAME_RE = /buscosun Fusion \d/;
       ['route', 'src/pointForecast/weatherEnrichment.ts', 'Wetter je Abschnitt'],
       ['route', 'src/route/windSampling.ts', 'Wind der Tourzeit'],
       ['section', 'src/threed/buildCrossSection.ts', 'Anker des Schnitts'],
+      ['section', 'src/atmosphere/section/load.ts', 'Boden des Vertikalschnitts'],
       ['section', 'src/atmosphere/TalwindPanel.tsx', 'Talwind'],
       // event + notify: the event planner and its notifications are deleted (Jan 11.11.).
     ].map(([id, file, what]) => {
@@ -299,8 +300,8 @@ const NAME_RE = /buscosun Fusion \d/;
   add(`C7 Schnitt, Go/No-Go und 3D nennen kein ICON-D2 mehr (${ORIGIN_FILES.length} Dateien)`, d2Hits.length === 0, d2Hits.join(', '));
   // The entry page: since the height cube `atmo/v1` (19.10.2026, `atmosphere/atmoContract.ts`) the height DOES come from
   // ICON-D2 model levels. The page may name them — but only in the same sentence as buscosun Fusion (the ground wind), never alone.
-  const entryD2 = codeOf(src('src/atmosphere/AtmospherePage.tsx')).split('\n').filter((l) => D2.test(l));
-  add('C7 Einstieg nennt ICON-D2 nur zusammen mit buscosun Fusion (Höhe aus den Modellflächen, `atmo/v1`)', entryD2.every((l) => /buscosun Fusion/.test(l)), `${entryD2.length} Zeile(n)`);
+  const entryD2 = ['src/atmosphere/AtmospherePage.tsx', 'src/atmosphere/section/SectionPage.tsx'].flatMap((p) => codeOf(src(p)).split('\n')).filter((l) => D2.test(l));
+  add('C7 Einstieg nennt ICON-D2 nur zusammen mit buscosun Fusion (Höhe aus den Modellflächen, `atmo/v1`)', entryD2.length > 0 && entryD2.every((l) => /buscosun Fusion|fusionSourceText/.test(l)), `${entryD2.length} Zeile(n)`);
   add('C7 Herkunft folgt dem Weg: alles Cube ⇒ neuester Stand, alles live ⇒ „Live-Punktvorhersage", gemischt ⇒ beides; 3D-Route ebenso, live mit den Länder-Stacks',
     fr.fusionSourceOf([{ cube: {} }, { cube: {} }]) === 'fusion' && fr.fusionSourceOf([{}, null]) === 'live' && fr.fusionSourceOf([{ cube: {} }, {}]) === 'mixed' && fr.fusionSourceOf([null]) === null
     && fr.fusionSourceText('fusion') === FUSION_NAME && fr.fusionSourceText('live') === 'Live-Punktvorhersage' && fr.fusionSourceText('mixed').startsWith(FUSION_NAME) && fr.fusionSourceText(null) === FUSION_BRAND

@@ -249,16 +249,16 @@ const EXPLAINERS_BASE = [
         html:
           '<p>Eine Karte der Thermik, einen Steigwert oder eine Flugbewertung zeigt buscosun nicht. Was sich für die ' +
           'eigene Einschätzung nutzen lässt, liefert der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a>: ' +
-          'Entlang einer frei gezogenen Linie stehen Höhenwind, Böen und Windscherung über dem Geländeprofil, auf ' +
-          'Wunsch auch die Wolkenbasis. Eine hohe Wolkenbasis spricht für trockene bodennahe Luft; ob an diesem Tag ' +
+          'Für einen Ort stehen Höhenwind, Temperatur und Wolken über dem Geländeprofil, auf Wunsch auch Windscherung, ' +
+          'Luftschichtung und Wolkenuntergrenze. Eine hohe Wolkenuntergrenze spricht für trockene bodennahe Luft; ob an diesem Tag ' +
           'tragfähige Aufwinde entstehen, lässt sich daraus allein nicht ablesen.</p>',
       },
       {
         id: 'grenzen',
         h2: 'Grenzen',
         html:
-          '<p>Die Wolkenbasis im Schnitt ist eine <strong>Näherung aus Temperatur und Feuchte am Boden</strong>, kein ' +
-          'gemessener Wert, und sie erscheint nur bei nennenswerter Bewölkung. Hangwind und Einstrahlung rechnet ' +
+          '<p>Die Wolken im Schnitt sind <strong>aus Feuchte und Temperatur des Modells berechnet</strong>, kein ' +
+          'gemessener Wert, und einzelne Quellwolken löst das Modell nicht auf. Hangwind und Einstrahlung rechnet ' +
           'buscosun nicht. Für Flugentscheidungen bleiben das amtliche Flugwetter und die eigene Beobachtung ' +
           'maßgeblich.</p>',
       },
@@ -267,7 +267,7 @@ const EXPLAINERS_BASE = [
       { q: 'Was ist Thermik?', a: 'Thermik ist aufsteigende warme Luft, die durch die ungleiche Erwärmung des Bodens entsteht. Über stärker aufgeheizten Flächen löst sich erwärmte Luft als Blase oder Schlauch ab und steigt so lange, wie sie wärmer bleibt als ihre Umgebung.' },
       { q: 'Wann ist die Thermik am stärksten?', a: 'In der Regel am frühen Nachmittag, wenn der Boden die Sonnenenergie des Tages abgegeben hat und die Schichtung am labilsten ist. Über die Jahreszeit gesehen sind Frühjahr und Sommer am ergiebigsten, weil die Sonne hoch steht und der Boden trocken ist.' },
       { q: 'Wie stark ist eine gute Thermik?', a: 'Das hängt vom Fluggerät und vom Gelände ab. Als grobe Größenordnung gelten Steigwerte um 1 bis 2 m/s als brauchbar, ab etwa 3 m/s als kräftig. buscosun rechnet solche Werte nicht aus.' },
-      { q: 'Zeigt buscosun die Thermik an?', a: 'Nein. Der Vertikalschnitt zeigt Höhenwind, Böen, Windscherung und die Wolkenbasis als Näherung. Eine Thermik-Prognose oder einen Steigwert gibt es nicht; dafür sind Flugwetter-Dienste zuständig.' },
+      { q: 'Zeigt buscosun die Thermik an?', a: 'Nein. Der Vertikalschnitt zeigt Höhenwind, Temperatur, Luftschichtung und Wolken. Eine Thermik-Prognose oder einen Steigwert gibt es nicht; dafür sind Flugwetter-Dienste zuständig.' },
     ],
     sources: [
       { name: 'DWD Wetterlexikon', url: 'https://www.dwd.de/DE/service/lexikon/lexikon_node.html' },
@@ -618,7 +618,7 @@ const EXPLAINERS_BASE = [
       { q: 'Was ist die Lapse-Rate?', a: 'Die Abnahme der Lufttemperatur mit der Höhe. In der freien Atmosphäre beträgt sie im Mittel rund 0,65 °C je 100 Meter, schwankt aber je nach Luftmasse und Schichtung etwa zwischen 3 und 10 K je Kilometer — und kehrt sich bei Inversionen sogar um.' },
       { q: 'Warum ist eine Höhenkorrektur nötig?', a: 'Weil das Geländeraster der Wettermodelle gröber ist als die echte Topografie. Bei 2,2 Kilometern Gitterweite kann die Modellhöhe im Gebirge um hunderte Meter von der echten Höhe abweichen, was ohne Korrektur zu Fehlern von mehreren Grad führt.' },
       { q: 'Welche Lapse-Rate nutzt buscosun?', a: 'Auf der Karte fest 6,5 K je Kilometer, angewandt auf die Differenz zwischen dem digitalen Geländemodell und der Modellhöhe. Im Punktforecast wird die Rate zusätzlich aus den umliegenden Messstationen geschätzt, mit 6,5 K/km als Rückfallwert.' },
-      { q: 'Warum ist es im Tal manchmal trotzdem kälter als angezeigt?', a: 'Weil eine Lapse-Rate keine Inversion abbilden kann. Sammelt sich in einer klaren Nacht Kaltluft im Tal, ist es unten kälter als die Rechnung ergibt. Eine eigene Inversionsanzeige hat buscosun nicht; im Vertikalschnitt lässt sich die Temperatur je Höhe an einzelnen Punkten abfragen.' },
+      { q: 'Warum ist es im Tal manchmal trotzdem kälter als angezeigt?', a: 'Weil eine Lapse-Rate keine Inversion abbilden kann. Sammelt sich in einer klaren Nacht Kaltluft im Tal, ist es unten kälter als die Rechnung ergibt. Ob es oben wärmer ist als im Tal, zeigt der Vertikalschnitt in der Ansicht Temperatur.' },
     ],
     sources: [
       { name: 'DWD Wetterlexikon', url: 'https://www.dwd.de/DE/service/lexikon/lexikon_node.html' },
@@ -762,7 +762,7 @@ const EXPLAINERS_BASE = [
           '<a href="/wetterkarte/wind">Wind</a> zeigt daneben den Mittelwind aus denselben Modellläufen — die ' +
           'Böenkarte zeigt Spitzen, die Windkarte den Durchschnitt.</p>' +
           '<p>Für die Höhe über dem Boden zeigt der <a href="/atmosphaere/querschnitt">Vertikalschnitt</a> Mittelwind ' +
-          'und Böen entlang einer Linie in Stufen von 150 Metern und nennt sie per Klick für einen Punkt. Eine Prüfung ' +
+          'je Höhe und Böen am Boden; ein Punkt im Bild nennt den Wert an einer Stelle. Eine Prüfung ' +
           'gegen einen eigenen Grenzwert auf Arbeitshöhe rechnet buscosun nicht; ob ein Wert für Kran oder Drohne ' +
           'reicht, entscheidet die Betriebsanleitung.</p>',
       },
@@ -772,7 +772,7 @@ const EXPLAINERS_BASE = [
         html:
           '<p>2,2 Kilometer Gitterweite glätten Kuppen, Talausgänge und Straßenschluchten, in denen reale Böen ' +
           'deutlich höher liegen können; eine Höhenkorrektur bekommt die Böenkarte bewusst nicht, weil das Feld die ' +
-          'Orografie schon enthält. Die Böen im Vertikalschnitt sind Modellwerte, keine Messung in der Höhe, und eine ' +
+          'Orografie schon enthält. Die Böen im Vertikalschnitt gelten nur am Boden und sind Modellwerte, keine Messung; eine ' +
           'verbindliche Betriebsfreigabe sind sie ausdrücklich nicht.</p>' +
           '<p>Vor allem: <strong>buscosun gibt keine Sturmwarnungen heraus.</strong> Amtliche Warnungen erscheinen im ' +
           'Layer <a href="/warnungen">Amtliche Warnungen</a> ausschließlich im Wortlaut des jeweiligen Dienstes — ' +

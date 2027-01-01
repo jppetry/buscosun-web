@@ -491,7 +491,7 @@ function homeNicheLinks() {
     ['gletscher', 'Gletscher-Monitor', 'rund 2 100 Gletscher in DE, AT und CH'],
     ['autobahnwetter', 'Autobahnwetter', 'was die Glättemeldeanlagen messen'],
     ['wetterarchiv', 'Wetterarchiv', 'Rückblick und Klima seit 1940 für jeden Ort'],
-    ['atmosphaere', 'Vertikalschnitt der Atmosphäre', 'Höhenwind, Böen und Wolkenbasis entlang einer Linie'],
+    ['atmosphaere', 'Vertikalschnitt der Atmosphäre', 'Wind, Temperatur und Wolken vom Tal bis über die Gipfel'],
   ];
   return items.filter(([id]) => !ROUTE_BY_ID[id].meta.noindex)
     .map(([id, label, what]) => `<li><a href="${id === 'atmosphaere' ? '/atmosphaere/querschnitt' : ROUTE_BY_ID[id].path}">${label}</a>: ${what}</li>`).join('\n        ');

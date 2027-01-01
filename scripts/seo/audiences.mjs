@@ -29,27 +29,26 @@ const NO_PUSH = 'Es gibt keine Push-Benachrichtigung: buscosun hat keinen Server
 
 export const AUDIENCES = [
   // ---------------------------------------------------------------------------
-  // Belege: src/atmosphere/AtmosphereDeck.tsx (LAYER_ROWS, PointQuery), src/threed/SectionChart.tsx (Wind-Heatmap,
-  // Pfeile, MeasuredColumn), src/threed/buildCrossSection.ts (5 Anker, sectionMethod), src/threed/crossSection.ts
-  // (Windbänder, Scherung 25 km/h je 300 m, 150-m-Stufen, topM, Wolkenbasis ab 35 % Bewölkung), radiosonde.ts (40 km,
+  // Belege: src/atmosphere/section/{field,load,words}.ts (36 Säulen mit eigener Bodenvorhersage, Übergang 300 m, Scherung
+  // 25 km/h je 300 m, Böen nur am Boden, Wolken aus der Feuchte), atmoContract.ts (0,1°-Säulen), radiosonde.ts (40 km,
   // 30 h), wind/iconD2PressureWind.ts (850/700/500 hPa). Föhn-, Thermik- und Go/No-Go-Ansicht: zurückgezogen 01.11.2026.
   // ---------------------------------------------------------------------------
   {
     slug: 'gleitschirmflieger',
     title: 'Für Gleitschirmflieger',
-    updated: '2026-11-01',
-    h1: 'buscosun für Gleitschirm- und Drachenflieger: Höhenwind, Böen und Wolkenbasis im Vertikalschnitt',
-    description: 'Höhenwind und Böen im Vertikalschnitt, Wolkenbasis als Näherung, Windkarte in 850, 700 und 500 hPa — keine Thermik-Prognose, kein Flugwetter-Briefing.',
-    answer: 'buscosun zeigt Gleitschirm- und Drachenfliegern den Wind über dem Gelände: Im Vertikalschnitt entlang einer frei gezogenen Linie stehen Höhenwind, Böen, Windscherung und auf Wunsch die Wolkenbasis, auf der Windkarte die Druckflächen 850, 700 und 500 hPa. Eine Karte der Thermik, einen Steigwert, ein Flugurteil oder einen Föhn-Index gibt es nicht, und ein amtliches Flugwetter-Briefing ersetzt buscosun nicht.',
+    updated: '2027-01-01',
+    h1: 'buscosun für Gleitschirm- und Drachenflieger: Höhenwind, Böen und Wolken im Vertikalschnitt',
+    description: 'Höhenwind, Temperatur und Wolken im Vertikalschnitt, Böen am Boden, Windkarte in 850, 700 und 500 hPa — keine Thermik-Prognose, kein Flugwetter-Briefing.',
+    answer: 'buscosun zeigt Gleitschirm- und Drachenfliegern den Wind über dem Gelände: Der Vertikalschnitt zeigt für einen Ort den Wind vom Tal bis über die Gipfel, dazu Böen am Boden, Temperatur, Wolken und auf Wunsch Windscherung und Nullgradgrenze, auf der Windkarte stehen die Druckflächen 850, 700 und 500 hPa. Eine Karte der Thermik, einen Steigwert, ein Flugurteil oder einen Föhn-Index gibt es nicht, und ein amtliches Flugwetter-Briefing ersetzt buscosun nicht.',
     jsonLdType: 'WebPage',
     sections: [
       { h2: 'Was du hier bekommst', html:
-        p('Im <strong>Vertikalschnitt</strong> ziehst du auf der Karte eine Linie, etwa vom Startplatz zum Landeplatz oder quer über ein Tal. Darüber zeichnet buscosun das Geländeprofil und den Wind je Höhe in fünf Bändern (unter 15, 15–30, 30–45, 45–60 und über 60 km/h) mit Pfeilen für die Richtung. Zuschaltbar sind Böen, Zonen starker Windscherung (ab 25 km/h je 300 m), Strömungslinien und die Wolkenbasis. Ein Klick in den Schnitt nennt für diesen Punkt die Höhe, den Abstand über Grund, Mittelwind, Böe, Richtung und Temperatur; der Zeit-Regler läuft über die nächsten Stunden.') +
-        p('Die Werte je Höhe kommen aus dem Höhen-Cube mit den Modellflächen von ICON-D2 (DWD, rund 2,2 km), am Boden an fünf Punkten der Linie auf buscosun Fusion verankert. Fehlt der Cube, rechnet der Schnitt aus dem Bodenwind mit einem Potenzgesetz hoch und schreibt das dazu. Liegt ein Radiosondenaufstieg höchstens 40 km neben der Linie und ist er höchstens 30 Stunden alt, steht sein gemessener Wind als eigene, beschriftete Säule daneben.') +
+        p('Im <strong>Vertikalschnitt</strong> wählst du einen Ort oder Berg, und buscosun legt die Linie über Berg und Tal. Du kannst sie auch selbst auf die Karte legen, etwa vom Startplatz zum Landeplatz. Über dem Geländeprofil steht der mittlere Wind je Höhe in sieben Farben von schwach bis Orkan, mit Pfeilen für die Richtung. Weitere Ansichten zeigen Böen, Temperatur und Wolken; zuschaltbar sind Nullgradgrenze, Wolkenuntergrenze, Zonen starker Windscherung (ab 25 km/h je 300 m) und die Luftschichtung. Der Punkt im Bild nennt Höhe, Wind, Richtung und Temperatur an dieser Stelle, die Uhrzeit läuft rund 36 Stunden voraus. Böen gibt es nur am Boden: In der Höhe zeigt der Schnitt den mittleren Wind.') +
+        p('Die Werte je Höhe kommen aus den Modellflächen von ICON-D2 (DWD), gespeichert in Säulen alle 7 bis 11 km und dazwischen gemittelt. Am Boden rechnet buscosun Fusion für jeden genannten Ort und 36 Stellen der Linie, in den untersten 300 m geht das eine ins andere über. Fehlen die Modelldaten, schätzt der Schnitt den Wind in der Höhe aus dem Bodenwind und schreibt das dazu. Liegt ein Radiosondenaufstieg höchstens 40 km neben der Linie und ist er höchstens 30 Stunden alt, lässt sich sein gemessener Wind als eigene, beschriftete Säule einblenden.') +
         p('Auf der Wetterkarte schaltet der Windlayer vom 10-m-Wind (ICON-D2, 2,2 km) auf die Druckflächen 850, 700 und 500 hPa desselben Modells um; die Böenkarte reicht 24 Stunden voraus. Das Regenradar zeigt, ob Schauer am Standort ankommen, und die Wissensseiten erklären Thermik, Talwind und Inversion als Phänomene, ohne dass buscosun sie für deinen Startplatz vorhersagt.') },
       { h2: 'So nutzt du buscosun als Gleitschirmflieger', html: ol([
-        `Öffne den ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')}, wähle den Ort und ziehe eine Linie vom Startplatz zum Landeplatz; der Schnitt öffnet sich von selbst. Die Windbänder zeigen, wo es kräftig wird.`,
-        `Schalte Böen und Wolkenbasis zu, bewege den Zeit-Regler und tippe in den Schnitt, um Wind und Temperatur an einem Punkt abzulesen.`,
+        `Öffne den ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} und wähle deinen Ort oder Berg; die Linie über Berg und Tal legt buscosun selbst. Über „Linie selbst legen“ setzt du sie vom Startplatz zum Landeplatz. Die Farben zeigen, wo es kräftig wird.`,
+        `Wechsle zwischen Wind, Böen, Temperatur und Wolken, bewege die Uhrzeit und ziehe den Punkt im Bild, um Wind und Temperatur an einer Stelle abzulesen.`,
         `Prüfe den Höhenwind auf der ${a('/wetterkarte/wind', 'Windkarte')}: im Wind-Panel von 10 m auf 850, 700 oder 500 hPa umschalten, um die großräumige Strömung zu sehen.`,
         `Prüfe die Spitzen auf der ${a('/wetterkarte/boeen', 'Böenkarte')} bis +24 h und vor dem Start das ${a('/regenradar', 'Regenradar')}.`,
         `Lies nach, was dahintersteckt: ${a('/wissen/thermik/', 'Thermik')}, ${a('/wissen/talwind/', 'Talwind')}, ${a('/wissen/temperaturinversion/', 'Inversion')} und ${a('/wissen/foehn/', 'Föhn')}.`,
@@ -58,16 +57,16 @@ export const AUDIENCES = [
         `Kein Flugwetter-Briefing und kein Ersatz für DHV-Wetter, ${a('https://www.dwd.de/DE/fachnutzer/luftfahrt/luftfahrt_node.html', 'das Flugwetter des DWD')} oder METAR/TAF. buscosun ist nicht für sicherheitskritische Entscheidungen gebaut.`,
         'Keine Karte der Thermik, kein Steigwert, keine Grenzschichttiefe und kein Flugurteil: buscosun rechnet Thermik nicht aus.',
         'Kein Föhn-Index und kein Talwind-Tagesgang. Föhnverdacht kennzeichnet nur die Tourenplanung entlang einer Strecke, als Heuristik aus Wind und Feuchte.',
-        'Keine Inversionsanzeige und kein Skew-T. Die Temperatur je Höhe erscheint nur per Klick auf einen Punkt.',
-        'Der Schnitt reicht bis mindestens 3 000 m und bei hohem Gelände gut 1 500 m darüber, in Stufen von 150 m. Das Wetter kommt von fünf Punkten der Linie, nicht aus jeder Spalte; die Wolkenbasis ist eine Näherung aus Temperatur und Feuchte am Boden und erscheint nur bei nennenswerter Bewölkung.',
+        'Kein Skew-T. Ob es oben wärmer ist als im Tal, zeigt die Ansicht Temperatur; eine eigene Warnung vor Inversionen gibt es nicht.',
+        'Der Schnitt glättet: Zwischen den Modellsäulen liegen 7 bis 11 km, einzelne Grate, Leewirbel und Talwinde in engen Tälern fehlen in der Höhe. Die Wolken sind aus Feuchte und Temperatur berechnet, und Böen gibt es nur am Boden.',
         'Keine Startplatz-Datenbank, keine Fluggebiets-Regeln, keine Luftraumdaten. ' + NO_WARNING,
       ]) },
       { h2: 'Datenquellen und Länder', html:
         p('Der Höhenwind im Schnitt kommt für Deutschland, Österreich und die Schweiz gleichermaßen aus ICON-D2 (DWD, CC BY 4.0), ebenso die Druckflächen der Windkarte. Damit gibt es hier keine Länderlücke im Profil selbst. Unterschiede entstehen erst bei den Zusatzinformationen: Amtliche Warnungen erscheinen als Flächen für Deutschland (DWD), Österreich (GeoSphere Austria) und die Schweiz (MeteoSchweiz über MeteoAlarm). Die Blitzkarte stammt vom Wettersatelliten MTG (EUMETSAT, über den DWD) und deckt alle drei Länder ab. Live-Stationen decken DE (DWD), AT (TAWES) und CH (SMN) ab.') },
     ],
     faqs: [
-      { q: 'Zeigt buscosun die Thermik-Stärke in m/s?', a: 'Nein. Es gibt keine Thermik-Prognose und keinen Steigwert. Der Vertikalschnitt zeigt Höhenwind, Böen, Windscherung und die Wolkenbasis als Näherung; die Einschätzung der Thermik bleibt bei dir und bei Flugwetter-Diensten.' },
-      { q: 'Woher kommt der Höhenwind?', a: 'Im Vertikalschnitt aus den Modellflächen von ICON-D2 (DWD, rund 2,2 km), am Boden auf buscosun Fusion verankert. Auf der Windkarte aus den ICON-D2-Druckflächen 850, 700 und 500 hPa.' },
+      { q: 'Zeigt buscosun die Thermik-Stärke in m/s?', a: 'Nein. Es gibt keine Thermik-Prognose und keinen Steigwert. Der Vertikalschnitt zeigt Höhenwind, Temperatur, Wolken und Windscherung sowie Böen am Boden; die Einschätzung der Thermik bleibt bei dir und bei Flugwetter-Diensten.' },
+      { q: 'Woher kommt der Höhenwind?', a: 'Im Vertikalschnitt aus den Modellflächen von ICON-D2 (DWD), gespeichert in Säulen alle 7 bis 11 km, am Boden aus buscosun Fusion. Auf der Windkarte aus den ICON-D2-Druckflächen 850, 700 und 500 hPa.' },
       { q: 'Gibt es einen Föhn-Index?', a: 'Nein. Den Wind über dem Kamm zeigt der Vertikalschnitt, wenn die Linie quer über den Kamm läuft. Föhnverdacht kennzeichnet nur die Tourenplanung, als Heuristik und ohne amtlichen Charakter.' },
       { q: 'Ersetzt buscosun das DHV-Wetter?', a: 'Nein. buscosun ist ein Modell-Kontext ohne Briefing-Charakter. Für die Flugentscheidung gelten amtliche Quellen, Fluggebietsregeln und die eigene Einschätzung am Startplatz.' },
     ],
@@ -255,24 +254,24 @@ export const AUDIENCES = [
   },
   // ---------------------------------------------------------------------------
   // Belege: iconD2GustSource.ts (24 h), eventModel.ts und methodik.mjs (Anlass Drohne: 2–30 °C, Wind 1,0, Regen 0,9,
-  // Wolken 0,4), src/threed/crossSection.ts (150-m-Stufen, Böen je Höhe), AtmosphereDeck.tsx (Punkt-Abfrage).
+  // Wolken 0,4), src/atmosphere/section/field.ts (Übergang 300 m, Böen nur am Boden).
   // Die Go/No-Go-Ansicht ist zurückgezogen (01.11.2026); die Zeitbahn der Tourenplanung kennt keine Flughöhe.
   // ---------------------------------------------------------------------------
   {
     slug: 'drohnenpiloten',
     title: 'Für Drohnenpiloten',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
     h1: 'buscosun für Drohnenpiloten: Böen bis morgen, Wind in der Höhe, bester Flugtag',
-    description: 'Böenkarte bis +24 h, Wind und Böen je Höhe im Vertikalschnitt, Event-Anlass Drohne — keine Prüfung deines Grenzwerts; die Herstellerangabe bleibt maßgeblich.',
+    description: 'Böenkarte bis +24 h, Wind je Höhe im Vertikalschnitt, Event-Anlass Drohne — keine Prüfung deines Grenzwerts; die Herstellerangabe bleibt maßgeblich.',
     answer: 'buscosun zeigt Drohnenpiloten die Böenspitzen in 10 m Höhe bis 24 Stunden voraus, den Wind über dem Gelände im Vertikalschnitt und den besten Flugtag der Woche in der Event-Planung. Eine Zeitleiste gegen deinen Grenzwert auf Flughöhe rechnet buscosun nicht: Ob der Wind für dein Gerät reicht, entscheidest du mit der Betriebsanleitung.',
     jsonLdType: 'WebPage',
     sections: [
       { h2: 'Was du hier bekommst', html:
         p('Auf der Wetterkarte liefert die <strong>Böenkarte</strong> (ICON-D2 vmax_10m, 2,2 km) die Spitzen in 10 m Höhe als Fläche bis 24 Stunden voraus, die Windkarte die Richtung; im Wind-Panel lässt sich auf die Druckflächen 850, 700 und 500 hPa umschalten. Das Regenradar sagt, ob und wann Regen am Standort ankommt.') +
-        p('Für die Höhe gibt es den <strong>Vertikalschnitt</strong>: Du ziehst auf der Karte eine Linie über dein Einsatzgebiet und siehst darüber Mittelwind und auf Wunsch Böen und Windscherung über dem Geländeprofil. Ein Klick in den Schnitt nennt für diesen Punkt die Höhe, den Abstand über Grund, Mittelwind, Böe, Richtung und Temperatur. Die Stufen liegen 150 m auseinander, gezählt ab Meereshöhe. Für die untersten 120 m über Grund ist das grob: Du liest die nächste Stufe ab, keine Rechnung für deine eingestellte Flughöhe.') },
+        p('Für die Höhe gibt es den <strong>Vertikalschnitt</strong>: Du wählst deinen Ort oder legst selbst eine Linie über dein Einsatzgebiet und siehst darüber den mittleren Wind und auf Wunsch Zonen starker Windscherung. Der Punkt im Bild nennt Höhe, Abstand über Grund, Wind, Richtung und Temperatur. Der Wind in den untersten 300 m ist ein Übergang zwischen der Vorhersage am Boden und dem Modellwind darüber; für eine Flughöhe bis 120 m ist das eine grobe Orientierung, keine Rechnung für dein Gerät. Böen zeigt der Schnitt nur am Boden.') },
       { h2: 'So nutzt du buscosun als Drohnenpilot', html: ol([
         `Prüfe am Flugtag die ${a('/wetterkarte/boeen', 'Böenkarte')} für die Fläche um den Standort und die ${a('/wetterkarte/wind', 'Windkarte')} für die Richtung.`,
-        `Ziehe im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} eine Linie über das Einsatzgebiet, schalte Böen zu und tippe in den Schnitt, um Wind und Böe nahe deiner Flughöhe abzulesen.`,
+        `Wähle im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} deinen Ort und ziehe den Punkt auf die Höhe, die dich interessiert; die Ansicht Böen zeigt die Spitzen am Boden.`,
         `Vergleiche den Wert selbst mit dem Grenzwert aus deiner Betriebsanleitung; ${a('/wissen/windgrenzwerte-arbeit-drohne/', 'Windgrenzwerte für Arbeit und Drohne')} erklärt den Hintergrund.`,
         `Vor dem Start das ${a('/regenradar', 'Regenradar')} und die ${a('/warnungen', 'amtlichen Warnungen')}.`,
       ]) },
@@ -281,7 +280,7 @@ export const AUDIENCES = [
         'Keine Rechtsauskunft: Welche Windgrenze, Flughöhe oder Sichtbedingung für dein Gerät und deine Kategorie gilt, sagen Herstellerangabe, Betriebsanleitung und die Luftfahrtregeln.',
         'Keine Luftraum- oder Geo-Zonen-Daten, keine Flugverbotszonen, kein Kontakt zu Flugsicherung oder Behörden.',
         'Keine Sichtweite: Keine Quelle der Punkt-Kette führt sie, und aus Bewölkung geschätzt wäre sie eine erfundene Zahl.',
-        'Der Schnitt kennt keine Gebäude, Bäume oder Turbulenz im Lee; das 2,2-km-Gitter glättet lokale Düsen, und die Stufen von 150 m lösen die bodennahe Schicht nur grob auf.',
+        'Der Schnitt kennt keine Gebäude, Bäume oder Turbulenz im Lee; die Modellsäulen stehen 7 bis 11 km auseinander und glätten lokale Düsen, und die bodennahe Schicht ist nur grob aufgelöst.',
         'Kein Konto, kein Export als Flugbuch, keine API. ' + NO_WARNING,
         NO_PUSH,
       ]) },
@@ -290,7 +289,7 @@ export const AUDIENCES = [
     ],
     faqs: [
       { q: 'Welchen Windgrenzwert soll ich ansetzen?', a: 'Den aus der Betriebsanleitung deines Geräts. buscosun kennt dein Modell nicht und prüft keinen Grenzwert; du vergleichst den Modellwert selbst.' },
-      { q: 'Wie finde ich den Wind auf Flughöhe?', a: 'Im Vertikalschnitt: Linie ziehen, Böen zuschalten, in den Schnitt tippen. Die Höhenstufen liegen 150 m auseinander, für eine bestimmte Flughöhe ist das also eine grobe Orientierung und keine Messung.' },
+      { q: 'Wie finde ich den Wind auf Flughöhe?', a: 'Im Vertikalschnitt: Ort wählen und den Punkt auf die Höhe ziehen. Der Wert ist ein mittlerer Wind aus dem Modell, für eine bestimmte Flughöhe also eine grobe Orientierung und keine Messung. Böen in der Höhe gibt es nicht.' },
       { q: 'Zeigt buscosun Flugverbotszonen?', a: 'Nein. Luftraum- und Geo-Zonen-Daten gibt es nicht; dafür sind die Luftfahrtbehörden und deren Karten zuständig.' },
       { q: 'Kann buscosun mich warnen, wenn der Wind auffrischt?', a: 'Nein. Es prüft keinen Grenzwert, und ohne Server gibt es keine Push-Benachrichtigung.' },
     ],
@@ -305,25 +304,25 @@ export const AUDIENCES = [
   {
     slug: 'bau-und-kran',
     title: 'Für Bau und Kran',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
     h1: 'buscosun für Kranführer, Gerüstbau, Dachdecker und Höhenarbeit: Böen, Regenfenster und Frost am Standort',
     description: 'Böenkarte bis +24 h, Wind je Höhe im Vertikalschnitt, Regen mit Ankunftszeit, Warnungen wörtlich — keine Prüfung deines Grenzwerts, kein Windmesssystem.',
     answer: 'buscosun zeigt für Baustellen die Böenspitzen in 10 m Höhe bis 24 Stunden voraus, den Wind je Höhe im Vertikalschnitt, das Regenradar mit Ankunftszeit, höhenkorrigierte Temperatur für Frostfragen und amtliche Warnungen als wörtliches Zitat. Eine Prüfung deines Grenzwerts auf Arbeitshöhe rechnet es nicht, und ein zertifiziertes Windmesssystem am Kran ersetzt es nicht.',
     jsonLdType: 'WebPage',
     sections: [
       { h2: 'Was du hier bekommst', html:
-        p('Für den Wind in der Höhe gibt es den <strong>Vertikalschnitt</strong>: Du ziehst auf der Karte eine Linie über die Baustelle und siehst darüber Mittelwind und auf Wunsch Böen und Windscherung über dem Geländeprofil. Ein Klick in den Schnitt nennt für diesen Punkt die Höhe, den Abstand über Grund, Mittelwind, Böe, Richtung und Temperatur. Die Stufen liegen 150 m auseinander, gezählt ab Meereshöhe; für eine Kranspitze oder Gerüstlage ist das eine grobe Orientierung und keine Rechnung für deine Arbeitshöhe. Den Vergleich mit dem Grenzwert aus der Betriebsanleitung machst du selbst.') +
+        p('Für den Wind in der Höhe gibt es den <strong>Vertikalschnitt</strong>: Du wählst den Ort der Baustelle oder legst selbst eine Linie darüber und siehst den mittleren Wind über dem Geländeprofil, auf Wunsch mit Zonen starker Windscherung. Der Punkt im Bild nennt Höhe, Abstand über Grund, Wind, Richtung und Temperatur. Der Wind in den untersten 300 m ist ein Übergang zwischen der Vorhersage am Boden und dem Modellwind darüber; für eine Kranspitze oder Gerüstlage ist das eine grobe Orientierung und keine Rechnung für deine Arbeitshöhe. Böen zeigt der Schnitt nur am Boden. Den Vergleich mit dem Grenzwert aus der Betriebsanleitung machst du selbst.') +
         p('Für die Tagesplanung zeigt die <strong>Böenkarte</strong> (ICON-D2 vmax_10m, 2,2 km) die Spitzen bis 24 Stunden voraus, der Zeit-Schieber läuft in Zehntelstunden und der Datenstand steht als Uhrzeit daneben. Das <strong>Regenradar</strong> nennt für Dachdecker und Maler die Ankunftszeit des Regens am Standort in Minuten und die Regenfenster der nächsten Stunden; die <strong>Temperaturkarte</strong> ist je Bildpunkt auf die Geländehöhe korrigiert (6,5 K/km), der Punktforecast zeigt Tmin für die Frostfrage beim Betonieren. Das Wetterarchiv liefert für Standorte die frostfreie Periode und Heizgradtage (Basis 15 °C) aus Stationsdaten.') +
         p('<strong>Amtliche Warnungen</strong> erscheinen als Flächen mit dem Warntext wörtlich im Popup — Überschrift, Beschreibung und Verhaltenshinweis unverändert, nie zusammengefasst. Das ist die Regel des Moduls: zitieren, nicht umformulieren.') },
       { h2: 'So nutzt du buscosun auf der Baustelle', html: ol([
         `Prüfe die ${a('/wetterkarte/boeen', 'Böenkarte')} für morgen und die ${a('/wetterkarte/temperatur', 'Temperaturkarte')} für Frost am Standort.`,
-        `Ziehe im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} eine Linie über die Baustelle, schalte Böen zu und tippe in den Schnitt, um den Wind in der Höhe abzulesen.`,
+        `Wähle im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} den Ort der Baustelle und ziehe den Punkt auf die Höhe, um den mittleren Wind dort abzulesen.`,
         `Vergleiche den Wert selbst mit dem Grenzwert aus der Betriebsanleitung des Krans oder der Gerüstfreigabe.`,
         `Vor Dach- und Fassadenarbeiten das ${a('/regenradar', 'Regenradar')} mit Ankunftszeit; die ${a('/warnungen', 'amtlichen Warnungen')} wörtlich.`,
         `Hintergrund: ${a('/wissen/windgrenzwerte-arbeit-drohne/', 'Windgrenzwerte bei der Arbeit')} und ${a('/wissen/windboeen-sturm/', 'Böen und Sturm')}.`,
       ]) },
       { h2: 'Was buscosun hier nicht kann', html: ul([
-        'Keine Go/No-Go-Zeitleiste und keine Böe für eine gewählte Arbeitshöhe. Die Böenkarte gilt für 10 m über Grund, der Vertikalschnitt in Stufen von 150 m.',
+        'Keine Go/No-Go-Zeitleiste und keine Böe für eine gewählte Arbeitshöhe. Die Böenkarte und die Böen im Vertikalschnitt gelten für 10 m über Grund; in der Höhe zeigt der Schnitt nur den mittleren Wind.',
         'Kein zertifiziertes Windmesssystem und keine Rechtsgrundlage: Der Grenzwert für Kran, Gerüst oder Hubarbeitsbühne kommt aus Herstellerangabe, Betriebsanleitung und Unfallverhütungsvorschrift. buscosun liefert nur eine Modellprognose.',
         'Kein B2B-Produkt: kein Konto, keine API, kein Dokumentations-Export, keine Verfügbarkeitszusage (SLA).',
         'Die Modellwerte kennen keine Gebäude, Baugruben oder Nachbargerüste; lokale Düsen und Turbulenz im Lee fehlen, das 2,2-km-Gitter glättet die Stadt.',
@@ -336,7 +335,7 @@ export const AUDIENCES = [
     ],
     faqs: [
       { q: 'Ab welcher Windstärke muss der Kran stoppen?', a: 'Das sagt die Betriebsanleitung des Krans und die zuständige Vorschrift, nicht buscosun. Einen Grenzwert prüft buscosun nicht; du vergleichst den Modellwert selbst.' },
-      { q: 'Zeigt buscosun die Böe auf 50 m Höhe?', a: 'Nicht für eine eingestellte Höhe. Die Böenkarte gilt für 10 m über Grund; der Vertikalschnitt zeigt Böen in Stufen von 150 m. Als Faustformel für offenes Gelände dient ein Potenzprofil: Bei 20 km/h am Boden sind das auf 50 m rechnerisch etwa 28 km/h.' },
+      { q: 'Zeigt buscosun die Böe auf 50 m Höhe?', a: 'Nein. Die Böenkarte gilt für 10 m über Grund, und der Vertikalschnitt zeigt in der Höhe nur den mittleren Wind. Als Faustformel für offenes Gelände dient ein Potenzprofil: Bei 20 km/h am Boden sind das auf 50 m rechnerisch etwa 28 km/h.' },
       { q: 'Kann ich die Prognose dokumentieren?', a: 'Nicht als Export. Du kannst den Link zur Ansicht teilen. Es gibt kein Konto und keine API.' },
       { q: 'Warnt buscosun vor Sturm?', a: 'Nein. Es zeigt die amtlichen Warnungen von DWD und MeteoSchweiz wörtlich und die eigenen Böenprognosen; eine eigene Warnung gibt es nicht.' },
     ],
@@ -441,7 +440,7 @@ export const AUDIENCES = [
   {
     slug: 'wetterfuehlige',
     title: 'Für Wetterfühlige',
-    updated: '2026-11-01',
+    updated: '2027-01-01',
     h1: 'buscosun für Wetterfühlige und Föhn-Geplagte: Wind, Temperatur und Föhn erklärt, ohne Gesundheitsaussagen',
     description: 'Wind in der Höhe, Böen, Temperatur und Feuchte je Stunde, dazu Föhn verständlich erklärt — kein Föhn-Index, kein Biowetter, keine Gesundheitsaussagen.',
     answer: 'buscosun zeigt Wetterfühligen die Größen, an denen sich eine Föhnlage ablesen lässt: Wind in der Höhe auf der Windkarte und im Vertikalschnitt, Böen im Tal, Temperatur und Feuchte je Stunde. Einen Föhn-Index oder eine Aussage „heute Föhn" für deinen Ort gibt es nicht; nur die Tourenplanung kennzeichnet Föhnverdacht entlang einer Strecke. Was das Wetter mit dem Körper macht, sagt buscosun nicht: Es gibt kein Biowetter und keine Gesundheitsaussage.',
@@ -449,18 +448,18 @@ export const AUDIENCES = [
     sections: [
       { h2: 'Was du hier bekommst', html:
         p('Die <strong>Windkarte</strong> mit Umschaltung auf 850 und 700 hPa zeigt großräumig, ob Südwind gegen die Alpen weht, die <strong>Böenkarte</strong> bis +24 h die Böen im Tal, und der Punktforecast nennt Temperatur, Feuchte und Wind stündlich. Steigt die Temperatur bei fallender Feuchte und auffrischendem Südwind, passt das zum typischen Bild einer Föhnlage. Diese Einschätzung triffst du selbst; buscosun gibt für einen Ort kein Urteil dazu aus.') +
-        p('Der <strong>Vertikalschnitt</strong> der Atmosphäre-Ansicht zeigt den Wind über dem Gelände entlang einer Linie, die du auf der Karte ziehst. Läuft sie quer über den Alpenkamm, siehst du, wie stark es in der Höhe weht und wie der Wind sich mit der Zeit ändert. Das Absinken der Luft im Lee zeigt er nicht, und eine Föhnstärke rechnet er nicht aus.') +
+        p('Der <strong>Vertikalschnitt</strong> der Atmosphäre-Ansicht zeigt den Wind über dem Gelände entlang einer Linie, die buscosun für deinen Ort legt oder die du selbst auf die Karte setzt. Läuft sie quer über den Alpenkamm, siehst du, wie stark es in der Höhe weht und wie der Wind sich mit der Zeit ändert. Das Absinken der Luft im Lee zeigt er nicht, und eine Föhnstärke rechnet er nicht aus.') +
         p('In der <strong>Tourenplanung</strong> erscheint ein Föhn-Hinweis mit Kilometerspanne, wenn Streckenabschnitte Föhnverdacht melden. Das ist eine transparente Heuristik aus Windrichtung (Südsektor), Windstärke, Böigkeit und trockener Luft, nur für den Alpenraum, und keine amtliche Aussage. Die Wissensseiten erklären <a href="/wissen/foehn/">Föhn</a> und <a href="/wissen/temperaturinversion/">Inversion</a> allgemeinverständlich.') },
       { h2: 'So nutzt du buscosun bei Wetterfühligkeit', html: ol([
         `Prüfe auf der ${a('/wetterkarte/wind', 'Windkarte')} in 850 hPa den Südwind über den Alpen und auf der ${a('/wetterkarte/boeen', 'Böenkarte')} die Böen im Tal.`,
         `Lies für deinen Ort — etwa ${a('/wetter/innsbruck/', 'Innsbruck')}, ${a('/wetter/chur/', 'Chur')}, ${a('/wetter/garmisch-partenkirchen/', 'Garmisch')} oder ${a('/wetter/muenchen/', 'München')} — Temperatur, Feuchte und Wind je Stunde.`,
-        `Ziehe im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} eine Linie quer über den Kamm, um den Wind in der Höhe zu sehen.`,
+        `Öffne im ${a('/atmosphaere/querschnitt', 'Vertikalschnitt')} deinen Ort oder einen der beliebten Schnitte, etwa Innsbruck, um den Wind über dem Kamm zu sehen.`,
         `Fahre im Zeit-Schieber voraus, um zu sehen, wann der Höhenwind dreht.`,
         `Hintergrund: ${a('/wissen/foehn/', 'Föhn')}, ${a('/wissen/temperaturinversion/', 'Temperaturinversion')} und ${a('/wissen/biowetter/', 'warum buscosun kein Biowetter zeigt')}.`,
       ]) },
       { h2: 'Was buscosun hier nicht kann', html: ul([
         'Kein Biowetter, kein Gesundheitsindex, keine Aussage über Kopfschmerz, Kreislauf oder Schlaf. buscosun zeigt die Wetterlage; wie sie sich auf dich auswirkt, weißt du selbst — oder fragst medizinischen Rat.',
-        'Kein Föhn-Index und keine Aussage „heute Föhn" für einen Ort, kein Isentropen-Schnitt und keine Dauerprognose der Föhnlage. Der Föhnverdacht der Tourenplanung gilt nur entlang einer hochgeladenen Strecke.',
+        'Kein Föhn-Index und keine Aussage „heute Föhn" für einen Ort und keine Dauerprognose der Föhnlage. Der Föhnverdacht der Tourenplanung gilt nur entlang einer hochgeladenen Strecke.',
         'Keine Luv-Lee-Druckdifferenz als Anzeige. Nordföhn und Föhn außerhalb der Alpen sind nicht abgebildet.',
         'Die Modelle glätten Föhntäler wie das Wipptal oder das Rheintal; der Beginn des Durchbruchs im Tal kann Stunden abweichen.',
         'Keine amtliche Föhn-Warnung und keine Föhn-Statistik („wie oft im Jahr"); das Archiv kennt Wind, aber keinen Föhn-Marker.',

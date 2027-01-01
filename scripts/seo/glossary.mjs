@@ -194,7 +194,7 @@ const TERMS = [
   {
     id: 'lcl', term: 'LCL (Hebungskondensationsniveau)',
     short: 'Höhe, in der ein vom Boden gehobenes Luftpaket seine Sättigung erreicht — die Basis der Quellwolken.',
-    html: '<p>Das <strong>Lifting Condensation Level</strong> folgt aus Temperatur und Taupunkt am Boden: Je größer die Spreizung, desto höher die Wolkenbasis, grob 125 m je Grad Spreizung. Für Gleitschirm und Segelflug ist das LCL die Cumulusbasis und damit die nutzbare Höhe der Thermik. Als Näherung zeigt buscosun es als Wolkenbasis im Vertikalschnitt.</p>',
+    html: '<p>Das <strong>Lifting Condensation Level</strong> folgt aus Temperatur und Taupunkt am Boden: Je größer die Spreizung, desto höher die Wolkenbasis, grob 125 m je Grad Spreizung. Für Gleitschirm und Segelflug ist das LCL die Cumulusbasis und damit die nutzbare Höhe der Thermik. Der Vertikalschnitt von buscosun zeigt stattdessen die Wolkenuntergrenze, die das Modell ICON-D2 selbst ausgibt.</p>',
     links: ['/wissen/skew-t/', '/wissen/thermik/'],
   },
   {
@@ -236,7 +236,7 @@ const TERMS = [
   {
     id: 'inversion', term: 'Inversion',
     short: 'Schicht, in der die Temperatur mit der Höhe zunimmt statt abnimmt; wirkt als Deckel für Nebel, Schadstoffe und Konvektion.',
-    html: '<p>Eine <strong>Temperaturinversion</strong> entsteht durch nächtliche Ausstrahlung am Boden, durch Absinken in Hochdruckgebieten oder durch aufgleitende Warmluft. Unter ihr sammeln sich Kaltluft, Hochnebel und Feinstaub; darüber ist es oft sonnig und mild. Eine eigene Inversionsanzeige hat buscosun nicht; im Vertikalschnitt lässt sich die Temperatur je Höhe an einzelnen Punkten abfragen. Sehr dünne Schichten sind in Modellen nur grob aufgelöst.</p>',
+    html: '<p>Eine <strong>Temperaturinversion</strong> entsteht durch nächtliche Ausstrahlung am Boden, durch Absinken in Hochdruckgebieten oder durch aufgleitende Warmluft. Unter ihr sammeln sich Kaltluft, Hochnebel und Feinstaub; darüber ist es oft sonnig und mild. Ob es oben wärmer ist als im Tal, zeigt der Vertikalschnitt in der Ansicht Temperatur. Sehr dünne Schichten sind in Modellen nur grob aufgelöst.</p>',
     links: ['/wissen/temperaturinversion/', '/atmosphaere/querschnitt'],
   },
   {
@@ -290,7 +290,7 @@ const TERMS = [
   {
     id: 'boee', term: 'Böe',
     short: 'Kurzzeitige Windspitze von wenigen Sekunden, deutlich über dem 10-Minuten-Mittelwind; maßgeblich für Schäden und Arbeitsgrenzen.',
-    html: '<p>Eine <strong>Böe</strong> ist der Spitzenwert des Windes über etwa drei Sekunden; Modelle geben die maximale Böe je Stunde in 10 m Höhe aus. Sie liegt bei turbulenter Schichtung 1,5- bis 2-fach über dem Mittelwind, bei Gewittern noch höher. buscosun zeigt Böen als ICON-D2-Fläche im Layer <a href="/wetterkarte/boeen">Böen</a> und im Vertikalschnitt je Höhe entlang einer Linie.</p>',
+    html: '<p>Eine <strong>Böe</strong> ist der Spitzenwert des Windes über etwa drei Sekunden; Modelle geben die maximale Böe je Stunde in 10 m Höhe aus. Sie liegt bei turbulenter Schichtung 1,5- bis 2-fach über dem Mittelwind, bei Gewittern noch höher. buscosun zeigt Böen als ICON-D2-Fläche im Layer <a href="/wetterkarte/boeen">Böen</a> und im Vertikalschnitt am Boden entlang einer Linie.</p>',
     links: ['/wissen/windboeen-sturm/', '/wetterkarte/boeen'],
   },
   {

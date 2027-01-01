@@ -5528,7 +5528,15 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 
 ## 164. WA — Wetterarchiv neu (`audit/wetterarchiv-neu.md`), 2027-01-01
 
-- [ ] **Commit + Push von `main`** (Auftrag Jan 01.01.2027: „Ja mach das“ zum Einbau; der Livegang braucht Jans Wort). Rückweg: den Commit zurücknehmen.
+- [x] **Commit + Push von `main`** (Jan 01.01.2027: „Alles pushen, danke. Und committen natürlich.“). Rückweg: den Commit zurücknehmen.
 - [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetterarchiv/hamburg`: über die Klimastreifen ziehen, ein Datum wählen, unter „Veränderung“ den Zeitraum ziehen und ein Bild speichern.
 - [ ] **Alte Dateien löschen?** `src/history/ExploreView.tsx`, `HistoryExtras.tsx`, `HistoryPro.tsx`, `MapPicker.tsx`, `charts/`, `history.css`, `historyDeck.css`, `historySummary.ts` werden nicht mehr verwendet (mit `HistoryPro.tsx` gehen auch `bucketsToCSV` und `firstSvgIn` in `historyExport.ts`).
 - [ ] **Jeden Januar:** `node scripts/history/probe-stations.mjs --write --extend` (rund 30 s), damit neue und beendete Stationen stimmen.
+
+## 165. VS — Vertikalschnitt neu (`audit/vertikalschnitt-neu.md`), 2027-01-01
+
+- [x] **Commit + Push von `main`** (Jan 01.01.2027: „Alles pushen, danke. Und committen natürlich.“). Rückweg: den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/atmosphaere/querschnitt/innsbruck`: den Punkt im Bild ziehen, abspielen, zwischen Wind, Böen, Temperatur und Wolken wechseln, „Linie selbst legen“.
+- [x] **V-VS-1 freigegeben** (Jan 01.01.2027: „gehe dem nach und korrigiere ihn“): buscosun Fusion ist an Gipfeln ohne Station teils mehrere Grad zu warm (Treffauer +2,4 °C, nach Messungen daneben rund −5 °C).
+- [ ] **Alte Dateien löschen?** Die frühere Ansicht in `src/atmosphere/` (`AtmospherePage.tsx`, `AtmosphereDeck.tsx`, `atmosphereStore.tsx` und was nur daran hängt) wird nicht mehr verwendet. Vorher prüfen: einige Prüfskripte lesen diese Dateien.
+- [ ] **Budget zur Kenntnis:** `totalJs` 2 470,3 KB zusammen mit dem Wetterarchiv, Grenze in `budget.json` von 2 460 auf 2 472 KB angehoben. Der Start der Seite wird nicht schwerer.

@@ -181,21 +181,21 @@ export const TOOLS = [
   {
     slug: 'atmosphaere',
     title: 'Vertikalschnitt der Atmosphäre',
-    h1: 'Vertikalschnitt: der Querschnitt der Atmosphäre entlang deiner Linie',
+    h1: 'Vertikalschnitt: das Wetter vom Tal bis über die Gipfel',
     status: 'full',
     deepLink: '/atmosphaere/querschnitt',
     answer:
-      'Der Vertikalschnitt von buscosun zeigt den Querschnitt der Atmosphäre entlang einer Linie, die du auf der ' +
-      'Karte ziehst oder aus einer Tourdatei lädst: das Höhenprofil des Geländes und darüber Höhenwind, Böen, ' +
-      'Windscherung und Wolkenbasis. Grundlage sind die Modellflächen von ICON-D2 und buscosun Fusion am Boden. Es ist ' +
+      'Der Vertikalschnitt von buscosun zeigt das Wetter von der Seite: unten das Gelände, darüber die Luft mit Wind, ' +
+      'Temperatur und Wolken, dazu die Böen am Boden. Du wählst nur einen Ort, die Linie über Berg und Tal legt buscosun ' +
+      'für dich. Grundlage sind die Modellflächen von ICON-D2 in der Höhe und buscosun Fusion am Boden. Es ist ' +
       'kein amtliches Produkt und kein amtliches Flugwetter.',
     bullets: [
-      'Schnittlinie frei zeichnen oder aus GPX, TCX, FIT oder KML laden',
-      'Wind je Höhe in fünf Bändern mit Pfeilen für die Richtung, Höhenstufen 150 m',
-      'Zuschaltbar: Böen, Windscherung, Strömungslinien und Wolkenbasis',
-      'Punkt-Abfrage: Höhe, Abstand über Grund, Mittelwind, Böe, Richtung und Temperatur',
-      'Zeit-Regler rund 36 Stunden voraus, auch als Abspielen',
-      'Gemessener Wind einer Radiosonde als eigene Säule, wenn ein Aufstieg nahe der Linie liegt',
+      'Ort oder Berg wählen, die Linie über Berg und Tal entsteht von selbst; auf Wunsch selbst legen oder aus GPX, TCX, FIT, KML und KMZ laden',
+      'Vier Ansichten: Wind, Böen am Boden, Temperatur mit Nullgradgrenze, Wolken',
+      'Ein Satz sagt, worauf es ankommt, etwa wie viel stärker es oben weht als im Tal',
+      'Punkt im Bild ziehen: Höhe, Abstand über Grund, Wind, Richtung und Temperatur an dieser Stelle',
+      'Rund 36 Stunden voraus, Stunde für Stunde, auch zum Abspielen',
+      'Zuschaltbar: Windscherung, Luftschichtung, Wolkenuntergrenze, Gelände im Modell und die Messung eines nahen Wetterballons',
     ],
     sections: [
       {
@@ -203,25 +203,26 @@ export const TOOLS = [
         h2: "So geht's",
         html:
           '<ol>' +
-          '<li><strong>Ort wählen.</strong> Stadt, Adresse oder PLZ in Deutschland, Österreich oder der Schweiz, oder ' +
-          'eine Tourdatei laden; dann wird die Tour zur Linie.</li>' +
-          '<li><strong>Linie ziehen.</strong> Auf der Karte zwei Punkte setzen, am besten quer über ein Tal oder einen ' +
-          'Grat. Weitere Punkte knicken die Linie.</li>' +
-          '<li><strong>Schnitt lesen.</strong> Der Schnitt öffnet sich von selbst. Ebenen zuschalten, den Zeit-Regler ' +
-          'bewegen und in den Schnitt tippen, um die Werte an einem Punkt abzulesen.</li>' +
+          '<li><strong>Ort wählen.</strong> Ort, Berg oder Postleitzahl in Deutschland, Österreich oder der Schweiz, oder ' +
+          'einer der beliebten Schnitte. Der Schnitt öffnet sich sofort.</li>' +
+          '<li><strong>Bild lesen.</strong> Der Satz darüber nennt das Wichtigste. Zwischen Wind, Böen, Temperatur und ' +
+          'Wolken wechseln und die Uhrzeit verschieben.</li>' +
+          '<li><strong>Genauer hinsehen.</strong> Den Punkt im Bild ziehen oder einen Namen antippen. Die Richtung des ' +
+          'Schnitts lässt sich umschalten, und mit „Linie selbst legen“ setzt du eigene Punkte auf die Karte.</li>' +
           '</ol>',
       },
       {
         id: 'daten',
         h2: 'Datenbasis und Aktualisierung',
         html:
-          '<p>Wind und Temperatur je Höhe stammen aus einem Höhen-Cube mit den <strong>Modellflächen von ICON-D2</strong> ' +
-          '(DWD, rund 2,2 km, CC BY 4.0), neu berechnet für die Läufe 00, 06, 12 und 18 UTC und über Deutschland, ' +
-          'Österreich und die Schweiz gleich verfügbar. Am Boden ist der Schnitt an fünf Punkten der Linie auf buscosun ' +
-          'Fusion verankert. Das Höhenprofil des Geländes kommt aus einem digitalen Geländemodell, 64 Spalten je ' +
-          'Schnitt. Radiosondenaufstiege erscheinen nur als eigene, beschriftete Säule und werden nie mit dem Modell ' +
-          'verrechnet. Fehlt der Höhen-Cube, schätzt der Schnitt den Wind aus dem Bodenwert mit einem Potenzgesetz und ' +
-          'schreibt das in die Bildunterschrift.</p>',
+          '<p>Wind, Temperatur, Feuchte und Luftdruck in der Höhe stammen aus den <strong>Modellflächen von ICON-D2</strong> ' +
+          '(DWD, CC BY 4.0), neu berechnet für die Läufe 00, 06, 12 und 18 UTC und über Deutschland, Österreich und die ' +
+          'Schweiz gleich verfügbar. Gespeichert sind sie in Säulen alle 7 bis 11 Kilometer, dazwischen wird gemittelt. Am ' +
+          'Boden rechnet buscosun Fusion für jeden genannten Ort und für 36 Stellen der Linie; in den untersten 300 Metern ' +
+          'geht das eine in das andere über. Die Wolken sind aus Feuchte und Temperatur berechnet, die Wolkenuntergrenze gibt ' +
+          'das Modell selbst aus. Ein Wetterballon in der Nähe erscheint nur als eigene, beschriftete Säule und wird nie mit ' +
+          'dem Modell verrechnet. Fehlen die Modelldaten, schätzt der Schnitt den Wind in der Höhe aus dem Bodenwind und ' +
+          'schreibt das über das Bild.</p>',
       },
       {
         id: 'grenzen',
@@ -232,22 +233,23 @@ export const TOOLS = [
           '<a href="https://www.dwd.de/DE/fachnutzer/luftfahrt/luftfahrt_node.html" rel="noopener">Flugwetterberatung des DWD</a>, die Dienste in Österreich und der ' +
           'Schweiz und die eigene Beobachtung. Amtliche Warnungen stehen im Wortlaut unter ' +
           '<a href="/warnungen">Warnungen</a>.</li>' +
-          '<li><strong>Keine Messung.</strong> Alle Werte in den Bändern sind Modellwerte; die Böen sind vom Boden ' +
-          'abgeleitet, die Wolkenbasis ist eine Näherung und erscheint nur bei nennenswerter Bewölkung.</li>' +
-          '<li><strong>Begrenzte Höhe und Auflösung.</strong> Der Schnitt reicht bis mindestens 3 000 m und bei hohem ' +
-          'Gelände gut 1 500 m über den höchsten Punkt. Enge Täler und Grate glättet das Modellgitter.</li>' +
-          '<li><strong>Keine Auswertung.</strong> Keine Thermik-Prognose, kein Föhn-Index, keine Inversionsanzeige, kein ' +
-          'Skew-T und keine Prüfung gegen Grenzwerte für Drohne oder Kran.</li>' +
+          '<li><strong>Keine Messung.</strong> Alle Werte außer dem Wetterballon sind Vorhersagen.</li>' +
+          '<li><strong>Keine Böen in der Höhe.</strong> Böen gibt es nur am Boden; darüber steht der mittlere Wind.</li>' +
+          '<li><strong>Begrenzte Auflösung.</strong> Einzelne Grate, Leewirbel und Talwinde in engen Tälern fehlen in der ' +
+          'Höhe, weil das Modell das Gelände glättet.</li>' +
+          '<li><strong>Keine Auswertung.</strong> Keine Thermik-Prognose, kein Föhn-Index, kein Skew-T und keine Prüfung ' +
+          'gegen Grenzwerte für Drohne oder Kran.</li>' +
           '</ul>',
       },
     ],
     faqs: [
-      { q: 'Was zeigt der Vertikalschnitt?', a: 'Den Querschnitt der Atmosphäre entlang einer Linie: das Höhenprofil des Geländes und darüber Mittelwind und Richtung je Höhe, zuschaltbar Böen, Windscherung, Strömungslinien und Wolkenbasis. Per Klick kommt für einen Punkt auch die Temperatur dazu.' },
-      { q: 'Woher kommen die Höhendaten?', a: 'Aus einem Höhen-Cube mit den Modellflächen von ICON-D2 (DWD), am Boden verankert auf buscosun Fusion. Der Cube folgt den Läufen 00, 06, 12 und 18 UTC.' },
+      { q: 'Was zeigt der Vertikalschnitt?', a: 'Das Wetter entlang einer Linie von der Seite gesehen: unten das Gelände, darüber Wind, Temperatur oder Wolken je Höhe, dazu die Böen am Boden. Zuschaltbar sind Nullgradgrenze, Windscherung, Luftschichtung und Wolkenuntergrenze.' },
+      { q: 'Muss ich selbst eine Linie ziehen?', a: 'Nein. Du wählst einen Ort, buscosun legt die Linie über Berg und Tal. Wer möchte, setzt eigene Punkte auf die Karte oder lädt eine Tourdatei.' },
+      { q: 'Woher kommen die Höhendaten?', a: 'Aus den Modellflächen von ICON-D2 (DWD), am Boden aus buscosun Fusion. Die Höhendaten folgen den Läufen 00, 06, 12 und 18 UTC.' },
       { q: 'Ist das Flugwetter?', a: 'Nein. Der Vertikalschnitt ist kein amtliches Produkt und ersetzt kein Flugwetter-Briefing. Zuständig sind die Wetterdienste, in Deutschland der DWD mit seiner Flugwetterberatung.' },
     ],
     relatedExplainers: ['windboeen-sturm', 'talwind', 'temperaturinversion'],
-    datePublished: PUBLISHED, dateModified: '2026-11-01',
+    datePublished: PUBLISHED, dateModified: '2027-01-01',
   },
 
   // ------------------------------------------------------------- SCAFFOLDS

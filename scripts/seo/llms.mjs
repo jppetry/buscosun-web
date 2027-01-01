@@ -78,7 +78,7 @@ ${link('/wetterkarte', 'Interaktive Wetterkarte DACH')}: ${layerSubs.length} Lay
 ${link('/warnungen', 'Amtliche Unwetterwarnungen')}: DWD, GeoSphere Austria und MeteoSchweiz, Warntexte wortwörtlich (AT: nur Dauersiedlungsraum).
 ${link('/regenradar', 'Regenradar')}: gemessenes Landesradar DE/AT/CH plus Nowcast im jeweiligen Horizont.
 ${link('/tourenplanung', 'Tourenplanung')}: Wetter je Kilometer zur Ankunftszeit aus GPX/TCX/FIT/KML, inklusive E-Bike-Reichweite.
-${link('/atmosphaere', 'Atmosphäre')}: Vertikalschnitt entlang einer frei gezogenen Linie (Höhenwind, Böen, Windscherung, Wolkenbasis)
+${link('/atmosphaere', 'Atmosphäre')}: Vertikalschnitt durch Berg und Tal für einen Ort oder eine eigene Linie (Höhenwind, Temperatur, Wolken, Böen am Boden)
   unter ${site.url}/atmosphaere/querschnitt. Kein amtliches Flugwetter.
 ${link('/waldbrand', 'Brandradar DACH')}: EU-Gefahrenindex, aktive Brände aus Satellitendaten, Trockenheit,
   Historie seit 2020 (${site.url}/waldbrand/historie) und Thermalanomalien (${site.url}/waldbrand/thermalanomalien).
