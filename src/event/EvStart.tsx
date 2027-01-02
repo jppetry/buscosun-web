@@ -1,16 +1,15 @@
 /** Event planner — start: one sentence with three words to tap, and the plans kept in this browser. */
 import { useEffect, useRef, useState } from 'react';
-import { geocodeDACH, reverseGeocode, shortLocationName } from '../geocode';
+import { geocodeDACH, reverseGeocode } from '../geocode';
 import { getFavorites } from '../favorites';
 import type { Location } from '../types';
 import { useLocationSuggest } from '../useLocationSuggest';
-import { EV_KITS, evNewPlan, type EvKind, type EvKit, type EvPlan } from './evPlan';
+import { EV_KITS, evNewPlan, evPlaceName, type EvKind, type EvKit, type EvPlan } from './evPlan';
 import { evAddDays, evDayText, evNextSaturday, evToday } from './evTime';
 import { EvSheet, Ico } from './evUi';
 
 const KINDS: readonly (readonly [EvKind, string])[] = [['hochzeit', 'Hochzeit'], ['grillen', 'Grillabend'], ['eigen', 'Etwas anderes']];
 const LAST_DAY = 548;
-export const evPlaceName = (p: Location | null): string => (p ? shortLocationName(p.name) : '');
 const same = (a: Location | null, b: Location): boolean => !!a && a.lat === b.lat && a.lon === b.lon;
 
 export function EvPlacePick({ place, known, onPick }: { place: Location | null; known: readonly Location[]; onPick: (p: Location) => void }) {
@@ -51,14 +50,23 @@ export function EvPlacePick({ place, known, onPick }: { place: Location | null; 
   );
 }
 
-/** The next 14 days to tap, later ones by calendar (up to 18 months). */
+const TYPING_MS = 900;
+/** The next 14 days to tap, later ones by calendar (up to 18 months). A typed date passes through other dates, so it counts once the typing rests. */
 export function EvDayPick({ dateISO, today, onPick }: { dateISO: string; today: string; onPick: (iso: string) => void }) {
   const days = Array.from({ length: 14 }, (_, i) => evAddDays(today, i)), far = !days.includes(dateISO), row = useRef<HTMLDivElement>(null);
+  const [text, setText] = useState(dateISO), [miss, setMiss] = useState(false), timer = useRef(0), last = evAddDays(today, LAST_DAY);
+  useEffect(() => { setText(dateISO); setMiss(false); }, [dateISO]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const take = (v: string) => { window.clearTimeout(timer.current); if (v === dateISO) { setMiss(false); return; } if (v >= today && v <= last) onPick(v); else setMiss(true); };
+  const keep = useRef(take);
+  keep.current = take;
+  const type = (v: string) => { setText(v); setMiss(false); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => keep.current(v), TYPING_MS); };
   useEffect(() => { const r = row.current, on = r?.querySelector<HTMLElement>('[aria-pressed=true]'); if (r && on) r.scrollLeft = on.offsetLeft - r.offsetLeft - 60; }, []);
   return (
     <div className="ev-dates">
       <div className="ev-days" ref={row}>{days.map((d) => { const [wd, rest] = evDayText(d).split(', '); return <button key={d} type="button" aria-pressed={d === dateISO} aria-label={evDayText(d)} onClick={() => onPick(d)}><span>{wd}</span>{rest.split(' ')[0]}</button>; })}</div>
-      <label className={far ? 'is-on' : undefined}>Anderer Tag<input type="date" min={today} max={evAddDays(today, LAST_DAY)} value={dateISO} onChange={(e) => { const v = e.target.value; if (v >= today && v <= evAddDays(today, LAST_DAY)) onPick(v); }} /></label>
+      <label className={far ? 'is-on' : undefined}>Anderer Tag<input type="date" min={today} max={last} value={text} onChange={(e) => type(e.target.value)} onBlur={() => take(text)} onKeyDown={(e) => { if (e.key === 'Enter') take(text); }} /></label>
+      {miss && <p role="alert">Wähl einen Tag von heute bis {evDayText(last)} {last.slice(0, 4)}.</p>}
     </div>
   );
 }

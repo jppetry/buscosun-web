@@ -11,8 +11,9 @@ import { EvMark, EvStep, Ico } from './evUi';
 const SPOTS: readonly (readonly [EvSpot, string])[] = [['out', 'Draußen'], ['tent', 'Im Zelt'], ['in', 'Drinnen']];
 
 export default function EvPoint({ plan, change, undo, weather, nowMs, say, far, id, onClose }: EvViewProps & { far: boolean; id: string; onClose: () => void }) {
-  const p = plan.points.find((x) => x.id === id), [name, setName] = useState(p?.name ?? ''), box = useRef<HTMLElement>(null);
-  const keepName = () => { const n = name.trim(); if (p && n && n !== p.name) change({ ...plan, points: evEdit(plan.points, id, { name: n }) }, true); else if (p && !n) setName(p.name); };
+  const p = plan.points.find((x) => x.id === id), [typed, setTyped] = useState<string | null>(null), box = useRef<HTMLElement>(null);
+  // Only what was typed since is kept; otherwise the field follows the plan, also after „Rückgängig“.
+  const keepName = () => { const n = typed?.trim(); setTyped(null); if (p && n && n !== p.name) change({ ...plan, points: evEdit(plan.points, id, { name: n }) }, true); };
   const close = useRef(onClose);
   close.current = () => { keepName(); onClose(); };
   useEffect(() => {
@@ -27,7 +28,7 @@ export default function EvPoint({ plan, change, undo, weather, nowMs, say, far, 
   return (
     <section ref={box} className="ev-card ev-point" aria-label={`${p.name} ändern`}>
       <div className="ev-prow">
-        <input aria-label="Name des Punktes" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={keepName} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <input aria-label="Name des Punktes" value={typed ?? p.name} maxLength={60} onChange={(e) => setTyped(e.target.value)} onBlur={keepName} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         {undo && <button type="button" className="ev-round ev-only-phone" aria-label="Rückgängig" onClick={undo}><Ico k="undo" /></button>}
         <button type="button" className="ev-round" aria-label={`${p.name} entfernen`} onClick={() => { change({ ...plan, points: evRemove(plan.points, id) }, true); say(`„${p.name}“ ist entfernt.`); onClose(); }}><Ico k="del" size={20} /></button>
         <button type="button" className="ev-round" aria-label="Schließen" onClick={() => close.current()}><Ico k="x" size={20} /></button>

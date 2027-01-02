@@ -16,7 +16,8 @@ export interface EvUsual {
   wetYears: number; years: number;
 }
 export function evUsualOf(a: Archive, month: number, day: number): EvUsual | null {
-  const rain = a.sameDate(month, day).map((d) => d.precipMm).filter((x): x is number => x !== null);
+  // 29 February comes too rarely to count on: the day before speaks for it.
+  const rain = a.sameDate(month, month === 2 ? Math.min(28, day) : day).map((d) => d.precipMm).filter((x): x is number => x !== null);
   if (rain.length < MIN_YEARS) return null;
   const { p10, p90, lo, hi } = a.usual(month, day);
   return { p10, p90, lo, hi, wetYears: rain.filter((x) => x >= WET_MM).length, years: rain.length };

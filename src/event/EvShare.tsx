@@ -2,8 +2,7 @@
 import { useRef, useState } from 'react';
 import { EV_LIVE } from './evFlag';
 import { evShareUrl } from './evLink';
-import type { EvPlan } from './evPlan';
-import { evPlaceName } from './EvStart';
+import { evPlaceName, type EvPlan } from './evPlan';
 import { evDayText } from './evTime';
 import { EvSheet, Ico } from './evUi';
 

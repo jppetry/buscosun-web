@@ -12,7 +12,7 @@ import { evRain, type EvRain } from './evRadar';
 import { evStation, evUsualOf, type EvUsual } from './evUsual';
 import { evWxFromHours, evWxOf, type EvWx } from './evWeather';
 
-const H = 3_600_000, HOURS = 336, RADAR_EVERY_MS = 5 * 60_000, STALE_MS = H, WARN_AHEAD_MS = 72 * H, USUAL_YEARS = 30;
+const H = 3_600_000, HOURS = 336, RADAR_EVERY_MS = 5 * 60_000, STALE_MS = H, WARN_AHEAD_MS = 72 * H, WARN_EVERY_MS = 10 * 60_000, USUAL_YEARS = 30;
 
 type Job<T> = (signal: AbortSignal, emit: (v: T) => void) => Promise<T>;
 /** Runs one job at a time: a new one aborts the one before, and whatever that still answers is dropped. Returns its cancel. */
@@ -89,13 +89,15 @@ export function useEvRain(place: Location | null, on: boolean): EvRain {
   return got.key === key && key ? got.rain : { kind: 'none' };
 }
 
-export interface EvUsualState { state: 'loading' | 'ready' | 'none'; usual: EvUsual | null; station: RankedStation | null }
-/** The last 30 whole years of a station close enough to the place; "none" when there is no such station. */
-export function useEvUsual(place: Location | null, heightM: number | null, dateISO: string, on: boolean): EvUsualState {
-  const key = on && place && heightM !== null ? `${placeKey(place)}|${dateISO.slice(5)}` : '', [got, run] = useLatest<EvUsualState & { key: string }>({ key: '', state: 'loading', usual: null, station: null });
+export interface EvUsualState { state: 'loading' | 'ready' | 'none' | 'failed'; usual: EvUsual | null; station: RankedStation | null }
+/** The last 30 whole years of a station close enough to the place; "none" when there is no such station, "failed" when it could not be read. */
+export function useEvUsual(place: Location | null, heightM: number | null, dateISO: string, on: boolean): EvUsualState & { reload: () => void } {
+  const key = on && place && heightM !== null ? `${placeKey(place)}|${dateISO.slice(5)}` : '', [got, run] = useLatest<EvUsualState & { key: string }>({ key: '', state: 'loading', usual: null, station: null }), [round, setRound] = useState(0);
+  const reload = useCallback(() => setRound((n) => n + 1), []);
   useEffect(() => {
     if (!key || !place) return;
-    return run(async (signal) => {
+    return run(async (signal, emit) => {
+      emit({ key, state: 'loading', usual: null, station: null });
       try {
         const [{ MeteostatSource }, { makeArchive }] = await Promise.all([import('../history/meteostatSource'), import('../history/archive')]);
         const src = new MeteostatSource(), last = new Date().getFullYear() - 1, first = last - USUAL_YEARS + 1;
@@ -104,26 +106,39 @@ export function useEvUsual(place: Location | null, heightM: number | null, dateI
         const days = await src.fetchDailyRange(place.lat, place.lon, first, last, signal, { stationId: station.id });
         const usual = days.length ? evUsualOf(makeArchive(days), Number(dateISO.slice(5, 7)), Number(dateISO.slice(8))) : null;
         return { key, state: usual ? 'ready' : 'none', usual, station };
-      } catch { return { key, state: 'none', usual: null, station: null }; }
+      } catch { return { key, state: 'failed', usual: null, station: null }; }
     });
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got.key === key && key ? got : { state: 'loading', usual: null, station: null };
+  }, [key, round]); // eslint-disable-line react-hooks/exhaustive-deps
+  return got.key === key && key ? { ...got, reload } : { state: 'loading', usual: null, station: null, reload };
 }
 
-const NO_WARNINGS: WarningIn[] = [];
-/** Official warnings that hold at the place during the event, word for word; read once it starts within 72 hours. */
-export function useEvWarnings(place: Location | null, fromMs: number, toMs: number): WarningIn[] {
-  const now = Date.now(), key = place && fromMs - now < WARN_AHEAD_MS && toMs > now ? placeKey(place) : '', [got, run] = useLatest<{ key: string; items: WarningIn[] }>({ key: '', items: NO_WARNINGS });
+export interface EvWarnings { items: WarningIn[]; failed: boolean }
+const NO_WARNINGS: EvWarnings = { items: [], failed: false };
+/** Official warnings that hold at the place during the event, word for word; read once it starts within 72 hours, then every ten minutes while the page is seen. */
+export function useEvWarnings(place: Location | null, fromMs: number, toMs: number): EvWarnings {
+  const now = Date.now(), key = place && fromMs - now < WARN_AHEAD_MS && toMs > now ? placeKey(place) : '', [got, run] = useLatest<EvWarnings & { key: string }>({ key: '', ...NO_WARNINGS });
+  const last = useRef(got);
+  last.current = got;
   useEffect(() => {
     if (!key || !place) return;
-    return run(async (signal) => {
-      try {
-        const { loadWarnings } = await import('../dashboard/data/extras');
-        return { key, items: (await loadWarnings(place, Date.now(), signal)).items };
-      } catch { return { key, items: NO_WARNINGS }; }
-    });
+    let cancel = () => { /* nothing yet */ }, readMs = 0;
+    const look = () => {
+      if (document.hidden || Date.now() - readMs < WARN_EVERY_MS) return;
+      readMs = Date.now();
+      cancel = run(async (signal) => {
+        const { loadWarnings } = await import('../dashboard/data/extras').catch(() => ({ loadWarnings: null })), w = await loadWarnings?.(place, Date.now(), signal).catch(() => null);
+        if (w && w.state !== 'error') return { key, items: w.items, failed: false };
+        // What was read before still stands; the page says that it could not be renewed.
+        readMs = 0;
+        return { key, items: last.current.key === key ? last.current.items : [], failed: true };
+      });
+    };
+    look();
+    const t = window.setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', look); cancel(); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got.key === key && key ? got.items.filter((w) => (w.onsetMs ?? 0) < toMs && (w.expiresMs ?? Infinity) > fromMs) : NO_WARNINGS;
+  return got.key === key && key ? { items: got.items.filter((w) => (w.onsetMs ?? 0) < toMs && (w.expiresMs ?? Infinity) > fromMs), failed: got.failed } : NO_WARNINGS;
 }
 
 /** The time, read again every minute while the page is seen. */

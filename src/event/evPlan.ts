@@ -82,6 +82,11 @@ export const evPast = (plan: Pick<EvPlan, 'points' | 'dateISO'>, nowMs: number):
 export const evIndoors = (points: readonly EvPoint[], ids: readonly string[]): EvPoint[] => points.map((p) => (ids.includes(p.id) ? { ...p, spot: 'in' } : p));
 /** The points plan B took inside, as long as they are still there and still inside. */
 export const evInside = (plan: EvPlan): string[] => plan.inside.filter((id) => plan.points.some((p) => p.id === id && p.spot === 'in'));
+/** Short name of a place. An address may begin with its house number, which alone says nothing. */
+export function evPlaceName(p: Location | null): string {
+  const [first, street] = (p?.name ?? '').split(',').map((x) => x.trim());
+  return street && /^\d+\s?[a-z]?$/i.test(first) ? `${street} ${first}` : first;
+}
 const listed = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} und ${names[names.length - 1]}` : names.join(''));
 /** The message to everyone, ready to copy. */
 export function evMessage(plan: EvPlan, ids: readonly string[]): string {

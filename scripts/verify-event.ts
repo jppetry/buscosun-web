@@ -5,10 +5,10 @@
  *   node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-event.ts
  */
 import { evDayText, evHm, evHour, evLead, evMs, evNextSaturday, evSince } from '../src/event/evTime.ts';
-import { evEdit, evIndoors, evInside, evLater, evMessage, evNewPlan, evPast, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
+import { evEdit, evIndoors, evInside, evLater, evMessage, evNewPlan, evPast, evPlaceName, evRemember, evStartPoints, type EvPlan, type EvPoint, type EvSpot, type EvUndo } from '../src/event/evPlan.ts';
 import { evWxOf, type EvWx } from '../src/event/evWeather.ts';
 import { evDayRow, evJudge } from '../src/event/evJudge.ts';
-import { evAnswer, evBestDay, evBestShift, evChanges, evFix, evGoodStarts, evSeen, evSeenDue, type EvCtx } from '../src/event/evAdvice.ts';
+import { evAnswer, evBestDay, evBestShift, evChanges, evFar, evFix, evGoodStarts, evSeen, evSeenDue, evTip, type EvCtx } from '../src/event/evAdvice.ts';
 import { evTasks, evToggle } from '../src/event/evTasks.ts';
 import { evIcs } from '../src/event/evCal.ts';
 import { evClean, evDecode, evEncode, evShareUrl } from '../src/event/evLink.ts';
@@ -111,9 +111,10 @@ ok('answer: wind', say(T, [W(8, 24, 0, 60)]) === 'Durchgehend windig, Böen bis 
 ok('answer: indoors, empty, gap', say([Pt(14, 2, 'in')], []) === 'Alles drinnen, das Wetter stört nicht' && say([], []) === 'Noch kein Programm' && say(T, [W(8, 16, 0)]) === 'Für einen Teil der Zeit fehlt die Vorhersage');
 ok('answer: too early', evAnswer(T, { ...C([]), dateISO: '2027-06-12' }) === 'Dafür ist es noch zu früh');
 
-const before = evSeen(T, C([W(8, 18, 0), W(18, 24, 60)]));
+const hrs = (a: number, b: number, rainPct: number) => Array.from({ length: b - a }, (_, i) => W(a + i, a + i + 1, rainPct));
+const before = evSeen(T, C([...hrs(8, 18, 0), ...hrs(18, 24, 60)]));
 ok('changes: verdict and rain by two hours', evChanges(before, T, C([W(8, 24, 0)])).join() === 'a: jetzt passt, vorher zu heikel'
-  && evChanges(before, T, C([W(8, 15, 0), W(15, 24, 60)])).join() === 'Regen kommt 3 Stunden früher' && evChanges(before, T, C([W(8, 17, 0), W(17, 24, 60)])).length === 0);
+  && evChanges(before, T, C([...hrs(8, 15, 0), ...hrs(15, 24, 60)])).join() === 'Regen kommt 3 Stunden früher' && evChanges(before, T, C([...hrs(8, 17, 0), ...hrs(17, 24, 60)])).length === 0);
 ok('changes: a point moved by hand is no news', evChanges(before, evEdit(T, 'a', { start: 10 }), C([W(8, 24, 0)])).length === 0);
 
 const dry = C([W(8, 24, 0)]);
@@ -126,7 +127,7 @@ const ids = (p: EvPlan, wx: EvWx[] = [], sun: number | null = 16.7, now = NOW) =
 ok('tasks: tent, evening', ids(plan([Pt(18, 2, 'tent')])) === 'zelt:jetzt raum:jetzt entscheiden:2027-01-07 licht:2027-01-08 bescheid:2027-01-08 radar:2027-01-09', ids(plan([Pt(18, 2, 'tent')])));
 ok('tasks: outside past 21', ids(plan([Pt(20, 2)])).includes('decken:2027-01-08') && !ids(plan([Pt(20, 2)])).includes('zelt'));
 ok('tasks: hot afternoon', ids(plan([Pt(14, 2)]), [W(14, 16, 0, 10, 25)], 21).includes('schatten:2027-01-08') && !ids(plan([Pt(14, 2)]), [W(14, 16, 0, 10, 24)], 21).includes('schatten'));
-ok('tasks: first forecast only beyond 14 days', ids(plan([Pt(14, 2)], '2027-06-12'), [], 21).includes('vorhersage:2027-05-29') && !ids(plan([Pt(14, 2)])).includes('vorhersage'));
+ok('tasks: first forecast 12 days before, when the values surely reach the evening', ids(plan([Pt(14, 2)], '2027-06-12'), [], 21).includes('vorhersage:2027-05-31') && !ids(plan([Pt(14, 2)])).includes('vorhersage'));
 ok('tasks: a date gone by moves to now', ids(plan([Pt(14, 2)]), [], 21, evMs(D, 9)) === 'raum:jetzt entscheiden:jetzt bescheid:jetzt radar:2027-01-09');
 ok('tasks: no programme', ids(plan([])) === 'bescheid:2027-01-08');
 const t0 = evTasks(plan([Pt(18, 2, 'tent')]), C([]), null), ticked = evToggle(plan([Pt(18, 2, 'tent')]), t0[0]);
@@ -228,6 +229,33 @@ ok('today: no button without a look ahead or without rain', !evHoldOff([Pt(18, 2
 const was = evSeen(T, { ...dry, nowMs: NOW }, 'x'), later = (h: number, p = T) => evSeen(p, { ...dry, nowMs: NOW + h * 3_600_000 }, 'x');
 ok('last visit: kept anew after six hours or after an own change', evSeenDue(null, was) && !evSeenDue(was, later(5.9)) && evSeenDue(was, later(6)) && evSeenDue(was, later(1, evEdit(T, 'a', { start: 10 }))) && evSeenDue(was, { ...later(1), where: 'y' }));
 ok('last visit: day and time in words', evSince(evMs(D, 9.25), evMs(D, 20)) === 'heute, 9:15 Uhr' && evSince(evMs(D, -4), evMs(D, 8)) === 'gestern, 20:00 Uhr' && evSince(evMs(D, -40), evMs(D, 8)) === 'Do, 7. Januar, 8:00 Uhr', [evSince(evMs(D, 9.25), evMs(D, 20)), evSince(evMs(D, -40), evMs(D, 8))]);
+
+// --- final review
+const on = (h: number, wx: EvWx[]) => C(wx, evMs(D, h));
+ok('best time: never into the past', evBestShift([Pt(18, 2)], on(15, [W(8, 16, 0), W(16, 24, 60)])) === 0 && evBestShift([Pt(18, 2), Pt(14, 1, 'in', 'b')], on(13.5, [W(8, 16, 0), W(16, 24, 60)])) === 0
+  && evBestShift([Pt(18, 2)], on(13, [W(8, 16, 0), W(16, 24, 60)])) === -4);
+ok('best day: a day on which something has begun is no proposal', evBestDay([Pt(16, 1), Pt(20, 2, 'out', 'b')], [D, '2027-01-10'], { wx: [W(8, 24, 0), W(8, 24, 20, 10, 10, '2027-01-10')], lim: LIM, nowMs: evMs(D, 18) }, false) === '2027-01-10');
+const P18 = [Pt(18, 2)], seenWide = evSeen(P18, C([W(13, 19, 60), W(19, 24, 60)]));
+ok('changes: finer steps with the same rain are no news', evChanges(seenWide, P18, C([...hrs(13, 17, 0), ...hrs(17, 24, 60)])).length === 0 && evChanges(seenWide, P18, C([W(16, 19, 60), W(19, 22, 60)])).length === 0
+  && evChanges(evSeen(T, C([W(13, 19, 60), W(19, 24, 60)])), T, C([...hrs(13, 17, 0), ...hrs(17, 24, 60)])).length === 0);
+ok('changes: rain that is there already does not come later', evChanges(evSeen(T, on(9, [...hrs(8, 14, 0), ...hrs(14, 24, 60)])), T, on(16.1, hrs(16, 24, 60))).length === 0);
+ok('changes: no verdict news about a point that has begun', evChanges(evSeen(P18, on(9, [...hrs(8, 19, 60), ...hrs(19, 24, 0)])), P18, on(19, hrs(19, 24, 0))).length === 0);
+const tip = (p: EvPoint, wx: EvWx[], lim = LIM) => evTip(p, { ...C(wx), lim });
+ok('tip: rain on the tent is said', tip(Pt(18, 2, 'tent'), [W(18, 20, 90, 10, 26)]) === 'Regen zu 90 %. Im Zelt bleibt ihr trocken.' && tip(Pt(19, 2, 'tent'), [W(19, 21, 90, 10, 14)]) === 'Regen zu 90 %. Im Zelt bleibt ihr trocken.');
+ok('tip: "trocken" only when it is', tip(Pt(14, 2), [W(14, 16, 5, 10, 26)]) === 'Warm und meist trocken. Denk an Schatten und Wasser.' && tip(Pt(14, 2), [W(14, 16, 70, 10, 26)], { gustKmh: 50, rainPct: 90 }) === 'Regen zu 70 %, unter deiner Grenze von 90 %.'
+  && tip(Pt(14, 2, 'tent'), [W(14, 16, null, 10, 26)]) === 'Warm. Denk an Schatten und Wasser.' && tip(Pt(14, 2, 'tent'), [W(14, 16, null)]) === 'Das Regenrisiko fehlt gerade.' && tip(Pt(14, 2), [W(14, 16, 5)]) === 'Ruhiges Wetter, nichts zu tun.');
+ok('answer: strong wind is never hidden behind rain', say(T, [W(8, 24, 35, 90)]) === 'Durchgehend unsicher, Regen und Böen bis 90 km/h möglich' && say(T, [W(8, 24, 60)]) === 'Durchgehend unsicher, Regen möglich');
+ok('answer: dry only with a value', say([Pt(14, 6, 'tent')], [W(8, 24, null)]) === 'Der Wind passt, das Regenrisiko fehlt gerade' && say([Pt(14, 6, 'tent')], [W(8, 24, 90)]) === 'Im Zelt bleibt ihr trocken'
+  && evAnswer(T, { ...C([W(8, 24, 75)]), lim: { gustKmh: 50, rainPct: 90 } }) === 'Regen möglich, aber unter deiner Grenze');
+ok('limits: with 10 % a dry day still fits', evJudge(Pt(18, 2), D, [W(18, 20, 0)], { gustKmh: 50, rainPct: 10 }, NOW).level === 'passt' && evJudge(Pt(18, 2), D, [W(18, 20, 5)], { gustKmh: 50, rainPct: 10 }, NOW).level === 'knapp'
+  && evAnswer(T, { ...C([W(8, 24, 0)]), lim: { gustKmh: 50, rainPct: 10 } }) === 'Es bleibt trocken');
+ok('answer: hours before midnight read as hours', say([Pt(0.5, 5)], [W(-4, -1, 0), W(-1, 2, 60), W(2, 6, 0)]) === 'Erst Regen möglich, ab 2 Uhr besser' && say([Pt(0, 9)], [W(-3, 0, 0), W(0, 3, 0), W(3, 6, 60), W(6, 9, 0)]).endsWith('vor allem 3 bis 6 Uhr')
+  && !say([Pt(0.5, 8)], [W(-1, 2, 60), W(2, 5, 0), W(5, 9, 50)]).includes('-'), say([Pt(0.5, 8)], [W(-1, 2, 60), W(2, 5, 0), W(5, 9, 50)]));
+const at14 = { ...C([]), dateISO: '2027-01-16' };
+ok('far: 14 days before without values it is still too early', evFar(P18, at14) && evAnswer(P18, at14) === 'Dafür ist es noch zu früh' && !evFar(P18, { ...at14, wx: [W(13, 19, 0, 10, 10, '2027-01-16')] }) && !evFar(P18, C([])) && evFar([], { ...at14, dateISO: '2027-06-12' }));
+ok('place: a house number is no name', evPlaceName({ name: '1, Bahnhofstraße, Köln, Deutschland', lat: 50, lon: 7, country: 'DE' }) === 'Bahnhofstraße 1' && evPlaceName({ name: '12a, Markt, Bonn', lat: 50, lon: 7, country: 'DE' }) === 'Markt 12a' && evPlaceName({ name: 'Köln, NRW', lat: 50, lon: 7, country: 'DE' }) === 'Köln' && evPlaceName(null) === '');
+ok('calendar: a forged line break stays text', !/\r(?!\n)/.test(evIcs({ ...plan(P18), title: 'Fest\rATTACH:x' }, [], NOW)));
+ok('usual: 29 February counts the 28th', evUsualOf(hist(1997, 2026), 2, 29)?.years === 30);
 
 // --- summary
 console.log(`verify:event ${n - bad}/${n} ok`);

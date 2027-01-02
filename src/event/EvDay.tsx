@@ -1,8 +1,8 @@
 /** Event planner — the same programme on each of the next 14 days, and the day that suits it best. */
 import { useState, type CSSProperties } from 'react';
-import { evAnswer, evBestDay } from './evAdvice';
+import { EV_DAYS, evAnswer, evBestDay, evFar } from './evAdvice';
 import { evRainColor } from './evBand';
-import EvFar, { EV_HORIZON } from './EvFar';
+import EvFar from './EvFar';
 import { EV_WORD, evDayRow } from './evJudge';
 import type { EvViewProps } from './EvPage';
 import { evAddDays, evDayText, evLead, evToday } from './evTime';
@@ -10,8 +10,8 @@ import { EvMark, Ico } from './evUi';
 
 export default function EvDay({ plan, change, undo, weather, nowMs, say }: EvViewProps) {
   const [weekend, setWeekend] = useState(true), lead = evLead(plan.dateISO, nowMs), today = evToday(nowMs), ctx = { wx: weather.wx, lim: plan.limits, nowMs };
-  if (lead > EV_HORIZON) return <main className="ev-days-page"><div className="ev-headline"><h1>Dafür ist es noch zu früh</h1></div><EvFar plan={plan} weather={weather} /></main>;
-  const days = Array.from({ length: Math.max(EV_HORIZON, lead + 1) }, (_, i) => evAddDays(today, i)), ready = weather.state === 'ready';
+  if (lead > EV_DAYS || (weather.state === 'ready' && evFar(plan.points, { ...ctx, dateISO: plan.dateISO }))) return <main className="ev-days-page"><div className="ev-headline"><h1>Dafür ist es noch zu früh</h1></div><EvFar plan={plan} weather={weather} /></main>;
+  const days = Array.from({ length: Math.max(EV_DAYS, lead + 1) }, (_, i) => evAddDays(today, i)), ready = weather.state === 'ready';
   const rows = days.map((d) => evDayRow(plan.points, d, weather.wx, plan.limits, nowMs)), best = ready ? evBestDay(plan.points, days, ctx, weekend) : null;
   const take = (dateISO: string) => { if (dateISO === plan.dateISO) return; change({ ...plan, dateISO }, true); say(`Dein Event ist jetzt am ${evDayText(dateISO)}.`); };
   return (

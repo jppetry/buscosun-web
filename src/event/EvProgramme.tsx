@@ -3,9 +3,9 @@
  * upright on the phone (44 px an hour) and lies flat from 900 px on. A point moves only by its handle, so the page scrolls beside it.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { evAnswer, evBestShift, evGoodStarts, type EvCtx } from './evAdvice';
+import { EV_DAYS, evAnswer, evBestShift, evFar, evGoodStarts, type EvCtx } from './evAdvice';
 import { evDrag, evLanes, evLight, evRainColor, evRange, evSpotText, evWxText } from './evBand';
-import EvFar, { EV_HORIZON } from './EvFar';
+import EvFar from './EvFar';
 import { EV_WORD, evJudge, type EvLevel } from './evJudge';
 import { MAX_POINTS } from './evLink';
 import { useEvWarnings } from './evLoad';
@@ -30,7 +30,7 @@ export default function EvProgramme({ readOnly = false, top, children, ...view }
   const [sel, setSel] = useState<string | null>(null), [drag, setDrag] = useState<{ id: string; from: number; at: number; start: number; px: number } | null>(null);
   const band = useRef<HTMLDivElement>(null), moved = useRef(false);
   const points = useMemo(() => (drag ? evEdit(plan.points, drag.id, { start: drag.start }) : plan.points), [plan.points, drag]);
-  const c: EvCtx = { dateISO, wx: weather.wx, lim, nowMs }, far = evLead(dateISO, nowMs) > EV_HORIZON, sun = useMemo(() => (plan.place ? evSun(dateISO, plan.place.lat, plan.place.lon) : null), [dateISO, plan.place]);
+  const c: EvCtx = { dateISO, wx: weather.wx, lim, nowMs }, far = evLead(dateISO, nowMs) > EV_DAYS || (weather.state === 'ready' && evFar(plan.points, c)), sun = useMemo(() => (plan.place ? evSun(dateISO, plan.place.lat, plan.place.lon) : null), [dateISO, plan.place]);
   const [a, b] = evRange(plan.points), span = b - a, at = (h: number): string => `${((h - a) / span) * 100}%`, len = (h: number): string => `${(h / span) * 100}%`;
   // Half an hour is too small to tap: such a point is drawn an hour long, and its neighbour moves beside it.
   const drawn = points.map((p) => ({ ...p, hours: Math.max(1, p.hours) })), lanes = evLanes(drawn), rows = Math.max(1, ...drawn.map((p) => lanes[p.id].of));
@@ -84,7 +84,7 @@ export default function EvProgramme({ readOnly = false, top, children, ...view }
   const source = fine.length ? `buscosun Fusion${weather.stampMs ? `, geladen um ${evHm(evHour(dateISO, weather.stampMs) - Math.floor(evHour(dateISO, weather.stampMs) / 24) * 24)} Uhr` : ''}. ${fine.length > 1 ? `Stufen von ${fine.join(' und ')} Stunden` : fine[0] === 1 ? 'Stundenwerte' : `Werte für je ${fine[0]} Stunden`}${fine.includes(6) ? ', noch grob' : ''}. Regenrisiko und Böen gelten für die ganze Stufe.` : '';
 
   return (
-    <main className={`ev-day${chosen ? ' has-sel' : ''}`}>
+    <main className={`ev-day${chosen ? ' has-sel' : ''}${readOnly ? ' is-read' : ''}`}>
       {top}
       <div className="ev-headline">
         <div aria-live="polite"><h1>{headline}</h1><p>{sub.map((t) => <span key={String(t)}>{t}</span>)}</p></div>
@@ -95,7 +95,8 @@ export default function EvProgramme({ readOnly = false, top, children, ...view }
           {!readOnly && plan.points.length < MAX_POINTS && <button type="button" className="ev-btn is-lite ev-add" onClick={add}><Ico k="plus" size={20} />Punkt<span className="ev-vh"> hinzufügen</span></button>}
         </div>}
       </div>
-      {warnings.map((w, i) => <a key={`${i}${w.headline}`} className="ev-official" href="/warnungen"><Ico k="warn" /><span><b>{w.headline ?? 'Warnung'}</b>{w.sender ? `Amtliche Warnung: ${w.sender}` : 'Amtliche Warnung'}</span><Ico k="go" size={20} /></a>)}
+      {warnings.failed && <a className="ev-official is-off" href="/warnungen"><Ico k="warn" /><span><b>Amtliche Warnungen laden gerade nicht</b>Alle Warnungen ansehen</span><Ico k="go" size={20} /></a>}
+      {warnings.items.map((w, i) => <a key={`${i}${w.headline}`} className="ev-official" href="/warnungen"><Ico k="warn" /><span><b>{w.headline ?? 'Warnung'}</b>{w.sender ? `Amtliche Warnung: ${w.sender}` : 'Amtliche Warnung'}</span><Ico k="go" size={20} /></a>)}
       {far && <EvFar plan={plan} weather={weather} readOnly={readOnly} />}
       <div className="ev-scroll">
         <div ref={band} className={`ev-band${wide ? ' is-flat' : ''}`} style={wide ? { minWidth: span * 60, '--rows': rows } as CSSProperties : { height: span * PX_UP }}>

@@ -1,19 +1,17 @@
 /** Event planner — plan B: from which weather on it goes inside, where to, and the message to everyone. */
 import { useRef, useState } from 'react';
-import { evTip } from './evAdvice';
-import { EV_HORIZON } from './EvFar';
+import { evFar, evTip } from './evAdvice';
 import { evJudge } from './evJudge';
 import { EV_GUST, EV_RAIN } from './evLink';
 import { evIndoors, evInside, evMessage, type EvLimits } from './evPlan';
 import type { EvViewProps } from './EvPage';
-import { evLead } from './evTime';
 import { EvStep, Ico } from './evUi';
 
-const STEP = 5;
+const GUST_STEP = 5, RAIN_STEP = 10;
 export default function EvPlanB({ plan, change, undo, weather, nowMs, say }: EvViewProps) {
   const [open, setOpen] = useState(false), box = useRef<HTMLTextAreaElement>(null), { limits: lim, points } = plan, c = { dateISO: plan.dateISO, wx: weather.wx, lim, nowMs };
   const judged = points.map((p) => ({ p, level: evJudge(p, plan.dateISO, weather.wx, lim, nowMs).level })), bad = judged.filter((x) => x.level === 'heikel').map((x) => x.p);
-  const inside = evInside(plan), text = evMessage(plan, [...inside, ...bad.map((p) => p.id)]), far = evLead(plan.dateISO, nowMs) > EV_HORIZON, tent = points.some((p) => p.spot === 'tent');
+  const inside = evInside(plan), text = evMessage(plan, [...inside, ...bad.map((p) => p.id)]), far = weather.state === 'ready' && evFar(points, c), tent = points.some((p) => p.spot === 'tent');
   const took = points.filter((p) => inside.includes(p.id)).map((p) => p.name).join(', ');
   const set = (patch: Partial<EvLimits>) => change({ ...plan, limits: { ...lim, ...patch } });
   const apply = () => { const ids = bad.map((p) => p.id); change({ ...plan, points: evIndoors(points, ids), inside: [...new Set([...inside, ...ids])] }, true); say('Plan B gilt. Die Uhrzeiten bleiben.'); };
@@ -34,8 +32,8 @@ export default function EvPlanB({ plan, change, undo, weather, nowMs, say }: EvV
           <h2>Deine Grenzen</h2>
           <p>Ab Böen von {lim.gustKmh} km/h oder {lim.rainPct} % Regenrisiko geht es nach drinnen.</p>
           {open ? <div className="ev-steps">
-            <EvStep label="Böen, draußen und im Zelt" value={`${lim.gustKmh} km/h`} lessText="Grenze für Böen senken" moreText="Grenze für Böen anheben" less={lim.gustKmh > EV_GUST[0] ? () => set({ gustKmh: Math.max(EV_GUST[0], lim.gustKmh - STEP) }) : null} more={lim.gustKmh < EV_GUST[1] ? () => set({ gustKmh: Math.min(EV_GUST[1], lim.gustKmh + STEP) }) : null} />
-            <EvStep label="Regenrisiko, nur draußen" value={`${lim.rainPct} %`} lessText="Grenze für Regenrisiko senken" moreText="Grenze für Regenrisiko anheben" less={lim.rainPct > EV_RAIN[0] ? () => set({ rainPct: Math.max(EV_RAIN[0], lim.rainPct - STEP) }) : null} more={lim.rainPct < EV_RAIN[1] ? () => set({ rainPct: Math.min(EV_RAIN[1], lim.rainPct + STEP) }) : null} />
+            <EvStep label="Böen, draußen und im Zelt" value={`${lim.gustKmh} km/h`} lessText="Grenze für Böen senken" moreText="Grenze für Böen anheben" less={lim.gustKmh > EV_GUST[0] ? () => set({ gustKmh: Math.max(EV_GUST[0], lim.gustKmh - GUST_STEP) }) : null} more={lim.gustKmh < EV_GUST[1] ? () => set({ gustKmh: Math.min(EV_GUST[1], lim.gustKmh + GUST_STEP) }) : null} />
+            <EvStep label="Regenrisiko, nur draußen" value={`${lim.rainPct} %`} lessText="Grenze für Regenrisiko senken" moreText="Grenze für Regenrisiko anheben" less={lim.rainPct > EV_RAIN[0] ? () => set({ rainPct: Math.max(EV_RAIN[0], lim.rainPct - RAIN_STEP) }) : null} more={lim.rainPct < EV_RAIN[1] ? () => set({ rainPct: Math.min(EV_RAIN[1], lim.rainPct + RAIN_STEP) }) : null} />
           </div> : <button type="button" className="ev-btn is-lite" onClick={() => setOpen(true)}>Grenzen ändern</button>}
           <p className="ev-note">Das sind Vorgaben, keine amtlichen Sicherheitswerte.{tent ? ' Was dein Zelt aushält, sagt der Verleiher.' : ''}</p>
         </section>

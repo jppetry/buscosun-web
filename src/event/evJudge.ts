@@ -13,8 +13,10 @@ export interface EvVerdict {
   /** Longest step involved, in hours. */
   stepH: number | null; missing: ('rain' | 'gust' | 'all')[];
 }
-/** "Knapp": less than 8 km/h or up to 10 points below the limit. */
+/** "Knapp": less than 8 km/h or up to 10 points below the limit, for a low rain limit from half of it on; 0 % is never "knapp". */
 const NEAR_KMH = 8, NEAR_PCT = 10;
+export const evGustNear = (lim: EvLimits, gust: number | null): boolean => (gust ?? -Infinity) > lim.gustKmh - NEAR_KMH;
+export const evRainNear = (lim: EvLimits, rain: number | null): boolean => (rain ?? -Infinity) >= Math.max(lim.rainPct / 2, lim.rainPct - NEAR_PCT);
 /** From the sixth day on a day is "grob". */
 const COARSE_FROM = 5;
 
@@ -41,7 +43,7 @@ export function evJudge(p: EvPoint, dateISO: string, wx: readonly EvWx[], lim: E
   if (steps.some((s) => s.gustKmh === null)) v.missing.push('gust');
   const rain = p.spot === 'out' ? v.rainPct ?? -Infinity : -Infinity, gust = v.gustKmh ?? -Infinity;
   v.level = gust >= lim.gustKmh || rain >= lim.rainPct ? 'heikel' : v.missing.length ? 'offen'
-    : gust > lim.gustKmh - NEAR_KMH || rain >= lim.rainPct - NEAR_PCT ? 'knapp' : 'passt';
+    : evGustNear(lim, gust) || evRainNear(lim, rain) ? 'knapp' : 'passt';
   return v;
 }
 

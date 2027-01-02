@@ -6,7 +6,7 @@ import { evAddDays, evHm, evMs, evToday } from './evTime';
 const SPOT = { out: 'draußen', tent: 'im Zelt', in: 'drinnen' } as const;
 const stamp = (ms: number): string => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
 const day = (iso: string): string => iso.replace(/-/g, '');
-const text = (s: string): string => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const text = (s: string): string => s.replace(/\r\n?/g, '\n').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 const enc = new TextEncoder();
 /** Lines of at most 75 bytes; a continued one starts with a space. */
 function fold(line: string): string {

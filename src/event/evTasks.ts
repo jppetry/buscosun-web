@@ -1,5 +1,5 @@
 /** Event planner — what to do and by when, derived from programme and weather, plus the own notes. */
-import type { EvCtx } from './evAdvice';
+import { EV_SURE_DAYS, type EvCtx } from './evAdvice';
 import { evJudge } from './evJudge';
 import type { EvPlan, EvPoint } from './evPlan';
 import { evAddDays, evHm, evLead, evMs, evToday } from './evTime';
@@ -11,7 +11,6 @@ export interface EvTask {
   /** Only the radar look has a time of day. */
   atMs: number | null; deadline: boolean; done: boolean;
 }
-const FIRST_FORECAST_DAYS = 14;
 const names = (p: readonly EvPoint[]): string => p.map((x) => x.name).join(' und ');
 
 export function evTasks(plan: EvPlan, c: EvCtx, sunset: number | null): EvTask[] {
@@ -25,7 +24,7 @@ export function evTasks(plan: EvPlan, c: EvCtx, sunset: number | null): EvTask[]
   const temp = (p: EvPoint) => evJudge(p, c.dateISO, c.wx, c.lim, c.nowMs).tempC ?? -Infinity;
   if (tent.length) add('zelt', null, 'Zelt mit Gewichten reservieren', `Für ${names(tent)}`);
   if (tent.length || open.length) add('raum', null, 'Raum zum Ausweichen absprechen', plan.alt ? plan.alt : 'Den Ort trägst du unter Plan B ein');
-  if (lead > FIRST_FORECAST_DAYS) add('vorhersage', FIRST_FORECAST_DAYS, 'Erste Vorhersage ansehen', 'Ab hier gibt es Werte für deinen Tag');
+  if (lead > EV_SURE_DAYS) add('vorhersage', EV_SURE_DAYS, 'Erste Vorhersage ansehen', 'Ab hier gibt es Werte für deinen Tag');
   if (tent.length) add('entscheiden', 2, 'Entscheiden: Zelt ja oder nein', `Ab Böen von ${limits.gustKmh} km/h ohne Zelt`, true);
   else if (open.length) add('entscheiden', 2, 'Entscheiden: draußen oder drinnen', `Ab ${limits.rainPct} % Regenrisiko oder Böen von ${limits.gustKmh} km/h drinnen`, true);
   const hot = open.filter((p) => p.start < 18 && temp(p) >= 25);
