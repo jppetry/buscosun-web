@@ -463,6 +463,8 @@ const PRECONNECT_BY_ROUTE = {
   globus: [],
   // Eventplaner: Vorhersage, Radar, Warnungen und Archiv kommen von der eigenen Datenadresse.
   eventplaner: ['https://cdn.buscosun-data.com'],
+  // Flughafenwetter: Messwerte, Flüge und Radar kommen von der eigenen Datenadresse, die Bilder von der Seite selbst.
+  flughafenwetter: ['https://cdn.buscosun-data.com'],
   // Sternennacht: Nachtdateien der Karte und Vorhersage von der eigenen Datenadresse.
   sternennacht: ['https://cdn.buscosun-data.com'],
 };
@@ -471,6 +473,7 @@ const PRECONNECT_BY_ROUTE = {
 const PAGE_CHUNKS_BY_ROUTE = {
   gletscher: ['GlacierPage'],
   eventplaner: ['EvPage'],
+  flughafenwetter: ['ApPage'],
   sternennacht: ['SnPage'],
   // Autobahnwetter: die einfache Ansicht (die Messwerte-Ansicht `RoadPage` öffnet nur mit `?aw=alt` und alten Links).
   autobahnwetter: ['AbShell'],

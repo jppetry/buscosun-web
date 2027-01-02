@@ -490,6 +490,7 @@ function homeNicheLinks() {
     ['waldbrand', 'Waldbrandgefahr und Brandradar', 'Gefahrenindex, Satellitendetektionen, Trockenheit'],
     ['seewetter', 'Seewetter Nord- und Ostsee', 'Wind, Seegang und Wasserstand'],
     ['gletscher', 'Gletscher-Monitor', 'rund 2 100 Gletscher in DE, AT und CH'],
+    ['flughafenwetter', 'Flughafenwetter', 'Wind, Sicht und Bahnen an 41 Flughäfen'],
     ['autobahnwetter', 'Autobahnwetter', 'was die Glättemeldeanlagen messen'],
     ['wetterarchiv', 'Wetterarchiv', 'Rückblick und Klima seit 1940 für jeden Ort'],
     ['atmosphaere', 'Vertikalschnitt der Atmosphäre', 'Wind, Temperatur und Wolken vom Tal bis über die Gipfel'],

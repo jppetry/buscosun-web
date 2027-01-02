@@ -233,7 +233,13 @@ for (const [name, { u }] of built) {
   const many = Array.from({ length: 30 }, (_, k) => `47.${k + 10},11`).join(';');
   add('[schnitt] höchstens 24 Punkte wie auf der Seite', parseShareUrl('/atmosphaere/querschnitt', `?schnitt=${many}`, NOW4)?.cut?.points.length === 24 && atmUrl.parseAtmosphereQuery(`?schnitt=${many}`, NOW4).cut.length === 24);
 }
-add('[route] alle zehn teilbaren Seiten sind abgedeckt (SH1 + SH3 + SH4 + Gletscher + Autobahnwetter + Seewetter; Vorhersage und Eventplanung gelöscht, Jan 11.11.)', SHARE_ROUTES.join(',') === 'wetterkarte,warnungen,regenradar,waldbrand,atmosphaere,wetterarchiv,globus,gletscher,autobahnwetter,seewetter', SHARE_ROUTES.join(','));
+add('[route] alle elf teilbaren Seiten sind abgedeckt (SH1 + SH3 + SH4 + Gletscher + Autobahnwetter + Seewetter + Flughafenwetter; Vorhersage und Eventplanung gelöscht, Jan 11.11.)', SHARE_ROUTES.join(',') === 'wetterkarte,warnungen,regenradar,waldbrand,atmosphaere,wetterarchiv,globus,gletscher,autobahnwetter,seewetter,flughafenwetter', SHARE_ROUTES.join(','));
+{
+  // Flughafenwetter: der Flughafen steht im Pfad, der Teil in `?b=`; unbekannte Kürzel bekommen die allgemeine Vorschau.
+  const t = (p, q = '') => describeShareState(parseShareUrl(p, q, Date.UTC(2027, 0, 2, 10))).title;
+  add('[flughafen] Name statt Kürzel im Titel', /Frankfurt/.test(t('/flughafenwetter/fra')) && /Zürich/.test(t('/flughafenwetter/zrh', '?b=radar')), t('/flughafenwetter/fra'));
+  add('[flughafen] unbekanntes Kürzel ⇒ kein erfundener Ort', !/xyz/i.test(t('/flughafenwetter/xyz')), t('/flughafenwetter/xyz'));
+}
 {
   // Seewetter: der Spot steht im Pfad, die Zeit absolut; die Namenstabelle ist aus der Handliste generiert.
   const NOW3 = Date.UTC(2026, 10, 2, 14, 37);

@@ -34,6 +34,7 @@ import GlacierIcon from './GlacierIcon';
 import SeaIcon from './SeaIcon';
 import RoadIcon from './RoadIcon';
 import EventIcon from './EventIcon';
+import AirportIcon from './AirportIcon';
 import StarsIcon from './StarsIcon';
 import RouteHikerIcon from './RouteHikerIcon';
 import { DachMapPreview } from './DachMapPreview';
@@ -100,6 +101,7 @@ const FEATURE: Record<string, FeatureInfo> = {
   road:       { id: 'road',       eyebrow: 'Autobahnwetter', title: 'Ist die Strecke glatt?' },
   sea:        { id: 'sea',        eyebrow: 'Seewetter',     title: 'Wie wird es auf dem Wasser?' },
   glacier:    { id: 'glacier',    eyebrow: 'Gletscher',     title: 'Wie geht es dem Eis?' },
+  airport:    { id: 'airport',    eyebrow: 'Flughafenwetter', title: 'Wie ist das Wetter am Flughafen?' },
   event:      { id: 'event',      eyebrow: 'Eventplaner',   title: 'Passt das Wetter zu deinem Fest?' },
   stars:      { id: 'stars',      eyebrow: 'Sternennacht',  title: 'Siehst du heute die Sterne?' },
   fusion:     { id: 'fusion',     eyebrow: 'Methodik',      title: 'Was zwischen Wettermodell und Vorhersage passiert' },
@@ -116,7 +118,7 @@ const FEATURE: Record<string, FeatureInfo> = {
  * stehen als handgelegtes Raster im JSX und lassen sich nicht zählen.
  */
 /** Vorhersage (Konfidenz & Modelle) und Event-Planung sind gelöscht (Jan, 2026-11-11). */
-const TOOL_TILE_COUNT = 14;
+const TOOL_TILE_COUNT = 15;
 /** Autobahnwetter- und Seewetter-Kachel zählen, solange ihr Flag an ist (`ROAD_LIVE`/`SEA_LIVE`; `?road=0`, `?sea=0` blenden aus). */
 const toolTileCount = () => TOOL_TILE_COUNT - (roadFlagFrom() ? 0 : 1) - (seaFlagFrom() ? 0 : 1) - (glacierFlagFrom() ? 0 : 1) - (evFlagFrom() ? 0 : 1) - (snFlagFrom() ? 0 : 1);
 
@@ -135,7 +137,8 @@ const PALETTE: PaletteEntry[] = [
   { num: '11', label: 'Seewetter',              hint: 'Küste · Segeln · Kiten · Wellen', feature: FEATURE.sea },
   { num: '12', label: 'Gletscherbericht',      hint: 'Schmelze · Schneegrenze · Messreihen', feature: FEATURE.glacier },
   { num: '13', label: 'Eventplaner',            hint: 'Ablauf · Wetter · Plan B',   feature: FEATURE.event },
-  { num: '14', label: 'Sternennacht',           hint: 'Klarer Himmel · Planeten · Sternschnuppen', feature: FEATURE.stars },
+  { num: '14', label: 'Flughafenwetter',        hint: 'Seitenwind · Sicht · Landungen', feature: FEATURE.airport },
+  { num: '15', label: 'Sternennacht',           hint: 'Klarer Himmel · Planeten · Sternschnuppen', feature: FEATURE.stars },
 ];
 
 // ============================================================================
@@ -297,11 +300,12 @@ function Hero({ onSelect, onOpenFeature, inputRef, tour, activeCat, onCatChange,
 function HeroQuad({ activeCat, onOpenFeature }: { activeCat: 'alle' | Category; onOpenFeature: (f: FeatureInfo) => void }) {
   const tile = makeTile(activeCat, onOpenFeature);
   return (
-    <div className="deck-quad" aria-label="Werkzeuge · Waldbrand, Nowcast, Gletscher">
+    <div className="deck-quad" aria-label="Werkzeuge · Waldbrand, Gletscher, Nowcast, Flughafenwetter">
       {tile(['erkunden'], 'tile-fire q-tile', FEATURE.fire, 'Brandradar öffnen', TILE_FIRE)}
       {/* Jan 2026-11-13: Gletscher and Regenradar swapped places (all widths; narrow widths via `order` in SearchPage.css). */}
       {glacierFlagFrom() && tile(['planen'], 'tile-glacier q-tile', FEATURE.glacier, 'Gletscherbericht öffnen', TILE_GLACIER)}
       {tile(['radar'], 'tile-nowcast q-tile', FEATURE.nowcast, 'Regenradar / Nowcast öffnen', TILE_NOWCAST)}
+      {tile(['planen'], 'tile-airport q-tile', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
     </div>
   );
 }
@@ -430,15 +434,35 @@ const TILE_PLAN = (
   </>
 );
 
-// Sternennacht: gleicher flacher Streifen wie der Eventplaner, rechts ein Stück Nachthimmel.
+// Flughafenwetter: kompakte Kachel wie Brandradar und Gletscherbericht, gleiche Größe (Jan 02.01.2027).
+const TILE_AIRPORT = (
+  <>
+    <div className="tile-eyebrow">FLUGHÄFEN</div>
+    <div className="tile-airport-art">
+      <AirportIcon />
+    </div>
+    <div>
+      <div className="tile-title tile-title-sm">Flughafenwetter</div>
+      <p className="tile-desc sm">
+        41 Flughäfen in DACH: Wind je Bahn, Sicht, Radar und Landungen.
+      </p>
+    </div>
+  </>
+);
+
+// Sternennacht: kompakte Kachel wie Flughafenwetter und Gletscherbericht (Jan 02.01.2027).
 const TILE_STARS = (
   <>
-    <div className="tile-plan-text">
-      <div className="tile-eyebrow">STERNENNACHT</div>
-      <div className="tile-title tile-title-lg">Siehst du heute die Sterne?</div>
-      <p className="tile-desc">Klarer Himmel, Dunkelheit und was gerade zu sehen ist, für jeden Ort und fünf Nächte.</p>
+    <div className="tile-eyebrow">STERNE</div>
+    <div className="tile-stars-art">
+      <StarsIcon />
     </div>
-    <StarsIcon />
+    <div>
+      <div className="tile-title tile-title-sm">Sternennacht</div>
+      <p className="tile-desc sm">
+        Chance auf klaren Himmel in fünf Nächten und was am Himmel steht, für jeden Ort.
+      </p>
+    </div>
   </>
 );
 
@@ -743,6 +767,7 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
   // Seewetter, Globus, Historie, 3D-Wetter je eine Spalte); die Reihenfolge steht in SearchPage.css (≤ 767 px, `order`).
   const mobile = useMediaQuery(MOBILE_QUERY);
   const half = mobile ? ' t-half' : '';
+  const stars = snFlagFrom();
   // 06 · HISTORIE / 07 · 3D-WETTER: auf ≤ 1024 px je eine Spalte der Reihe 06–09; auf Desktop seit 23.10.2026 (Jan)
   // darunter als zwei halbe Kacheln — ihre Plätze in der Reihe tragen Gletscher und Seewetter.
   const historyTile = tile(['verstehen'], 'tile-history t-half', FEATURE.history, 'Historie öffnen', TILE_HISTORY);
@@ -753,7 +778,7 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
   const glacierTile = glacierFlagFrom() && (!narrow ? null : tile(['planen'], 'tile-glacier t-half', FEATURE.glacier, 'Gletscherbericht öffnen', TILE_GLACIER));
 
   return (
-    <section className="deck-bento" aria-label="Werkzeuge">
+    <section className={`deck-bento${stars ? ' has-stars' : ''}`} aria-label="Werkzeuge">
       {/* 01 · WETTERKARTE — groß (2×2) */}
       {tile(['radar'], 'tile-karte t-lg', FEATURE.map2d, 'Wetterkarte öffnen',
         <>
@@ -792,8 +817,11 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
       {/* Desktop: 13 · GLETSCHER · 12 · SEEWETTER · 08 · GLOBUS · 09 · FEEDBACK, darunter 06 · HISTORIE und 07 · 3D-WETTER.
           ≤ 1024 px unverändert: 06 · 07 · 08 · 09, Seewetter und Gletscher am Ende. */}
       {glacierTile}{roadFlagFrom() && tile(['planen'], 'tile-road t-half', FEATURE.road, 'Autobahn Monitor öffnen', TILE_ROAD)}{seaTile}
+      {/* Flughafenwetter: auf Desktop im Hero (HeroQuad), sonst hier. */}
+      {narrow && tile(['planen'], 'tile-airport t-half', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
+      {/* Sternennacht: auf Desktop als dritte neben Autobahn und Seewetter; `has-stars` ordnet das Raster (SearchPage.css). */}
+      {stars && tile(['planen'], 'tile-stars t-half', FEATURE.stars, 'Sternennacht öffnen', TILE_STARS)}
       {evFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.event, 'Eventplaner öffnen', TILE_PLAN)}
-      {snFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.stars, 'Sternennacht öffnen', TILE_STARS)}
 
       {/* 08 · GLOBUS */}
       {tile(['erkunden'], 'tile-globus t-half', FEATURE.globe, '3D-Globus öffnen',
@@ -907,6 +935,7 @@ function DeckFooter({ onOpenFeature }: { onOpenFeature: (f: FeatureInfo) => void
               {roadFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.road)}>Autobahnwetter</button></>)}
               {seaFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.sea)}>Seewetter</button></>)}
               {glacierFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.glacier)}>Gletscher</button></>)}
+              <br /><button type="button" onClick={() => onOpenFeature(FEATURE.airport)}>Flughafenwetter</button>
               {evFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.event)}>Eventplaner</button></>)}
               {snFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.stars)}>Sternennacht</button></>)}
             </div>

@@ -254,6 +254,9 @@
 }
 .deck-quad .q-tile { padding: 16px; border-radius: 18px; min-height: 0; overflow: hidden; }
 .deck-quad .tile-desc.sm { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+/* Vier Kacheln im Kopf (seit dem Flughafenwetter): Titel und Bezeichnung bleiben auch bei 131 px Kachelbreite einzeilig. */
+.deck-quad .tile-title-sm { font-size: clamp(14px, 1.12vw, 17px); }
+@media (max-width: 1360px) { .deck-quad .tile-eyebrow { letter-spacing: 1px; white-space: nowrap; } }
 
 /* Ortssuche — Hero-Pille */
 .deck-search-wrap { position: relative; margin-top: 30px; max-width: 720px; }
@@ -804,6 +807,52 @@
 .tile-plan-now { animation: deck-plan-now 16s linear infinite; }
 @keyframes deck-plan-now { from { transform: translateX(-2px); } to { transform: translateX(560px); } }
 @media (prefers-reduced-motion: reduce) { .tile-plan-now { animation: none; transform: translateX(192px); } }
+/* Flughafenwetter (src/AirportIcon.tsx): Aufbau und Größe wie Waldbrand und Gletscher. */
+.tile-airport { justify-content: space-between; min-height: 210px; padding: 22px; }
+.tile-airport-art { flex: 1 1 auto; min-height: 64px; display: flex; align-items: center; justify-content: center; margin: 6px 0 10px; }
+.tile-airport-svg { overflow: visible; width: min(100%, 236px); height: auto; aspect-ratio: 148 / 64; }
+.tile-airport-runway { fill: var(--stone-500); }
+.tile-airport-dash { fill: none; stroke: #fff; stroke-width: 1.4; stroke-dasharray: 9 7; }
+.tile-airport-mast { fill: none; stroke: var(--ink-900); stroke-width: 1.6; stroke-linecap: round; }
+.tile-airport-ground { fill: none; stroke: var(--border-strong); stroke-opacity: .7; stroke-width: 1; stroke-linecap: round; }
+.tile-airport-wind path { fill: none; stroke: #8FB4E3; stroke-width: 1.4; stroke-linecap: round; stroke-dasharray: 22 70; animation: deck-airport-wind 4.6s linear infinite; }
+.tile-airport-wind path:nth-child(2) { animation-duration: 5.8s; animation-delay: -2.4s; }
+@keyframes deck-airport-wind { from { stroke-dashoffset: 92; } to { stroke-dashoffset: 0; } }
+.tile-airport-glow { transform-box: fill-box; transform-origin: center; animation: deck-airport-glow 4.8s ease-in-out infinite; }
+@keyframes deck-airport-glow { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
+.tile-airport-sock { transform-origin: 20px 27px; animation: deck-airport-sock 2.6s ease-in-out infinite alternate; }
+@keyframes deck-airport-sock { from { transform: rotate(-4deg); } to { transform: rotate(8deg); } }
+.tile-airport-plane { transform: translate(88px, 27px) rotate(5deg); animation: deck-airport-plane 5.2s ease-in-out infinite; }
+@keyframes deck-airport-plane { 0%, 100% { transform: translate(85px, 25px) rotate(6deg); } 50% { transform: translate(92px, 30px) rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .tile-airport-plane, .tile-airport-sock, .tile-airport-glow, .tile-airport-wind path { animation: none; } .tile-airport-wind path { stroke-dasharray: none; stroke-opacity: .5; } }
+/* Sternennacht (src/StarsIcon.tsx): Aufbau und Größe wie Flughafen und Gletscher. */
+.tile-stars { justify-content: space-between; min-height: 210px; padding: 22px; }
+.tile-stars-art { flex: 1 1 auto; min-height: 64px; display: flex; align-items: center; justify-content: center; margin: 6px 0 10px; }
+.tile-stars-svg { overflow: visible; width: min(100%, 236px); height: auto; aspect-ratio: 148 / 64; }
+.tile-stars-glow { transform-box: fill-box; transform-origin: center; animation: deck-airport-glow 4.8s ease-in-out infinite; }
+.tile-stars-star { fill: #fff; animation: deck-stars-twinkle 3.2s ease-in-out infinite; }
+.tile-stars-star:nth-of-type(2n) { animation-delay: -1.1s; animation-duration: 2.6s; }
+.tile-stars-star:nth-of-type(3n) { animation-delay: -2s; animation-duration: 4s; }
+@keyframes deck-stars-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.tile-stars-far { fill: #FFF6E2; opacity: .85; }
+.tile-stars-line { fill: none; stroke: #A9B5EC; stroke-width: .7; stroke-linejoin: round; }
+.tile-stars-moon { fill: #F3DFB5; }
+.tile-stars-meteor { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; stroke-dasharray: 9 60; stroke-dashoffset: 10; animation: deck-stars-meteor 7s linear infinite; }
+@keyframes deck-stars-meteor { 0%, 82% { stroke-dashoffset: 10; } 94%, 100% { stroke-dashoffset: -30; } }
+.tile-stars-ridge { fill: #0E1433; }
+.tile-stars-scope path { fill: none; stroke: #E6D9BC; stroke-width: 1.5; stroke-linecap: round; }
+.tile-stars-scope .tile-stars-tube { stroke: #D8A24A; stroke-width: 4; }
+.tile-stars-ground { fill: none; stroke: var(--border-strong); stroke-opacity: .7; stroke-width: 1; stroke-linecap: round; }
+@media (prefers-reduced-motion: reduce) { .tile-stars-glow, .tile-stars-star, .tile-stars-meteor { animation: none; } }
+/* Desktop mit Sternennacht: Autobahn, Seewetter und Sterne teilen sich die rechte Hälfte, unten bleiben vier Kacheln in einer Reihe. */
+@media (min-width: 1440px), (min-width: 1025px) and (pointer: fine), (min-width: 1025px) and (pointer: none) {
+  .deck-bento.has-stars { grid-template-columns: repeat(12, 1fr); }
+  .has-stars > .deck-tile { grid-column: span 3; }
+  .has-stars > .t-lg, .has-stars > .t-w2 { grid-column: span 6; }
+  .has-stars > .tile-road, .has-stars > .tile-coast, .has-stars > .tile-stars { grid-column: span 2; padding: 16px; border-radius: 18px; }
+  .has-stars > .tile-plan { grid-column: 1 / -1; }
+  .has-stars > :is(.tile-road, .tile-coast, .tile-stars) .tile-title-sm { font-size: clamp(14px, 1.12vw, 17px); }
+}
 .deck-pal-section { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; color: var(--stone-400); padding: 8px 12px 4px; }
 .deck-pal-empty { padding: 14px 12px; font-size: 13px; color: var(--stone-500); }
 .deck-pal-item {
@@ -845,7 +894,7 @@
   /* Waldbrand (seit 2026-10-03 eine normale Kachel) steht direkt unter der Karten-Reihe vor den
      Planungswerkzeugen; Raster 3 Spalten: 3+3+3+3+3 Zellen (Feedback unten über 2 Spalten). */
   .tile-fire    { order: 4; }
-  .tile-tour    { order: 5; }
+  .tile-tour    { order: 5; grid-column: span 3; }   /* seit dem Flughafenwetter (16 statt 15 Zellen) volle Breite, damit jede Reihe aufgeht */
   .tile-event   { order: 6; }
   .tile-history { order: 7; }
   /* Tablet (Jan 04.11.): Gletscher · Autobahn · Seewetter sind dieselben kompakten Kacheln wie auf Handy und Desktop (die alten
@@ -854,13 +903,17 @@
   .tile-nowcast { order: 8; }
   .tile-road    { order: 9; }
   .tile-coast   { order: 10; }
-  .tile-plan    { order: 10; }   /* eigene Reihe unter Seewetter */
-  .tile-feedback{ order: 11; }
-  .tile-globus  { order: 12; }
-  .tile-threed  { order: 13; }
+  .tile-airport { order: 10; }   /* nach Seewetter */
+  .tile-stars   { order: 10; min-height: 230px; }
+  .tile-plan    { order: 11; }   /* eigene Reihe */
+  .tile-globus  { order: 10; }
+  .tile-threed  { order: 12; }
+  .tile-feedback{ order: 13; }
   /* Tablet-Spans: alles außer Karte und Tour eine Spalte */
-  .tile-event, .tile-history, .tile-glacier, .tile-road, .tile-coast, .tile-threed, .tile-globus, .tile-feedback { grid-column: span 1; }
-  .tile-glacier, .tile-road, .tile-coast { min-height: 230px; }
+  .tile-event, .tile-history, .tile-glacier, .tile-road, .tile-coast, .tile-airport, .tile-threed, .tile-globus { grid-column: span 1; }
+  .tile-feedback { grid-column: span 2; }
+  .has-stars .tile-feedback { grid-column: span 1; }
+  .tile-glacier, .tile-road, .tile-coast, .tile-airport { min-height: 230px; }
   /* Feedback steht als letzte Kachel in einer Spalte: Icon oben, Text darunter (die Zeilenform braucht zwei Spalten). */
   .tile-feedback { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 12px; min-height: 230px; padding: 22px; }
   .tile-feedback-icon { width: 52px; height: 52px; border-radius: 15px; }
@@ -920,11 +973,11 @@
   .tile-karte-text .tile-title-xl { font-size: 18px; margin-top: 6px; }
   .tile-karte-text .tile-desc { font-size: 12px; line-height: 1.4; margin-top: 8px; }
   .tile-tour, .tile-event, .tile-nowcast, .tile-forecast, .tile-fire, .tile-history, .tile-threed, .tile-globus,
-  .tile-glacier, .tile-road, .tile-coast { min-height: 0; }
+  .tile-glacier, .tile-road, .tile-coast, .tile-airport, .tile-stars { min-height: 0; }
   /* Mobil dieselben kompakten Kacheln wie am Desktop, je eine Spalte (t-half), Reihenfolge wie dort:
      Karte (volle Breite), dann Paare Waldbrand|Regenradar, Tour (volle Breite, Jan 01.11. hinter die beiden getauscht) ·
      Gletscher|Autobahn · See|Globus · Historie|3D-Wetter, zuletzt Feedback. Texte werden nicht gekürzt (Ehrlichkeitshinweise bleiben). */
-  .tile-fire, .tile-nowcast, .tile-glacier, .tile-road, .tile-coast, .tile-globus, .tile-history, .tile-threed { padding: 14px; border-radius: 16px; }
+  .tile-fire, .tile-nowcast, .tile-glacier, .tile-road, .tile-coast, .tile-airport, .tile-stars, .tile-globus, .tile-history, .tile-threed { padding: 14px; border-radius: 16px; }
   .tile-karte { order: 1; }
   /* Jan 2026-11-13: Gletscher <-> Regenradar swapped; Feedback (full width) moved ahead of the pair Historie | Vertikalschnitt, which is now last. */
   .tile-fire { order: 2; }
@@ -935,10 +988,15 @@
   .tile-nowcast { order: 5; }
   .tile-road { order: 6; }
   .tile-coast { order: 7; }
+  .tile-airport { order: 7; }   /* neben Seewetter */
   .tile-globus { order: 8; }
-  .tile-feedback { order: 9; }
-  .tile-history { order: 10; }
-  .tile-threed { order: 11; }
+  .tile-threed { order: 9; }   /* seit dem Flughafenwetter neben dem Globus; Historie schliesst in voller Breite ab */
+  .tile-feedback { order: 10; }
+  .tile-history { order: 11; grid-column: 1 / -1; }
+  /* Mit Sternennacht: Sterne | Globus, Feedback, zuletzt wieder Historie | Vertikalschnitt. */
+  .tile-stars { order: 8; }
+  .has-stars .tile-history { grid-column: span 1; }
+  .has-stars .tile-threed { order: 11; }
   .tile-threed .tile-head { flex-wrap: wrap; gap: 4px 8px; }
   /* Vertikalschnitt glyph: the fixed 52 px height squashed the 220 × 70 drawing (preserveAspectRatio none) on the narrow half tile — keep its own ratio. */
   .tile-threed .tile-terrain-svg { height: auto; aspect-ratio: 220 / 70; margin-bottom: 14px; }   /* air between the glyph and the title */

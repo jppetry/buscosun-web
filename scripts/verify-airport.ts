@@ -7,6 +7,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { adsbEvery, airNow, frameOf, heightAbove, parseAirFlights, parseAirPlaces, parseAirWeather, parseMetar, parsePoi, publicFlight, runwayUse, weatherOf, windLayers, AIR_WW, type AcIn, type AirPlace, type AirSample, type AirWeather } from '../src/airport/airportContract.ts';
+import { buildAp, rankAps } from '../src/airport/apModel.ts';
+import { AP_NAMES } from '../src/airport/apNames.ts';
+import { metarExtra, parseTaf, tafHours } from '../src/airport/apReport.ts';
+import { buildApUrl, parseApUrl, type ApView } from '../src/airport/apUrl.ts';
+import { endsOf, flightWind, fromDir, iceOf, judge, kmh, runways, skyOf, split, sunTimes, surfaceOf, uv, visText, type Now } from '../src/airport/apWeather.ts';
 // @ts-expect-error plain module
 import { CIRCLES, Dwd, everyMin, Flights, loadPlaces, readAircraft, readMetar, weatherDoc } from './airport/airport-mirror.mjs';
 
@@ -133,6 +138,64 @@ const res = (status: number, body: unknown = null, headers: Record<string, strin
   const M = await readMetar(two, NOW, async () => res(200, [{ icaoId: 'EDDF', rawOb: 'METAR EDDF 011650Z 11006KT CAVOK 02/02 Q0981', rawTaf: 'TAF EDDF …' }, { icaoId: 'EDDN', rawOb: 'METAR EDDN 011050Z 11006KT CAVOK 02/02 Q0981' }, { icaoId: 'XXXX', rawOb: 'METAR XXXX 011650Z 11006KT CAVOK 02/02 Q0981' }]));
   ok('metar: known airports only, old ones left out', Object.keys(M).join() === 'FRA' && M.FRA.taf === 'TAF EDDF …');
   ok('metar: off by default, then no source line for it', wx.src.metar === null && !/METAR/.test(wx.source) && /METAR/.test((weatherDoc(places, { got: files, at: NOW, newest: () => T0 }, { at: NOW, a: M }, NOW) as AirWeather).source));
+}
+// --- the page: address ---------------------------------------------------------------------------------------------------------------
+for (const v of [{ v: 'karte', mode: 'wetter' }, { v: 'karte', mode: 'radar' }, { v: 'flughaefen' }, { v: 'landungen', k: 'L' }, { v: 'landungen', k: 'S' }, { v: 'flughafen', id: 'fra', tab: 'jetzt' }, { v: 'flughafen', id: 'zrh', tab: 'himmel' }] as ApView[]) {
+  const u = new URL(buildApUrl(v), 'https://x'), seg = u.pathname.split('/')[2];
+  ok(`url: ${u.pathname}${u.search} leads back to the same view`, JSON.stringify(parseApUrl(seg, u.search)) === JSON.stringify(v), parseApUrl(seg, u.search));
+}
+ok('url: unknown parts are no page, unknown tabs the first one', parseApUrl('frankfurt', '') === null && parseApUrl('../x', '') === null && (parseApUrl('FRA', '?b=quatsch') as { tab: string }).tab === 'jetzt' && (parseApUrl(null, '?k=quatsch') as { mode: string }).mode === 'wetter');
+ok('names: every airport has a German name', places.every((p) => !!(AP_NAMES as Record<string, string>)[p.iata]), places.filter((p) => !(AP_NAMES as Record<string, string>)[p.iata]).map((p) => p.iata));
+
+// --- the page: wind on a runway ----------------------------------------------------------------------------------------------------------
+const near = (a: number, b: number, d = 0.01): boolean => Math.abs(a - b) <= d;
+ok('wind: from ahead, from the right, from the left', near(split(uv(250, 20), 250).h, 20) && near(split(uv(250, 20), 250).x, 0) && near(split(uv(340, 20), 250).x, 20) && near(split(uv(160, 20), 250).x, -20) && near(split(uv(70, 20), 250).h, -20));
+ok('wind: names where it comes from', fromDir(250) === 'West' && fromDir(225) === 'Südwest' && fromDir(359) === 'Nord' && kmh(10) === 19);
+ok('runways: both directions lie opposite, in line, as long as published', places.every((p) => { const E = endsOf(p); return E.length === p.rw.length * 2 && p.rw.every((r, i) => { const [a, b] = E.filter((e) => e.i === i); return near(Math.abs(((a.hd - b.hd + 540) % 360) - 180), 180, 0.01) && near(a.x + a.ux * a.len, b.x, 1) && near(a.y + a.uy * a.len, b.y, 1) && Math.abs(a.len - r.l) < 700; }); }));
+const calm: Now = { at: NOW, t: 8, td: 2, rh: 66, ff: 4, dd: 250, g: null, vis: 10_000, visMore: true, cl: [], base: null, sky: true, blind: false, wx: [], rvr: [], q: 1013, night: false };
+{
+  const F = P('FRA'), west = runways(F, { ...calm, ff: 20 }, {}), used = runways(F, { ...calm, ff: 20 }, { L07R: 9, S18: 4 });
+  ok('runways: without flights the direction against the wind', west.every((r) => r.head >= 0) && west.some((r) => r.n === '25C'), west.map((r) => r.n));
+  ok('runways: with flights the direction flown, most used first', used[0].n === '07R' && used[0].land === 9 && used[0].head < 0 && used[1].n === '18' && used[1].start === 4, used.map((r) => r.n));
+  ok('runways: gusts count, a changing direction counts in full', near(runways(F, { ...calm, ff: 10, dd: 340, g: 30 }, {}).find((r) => r.n === '25C' || r.n === '07C')!.qx, 30, 0.3) && runways(F, { ...calm, ff: 16, dd: null }, {}).every((r) => r.qx === 16));
+  const J = (m: Partial<Now>): ReturnType<typeof judge> => judge(F, { ...calm, ...m }, {});
+  ok('level: calm', J({}).l === 0 && J({}).text === 'Ruhiges Flugwetter');
+  ok('level: nothing reported is not called calm', J({ ff: null, dd: null, vis: null }).text === 'Keine Wetterwerte');
+  ok('level: sight 5 km and 1500 m', J({ vis: 4900 }).r.vis === 1 && J({ vis: 1400 }).r.vis === 2 && J({ vis: 5000 }).r.vis === 0);
+  ok('level: cloud 300 m and 90 m', J({ base: 290, cl: [['OVC', 290]] }).r.cloud === 1 && J({ base: 60, cl: [['OVC', 60]] }).r.cloud === 2);
+  ok('level: freezing rain is rough, freezing fog is not called rain', /gefrierender Regen/i.test(J({ wx: ['FZRA'] }).text) && J({ wx: ['FZRA'] }).l === 2 && !/Regen/i.test(J({ wx: ['FZFG'], vis: 300 }).text), J({ wx: ['FZFG'], vis: 300 }).text);
+  ok('level: thunder first, at most two things', /^Gewitter und /.test(J({ wx: ['TSRA'], ff: 40, g: 50, vis: 1000 }).text) && J({ wx: ['TSRA'] }).l === 2);
+  ok('surface and ice', surfaceOf({ ...calm, t: -1, wx: ['-RA'] }).lv === 2 && surfaceOf({ ...calm, wx: ['RA'] }).t === 'wohl nass' && iceOf({ ...calm, t: 1, td: 0.5 }) === 1 && iceOf({ ...calm, t: null }) === null && iceOf(calm) === 0);
+  ok('sky: snow before rain, fog by sight, few clouds', skyOf({ ...calm, wx: ['RASN'] }) === 'sn' && skyOf({ ...calm, vis: 800 }) === 'fg' && skyOf({ ...calm, cl: [['FEW', 900]] }) === 'pc' && skyOf(calm) === 'ok');
+  ok('sight in words', visText(calm) === 'über 10 km' && visText({ vis: 64_000, visMore: false }) === '64 km' && visText({ vis: 800, visMore: false }) === '800 m' && visText({ vis: null, visMore: false }) === 'keine Daten');
+  const w = flightWind({ f: 'DLH1', t: 'A320', k: 'L', r: '25C', at: NOW, p: [[8.7, 50, 0, 900, 250, 40], [8.6, 50, 0, 300, 340, 20], [8.58, 50, 0, 20, 250, 9]] } as unknown as Parameters<typeof flightWind>[0], endsOf(F), calm);
+  ok('flight: bars from high to low, the ground last, the strongest named', w.bars.length === 3 && w.bars[0].h === 900 && w.bars[1].x > 19 && w.bars[2].h === 0 && w.bars[2].ff === 4 && w.top?.ff === 40, w);
+}
+
+// --- the page: reports ------------------------------------------------------------------------------------------------------------------
+{
+  const m = metarExtra('METAR EDDF 011650Z 25012G25KT 210V280 0600 R25C/P2000 R25L/0550N FZFG VV001 M02/M03 Q0981 TEMPO 30030KT 05/05');
+  ok('report: wind with gust, frost, runway sight, hidden sky; the trend is not "now"', m.wind?.ff === 12 && m.wind.g === 25 && m.wind.dd === 250 && m.t === -2 && m.td === -3 && m.rvr.length === 1 && m.rvr[0][0] === '25L' && m.rvr[0][1] === 550 && m.blind, m);
+  ok('report: still and changing wind have no direction', metarExtra('METAR X 011650Z 00000KT').wind?.dd === null && metarExtra('METAR X 011650Z VRB02KT').wind?.dd === null && near(metarExtra('METAR X 011650Z 25010MPS').wind!.ff, 19.4, 0.05));
+  const now = Date.UTC(2026, 11, 31, 20), raw = 'TAF EDDF 311700Z 3118/0124 25010KT 9999 SCT030 BECMG 0100/0102 BKN008 3000 -RA PROB30 TEMPO 0104/0106 0400 FG VV001 FM011200 30025G40KT CAVOK', H12 = tafHours(raw, now, 24), h = (t: number) => H12.find((x) => x.t === t)!;
+  ok('forecast: across the new year, every hour once', parseTaf(raw, now)!.length === 4 && H12.length === 24 && H12[0].t === now, parseTaf(raw, now)?.length);
+  ok('forecast: basic weather, change, passing spell, new weather', h(now).vis === 10_000 && h(now).base === null && h(Date.UTC(2027, 0, 1, 3)).vis === 3000 && near(h(Date.UTC(2027, 0, 1, 3)).base!, 244, 1) && h(Date.UTC(2027, 0, 1, 5)).vis === 400 && h(Date.UTC(2027, 0, 1, 7)).vis === 3000 && h(Date.UTC(2027, 0, 1, 13)).vis === 10_000 && h(Date.UTC(2027, 0, 1, 13)).s === 40 && h(Date.UTC(2027, 0, 1, 13)).base === null, H12.map((x) => [new Date(x.t).getUTCHours(), x.vis, x.base, x.s]));
+  ok('forecast: unreadable text gives nothing', tafHours('TAF EDDF NIL', now, 12).length === 0 && parseTaf('TAF EDDF 311700Z 3118/0124 25010KT BECMG kaputt', now) === null);
+}
+
+// --- the page: one airport out of the files ------------------------------------------------------------------------------------------------
+{
+  const bare = buildAp(P('FRA'), null, null, null, NOW);
+  ok('airport: nothing read ⇒ nothing claimed', bare.now.ff === null && bare.now.t === null && bare.now.vis === null && bare.rain === null && bare.wind === null && bare.flights.length === 0 && bare.v.text === 'Keine Wetterwerte');
+  const rep = (at: number): AirWeather => ({ ...wx, a: { ...wx.a, FRA: { ...wx.a.FRA, m: parseMetar('METAR EDDF 011650Z 25012KT 4000 -SN BKN005 M01/M02 Q0981', at) } } }) as AirWeather;
+  const t = Date.UTC(2027, 0, 1, 16, 50), a = buildAp(P('FRA'), rep(t), null, null, NOW), old = buildAp(P('FRA'), rep(t), null, null, NOW + 6 * HR);
+  ok('airport: the report fills wind, sight, cloud, weather and says so', a.now.ff === 12 && a.now.vis === 4000 && a.now.t === -1 && a.now.base !== null && near(a.now.base, 152, 2) && a.now.wx.includes('-SN') && a.from.wind?.km === 0 && a.from.vis?.name === 'EDDF' && a.v.l >= 1 && /Schnee/.test(a.v.text), [a.now, a.v.text]);
+  ok('airport: an old report is not "now"', old.now.ff === null && old.raw === null);
+  ok('list: rough weather first', rankAps([bare, a])[0] === a);
+}
+{
+  const [up, down] = sunTimes(50.03, 8.56, Date.UTC(2027, 0, 1, 12)), m = (x: number) => new Date(x).getUTCHours() * 60 + new Date(x).getUTCMinutes();
+  ok('sun: Frankfurt on 1 January 08:25 to 16:34', near(m(up), 7 * 60 + 25, 4) && near(m(down), 15 * 60 + 34, 4), [new Date(up).toISOString(), new Date(down).toISOString()]);
 }
 console.log(`verify:airport ${n - bad}/${n}`);
 process.exit(bad ? 1 : 0);

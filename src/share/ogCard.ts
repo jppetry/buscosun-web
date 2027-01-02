@@ -55,7 +55,7 @@ export interface OgCardStyle {
 export const OG_CARD_ROUTES: readonly string[] = [
   'wetterkarte', 'warnungen', 'regenradar', 'tourenplanung',
   'wetterarchiv', 'atmosphaere', 'globus', 'waldbrand',
-  'feedback', 'validierung', 'seewetter', 'gletscher', 'autobahnwetter',
+  'feedback', 'validierung', 'seewetter', 'gletscher', 'autobahnwetter', 'flughafenwetter',
 ];
 
 /**
@@ -77,6 +77,7 @@ export const OG_CARD_STYLE: Readonly<Record<string, OgCardStyle>> = {
   seewetter:     { eyebrow: 'Seewetter',     accent: '#3A6FA8', motif: 'punkt' },
   gletscher:     { eyebrow: 'Gletscher',     accent: '#3A6FA8', motif: 'archiv' },
   autobahnwetter: { eyebrow: 'Autobahnwetter', accent: '#5C5447', motif: 'route' },
+  flughafenwetter: { eyebrow: 'Flughafenwetter', accent: '#3A6FA8', motif: 'karte' },
 };
 
 /** Fällt eine Route durch die Tabelle, ist das kein Fehler — nur die Grundfarbe. */
