@@ -3,9 +3,9 @@
  * side ("the lower tip of the W", not "the right one"). Positions of stars: year 2000, `mag` = how faint a sky still shows the thing.
  */
 import { altAz, moonAt, planetAt, precess, sunAt, mod, type SnPlanet } from './snAstro';
-import { chanceAt, type SnNight, type SnStep } from './snNight';
+import { chanceAt, snNight, type SnNight, type SnStep } from './snNight';
 import { skyAt, type SnPlace } from './snSky';
-import { snDate, snToday } from './snTime';
+import { snAddDays, snDate, snMonth, snMs, snToday } from './snTime';
 
 export type SnTool = 'Auge' | 'Fernglas';
 /** `con` = its lines in the star file, `spots` = several pieces of one thing, `see` = by eye, binoculars, telescope, `worth` = order of the list */
@@ -69,9 +69,9 @@ export function seenAt(o: SnObject, p: SnPlace, ms: number, limit: number): { al
 }
 
 export interface SnSample { ms: number; alt: number; az: number; sun: number; limit: number; p: number | null; dark: boolean; ok: boolean }
-/** `windows` = when it can be seen if the sky is clear, `best` = high up and with the best chance, `top` = highest point of the night. */
-export interface SnSeen { o: SnObject; samples: SnSample[]; windows: { a: number; b: number }[]; best: SnSample | null; top: SnSample; worth: number }
-export function objectNight(o: SnObject, p: SnPlace, night: SnNight, limitAt: (ms: number) => number, chance: (ms: number) => number | null, stepMin = 15): SnSeen {
+/** `windows` = when it can be seen if the sky is clear, `best` = high up and with the best chance, `top` = highest point of the night, `past` = it was there, but not any more. */
+export interface SnSeen { o: SnObject; samples: SnSample[]; windows: { a: number; b: number }[]; best: SnSample | null; past: boolean; top: SnSample; worth: number }
+export function objectNight(o: SnObject, p: SnPlace, night: SnNight, limitAt: (ms: number) => number, chance: (ms: number) => number | null, stepMin = 15, since = 0): SnSeen {
   const samples: SnSample[] = [], windows: { a: number; b: number }[] = [], step = stepMin * 60_000;
   let run: { a: number; b: number } | null = null, best: SnSample | null = null, value = -1;
   for (let ms = Math.ceil(night.setMs / step) * step; ms <= night.riseMs; ms += step) {
@@ -80,10 +80,21 @@ export function objectNight(o: SnObject, p: SnPlace, night: SnNight, limitAt: (m
     if (!ok) { run = null; continue; }
     if (!run) windows.push((run = { a: ms, b: ms }));
     run.b = ms;
+    if (ms < since) continue;
     const v = Math.min(w.alt, 45) / 45 * (0.15 + (s.p ?? 0));
     if (v > value) { value = v; best = s; }
   }
-  return { o, samples, windows: o.id === 'merkur' ? windows : windows.filter((w) => w.b > w.a), best, top: samples.reduce((a, b) => (b.alt > a.alt ? b : a)), worth: best ? o.worth * (0.4 + 0.6 * Math.min(best.alt, 45) / 45) : 0 };
+  return { o, samples, windows: o.id === 'merkur' ? windows : windows.filter((w) => w.b > w.a), best, past: !best && windows.length > 0, top: samples.reduce((a, b) => (b.alt > a.alt ? b : a)), worth: best ? o.worth * (0.4 + 0.6 * Math.min(best.alt, 45) / 45) : 0 };
+}
+/** The next twelve months: can it be seen well for half an hour before or after midnight? Not for the moon and Mercury, they change within days. */
+export function monthsOf(o: SnObject, p: SnPlace, nowMs: number): { name: string; eve: boolean; morn: boolean }[] {
+  if (o.id === 'mond' || o.id === 'merkur') return [];
+  const from = snToday(nowMs), y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)) - 1, least = o.id === 'milchstrasse' ? 30 : o.id === 'skorpion' ? 8 : 14;
+  return Array.from({ length: 12 }, (_, i) => {
+    const day = `${y + Math.floor((m + i) / 12)}-${String((m + i) % 12 + 1).padStart(2, '0')}-15`, mid = snMs(snAddDays(day, 1), 0);
+    const good = objectNight(o, p, snNight(0, day, p.lat, p.lon), () => 6.3, () => null).samples.filter((s) => s.ok && s.alt > least);
+    return { name: snMonth(day), eve: good.filter((s) => s.ms <= mid).length > 2, morn: good.filter((s) => s.ms >= mid).length > 2 };
+  });
 }
 /** What this night shows for at least an hour (Mercury never does), the best first. */
 export const objectsOf = (p: SnPlace, night: SnNight, limitAt: (ms: number) => number, chance: (ms: number) => number | null): SnSeen[] =>

@@ -172,9 +172,9 @@ export const NON_MODEL_SOURCES = [
         note: 'STAC-Katalog für die Aufnahmetage samt Wolkenanteil je Szene (Collections sentinel-2-l2a und landsat-c2-l2). Anonym, CORS *, eine Anfrage je Brand und Sitzung. Der Wolkenwert gilt je 110-km-Granulat, nicht am Brandort — er ist Vorauswahl, die Tagesleiste die Korrektur. Seit SAT2a liest der 10-m-Viewer zusätzlich die Sentinel-2-TCI-Originale (COGs) per Range-Request vom CORS-offenen Bucket sentinel-cogs.s3.us-west-2.amazonaws.com (AWS Open Data, Copernicus-Sentinel-Lizenz: frei mit Attribution) — on-demand nach Klick, 1–10 MB je Sitzung.', ref: 'src/fire/detail/fireSatImagery.ts' },
       { name: 'ESA WorldCover 2021', operator: 'ESA / VITO (Bereitstellung: Microsoft Planetary Computer)', license: 'CC BY 4.0',
         note: 'Landbedeckung 10 m (v200, Stand 2021) für die Ernte-Sprenkel-Dämpfung des dNBR-Overlays im 10-m-Viewer (SAT2d): auf Acker/Siedlung/vegetationsarmen Flächen wird das Verbrannt-Signal halbtransparent gedämpft — nie gelöscht. Abruf on-demand per Range-Request (COG) über einen anonymen SAS-Token des Microsoft Planetary Computer (beide CORS *, kein Schlüssel im Repo, ~0,1–0,3 MB je Dossier-Sitzung); der ESA-eigene AWS-Bucket ist CORS-los (gemessen 2026-09-02, audit/brandradar-satellitenbilder.md §12). Benannter Ersatzweg (V-SAT-15): fällt der Planetary Computer aus, liest die Dämpfung dieselben Daten (9000-px-Ebene ≈ 37 m, Kachel-Nutzlasten byte-identisch remuxt) vom eigenen statischen Spiegel-Repo buscosun-worldcover über jsDelivr am gepinnten Commit-SHA; die CC-BY-4.0-Attribution steht auch im Spiegel-README. Pflichttext: „© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021), CC BY 4.0" — steht als WC_ATTRIBUTION im Modul, der Viewer-Satz nennt Quelle und Lizenz.', ref: 'src/fire/detail/worldCover.ts, src/fire/FireCogViewer.tsx' },
-      { name: 'd3-celestial (Sternkatalog, Sternbildlinien)', operator: 'Olaf Frohn', license: 'BSD-3-Clause',
+      { only: 'stars', name: 'd3-celestial (Sternkatalog, Sternbildlinien)', operator: 'Olaf Frohn', license: 'BSD-3-Clause',
         note: 'Sterne bis Größe 6, Linien und deutsche Namen der Sternbilder für die Sternennacht, als feste Datei gebaut mit scripts/stars/build-stars.mjs. Kein Abruf beim Besuch.', ref: 'public/stars/sky.json' },
-      { name: 'IMO Meteor Shower Calendar 2027', operator: 'International Meteor Organization', license: 'Quellenangabe',
+      { only: 'stars', name: 'IMO Meteor Shower Calendar 2027', operator: 'International Meteor Organization', license: 'Quellenangabe',
         note: 'Nur vier Zahlenangaben (Sonnenlänge des Maximums und Zenitrate der Quadrantiden, Lyriden, Perseiden und Geminiden), die Zeiten am Ort rechnet buscosun selbst.', ref: 'src/stars/snEvents.ts' },
       { name: 'GeoNames', operator: 'GeoNames (Marc Wick, Unxos GmbH)', license: 'CC BY 4.0',
         note: 'Statisches Ortsverzeichnis DE/AT/CH (bewohnte Orte ab 1 500 Einwohnern mit Kreis/Bezirk/Kanton) für die Angabe „nächster Ort" im Brandflächen-Panel — als Datei im Repo, kein Abruf einer Web-API (die GeoNames-API braucht ein Konto mit Limit, Nominatim erlaubt 1 Anfrage/s; beides ist ausgeschlossen). Pflichttext: „Ortsnamen: GeoNames (CC BY 4.0)". Erzeugt aus den Länderdumps mit scripts/build-places-dach.mjs.', ref: 'public/fire/places-dach.json, src/fire/footprint/places.ts' },
@@ -209,7 +209,8 @@ function sourceGroup(g) {
   return `<h3>${esc(g.group)}</h3>\n          <ul>\n            ${items}\n          </ul>`;
 }
 
-export function buildLicensePage() {
+/** `live` = which hidden features are visible; sources of a feature (`only`) appear together with it. */
+export function buildLicensePage(live = {}) {
   const models = readModelCatalog();
   return {
     slug: 'lizenzen',
@@ -255,7 +256,7 @@ export function buildLicensePage() {
       },
       {
         h2: 'Weitere Quellen',
-        html: NON_MODEL_SOURCES.map(sourceGroup).join('\n          '),
+        html: NON_MODEL_SOURCES.map((g) => sourceGroup({ ...g, items: g.items.filter((i) => !i.only || live[i.only]) })).join('\n          '),
       },
       {
         h2: 'Was buscosun daraus macht',

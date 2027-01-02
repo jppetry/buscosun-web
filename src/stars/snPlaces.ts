@@ -38,6 +38,12 @@ export function countryAt(lat: number, lon: number): SnCountry | null {
   return null;
 }
 
+/** The country of a point. Beside a listed place it is the country of that place: at the border the outline is too rough. */
+export function countryOf(idx: PlaceIndex | null, lat: number, lon: number): SnCountry | null {
+  const p = idx && nearestPlace(idx, lat, lon), own = p ? p.country as SnCountry : null;
+  return p && p.distanceKm < 1.5 ? own : countryAt(lat, lon) ?? (p && p.distanceKm <= 3 ? own : null);
+}
+
 /** Marks of the map. `label` = side of the name that stays free. */
 export interface SnKnown { name: string; sub: string; cc: SnCountry; lat: number; lon: number; park: boolean; label: 'l' | 'r' | 't' | 'b' }
 const known = (name: string, cc: SnCountry, lat: number, lon: number, label: SnKnown['label'], park = ''): SnKnown => ({ name, sub: park || COUNTRY_NAME[cc], cc, lat, lon, park: !!park, label });

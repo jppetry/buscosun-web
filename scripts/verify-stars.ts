@@ -10,16 +10,17 @@ import { altAz, moonAt, moonShadow, planetAt, sidereal, solarEclipse, solarLongi
 import { snHm, snHour } from '../src/stars/snTime.ts';
 import { judgeNight, nightName, snNights, type SnStep } from '../src/stars/snNight.ts';
 import { limitOf, skyAt } from '../src/stars/snSky.ts';
-import { dirName, objectNight, objectsOf, SN_OBJECTS } from '../src/stars/snObjects.ts';
+import { dirName, monthsOf, objectNight, objectsOf, SN_OBJECTS } from '../src/stars/snObjects.ts';
 import { snEvents } from '../src/stars/snEvents.ts';
 import { cityOf, darkerNear, packLight, readLight, sbAt } from '../src/stars/snLight.ts';
 import { nightEntry, packNight, parseSkyIndex, readNight, SKY_GRID, skyStale, stepsAt } from '../src/stars/snMapFile.ts';
 import { snAxis } from '../src/stars/snCube.ts';
-import { countryAt, districtsOf, pointName, SN_KNOWN } from '../src/stars/snPlaces.ts';
+import { countryAt, countryOf, districtsOf, pointName, SN_KNOWN } from '../src/stars/snPlaces.ts';
 import { SN_LIVE, snFlagFrom } from '../src/stars/snFlag.ts';
 import { snParse, snUrl } from '../src/stars/snView.ts';
 import { mapView, starShare } from '../src/stars/snDrawMap.ts';
 import { rankDistricts, startMs } from '../src/stars/snRank.ts';
+import { buildLicensePage } from './seo/licenses.mjs';
 import { buildPlaceIndex } from '../src/fire/footprint/places.ts';
 import { cityBrightness, limitMag, moonGlow, skyBrightness, starCount, twilightGlow } from '../src/stars/snDark.ts';
 
@@ -100,7 +101,8 @@ const MUC = { lat: 48.137, lon: 11.575 }, HAM = { lat: 53.55, lon: 9.99 };
 const five = snNights(U(2027, 0, 2, 16), MUC.lat, MUC.lon), five1 = snNights(U(2027, 0, 3, 0), MUC.lat, MUC.lon);
 ok('night: tonight and four more', five.length === 5 && five.map((n) => n.dateISO).join() === '2027-01-02,2027-01-03,2027-01-04,2027-01-05,2027-01-06');
 ok('night: one in the morning still belongs to the running night', five1[0].dateISO === '2027-01-02' && snNights(U(2027, 0, 3, 9), MUC.lat, MUC.lon)[0].dateISO === '2027-01-03');
-ok('night: names', five.map(nightName).join('|') === 'Heute Nacht|Morgen|Mo auf Di|Di auf Mi|Mi auf Do', five.map(nightName));
+ok('night: names', five.map((x) => nightName(x, U(2027, 0, 2, 16))).join('|') === 'Heute Nacht|Morgen|Mo auf Di|Di auf Mi|Mi auf Do', five.map((x) => nightName(x, U(2027, 0, 2, 16))));
+ok('night: after midnight the coming evening is today, not tomorrow', five1.slice(0, 3).map((x) => nightName(x, U(2027, 0, 3, 0))).join('|') === 'Heute Nacht|Heute Abend|Mo auf Di', five1.map((x) => nightName(x, U(2027, 0, 3, 0))));
 const hmNear = (ms: number, h: number, m: number) => { const [a, b] = snHm(ms).split(':').map(Number); return Math.abs(a * 60 + b - h * 60 - m) <= 3; };
 ok('night: sunset and sunrise in Munich on 2 January (16:31, 8:04)', hmNear(five[0].setMs, 16, 31) && hmNear(five[0].riseMs, 8, 4), [snHm(five[0].setMs), snHm(five[0].riseMs)]);
 ok('night: dark between 12° down and 12° up', Math.abs(skyAt(MUC.lat, MUC.lon, five[0].darkFrom).sun + 12) < 0.05 && Math.abs(skyAt(MUC.lat, MUC.lon, five[0].darkTo).sun + 12) < 0.05 && !five[0].bright);
@@ -119,6 +121,14 @@ const two = judge((ms) => (inH(ms, 20, 22) || inH(ms, 26, 28) ? 0.8 : 0.4));
 ok('verdict: two windows in one sentence', two.stage === 'gut' && two.sentence === 'Gute Chance von 21 bis 23 und von 3 bis 5 Uhr.', two);
 ok('verdict: three windows, the two best are named', judge((ms) => (inH(ms, 18, 20) || inH(ms, 23, 24) || inH(ms, 26, 29) ? 0.8 : 0.1)).sentence === 'Gute Chance von 19 bis 21 und von 3 bis 6 Uhr.', judge((ms) => (inH(ms, 18, 20) || inH(ms, 23, 24) || inH(ms, 26, 29) ? 0.8 : 0.1)).sentence);
 ok('verdict: the whole night', judge(() => 0.9).sentence === 'Die ganze Nacht gute Chance.', judge(() => 0.9).sentence);
+{
+  const hours = (x: typeof north): SnStep[] => Array.from({ length: 24 }, (_, i) => ({ ms: Math.floor(x.setMs / 3_600_000) * 3_600_000 + i * 3_600_000, p: 0.9, about: false }));
+  const j = judgeNight(north, hours(north), () => 6, north.setMs, north.setMs - 3_600_000);
+  ok('verdict: two hours around midsummer are not the whole night', j.sentence === 'In den zwei dunkelsten Stunden gute Chance.', j.sentence);
+  const k = judgeNight(autumn, hours(autumn).map((x) => ({ ...x, p: x.ms >= U(2027, 9, 31, 0) && x.ms <= U(2027, 9, 31, 1) ? 0.9 : 0.1 })), () => 6, autumn.setMs, autumn.setMs);
+  ok('verdict: the doubled hour of the clock change is not "von 2 bis 2"', k.sentence === 'Gute Chance gegen 2 Uhr.', k.sentence);
+  ok('verdict: over and missing are two different things', judgeNight(five[0], hours(five[0]), () => 6, five[0].setMs, five[0].darkTo + 1).gone === 'vorbei' && judgeNight(five[0], [], () => 6, five[0].setMs, five[0].setMs).gone === 'fehlt' && j.gone === null);
+}
 ok('verdict: open', judge((ms) => (ms === at0(26) ? 0.6 : 0.35)).sentence === 'Offen, am ehesten gegen 3 Uhr.' && judge((ms) => (ms === at0(26) ? 0.6 : 0.35)).stage === 'offen');
 ok('verdict: one good half hour is not a window', judge((ms) => (ms === at0(26) ? 0.72 : 0.35)).stage === 'offen');
 ok('verdict: overcast', judge(() => 0.1).sentence === 'Eher bedeckt.' && judge(() => 0.1).stars === 0 && judge(() => 0.1).stage === 'dicht');
@@ -200,6 +210,25 @@ ok('flag: off until Jan says so, query beats storage', SN_LIVE === false && !snF
   ok('address: nonsense falls back', odd.at === null && odd.date === null && odd.layer === 'sterne' && odd.page === 'place');
   ok('address: unknown object or broken place is the map', snParse('?objekt=quatsch').page === 'map' && snParse('?ort=abc').at === null && snParse('?ort=,').at === null);
 }
+// --- objects: what is over, the year, the moon in the shadow
+{
+  const night = five[0], limit = limitOf(2, MUC.lat, MUC.lon), all = objectNight(obj('saturn'), MUC, night, limit, () => 0.8), end = all.windows.at(-1)!.b;
+  const mid = (all.windows[0].a + end) / 2, rest = objectNight(obj('saturn'), MUC, night, limit, () => 0.8, 15, mid), over = objectNight(obj('saturn'), MUC, night, limit, () => 0.8, 15, end + 3_600_000);
+  ok('objects: the best hour of the running night is still to come', rest.best!.ms >= mid && !rest.past && rest.windows.length === all.windows.length, [all.best, rest.best]);
+  ok('objects: what has set is over, not invisible', over.best === null && over.past && !all.past);
+  const winter = U(2027, 0, 2, 16), of = (id: string) => Object.fromEntries(monthsOf(obj(id), MUC, winter).map((m) => [m.name, `${m.eve ? 'v' : '-'}${m.morn ? 'n' : '-'}`]));
+  const sirius = of('sirius'), venus = of('venus'), saturn = of('saturn');
+  ok('year: Sirius in December before and after midnight, in January both, in June never', sirius.Dezember === 'vn' && sirius.Januar === 'vn' && sirius.Juni === '--', sirius);
+  ok('year: Venus is a morning star in January 2027', venus.Januar === '-n', venus);
+  ok('year: Saturn in the evening in January, gone in April', saturn.Januar === 'v-' && saturn.April === '--', saturn);
+  ok('year: Mercury and the moon change too fast for months', monthsOf(obj('merkur'), MUC, winter).length === 0 && monthsOf(obj('mond'), MUC, winter).length === 0);
+  for (const e of [...snEvents(U(2028, 5, 20, 12), MUC.lat, MUC.lon), ...snEvents(U(2025, 8, 1), MUC.lat, MUC.lon)].filter((x) => x.id === 'mondfinsternis')) ok(`events: the moon is up all through what is said about ${e.dateISO}`, skyAt(MUC.lat, MUC.lon, e.fromMs!).moon >= 0 && skyAt(MUC.lat, MUC.lon, e.toMs!).moon >= 0, [e.when]);
+}
+// --- hidden: the licence page names nothing of a page that is not there yet
+{
+  const names = JSON.stringify(buildLicensePage({ stars: false })), shown = JSON.stringify(buildLicensePage({ stars: true }));
+  ok('hidden: nothing of it on the licence page', !/d3-celestial|IMO Meteor|Sternennacht/.test(names) && /d3-celestial/.test(shown) && /IMO Meteor/.test(shown));
+}
 // --- places
 ok('places: 8 cities and 7 parks, all inside their country', SN_KNOWN.length === 15 && SN_KNOWN.filter((p) => p.park).length === 7 && SN_KNOWN.every((p) => (p.name === 'Winklmoosalm' ? countryAt(p.lat, p.lon) !== null : countryAt(p.lat, p.lon) === p.cc)), SN_KNOWN.filter((p) => countryAt(p.lat, p.lon) !== p.cc).map((p) => p.name));
 {
@@ -208,6 +237,15 @@ ok('places: 8 cities and 7 parks, all inside their country', SN_KNOWN.length ===
   ok('point: between places it says how far and where', pointName(idx, 50.59, 9.9).name === 'Nahe Gersfeld' && pointName(idx, 50.59, 9.9).sub === '10 km nördlich von Gersfeld', pointName(idx, 50.59, 9.9));
   ok('point: a town that is its own district names the country', pointName(idx, 50.88, 12.08).sub === 'Deutschland', pointName(idx, 50.88, 12.08));
   ok('point: far from everything or without a list', pointName(idx, 53, 7).name === 'Dein Punkt' && pointName(null, 53, 7).name === 'Dein Punkt');
+}
+{
+  const real = buildPlaceIndex(placesRaw), off = real.places.filter((p) => countryOf(real, p.lat, p.lon) !== p.country);
+  ok('places: every listed place lies in its country, also at the border', off.length === 0, off.map((p) => p.name));
+  ok('places: far outside stays outside, without a list the outline counts', countryOf(real, 48.857, 2.35) === null && countryOf(real, 50.08, 14.43) === null && countryOf(null, 50.5, 9.9) === 'DE' && countryOf(null, 50.08, 14.43) === null);
+  // the map file and the cube take the same cell everywhere
+  const f = { steps: 1, p: Uint8Array.from({ length: SKY_GRID.rows * SKY_GRID.cols }, (_, i) => (i % SKY_GRID.cols) % 100) }, g = { steps: 1, p: Uint8Array.from({ length: SKY_GRID.rows * SKY_GRID.cols }, (_, i) => Math.floor(i / SKY_GRID.cols) % 100) }, e = { ...entry.nights[0], steps: [0] };
+  const wrong = real.places.filter((p) => { const c = snCell(p.lat, p.lon)!; return Math.round(stepsAt(f, e, p.lat, p.lon)![0].p! * 100) !== Math.round((c.lon - SKY_GRID.lon0) / SKY_GRID.deg) % 100 || Math.round(stepsAt(g, e, p.lat, p.lon)![0].p! * 100) !== Math.round((c.lat - SKY_GRID.lat0) / SKY_GRID.deg) % 100; });
+  ok('places: map file and cube read the same cell', wrong.length === 0, wrong.length);
 }
 // --- start of the clock, districts
 {
@@ -223,7 +261,7 @@ ok('places: 8 cities and 7 parks, all inside their country', SN_KNOWN.length ===
   ok('districts: none without a forecast', rankDistricts(districtsOf(idx), { light, date: night.dateISO, n: 0, stepsAt: () => null, runMs: now, nowMs: now }).length === 0);
 }
 // --- map
-ok('map: no stars where it is likely cloudy, all with a good chance', starShare(11) === 0 && starShare(70) === 1 && starShare(90) === 1 && Math.abs(starShare(45) - 0.5) < 1e-9 && starShare(NaN) === 1, [starShare(11), starShare(45), starShare(70)]);
+ok('map: no stars where it is likely cloudy, all with a good chance', starShare(11) === 0 && starShare(70) === 1 && starShare(90) === 1 && Math.abs(starShare(45) - 0.5) < 1e-9 && starShare(NaN) === 0, [starShare(11), starShare(45), starShare(70)]);
 {
   const q = mapView(390, 712, { t: 118, b: 276, x: 14 }, { z: 1, cx: 0.5, cy: 0.5 });
   ok('map: whole map inside the free area of a phone', q.y >= 118 - 1e-6 && q.x >= 14 - 1e-6 && q.x + 189.8 * q.s <= 390 - 14 + 0.5 && q.y + 245 * q.s <= 712 - 276 + 0.5, q);

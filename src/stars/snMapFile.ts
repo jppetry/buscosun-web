@@ -4,6 +4,7 @@
  */
 import { DATA_BASE } from '../sources/dataBase';
 import { packBytes, readBytes } from './snGrid';
+import { snCell } from './snChance';
 import type { SnStep } from './snNight';
 
 export const SKY_DIR = 'sky/v1';
@@ -42,9 +43,11 @@ export function nightEntry(x: SkyIndex, date: string): { run: SkyRun; night: Sky
   const run = x.runs[0], night = run.nights.find((n) => n.date === date);
   return night ? { run, night } : null;
 }
-/** The steps of the nearest cell; `null` outside the grid. */
+/** The steps of the cell the cube is read at (`snCell`), so both always agree; `null` outside the grid. */
 export function stepsAt(f: SkyNight, e: SkyNightEntry, lat: number, lon: number): SnStep[] | null {
-  const r = Math.round((lat - SKY_GRID.lat0) / SKY_GRID.deg), c = Math.round((lon - SKY_GRID.lon0) / SKY_GRID.deg);
+  const at = snCell(lat, lon);
+  if (!at) return null;
+  const r = Math.round((at.lat - SKY_GRID.lat0) / SKY_GRID.deg), c = Math.round((at.lon - SKY_GRID.lon0) / SKY_GRID.deg);
   if (!(r >= 0 && c >= 0 && r < SKY_GRID.rows && c < SKY_GRID.cols)) return null;
   return e.steps.slice(0, f.steps).map((ms, t) => { const v = f.p[(t * SKY_GRID.rows + r) * SKY_GRID.cols + c]; return { ms, p: v === SKY_MISSING ? null : v / 100, about: t >= e.about }; });
 }

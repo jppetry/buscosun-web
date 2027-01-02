@@ -50,8 +50,15 @@ export function chanceGrid(f: SkyNight, e: SkyNightEntry, ms: number): Float32Ar
   return Float32Array.from({ length: n }, (_, k) => { const p = f.p[a * n + k], q = f.p[i * n + k]; return p === SKY_MISSING || q === SKY_MISSING ? NaN : p + (q - p) * t; });
 }
 
-/** How much of the stars of the map stays: none where clouds are likely, all with a good chance. */
-export const starShare = (p: number): number => (Number.isFinite(p) ? clamp((p - 20) / 50, 0, 1) : 1);
+/** How much of the stars of the map stays: none where clouds are likely or nobody knows, all with a good chance. */
+export const starShare = (p: number): number => (Number.isFinite(p) ? clamp((p - 20) / 50, 0, 1) : 0);
+/** Hatching for „no forecast“, so it looks neither clear nor cloudy. */
+const hatch = (x: CanvasRenderingContext2D) => {
+  const c = document.createElement('canvas'), d = (c.width = c.height = 10, c.getContext('2d')!);
+  d.fillStyle = 'rgba(70,78,108,.75)'; d.fillRect(0, 0, 10, 10); d.strokeStyle = 'rgba(160,170,205,.55)'; d.lineWidth = 1.6;
+  d.beginPath(); for (const k of [-10, 0, 10]) { d.moveTo(k - 1, 11); d.lineTo(k + 11, -1); } d.stroke();
+  return x.createPattern(c, 'repeat')!;
+};
 const chanceNear = (p: Float32Array, lat: number, lon: number) => { const g = SKY_GRID; return p[clamp(Math.round((lat - g.lat0) / g.deg), 0, g.rows - 1) * g.cols + clamp(Math.round((lon - g.lon0) / g.deg), 0, g.cols - 1)]; };
 
 export interface SnMapDraw { view: SnMapView; layer: SnLayer; light: SnLight | null; chance: Float32Array | null; ms: number; zoom: number; places: readonly Place[]; keep: readonly [number, number, number, number][] }
@@ -72,21 +79,24 @@ export function drawMap(el: HTMLCanvasElement, a: SnMapDraw): void {
     // sun and moon of the middle of the map are close enough for drawn stars
     const s = skyAt(50.5, 10.5, a.ms), size = Math.max(1.6, V.s);
     SPECKS.forEach((p, i) => {
-      const px = V.x + p.x * V.s, py = V.y + p.y * V.s, share = a.chance ? starShare(chanceNear(a.chance, p.lat, p.lon)) : 1;
+      const px = V.x + p.x * V.s, py = V.y + p.y * V.s, share = a.chance ? starShare(chanceNear(a.chance, p.lat, p.lon)) : 0;
       if (!share || px < -4 || py < -4 || px > w + 4 || py > h + 4 || limitMag(skyBrightness({ city: L ? L.city[i] : 15, moonAlt: s.moon, ill: s.m.ill, sunAlt: s.sun })) < p.faint) return;
       x.fillStyle = `rgba(255,${250 - p.k * 30 | 0},${235 - p.k * 50 | 0},${(0.5 + 0.5 * p.k) * share})`;
       x.beginPath(); x.arc(p.x, p.y, (0.45 + 1.05 * p.k * p.k) / size * 1.35, 0, 7); x.fill();
     });
   }
-  if (a.layer !== 'licht' && a.chance) {
+  if (a.layer !== 'licht') {
     const p = a.chance, [x0, y0] = mapXY(g.lat0 + (g.rows - 0.5) * g.deg, g.lon0 - g.deg / 2), [x1, y1] = mapXY(g.lat0 - g.deg / 2, g.lon0 + (g.cols - 0.5) * g.deg);
-    const veil = layer(g.cols, g.rows, (d) => {
+    const veil = p && layer(g.cols, g.rows, (d) => {
       for (let r = 0; r < g.rows; r++) for (let k = 0; k < g.cols; k++) {
         const v = p[(g.rows - 1 - r) * g.cols + k], i = (r * g.cols + k) * 4;
         d[i] = 138; d[i + 1] = 145; d[i + 2] = 166; d[i + 3] = Number.isFinite(v) ? 236 * (1 - v / 100) ** 0.9 : 0;
       }
     });
-    x.drawImage(veil, x0, y0, x1 - x0, y1 - y0);
+    if (veil) x.drawImage(veil, x0, y0, x1 - x0, y1 - y0);
+    const gap = p ? new Path2D() : all, cw = (x1 - x0) / g.cols, ch = (y1 - y0) / g.rows;
+    if (p) for (let i = 0; i < p.length; i++) if (!Number.isFinite(p[i])) gap.rect(x0 + (i % g.cols) * cw, y0 + (g.rows - 1 - Math.floor(i / g.cols)) * ch, cw, ch);
+    const pat = hatch(x); pat.setTransform(new DOMMatrix().scale(1 / V.s)); x.fillStyle = pat; x.fill(gap);
   }
   x.restore();
   x.lineWidth = 0.9 / V.s; x.strokeStyle = 'rgba(206,216,255,.55)'; for (const p of LAND) x.stroke(new Path2D(p));

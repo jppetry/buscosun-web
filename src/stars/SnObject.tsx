@@ -4,32 +4,24 @@ import { SN_STAGE_TEXT, snStage } from './snChance';
 import { clamp } from './snDraw';
 import { drawEye, SN_GLASS, type SnGlass } from './snDrawEye';
 import SnDossier from './SnDossier';
-import { dirName, findNow, objectNight, objectNow, seenAt, snObject, type SnSeen } from './snObjects';
+import { dirName, findNow, monthsOf, objectNight, objectNow, snObject, type SnSeen } from './snObjects';
 import type { SnScene } from './SnPage';
 import SnSky from './SnSkyView';
-import { snHm, snHour, snMonth, snMs, snToday } from './snTime';
+import { snHm, snHour, snToday } from './snTime';
 import { Clock, Fact, Nights, nightFrom, nightTo, Play, Seg } from './snUi';
 
 /** „sehr hoch im Süden“ */
 const where = (alt: number, az: number) => `${alt > 55 ? 'sehr hoch' : alt > 28 ? 'halbhoch' : 'tief'} im ${dirName(az)}`;
 export function seenText(x: SnSeen): string {
+  if (x.past) return `Für heute schon vorbei. Zu sehen war es bis ${snHour(x.windows.at(-1)!.b)} Uhr.`;
   if (!x.best) return 'In dieser Nacht hier nicht zu sehen.';
   const w = x.windows.find((v) => x.best!.ms >= v.a && x.best!.ms <= v.b) ?? { a: x.best.ms, b: x.best.ms };
   const span = w.b - w.a < 900_000 ? `Nur kurz gegen ${snHour(w.a)} Uhr zu sehen` : `Von ${snHour(w.a)} bis ${snHour(w.b)} Uhr am Himmel, am besten um ${snHour(x.best.ms)} Uhr`;
   return `${span}, ${where(x.best.alt, x.best.az)}${x.best.p != null && x.best.p < 0.3 ? '. Wahrscheinlich sind Wolken davor.' : '.'}`;
 }
-/** Months from now on in which it stands well in the evening or in the morning. */
-function year(x: SnSeen['o'], s: SnScene) {
-  const from = snToday(s.nowMs), y = Number(from.slice(0, 4)), m = Number(from.slice(5, 7)) - 1;
-  return Array.from({ length: 12 }, (_, i) => {
-    const day = `${y + Math.floor((m + i) / 12)}-${String((m + i) % 12 + 1).padStart(2, '0')}-15`, good = (h: number) => { const w = seenAt(x, s.at, snMs(day, h), 6.3); return w.ok && w.alt > (x.id === 'milchstrasse' ? 30 : x.id === 'skorpion' || x.id === 'merkur' ? 8 : 14); };
-    return { name: snMonth(day), eve: good(21) || good(22.5), morn: good(5) };
-  });
-}
-
 export default function SnObject({ s }: { s: SnScene }) {
   const o = snObject(s.view.id)!, chance = s.chanceOf(s.n), [glass, setGlass] = useState<SnGlass>(1), eye = useRef<HTMLCanvasElement>(null);
-  const all = useMemo(() => s.nights.map((x, i) => objectNight(o, s.at, x, s.limitAt, s.chanceOf(i))), [o, s.at, s.nights, s.limitAt, s.chanceOf]), x = all[s.n];
+  const all = useMemo(() => s.nights.map((x, i) => objectNight(o, s.at, x, s.limitAt, s.chanceOf(i), 15, i ? 0 : s.nowMs)), [o, s.at, s.nights, s.limitAt, s.chanceOf, s.nowMs]), x = all[s.n];
   const v = objectNow(x, s.at, s.ms, s.limitAt(s.ms), snHm), p = chance(s.ms), stage = snStage(p), a = nightFrom(s.night), b = nightTo(s.night);
   // come in at an hour at which it can be seen
   const key = s.night.dateISO, came = useRef('');
@@ -41,7 +33,7 @@ export default function SnObject({ s }: { s: SnScene }) {
     return () => r.disconnect();
   }, [o, glass, s.ms]);
   const X = (ms: number) => ((ms - a) / (b - a) * 1000).toFixed(1), Y = (alt: number) => (190 - clamp(alt, -12, 80) * 2.15).toFixed(1), line = (l: SnSeen['samples']) => `M${l.map((q) => `${X(q.ms)} ${Y(q.alt)}`).join('L')}`;
-  const months = useMemo(() => (o.id === 'mond' ? [] : year(o, s)), [o, s.at, s.nowMs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = snToday(s.nowMs), months = useMemo(() => monthsOf(o, s.at, s.nowMs), [o, s.at, today]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = findNow(o, s.ms), rises = x.top;
   return (
     <SnDossier s={s}>
@@ -68,12 +60,12 @@ export default function SnObject({ s }: { s: SnScene }) {
       <section className={`sn-sec${o.see ? ' sn-two' : ''}`}>
         <div><h2 className="sn-h2">So findest du hin</h2><p className="sn-big">{o.find}{now && ` ${now}`}</p>
           {months.length > 0 && <><h2 className="sn-h2 is-next">Die nächsten zwölf Monate</h2>
-            <div className="sn-mo" role="img" aria-label={months.map((m) => `${m.name}: ${m.eve && m.morn ? 'abends und morgens gut' : m.eve ? 'abends gut' : m.morn ? 'morgens gut' : 'nicht günstig'}`).join(', ')}>{months.map((m, i) => <span key={i}><i className={m.eve ? 'is-eve' : ''} /><i className={m.morn ? 'is-morn' : ''} />{m.name[0]}</span>)}</div>
-            <p className="sn-sm sn-key"><span><i className="is-eve" />abends gut</span><span><i className="is-morn" />morgens gut</span></p></>}</div>
+            <div className="sn-mo" role="img" aria-label={months.map((m) => `${m.name}: ${m.eve && m.morn ? 'die ganze Nacht gut' : m.eve ? 'vor Mitternacht gut' : m.morn ? 'nach Mitternacht gut' : 'nicht günstig'}`).join(', ')}>{months.map((m, i) => <span key={i}><i className={m.eve ? 'is-eve' : ''} /><i className={m.morn ? 'is-morn' : ''} />{m.name[0]}</span>)}</div>
+            <p className="sn-sm sn-key"><span><i className="is-eve" />vor Mitternacht gut</span><span><i className="is-morn" />nach Mitternacht gut</span></p></>}</div>
         {o.see && <div className="sn-eye"><h2 className="sn-h2">So sieht es aus</h2><canvas ref={eye} role="img" aria-label={o.see[glass]} /><Seg label="Womit du schaust" items={SN_GLASS.map((t, i) => [i as SnGlass, t] as const)} on={glass} pick={setGlass} /><p>{o.see[glass]} <span className="sn-sm">Gezeichnet, kein Foto.</span></p></div>}
       </section>
       <section className="sn-sec"><h2 className="sn-h2">In welcher Nacht klappt es?</h2>
-        <Nights nights={s.nights} judges={s.judges} on={s.n} pick={(i) => s.open({ date: i ? s.nights[i].dateISO : null })} text={(i) => { const q = all[i].best, g = q && snStage(q.p); return !q ? 'nicht zu sehen' : g ? `${g === 'gut' && s.judges[i]?.stage !== 'gut' ? 'Kurz gute Chance' : SN_STAGE_TEXT[g]}, um ${snHour(q.ms)} Uhr` : `um ${snHour(q.ms)} Uhr, Wolken unbekannt`; }} />
+        <Nights nights={s.nights} now={s.nowMs} judges={s.judges} on={s.n} pick={(i) => s.open({ date: i ? s.nights[i].dateISO : null })} text={(i) => { const q = all[i].best, g = q && snStage(q.p); return !q ? (all[i].past ? 'schon vorbei' : 'nicht zu sehen') : g ? `${g === 'gut' && s.judges[i]?.stage !== 'gut' ? 'Kurz gute Chance' : SN_STAGE_TEXT[g]}, um ${snHour(q.ms)} Uhr` : s.judges[i] ? `um ${snHour(q.ms)} Uhr, Wolken unbekannt` : 'Wird geladen …'; }} />
       </section>
     </SnDossier>
   );

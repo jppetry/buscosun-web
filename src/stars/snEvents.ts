@@ -67,18 +67,16 @@ function sunEclipse(newMoon: number, lat: number, lon: number): SnEvent | null {
   return { id: 'sonnenfinsternis', name: 'Sonnenfinsternis', kind: 'Sonne', dateISO: day, ms: top.ms, when: `${snWeekday(day)}, ${snDate(day)}, ${snHm(from)} bis ${snHm(to)} Uhr`, tool: 'Finsternisbrille, auch bei kleiner Bedeckung', text: `Nie ohne Schutzbrille in die Sonne schauen. Der Mond schiebt sich vor die Sonne, an diesem Ort verdeckt er um ${snHm(top.ms)} Uhr bis zu ${Math.round(top.c * 100)} % von ihr.`, fromMs: from, toMs: to, covered: top.c };
 }
 function moonEclipse(fullMoon: number, lat: number, lon: number): SnEvent | null {
-  let from = 0, to = 0, top = { ms: 0, m: 0 }, seen = false;
+  let from = 0, to = 0, top = { ms: 0, m: 0 };
   for (let t = Math.floor(fullMoon / 60_000) * 60_000 - 3 * H; t <= fullMoon + 3 * H; t += 60_000) {
     const m = moonShadow(t);
-    if (m <= 0) continue;
+    if (m <= 0 || skyAt(lat, lon, t).moon < 0) continue;
     from ||= t; to = t;
-    if (skyAt(lat, lon, t).moon < 0) continue;
-    seen = true;
     if (m > top.m) top = { ms: t, m };
   }
-  if (!seen) return null;
+  if (!from) return null;
   const hour = Number(snHm(top.ms).split(':')[0]), day = snToday(top.ms), eve = hour < 12 ? snAddDays(day, -1) : day;
-  const total = moonShadow(fullMoon) >= 1;
+  const total = top.m >= 1;
   return { id: 'mondfinsternis', name: 'Mondfinsternis', kind: 'Mond', dateISO: eve, ms: top.ms, when: `${snWeekday(day)}, ${snDate(day)}, ${snHm(from)} bis ${snHm(to)} Uhr`, tool: 'Auge', text: total ? 'Der Vollmond wandert ganz durch den Schatten der Erde und wird dunkelrot. Gefahrlos mit bloßem Auge zu sehen.' : `Der Vollmond streift den Schatten der Erde, bis zu ${Math.round(top.m * 100)} % seiner Breite werden dunkel. Gefahrlos mit bloßem Auge zu sehen.`, object: 'mond', fromMs: from, toMs: to, covered: top.m };
 }
 

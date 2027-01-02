@@ -2,7 +2,7 @@
  * Stargazing (docs/superpowers/specs/2027-01-02-sternennacht-design.md): a map of five nights and, behind it, the sky over one place, one
  * thing in the sky and one event. The address carries place, night and view (`snView.ts`); the clock of the night lives here.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PlaceIndex } from '../fire/footprint/places';
 import { getFavorites } from '../favorites';
 import { FeatureRail } from '../nav/featureRail';
@@ -18,7 +18,7 @@ import SnMap from './SnMap';
 import { chanceAt, judgeNight, snDates, snNight, type SnJudge, type SnNight } from './snNight';
 import SnObject from './SnObject';
 import SnPlace from './SnPlace';
-import { countryAt, pointName, SN_KNOWN, type SnCountry } from './snPlaces';
+import { countryAt, countryOf, pointName, SN_KNOWN, type SnCountry } from './snPlaces';
 import { startMs } from './snRank';
 import { limitOf } from './snSky';
 import { Ico, nightFrom, nightTo, Seg, type SnIcon } from './snUi';
@@ -34,7 +34,7 @@ export interface SnScene {
   nowMs: number; nights: SnNight[]; n: number; night: SnNight; ms: number; setMs: (ms: number) => void; playing: boolean; toggle: () => void;
   judges: (SnJudge | undefined)[]; judge: SnJudge | undefined; chanceOf: (n: number) => (ms: number) => number | null;
   light: Load<SnLight>; places: Load<PlaceIndex>; stars: Load<SnStars>; sky: (date: string) => Load<SnNightFile>; cube: Load<SnChanceLoad>;
-  dock: SnDock; showDock: (d: SnDock) => void; back: () => void; backText: string;
+  dock: SnDock; showDock: (d: SnDock) => void; /** the map with this list open */ toDock: (d: SnDock) => void; red: boolean; setRed: (on: boolean) => void; back: () => void; backText: string;
 }
 
 const RHOEN = SN_KNOWN[8], KEEP = 'sn.place';
@@ -45,22 +45,23 @@ function lastPlace(): SnAt {
 }
 const readRed = () => { try { return localStorage.getItem('sn.red') === '1'; } catch { return false; } };
 
-export default function SnPage({ search, go }: { search: string; go: (url: string, replace?: boolean) => void }) {
+export default function SnPage({ search, go, from, back: goBack }: { search: string; go: (url: string, replace?: boolean, from?: string | null) => void; from: string | null; back: () => void }) {
   const nav = useAppNav(), nowMs = useNow(), view = useMemo(() => snParse(search), [search]);
-  const [last, setLast] = useState(lastPlace), [red, setRed] = useState(readRed), [dock, setDock] = useState<SnDock>('himmel'), [sheet, setSheet] = useState<'' | 'dock' | 'layers'>(''), [from, setFrom] = useState<SnView[]>([]);
-  const outside = !!view.at && !countryAt(view.at.lat, view.at.lon), at = view.at && !outside ? view.at : last, key = `${at.lat},${at.lon}`;
+  const [last, setLast] = useState(lastPlace), [red, setRed] = useState(readRed), [dock, setDock] = useState<SnDock>('himmel'), [sheet, setSheet] = useState<'' | 'dock' | 'layers'>('');
+  const light = useLight(), places = usePlaces(), stars = useStars();
+  // while the list of places is loading, a point beside the outline is not judged yet
+  const land = useMemo(() => view.at && countryOf(places ?? null, view.at.lat, view.at.lon), [view.at, places]), outside = !!view.at && !land && places !== undefined, at = view.at && !outside ? view.at : last, key = `${at.lat},${at.lon}`;
   useEffect(() => {
-    if (!view.at || outside) return;
+    if (!view.at || !land) return;
     setLast(view.at);
     try { localStorage.setItem(KEEP, snUrl({ page: 'map', id: '', at: view.at, date: null, layer: 'sterne' }).split('?')[1]); } catch { /* blocked store: only for this visit */ }
-  }, [view.at, outside]);
+  }, [view.at, land]);
   useEffect(() => { try { localStorage.setItem('sn.red', red ? '1' : '0'); } catch { /* blocked store */ } }, [red]);
 
   // --- place and nights
-  const light = useLight(), places = usePlaces(), stars = useStars();
   const dates = useMemo(() => snDates(nowMs), [nowMs]), list = dates.join(), n = Math.max(0, dates.indexOf(view.date ?? '')), date = dates[n];
   const nights = useMemo(() => list.split(',').map((d, i) => snNight(i, d, at.lat, at.lon)), [list, at.lat, at.lon]), night = nights[n];
-  const sky = useSky(useMemo(() => list.split(','), [list]), date, nowMs), { of, cube } = useForecast(at.lat, at.lon, sky, date, view.page !== 'map');
+  const sky = useSky(useMemo(() => list.split(','), [list]), date, nowMs), { of, cube } = useForecast(at.lat, at.lon, sky, date, view.page !== 'map', nowMs);
   const sb = light ? sbAt(light, at.lat, at.lon) : null, city = sb == null ? null : cityOf(sb);
   // without the file of the town light the lists count with a small town; numbers of stars are then not shown
   const limitAt = useMemo(() => limitOf(city ?? cityOf(20.5), at.lat, at.lon), [city, at.lat, at.lon]);
@@ -77,28 +78,35 @@ export default function SnPage({ search, go }: { search: string; go: (url: strin
     const t = window.setTimeout(() => setHand({ date, ms: ms + 900_000 > nightTo(night) ? nightFrom(night) : ms + 900_000 }), 170);
     return () => window.clearTimeout(t);
   }, [playing, ms, date, night]);
-  useEffect(() => { setPlaying(false); setSheet(''); }, [view.page, view.id]);
+  // what the next view is to open with: a sheet of the map, the night chosen before going back
+  const then = useRef<{ sheet?: 'dock'; date?: string | null }>({});
+  useEffect(() => {
+    const want = then.current;
+    then.current = {};
+    setPlaying(false); setSheet(want.sheet ?? '');
+    if (want.date !== undefined && want.date !== view.date) go(snUrl({ ...view, date: want.date }), true, from);
+  }, [view.page, view.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- ways
   const open = useCallback((patch: Partial<SnView>) => {
     const next = { ...view, ...(patch.page ? { id: '' } : {}), ...patch };
     if (next.page !== 'map') next.at ??= at;
-    if (next.page !== 'map' && next.page !== view.page) setFrom((f) => [...f.slice(-5), view]);
-    if (next.page === 'map') setFrom([]);
-    go(snUrl(next), next.page === view.page && next.id === view.id);
-  }, [view, at, go]);
-  const prev = from.at(-1);
-  const back = () => { setFrom((f) => f.slice(0, -1)); go(snUrl({ ...(prev ?? { ...view, page: 'map', id: '' }), at, date: view.date, layer: view.layer }), false); };
+    const same = next.page === view.page && next.id === view.id;
+    go(snUrl(next), same, next.page === 'map' ? null : same ? from : snUrl(view));
+  }, [view, at, go, from]);
+  const prev = useMemo(() => (from ? snParse(from.split('?')[1] ?? '') : null), [from]);
+  const back = () => { if (!prev) { open({ page: 'map' }); return; } then.current = { date: view.date }; goBack(); };
+  const toDock = (d: SnDock) => { setDock(d); if (view.page === 'map') setSheet('dock'); else { then.current = { sheet: 'dock' }; open({ page: 'map' }); } };
   const called = useMemo(() => pointName(places ?? null, at.lat, at.lon), [places, at.lat, at.lon]), name = at.name ?? called.name;
   const scene: SnScene = {
-    view, open, home: nav.goHome, at, name, sub: called.sub, cc: countryAt(at.lat, at.lon) ?? 'DE', city, limitAt,
+    view, open, home: nav.goHome, at, name, sub: called.sub, cc: countryOf(places ?? null, at.lat, at.lon) ?? 'DE', city, limitAt,
     nowMs: minute, nights, n, night, ms, setMs, playing, toggle: () => { if (!playing) setHand({ date, ms }); setPlaying((p) => !p); }, judges, judge, chanceOf,
-    light, places, stars, sky, cube, dock, showDock: setDock, back, backText: prev?.page === 'place' ? name : prev?.page === 'event' ? 'Termin' : prev?.page === 'object' ? 'Zurück' : 'Karte',
+    light, places, stars, sky, cube, dock, showDock: setDock, toDock, red, setRed, back, backText: prev?.page === 'place' ? prev.at?.name ?? (prev.at ? pointName(places ?? null, prev.at.lat, prev.at.lon).name : 'Himmel am Ort') : prev?.page === 'event' ? 'Termin' : prev?.page === 'object' ? 'Zurück' : 'Karte',
   };
   const isMap = view.page === 'map';
   const bar: [string, SnIcon, string, boolean, () => void][] = [
     ['karte', 'map', 'Karte', isMap && sheet !== 'dock', () => { setSheet(''); if (!isMap) open({ page: 'map' }); }],
-    ...([['himmel', 'star', 'Am Himmel', 'object'], ['orte', 'pin', 'Orte', 'place'], ['termine', 'date', 'Termine', 'event']] as const).map(([d, k, t, page]): [string, SnIcon, string, boolean, () => void] => [d, k, t, isMap ? sheet === 'dock' && dock === d : view.page === page, () => { setDock(d); if (!isMap) open({ page: 'map' }); window.setTimeout(() => setSheet('dock')); }]),
+    ...([['himmel', 'star', 'Am Himmel', 'object'], ['orte', 'pin', 'Orte', 'place'], ['termine', 'date', 'Termine', 'event']] as const).map(([d, k, t, page]): [string, SnIcon, string, boolean, () => void] => [d, k, t, isMap ? sheet === 'dock' && dock === d : view.page === page, () => toDock(d)]),
   ];
   const redButton = <button type="button" className="sn-tg" aria-pressed={red} onClick={() => setRed(!red)}>Rotlicht für draußen</button>;
   return (

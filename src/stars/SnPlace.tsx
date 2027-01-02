@@ -43,7 +43,7 @@ export default function SnPlace({ s }: { s: SnScene }) {
   return (
     <SnDossier s={s}>
       <SnSky s={s} ms={s.ms} aim={aim} aimKey={s.night.dateISO + (all.length ? 1 : 0)} focus={pick} pick={setPick}
-        title={<><h1>{s.name}</h1><p className="sn-s">{s.sub}</p><p className="sn-lead">{s.n === 0 ? 'Heute Nacht' : s.n === 1 ? 'Morgen Nacht' : snNightOn(s.night.dateISO)}: {j ? j.sentence.charAt(0).toLowerCase() + j.sentence.slice(1) : 'Vorhersage wird geladen …'}</p></>}
+        title={<><h1>{s.name}</h1><p className="sn-s">{s.sub}</p><p className="sn-lead">{s.n > 1 ? snNightOn(s.night.dateISO) : nightName(s.night, s.nowMs).replace('Morgen', 'Morgen Nacht')}: {j ? j.sentence.charAt(0).toLowerCase() + j.sentence.slice(1) : 'Vorhersage wird geladen …'}</p></>}
         over={o && w && <div className="sn-pk"><div><b>{o.name}</b><div className="sn-sm">{o.kind}, im {dirName(w.az)}, {Math.round(w.alt)}° hoch</div></div><button type="button" className="sn-go" onClick={() => s.open({ page: 'object', id: o.id })}>Mehr</button></div>} />
 
       <section className="sn-sec sn-say">
@@ -66,8 +66,8 @@ export default function SnPlace({ s }: { s: SnScene }) {
         <Fact t="Tau auf der Linse" v={dew == null ? missing(air) : dew < 1.2 ? 'wahrscheinlich' : dew < 2.5 ? 'möglich' : 'eher nicht'} u={dew == null ? '' : dew < 2.5 ? 'Brille und Fernglas können beschlagen' : 'die Luft ist trocken genug'} />
         <Fact t={s.night.bright ? 'Dunkelste Zeit' : 'Dunkel'} v={`${snHm(s.night.darkFrom)} bis ${snHm(s.night.darkTo)}`} u={`Sonne unter ${snHm(s.night.setMs)}, auf ${snHm(s.night.riseMs)}`} />
       </div></section>
-      <section className="sn-sec"><h2 className="sn-h2">Die nächsten fünf Nächte</h2><Nights nights={s.nights} judges={s.judges} on={s.n} pick={(i) => s.open({ date: i ? s.nights[i].dateISO : null })} /></section>
-      <section className="sn-sec"><h2 className="sn-h2">{nightName(s.night)} um {snHm(s.ms)} Uhr am Himmel</h2><SkyList s={s} all={all} /></section>
+      <section className="sn-sec"><h2 className="sn-h2">Die nächsten fünf Nächte</h2><Nights nights={s.nights} now={s.nowMs} judges={s.judges} on={s.n} pick={(i) => s.open({ date: i ? s.nights[i].dateISO : null })} /></section>
+      <section className="sn-sec"><h2 className="sn-h2">{nightName(s.night, s.nowMs)} um {snHm(s.ms)} Uhr am Himmel</h2><SkyList s={s} all={all} /></section>
       <section className="sn-sec"><h2 className="sn-h2">Dunkler in deiner Nähe</h2>
         {sb == null ? <p className="sn-sm">{s.light === null ? 'Das Stadtlicht ist gerade nicht ladbar.' : 'Wird geladen …'}</p> : <>
           <p className="sn-sm">In einer klaren Nacht ohne Mond siehst du hier rund {nf(roundStars(starsAt(sb)))} Sterne.</p>

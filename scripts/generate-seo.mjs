@@ -176,7 +176,7 @@ writeFileSync(join(DIST, 'wetterlage', 'index.html'), renderWetterlageHub(EVENTS
 // V-104: /lizenzen/ nutzt dieselbe Hülle, zieht seine Modelltabelle aber
 // build-seitig aus src/fusion/modelCatalog.ts — eine abgetippte Zweitliste
 // würde driften (die Lehre aus V-80).
-const LICENSE_PAGE = buildLicensePage();
+const LICENSE_PAGE = buildLicensePage({ stars: SN_LIVE });
 for (const page of [...LEGAL_PAGES, LICENSE_PAGE]) {
   const dir = join(DIST, page.slug);
   mkdirSync(dir, { recursive: true });

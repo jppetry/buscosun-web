@@ -6,7 +6,7 @@ import { nightName } from './snNight';
 import type { SnObject } from './snObjects';
 import { skyAt, type SnPlace } from './snSky';
 import { snHm, snHour } from './snTime';
-import { SN_STAGE_TEXT, type SnStage } from './snChance';
+import { SN_STAGE_TEXT } from './snChance';
 
 const STAR = 'M12 2.6l2.7 6 6.5.7-4.9 4.4 1.4 6.4L12 16.8l-5.7 3.3 1.4-6.4L2.8 9.3l6.5-.7z';
 const PATH = {
@@ -28,16 +28,16 @@ export const Row = ({ title, sub, right, icon, on, dim, go }: { title: string; s
 export const ObjIcon = ({ o }: { o: SnObject }) => <span className="sn-ob" aria-hidden="true">{o.planet || o.id === 'mond' ? <i style={{ background: o.color }} /> : <svg width="22" height="22" viewBox="0 0 24 24" fill={o.color}><path d={STAR} /></svg>}</span>;
 export const Fact = ({ t, v, u }: { t: string; v: ReactNode; u: ReactNode }) => <div className="sn-fact"><span>{t}</span><b>{v}</b><span>{u}</span></div>;
 
-export const stageWord = (s: SnStage | null | undefined): string => (s ? SN_STAGE_TEXT[s] : 'Keine Vorhersage');
+export const stageWord = (j: SnJudge | null | undefined): string => (j?.stage ? SN_STAGE_TEXT[j.stage] : j?.gone === 'vorbei' ? 'Schon vorbei' : 'Keine Vorhersage');
 /** The five nights as large buttons; `text` replaces rating and word. */
-export function Nights({ nights, judges, on, pick, text }: { nights: readonly SnNight[]; judges: readonly (SnJudge | undefined)[]; on: number; pick: (n: number) => void; text?: (n: number) => string }) {
-  return <div className="sn-wks">{nights.map((x, i) => { const j = judges[i], t = text?.(i); return <button key={x.dateISO} type="button" aria-pressed={i === on} onClick={() => pick(i)}><b>{nightName(x)}</b>{t == null && j?.stage && <Stars n={j.stars} size={16} />}<span className="sn-sm">{t != null ? t : j ? stageWord(j.stage) : 'Wird geladen …'}</span></button>; })}</div>;
+export function Nights({ nights, now, judges, on, pick, text }: { nights: readonly SnNight[]; now: number; judges: readonly (SnJudge | undefined)[]; on: number; pick: (n: number) => void; text?: (n: number) => string }) {
+  return <div className="sn-wks">{nights.map((x, i) => { const j = judges[i], t = text?.(i); return <button key={x.dateISO} type="button" aria-pressed={i === on} onClick={() => pick(i)}><b>{nightName(x, now)}</b>{t == null && j?.stage && <Stars n={j.stars} size={16} />}<span className="sn-sm">{t != null ? t : j ? stageWord(j) : 'Wird geladen …'}</span></button>; })}</div>;
 }
-export function NightBar({ nights, on, pick }: { nights: readonly { n: number; dateISO: string }[]; on: number; pick: (n: number) => void }) {
+export function NightBar({ nights, now, on, pick }: { now: number; nights: readonly { n: number; dateISO: string }[]; on: number; pick: (n: number) => void }) {
   const bar = useRef<HTMLDivElement>(null);
   // on a phone the bar is longer than the screen: the chosen night stays in its middle
   useLayoutEffect(() => { const el = bar.current, b = el?.children[on] as HTMLElement | undefined; if (el && b) el.scrollLeft = b.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft - (el.clientWidth - b.offsetWidth) / 2; }, [on]);
-  return <div ref={bar} className="sn-nts" role="group" aria-label="Nacht wählen">{nights.map((x, i) => <button key={x.dateISO} type="button" aria-pressed={i === on} onClick={() => pick(i)}>{nightName(x)}</button>)}</div>;
+  return <div ref={bar} className="sn-nts" role="group" aria-label="Nacht wählen">{nights.map((x, i) => <button key={x.dateISO} type="button" aria-pressed={i === on} onClick={() => pick(i)}>{nightName(x, now)}</button>)}</div>;
 }
 
 const Q = 900_000, H = 3_600_000;

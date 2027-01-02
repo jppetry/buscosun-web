@@ -9,9 +9,9 @@ import { roundStars, starCount } from './snDark';
 import { kmBetween, sbAt } from './snLight';
 import { stepsAt } from './snMapFile';
 import { nightName, type SnJudge } from './snNight';
-import { objectNight, objectNow, objectsOf, SN_OBJECTS, dirName } from './snObjects';
+import { objectNow, objectsOf, dirName } from './snObjects';
 import { eventKey, type SnDock, type SnScene } from './SnPage';
-import { countryAt, COUNTRY_NAME, districtsOf, mapLatLon, mapXY, SN_KNOWN, type SnKnown } from './snPlaces';
+import { countryOf, COUNTRY_NAME, districtsOf, mapLatLon, mapXY, SN_KNOWN, type SnKnown } from './snPlaces';
 import { judgeAt, rankDistricts, type SnRankIn } from './snRank';
 import { skyAt } from './snSky';
 import { snDate, snHm } from './snTime';
@@ -34,7 +34,7 @@ function useRank(s: SnScene): SnRankIn | null {
 export function Verdict({ s, go }: { s: SnScene; go: () => void }) {
   const limit = s.limitAt(s.ms), day = skyAt(s.at.lat, s.at.lon, s.ms).sun > -7, p = s.chanceOf(s.n)(s.ms), j = s.judge;
   return <>
-    <div className="sn-vh"><div><b>{s.name}</b><div className="sn-sm">{j ? j.sentence : 'Vorhersage wird geladen …'}</div></div>{j?.stage && s.city != null && <Stars n={j.stars} size={20} />}</div>
+    <div className="sn-vh"><div><b>{s.name}</b><div className="sn-sm">{j ? j.sentence : 'Vorhersage wird geladen …'}{j?.stage && s.night.bright && ' Ganz dunkel wird es nicht.'}</div></div>{j?.stage && s.city != null && <Stars n={j.stars} size={20} />}</div>
     <div className="sn-vals"><div className="sn-sm"><b>{p == null ? 'fehlt' : `${Math.round(p * 100)} %`}</b>Chance um {snHm(s.ms)} Uhr</div><div className="sn-sm"><b>{day || s.city == null ? '–' : `rund ${nf(roundStars(starCount(limit)))}`}</b>{day ? 'noch zu hell' : 'Sterne, wenn es klar ist'}</div></div>
     <button type="button" className="sn-go" onClick={go}>Himmel ansehen</button>
   </>;
@@ -61,7 +61,7 @@ function Search({ s, say }: { s: SnScene; say: (lat: number, lon: number) => SnJ
 
 function Sky({ s }: { s: SnScene }) {
   const chance = s.chanceOf(s.n);
-  const all = useMemo(() => SN_OBJECTS.map((o) => objectNight(o, s.at, s.night, s.limitAt, chance, 30)), [s.at, s.night, s.limitAt, chance]);
+  const all = useMemo(() => objectsOf(s.at, s.night, s.limitAt, chance), [s.at, s.night, s.limitAt, chance]);
   return <SkyList s={s} all={all} />;
 }
 /** What stands in the sky at the chosen hour, then what comes later this night. */
@@ -82,7 +82,7 @@ function Places({ s, rank, known }: { s: SnScene; rank: SnRankIn | null; known: 
   const to = (lat: number, lon: number, name?: string) => s.open({ page: 'place', at: { lat, lon, ...(name ? { name } : {}) } });
   return <>
     <Seg label="Art der Orte" items={[['orte', 'Bekannte Orte'], ['kreise', 'Landkreise']]} on={kind} pick={setKind} />
-    <h2 className="sn-h2">{nightName(s.night)}: am besten hier</h2>
+    <h2 className="sn-h2">{nightName(s.night, s.nowMs)}: am besten hier</h2>
     {!rank && <p className="sn-sm">{s.sky(s.night.dateISO) === undefined || s.light === undefined ? 'Wird geladen …' : 'Die Rangliste fehlt gerade. Einzelne Orte kannst du trotzdem ansehen.'}</p>}
     {kind === 'orte' ? [...known].sort((a, b) => (b.j?.score ?? 0) - (a.j?.score ?? 0)).map(({ k, j }) => <Row key={k.name} title={k.name} sub={j ? j.sentence : k.sub} right={j?.stage && <Stars n={j.stars} size={16} />} on={k.lat === s.at.lat && k.lon === s.at.lon} go={() => to(k.lat, k.lon)} />)
       : rows.map((r) => <Row key={r.key} title={r.name} sub={<>{r.judge.sentence}<br />Am dunkelsten: {r.dark.name}</>} right={<Stars n={r.judge.stars} size={16} />} go={() => to(r.dark.lat, r.dark.lon, r.dark.name)} />)}
@@ -143,7 +143,7 @@ export default function SnMap({ s, sheet, setSheet, red }: Props) {
     const had = fingers.current.delete(e.pointerId);
     if (!had || moved.current || e.type === 'pointercancel') return;
     const r = e.currentTarget.getBoundingClientRect(), [lat, lon] = mapLatLon((e.clientX - r.left - V.x) / V.s, (e.clientY - r.top - V.y) / V.s);
-    if (!countryAt(lat, lon)) { setNote('Die Sternennacht kennt nur Deutschland, Österreich und die Schweiz.'); return; }
+    if (!countryOf(s.places ?? null, lat, lon)) { setNote('Die Sternennacht kennt nur Deutschland, Österreich und die Schweiz.'); return; }
     setNote(''); setSheet(''); s.open({ at: { lat: Math.round(lat * 1000) / 1000, lon: Math.round(lon * 1000) / 1000 } });
   };
   useEffect(() => { if (!note) return; const t = window.setTimeout(() => setNote(''), 4000); return () => window.clearTimeout(t); }, [note]);
@@ -171,15 +171,16 @@ export default function SnMap({ s, sheet, setSheet, red }: Props) {
       </aside>
       <div className="sn-mapw" ref={box}>
         <canvas ref={canvas} role="img" aria-label="Karte: Chance auf klaren Himmel, Stadtlicht und sichtbare Sterne" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
-        {w > 0 && marks.map(({ k, j, x, y }) => <button key={k.name} type="button" className={`sn-mk is-${k.label}${k.park ? ' is-park' : ''}${k.lat === s.at.lat && k.lon === s.at.lon ? ' is-on' : ''}`} style={{ left: x, top: y }} aria-label={`${k.name}: ${stageWord(j?.stage)}`} onClick={() => { setSheet(''); s.open({ at: { lat: k.lat, lon: k.lon } }); }}><i style={{ background: tone(j, k) }} /><span>{k.name.replace('Sternenpark ', '')}</span></button>)}
+        {w > 0 && marks.map(({ k, j, x, y }) => <button key={k.name} type="button" className={`sn-mk is-${k.label}${k.park ? ' is-park' : ''}${k.lat === s.at.lat && k.lon === s.at.lon ? ' is-on' : ''}`} style={{ left: x, top: y }} aria-label={`${k.name}: ${stageWord(j)}`} onClick={() => { setSheet(''); s.open({ at: { lat: k.lat, lon: k.lon } }); }}><i style={{ background: tone(j, k) }} /><span>{k.name.replace('Sternenpark ', '')}</span></button>)}
         {!marked && <span className={`sn-pt${V.x + px * V.s > w - 150 ? ' is-l' : ''}`} style={{ left: V.x + px * V.s, top: V.y + py * V.s }}><b>{s.name}</b></span>}
         <div className="sn-mt">
           <div className="sn-mr"><a className="sn-ph sn-tile" href="/" onClick={(e) => { e.preventDefault(); s.home(); }} aria-label="Zur Startseite von buscosun"><img src="/buscosun-mark.svg" width={28} height={28} alt="" /></a>
-            <div className="sn-grow"><NightBar nights={s.nights} on={s.n} pick={pickNight} /></div>
+            <div className="sn-grow"><NightBar nights={s.nights} now={s.nowMs} on={s.n} pick={pickNight} /></div>
             <button type="button" className="sn-ph sn-tile" onClick={() => setSheet(sheet === 'layers' ? '' : 'layers')} aria-label="Was die Karte zeigt" aria-expanded={sheet === 'layers'}><Ico k="layers" /></button></div>
           {file === null ? <p className="sn-pill" role="status">Die Vorhersage für die Karte fehlt gerade. Du siehst nur das Stadtlicht, einzelne Orte gehen weiter.</p>
             : file === undefined ? <p className="sn-pill" role="status">Vorhersage wird geladen …</p>
-              : layer !== 'licht' && rank && <p className="sn-pill">{`Gute Chance an ${good} von ${SN_KNOWN.length} Orten`}{best >= 0 && best !== s.n && <button type="button" onClick={() => pickNight(best)}>Beste Nacht: {nightName(s.nights[best])}</button>}</p>}
+              : layer !== 'licht' && !chance?.some(Number.isFinite) ? <p className="sn-pill" role="status">Für diese Uhrzeit fehlt die Vorhersage.</p>
+                : layer !== 'licht' && rank && <p className="sn-pill">{`Gute Chance an ${good} von ${SN_KNOWN.length} Orten`}{best >= 0 && best !== s.n && <button type="button" onClick={() => pickNight(best)}>Beste Nacht: {nightName(s.nights[best], s.nowMs)}</button>}</p>}
           {s.light === null && <p className="sn-pill" role="status">Das Stadtlicht ist gerade nicht ladbar.</p>}
           {note && <p className="sn-pill" role="status">{note}</p>}
         </div>

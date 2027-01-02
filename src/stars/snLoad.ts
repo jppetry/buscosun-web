@@ -8,17 +8,21 @@ import type { SnStep } from './snNight';
 import { loadAir, loadChance, type SnAir, type SnChanceLoad } from './snWeather';
 
 export type Load<T> = T | null | undefined;
-/** Reads again when the key changes; `keep` shows the old answer until the new one is there. */
+const about = (key: string) => key.split('|')[0];
+/** Reads again when the key changes, and after five minutes when it failed. Behind „|“ stands only the time: with `keep` the old answer stays until
+ * the new one is there, but never the answer for something else. */
 export function useLoad<T>(key: string | null, read: () => Promise<T>, keep = false): Load<T> {
   const [got, setGot] = useState<{ key: string; v: T | null } | null>(null), fn = useRef(read);
   fn.current = read;
   useEffect(() => {
     if (key == null) return;
     let on = true;
-    fn.current().then((v) => { if (on) setGot({ key, v }); }, (e) => { console.warn('[sternennacht]', e); if (on) setGot((old) => (keep && old?.v ? { key, v: old.v } : { key, v: null })); });
-    return () => { on = false; };
+    let again = 0;
+    const get = () => { fn.current().then((v) => { if (on) setGot({ key, v }); }, (e) => { console.warn('[sternennacht]', e); if (!on) return; setGot((old) => (keep && old?.v && about(old.key) === about(key) ? { key, v: old.v } : { key, v: null })); again = window.setTimeout(get, 300_000); }); };
+    get();
+    return () => { on = false; window.clearTimeout(again); };
   }, [key, keep]);
-  return key != null && got && (got.key === key || keep) ? got.v : undefined;
+  return key != null && got && (got.key === key || (keep && about(got.key) === about(key))) ? got.v : undefined;
 }
 /** The time, every half minute. */
 export function useNow(): number {
@@ -33,7 +37,7 @@ export const usePlaces = (): Load<PlaceIndex> => useLoad('places', loadPlaces);
 export interface SnNightFile { f: SkyNight; e: SkyNightEntry; /** start of the hourly run the chance counts from */ runMs: number }
 /** The night files: the chosen night first, then the others. `null` = no file, or older than twelve hours. */
 export function useSky(dates: readonly string[], chosen: string, nowMs: number): (date: string) => Load<SnNightFile> {
-  const index: Load<SkyIndex> = useLoad(`index${Math.floor(nowMs / 600_000)}`, loadSkyIndex, true), [files, setFiles] = useState<ReadonlyMap<string, SkyNight | null>>(new Map());
+  const index: Load<SkyIndex> = useLoad(`index|${Math.floor(nowMs / 600_000)}`, loadSkyIndex, true), [files, setFiles] = useState<ReadonlyMap<string, SkyNight | null>>(new Map());
   const stale = !index || skyStale(index.runs[0], nowMs), run = index && !stale ? index.runs[0] : null, list = dates.join();
   useEffect(() => {
     if (!index || !run) return;
@@ -58,8 +62,8 @@ export function useSky(dates: readonly string[], chosen: string, nowMs: number):
 
 export interface SnForecast { steps: SnStep[]; runMs: number }
 /** Chance of one place: from the night files, so map and place say the same; without a file straight from the point forecast. */
-export function useForecast(lat: number, lon: number, sky: (date: string) => Load<SnNightFile>, date: string, deep: boolean): { of: (date: string) => Load<SnForecast>; cube: Load<SnChanceLoad> } {
-  const cube = useLoad(deep || sky(date) === null ? `${lat},${lon}` : null, () => loadChance(lat, lon));
+export function useForecast(lat: number, lon: number, sky: (date: string) => Load<SnNightFile>, date: string, deep: boolean, nowMs: number): { of: (date: string) => Load<SnForecast>; cube: Load<SnChanceLoad> } {
+  const cube = useLoad(deep || sky(date) === null ? `${lat},${lon}|${Math.floor(nowMs / 1_800_000)}` : null, () => loadChance(lat, lon), true);
   const of = useMemo(() => (d: string): Load<SnForecast> => {
     const x = sky(d);
     if (x === undefined) return undefined;
