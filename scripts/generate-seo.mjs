@@ -462,12 +462,15 @@ const PRECONNECT_BY_ROUTE = {
   globus: [],
   // Eventplaner: Vorhersage, Radar, Warnungen und Archiv kommen von der eigenen Datenadresse.
   eventplaner: ['https://cdn.buscosun-data.com'],
+  // Flughafenwetter: Messwerte, Flüge und Radar kommen von der eigenen Datenadresse, die Bilder von der Seite selbst.
+  flughafenwetter: ['https://cdn.buscosun-data.com'],
 };
 // Routen, deren Seite ein eigener Lazy-Chunk HINTER dem Route-Chunk ist (`lazy(() => import('…Page'))` im Wrapper): ohne diese
 // Liste lädt die Shell nur den kleinen Wrapper vor, Seite und MapLibre kämen erst in einer dritten Runde.
 const PAGE_CHUNKS_BY_ROUTE = {
   gletscher: ['GlacierPage'],
   eventplaner: ['EvPage'],
+  flughafenwetter: ['ApPage'],
   // Autobahnwetter: die einfache Ansicht (die Messwerte-Ansicht `RoadPage` öffnet nur mit `?aw=alt` und alten Links).
   autobahnwetter: ['AbShell'],
   // Seewetter: die Seite (lazy in SeaRoute) mit MapLibre — gemessen kamen SeaRoute, SeaPage und maplibre in drei Runden.

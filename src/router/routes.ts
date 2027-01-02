@@ -37,7 +37,7 @@ export const SITE_NAME = 'buscosun';
 
 export type RouteId =
   | 'home' | 'wetterkarte' | 'warnungen' | 'regenradar' | 'tourenplanung'
-  | 'wetterarchiv' | 'atmosphaere' | 'globus' | 'waldbrand' | 'autobahnwetter' | 'seewetter' | 'gletscher' | 'eventplaner' | 'buscosun-fusion' | 'feedback' | 'validierung' | 'mobiletest';
+  | 'wetterarchiv' | 'atmosphaere' | 'globus' | 'waldbrand' | 'autobahnwetter' | 'seewetter' | 'gletscher' | 'flughafenwetter' | 'eventplaner' | 'buscosun-fusion' | 'feedback' | 'validierung' | 'mobiletest';
 
 export interface RouteMeta {
   /** `<title>` (ohne Marken-Suffix — der wird zentral angehängt). */
@@ -77,7 +77,7 @@ export interface RouteDef {
   /** Sub-Routen (`/<path>/<slug>`), null = keine. */
   subs: readonly SubRoute[] | null;
   /** Welcher Pfadparameter die Sub-Route trägt (für `router.tsx`). */
-  subParam?: 'layer' | 'lens' | 'view' | 'road' | 'spot' | 'glacier';
+  subParam?: 'layer' | 'lens' | 'view' | 'road' | 'spot' | 'glacier' | 'airport';
   /**
    * SH1 („Teilen"): Diese Route darf als LETZTES Pfadsegment einen Ort-Slug
    * tragen — `/wetterkarte/wind/muenchen`, `/regenradar/muenchen`.
@@ -263,6 +263,18 @@ export const ROUTES: readonly RouteDef[] = [
     },
   },
   {
+    // Flughafenwetter (audit/flughafen-seite.md): Pfadsegment = Flughafen (`/flughafenwetter/fra`), `flughaefen` oder `landungen`; entscheidet die Seite.
+    // Alle Pfade teilen Shell und Canonical der Route.
+    id: 'flughafenwetter', path: '/flughafenwetter', aliases: ['/flughafen', '/flugwetter'], featureId: 'airport', subParam: 'airport',
+    subs: null,
+    meta: {
+      title: 'Flughafenwetter: Wind, Sicht und Bahnen an 41 Flughäfen',
+      description: 'Das Wetter an 41 Flughäfen in Deutschland, Österreich und der Schweiz: Seitenwind je Bahn, Sicht, Wolken, Radar und der Wind, den Flugzeuge gerade messen.',
+      h1: 'Flughafenwetter für Deutschland, Österreich und die Schweiz',
+      updated: '2027-01-02',
+    },
+  },
+  {
     // Eventplaner (docs/superpowers/specs/2027-01-01-eventplaner-design.md): nur mit `?ev=1`, noindex und ohne Sitemap, bis Jan `EV_LIVE` umlegt.
     id: 'eventplaner', path: '/eventplaner', aliases: [], featureId: 'event', subs: null,
     meta: {
@@ -313,7 +325,7 @@ export const ROUTES: readonly RouteDef[] = [
 ];
 
 /** Top-Routen mit eigenem Text (`routeText` in `src/seo/routeTexts.ts`); nur sie laden den Text-Chunk. `verify:routing` hält beide Listen gleich. */
-export const ROUTE_TEXT_IDS: ReadonlySet<string> = new Set(['waldbrand', 'wetterarchiv', 'seewetter', 'gletscher', 'autobahnwetter', 'buscosun-fusion']);
+export const ROUTE_TEXT_IDS: ReadonlySet<string> = new Set(['waldbrand', 'wetterarchiv', 'seewetter', 'gletscher', 'flughafenwetter', 'autobahnwetter', 'buscosun-fusion']);
 
 export const ROUTE_BY_ID: Readonly<Record<RouteId, RouteDef>> = Object.fromEntries(ROUTES.map((r) => [r.id, r])) as Record<RouteId, RouteDef>;
 
@@ -329,6 +341,7 @@ export const FEATURE_PATH: Readonly<Record<FeatureId, string>> = {
   road: '/autobahnwetter',
   sea: '/seewetter',
   glacier: '/gletscher',
+  airport: '/flughafenwetter',
   event: '/eventplaner',
   fusion: '/buscosun-fusion',
   feedback: '/feedback',
@@ -583,6 +596,8 @@ export function verifyRoutes(): { checks: RouteCheck[]; passed: number; failed: 
   add('[GL] /gletscher/ch-grosser-aletschgletscher trägt den Gletscher als Segment (die Seite entscheidet): indexierbar, Canonical = /gletscher', routeForPath('/gletscher/ch-grosser-aletschgletscher')?.subSlug === 'ch-grosser-aletschgletscher' && !metaForPath('/gletscher/ch-grosser-aletschgletscher').noindex && canonicalPath('/gletscher/ch-grosser-aletschgletscher') === '/gletscher');
   add('[GL] seit 01.11. indexierbar: /gletscher genau einmal in der Sitemap, kein Gletscher-Pfad', !ROUTE_BY_ID.gletscher.meta.noindex && sitemapPaths().filter((x) => x.path.startsWith('/gletscher')).map((x) => x.path).join() === '/gletscher');
   add('[GL] zwei Segmente (/gletscher/a/b) sind keine Route', routeForPath('/gletscher/ch-a/b') === null);
+  add('[FW] /flughafenwetter ist eine Route, /flughafen und /flugwetter sind Aliase', routeForPath('/flughafenwetter')?.def.id === 'flughafenwetter' && aliasTarget('/flughafen') === '/flughafenwetter' && aliasTarget('/flugwetter') === '/flughafenwetter');
+  add('[FW] /flughafenwetter/fra trägt den Flughafen als Segment (die Seite entscheidet), Canonical = /flughafenwetter, einmal in der Sitemap', routeForPath('/flughafenwetter/fra')?.subSlug === 'fra' && canonicalPath('/flughafenwetter/fra') === '/flughafenwetter' && sitemapPaths().filter((x) => x.path.startsWith('/flughafenwetter')).map((x) => x.path).join() === '/flughafenwetter');
   add('[EV] /eventplaner ist eine Route; bis EV_LIVE noindex und ohne Sitemap', routeForPath('/eventplaner')?.def.id === 'eventplaner' && metaForPath('/eventplaner').noindex === !EV_LIVE && sitemapPaths().some((x) => x.path === '/eventplaner') === EV_LIVE);
   const failed = checks.filter((c) => !c.ok).length;
   return { checks, passed: checks.length - failed, failed };

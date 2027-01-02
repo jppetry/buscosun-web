@@ -61,6 +61,8 @@ export default function RouteSeoBlock() {
   if (match.def.id === 'autobahnwetter') return null;
   // Jan: same for Gletscher (overview and the 354 Steckbrief pages).
   if (match.def.id === 'gletscher') return null;
+  // Flughafenwetter: a map page with a bar at its foot, like the two above.
+  if (match.def.id === 'flughafenwetter') return null;
   // Jan 2026-11-10: same for Globus and Historie (Wetterarchiv).
   if (match.def.id === 'globus' || match.def.id === 'wetterarchiv') return null;
   // Jan 2026-11-11: same for the Regenradar.

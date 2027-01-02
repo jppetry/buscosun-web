@@ -16,7 +16,7 @@ import { evFlagFrom } from '../event/evFlag';
 
 export type RailFeature =
   | 'map2d' | 'nowcast' | 'route' | 'history' | 'atmosphere' | 'globe'
-  | 'fire' | 'road' | 'sea' | 'glacier' | 'event' | 'feedback';
+  | 'fire' | 'road' | 'sea' | 'glacier' | 'airport' | 'event' | 'feedback';
 
 export function IconRailMap({ size = 21 }: { size?: number }) {
   return (
@@ -116,6 +116,14 @@ export function IconRailGlacier({ size = 21 }: { size?: number }) {
     </svg>
   );
 }
+/** Airport weather: a plane. */
+export function IconRailAirport({ size = 21 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2.5c-.9 0-1.5 1.2-1.5 2.700v3.600L3 13.600v2l7.500-2.300v4.400L8 19.500v1.700l4-1.100 4 1.100v-1.700l-2.500-1.800v-4.400l7.500 2.300v-2l-7.500-4.800V5.200c0-1.500-.6-2.700-1.500-2.700z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
 /** Event planner: calendar sheet with a sun. */
 export function IconRailEvent({ size = 21 }: { size?: number }) {
   return (
@@ -148,6 +156,7 @@ export const FEATURE_RAIL_ITEMS: Array<{ id: RailFeature; label: string; icon: R
   { id: 'sea', label: 'Seewetter', icon: <IconRailSea /> },
   // Phase GL: nur mit `?gl=1` bis Gate D (`GLACIER_LIVE`, `src/glacier/glacierFlag.ts`); auf der eigenen Seite immer.
   { id: 'glacier', label: 'Gletscher', icon: <IconRailGlacier /> },
+  { id: 'airport', label: 'Flughafenwetter', icon: <IconRailAirport /> },
   // Event planner: only with `?ev=1` until Jan switches `EV_LIVE` on (`src/event/evFlag.ts`); always on its own page.
   { id: 'event', label: 'Eventplaner', icon: <IconRailEvent /> },
   { id: 'atmosphere', label: 'Vertikalschnitt · 3D-Wetter', icon: <IconRailSection /> },

@@ -37,9 +37,9 @@ Sicht unter oder über 5 km: 99 % gleich (102 Paare). Wolken unter oder über 10
 
 - **Schweiz (GVA, ZRH, BRN, LUG, ACH):** Sicht und Wolkenhöhe gibt MeteoSchweiz nicht stündlich frei; die Augenbeobachtungen (`ogd-obs`) sind Tageswerte.
 - **Österreich:** GeoSphere stellt SYNOP nur einmal am Tag bereit, deshalb kommen die Werte über den DWD. Wien: Hohe Warte, 22 km entfernt.
-- **METAR/TAF:** eingebaut, aber aus (`AIRPORT_METAR=1` schaltet ein). `aviationweather.gov` nennt keine Bedingungen für die Weitergabe; der NWS erklärt seine Seiten für gemeinfrei, sagt aber nichts zu Meldungen anderer Länder. Entscheidung Jan (V-FD-1). Mit METAR wären auch die Schweizer Plätze vollständig.
+- **METAR/TAF:** seit 02.01.2027 an, für alle 41 Flughäfen (Repo-Variable `AIRPORT_METAR=1` in `buscosun-pipeline`, ausschalten mit `0`). Die Nutzungsrechte hat Jan geklärt (V-FD-1, 02.01.2027: „ich habe die Lizenz geklärt“). Damit haben auch die Schweizer Plätze Sicht und Wolken.
 - **adsb.lol:** ohne Schlüssel 500 Abfragen am Tag, mit kostenlosem Schlüssel 1000. Schlüssel als Secret `ADSB_LOL_KEY`, Zahl als Variable `ADSB_QUOTA` (V-FD-2).
-- **Bahn-Luftbilder:** einmalige Dateien, kein Lauf; noch nicht auf Cloudflare.
+- **Bahn-Luftbilder:** einmalige Dateien in `public/airport/` (19 MB), kein Lauf. Nennungen in `src/airport/ApLists.tsx`.
 
 - **Starts:** Alle 5 Minuten gelesen, werden Starts viel seltener erfasst als Landungen (Probelauf 01.01., 27 min: 95 Landungen, 28 Starts), weil sie den Nahbereich in rund zwei Minuten verlassen. Ein Schlüssel hilft.
 

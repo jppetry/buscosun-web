@@ -294,7 +294,8 @@ var OG_CARD_ROUTES = [
   "validierung",
   "seewetter",
   "gletscher",
-  "autobahnwetter"
+  "autobahnwetter",
+  "flughafenwetter"
 ];
 function hasOgCard(routeId) {
   return !!routeId && OG_CARD_ROUTES.includes(routeId);
@@ -815,6 +816,22 @@ var ROUTES = [
     }
   },
   {
+    // Flughafenwetter (audit/flughafen-seite.md): Pfadsegment = Flughafen (`/flughafenwetter/fra`), `flughaefen` oder `landungen`; entscheidet die Seite.
+    // Alle Pfade teilen Shell und Canonical der Route.
+    id: "flughafenwetter",
+    path: "/flughafenwetter",
+    aliases: ["/flughafen", "/flugwetter"],
+    featureId: "airport",
+    subParam: "airport",
+    subs: null,
+    meta: {
+      title: "Flughafenwetter: Wind, Sicht und Bahnen an 41 Flughäfen",
+      description: "Das Wetter an 41 Flughäfen in Deutschland, Österreich und der Schweiz: Seitenwind je Bahn, Sicht, Wolken, Radar und der Wind, den Flugzeuge gerade messen.",
+      h1: "Flughafenwetter für Deutschland, Österreich und die Schweiz",
+      updated: "2027-01-02"
+    }
+  },
+  {
     // Eventplaner (docs/superpowers/specs/2027-01-01-eventplaner-design.md): nur mit `?ev=1`, noindex und ohne Sitemap, bis Jan `EV_LIVE` umlegt.
     id: "eventplaner",
     path: "/eventplaner",
@@ -1097,6 +1114,51 @@ function describeSeaLink(id, whenText) {
   };
 }
 
+// src/airport/apNames.ts
+var AP_NAMES = {
+  GVA: "Genf",
+  VIE: "Wien",
+  MUC: "München",
+  CGN: "Köln/Bonn",
+  NUE: "Nürnberg",
+  FRA: "Frankfurt",
+  ZRH: "Zürich",
+  BER: "Berlin",
+  BRN: "Bern",
+  DUS: "Düsseldorf",
+  HAJ: "Hannover",
+  STR: "Stuttgart",
+  HHN: "Hahn",
+  FKB: "Baden-Baden",
+  ACH: "St. Gallen",
+  FMO: "Münster/Osnabrück",
+  PAD: "Paderborn",
+  NRN: "Weeze",
+  FMM: "Memmingen",
+  FDH: "Friedrichshafen",
+  MHG: "Mannheim",
+  GWT: "Sylt",
+  HDF: "Heringsdorf",
+  RLG: "Rostock",
+  FCN: "Cuxhaven",
+  LEJ: "Leipzig/Halle",
+  ERF: "Erfurt",
+  KSF: "Kassel",
+  SCN: "Saarbrücken",
+  LBC: "Lübeck",
+  BRE: "Bremen",
+  HAM: "Hamburg",
+  DTM: "Dortmund",
+  DRS: "Dresden",
+  EME: "Emden",
+  GRZ: "Graz",
+  LNZ: "Linz",
+  SZG: "Salzburg",
+  INN: "Innsbruck",
+  KLU: "Klagenfurt",
+  LUG: "Lugano"
+};
+
 // src/share/shareAdapters.ts
 var SHARE_ROUTES = [
   "wetterkarte",
@@ -1108,7 +1170,8 @@ var SHARE_ROUTES = [
   "globus",
   "gletscher",
   "autobahnwetter",
-  "seewetter"
+  "seewetter",
+  "flughafenwetter"
 ];
 var PASSTHROUGH = /* @__PURE__ */ new Set([
   "waldbrand",
@@ -1117,7 +1180,8 @@ var PASSTHROUGH = /* @__PURE__ */ new Set([
   "globus",
   "gletscher",
   "autobahnwetter",
-  "seewetter"
+  "seewetter",
+  "flughafenwetter"
 ]);
 var PLACE_SEGMENT = {
   atmosphaere: 2,
@@ -1133,7 +1197,10 @@ var VIEW_LABEL = {
   historie: "Historie",
   thermalanomalien: "Thermalanomalien",
   // Atmosphäre
-  querschnitt: "Querschnitt"
+  querschnitt: "Querschnitt",
+  // Flughafenwetter
+  flughaefen: "Alle Flughäfen",
+  landungen: "Gerade gelandet"
 };
 var SHARE_FEATURE_LABEL = {
   wetterkarte: "Wetterkarte",
@@ -1145,7 +1212,8 @@ var SHARE_FEATURE_LABEL = {
   globus: "Globus",
   gletscher: "Gletscher",
   autobahnwetter: "Autobahnwetter",
-  seewetter: "Seewetter"
+  seewetter: "Seewetter",
+  flughafenwetter: "Flughafenwetter"
 };
 function parseShareUrl(pathname, search, nowMs = Date.now()) {
   const seg = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
@@ -1255,6 +1323,11 @@ function describeShareState(s, timeZone) {
     const d = describeSeaLink(s.seaSpot, formatWhen(s.validAtMs, "de", timeZone));
     if (d) return { title: d.title, description: d.description, message: d.title };
   }
+  const airport = s.routeId === "flughafenwetter" && s.viewSlug ? AP_NAMES[s.viewSlug.toUpperCase()] : void 0;
+  if (airport) {
+    const title = `Flughafenwetter ${airport} (${s.viewSlug.toUpperCase()})`;
+    return { title, description: `Wind und Seitenwind je Bahn, Sicht, Wolken, Radar und Vorhersage am Flughafen ${airport}. Nicht für die Flugvorbereitung.`, message: title };
+  }
   const feature = SHARE_FEATURE_LABEL[s.routeId];
   const topic = s.routeId === "wetterkarte" && s.primary ? LAYER_CATALOG[s.primary].label : s.viewSlug ? VIEW_LABEL[s.viewSlug] ?? null : null;
   const description = s.routeId === "wetterkarte" && s.primary ? LAYER_SLUG_DESCRIPTION[s.primary] : subRouteDescription(s.routeId, s.viewSlug);
@@ -1295,6 +1368,7 @@ function ogCardForShare(s) {
   if (s.routeId === "gletscher") return ogCardPath("gletscher");
   if (s.routeId === "autobahnwetter") return ogCardPath("autobahnwetter");
   if (s.routeId === "seewetter") return ogCardPath("seewetter");
+  if (s.routeId === "flughafenwetter") return ogCardPath("flughafenwetter");
   if (s.routeId === "waldbrand" && s.fireLink) return ogCardPath("waldbrand", "aktive-braende");
   if (s.routeId === "wetterkarte" && view === LAYER_SLUGS.warnings) return ogCardPath("warnungen");
   return ogCardPath(s.routeId, view);

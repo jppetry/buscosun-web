@@ -58,18 +58,19 @@ import { describeCutLink, parseCutLine, type CutInfo } from '../atmosphere/atmos
 import { SEA_LINK_MAX_T, SEA_SPOT_SLUG_RE, describeSeaLink } from '../sea/seaLink';
 import { hoursToParam } from './hourOffset';
 import { ROAD_CORRIDOR_SLUG_RE, ROAD_KM_SLUG_RE, describeRoadLink, roadLinkPartsOf, roadTimeToParam } from '../road/roadLink';
+import { AP_NAMES } from '../airport/apNames';
 
 export type ShareRouteId =
   | 'wetterkarte' | 'warnungen' | 'regenradar'
-  | 'waldbrand' | 'atmosphaere' | 'wetterarchiv' | 'globus' | 'gletscher' | 'autobahnwetter' | 'seewetter';
+  | 'waldbrand' | 'atmosphaere' | 'wetterarchiv' | 'globus' | 'gletscher' | 'autobahnwetter' | 'seewetter' | 'flughafenwetter';
 
 export const SHARE_ROUTES: readonly ShareRouteId[] = [
-  'wetterkarte', 'warnungen', 'regenradar', 'waldbrand', 'atmosphaere', 'wetterarchiv', 'globus', 'gletscher', 'autobahnwetter', 'seewetter',
+  'wetterkarte', 'warnungen', 'regenradar', 'waldbrand', 'atmosphaere', 'wetterarchiv', 'globus', 'gletscher', 'autobahnwetter', 'seewetter', 'flughafenwetter',
 ];
 
 /** Seiten, deren URL übernommen (und nur gefiltert) statt neu gebaut wird. */
 const PASSTHROUGH: ReadonlySet<ShareRouteId> = new Set([
-  'waldbrand', 'atmosphaere', 'wetterarchiv', 'globus', 'gletscher', 'autobahnwetter', 'seewetter',
+  'waldbrand', 'atmosphaere', 'wetterarchiv', 'globus', 'gletscher', 'autobahnwetter', 'seewetter', 'flughafenwetter',
 ]);
 
 /** Welche Durchreiche-Seite trägt den Ort im Pfad — und an welcher Stelle? */
@@ -88,6 +89,9 @@ const VIEW_LABEL: Readonly<Record<string, string>> = {
   thermalanomalien: 'Thermalanomalien',
   // Atmosphäre
   querschnitt: 'Querschnitt',
+  // Flughafenwetter
+  flughaefen: 'Alle Flughäfen',
+  landungen: 'Gerade gelandet',
 };
 
 /** Kurzname der Ansicht für Titel und Nachricht. */
@@ -102,6 +106,7 @@ export const SHARE_FEATURE_LABEL: Readonly<Record<ShareRouteId, string>> = {
   gletscher: 'Gletscher',
   autobahnwetter: 'Autobahnwetter',
   seewetter: 'Seewetter',
+  flughafenwetter: 'Flughafenwetter',
 };
 
 export interface ShareState {
@@ -326,6 +331,12 @@ export function describeShareState(s: ShareState, timeZone?: string): ShareCopy 
     const d = describeSeaLink(s.seaSpot, formatWhen(s.validAtMs, 'de', timeZone));
     if (d) return { title: d.title, description: d.description, message: d.title };
   }
+  // Flughafenwetter: der Pfad nennt den Flughafen (`/flughafenwetter/fra`).
+  const airport = s.routeId === 'flughafenwetter' && s.viewSlug ? AP_NAMES[s.viewSlug.toUpperCase()] : undefined;
+  if (airport) {
+    const title = `Flughafenwetter ${airport} (${s.viewSlug!.toUpperCase()})`;
+    return { title, description: `Wind und Seitenwind je Bahn, Sicht, Wolken, Radar und Vorhersage am Flughafen ${airport}. Nicht für die Flugvorbereitung.`, message: title };
+  }
   const feature = SHARE_FEATURE_LABEL[s.routeId];
   const topic = s.routeId === 'wetterkarte' && s.primary
     ? LAYER_CATALOG[s.primary].label
@@ -402,6 +413,7 @@ export function ogCardForShare(s: ShareState): string | null {
   if (s.routeId === 'gletscher') return ogCardPath('gletscher');
   if (s.routeId === 'autobahnwetter') return ogCardPath('autobahnwetter');
   if (s.routeId === 'seewetter') return ogCardPath('seewetter');
+  if (s.routeId === 'flughafenwetter') return ogCardPath('flughafenwetter');
   // Brand-Link: die Karte des Brandradars (kein pro Brand gerendertes Bild — das wäre Stufe 2 der Vorschau).
   if (s.routeId === 'waldbrand' && s.fireLink) return ogCardPath('waldbrand', 'aktive-braende');
   if (s.routeId === 'wetterkarte' && view === LAYER_SLUGS.warnings) return ogCardPath('warnungen');

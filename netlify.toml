@@ -396,6 +396,14 @@
   from   = "/gletschermonitor"
   to     = "/gletscher"
   status = 301
+[[redirects]]
+  from   = "/flughafen"
+  to     = "/flughafenwetter"
+  status = 301
+[[redirects]]
+  from   = "/flugwetter"
+  to     = "/flughafenwetter"
+  status = 301
 
 # 200-Rewrites je App-Route auf ihre Shell (Sub-Routen teilen die Eltern-Shell).
 [[redirects]]
@@ -1224,6 +1232,15 @@
 [[redirects]]
   from   = "/gletscher/*"
   to     = "/gletscher.html"
+  status = 200
+# Flughafenwetter: Flughafen, Liste und Landungen teilen die Shell der Route.
+[[redirects]]
+  from   = "/flughafenwetter"
+  to     = "/flughafenwetter.html"
+  status = 200
+[[redirects]]
+  from   = "/flughafenwetter/*"
+  to     = "/flughafenwetter.html"
   status = 200
 # Phase FX-UI: Erklärseite buscosun Fusion (Flag FUSION_EXPLAINER_LIVE, noindex bis Jan es umlegt).
 [[redirects]]

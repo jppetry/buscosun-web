@@ -804,6 +804,18 @@
 .tile-plan-now { animation: deck-plan-now 16s linear infinite; }
 @keyframes deck-plan-now { from { transform: translateX(-2px); } to { transform: translateX(560px); } }
 @media (prefers-reduced-motion: reduce) { .tile-plan-now { animation: none; transform: translateX(192px); } }
+/* Flughafenwetter (src/AirportIcon.tsx): derselbe Streifen; ein Flugzeug landet, der Windsack weht, Wolken ziehen. */
+/* Auf dem Tablet bleibt dem Text mehr als die Hälfte. */
+@media (min-width: 641px) and (max-width: 1100px) { .tile-airport .tile-plan-svg { flex: 0 1 46%; } }
+.tile-airport-plane { animation: deck-airport-land 9s cubic-bezier(.35,.1,.5,1) infinite; }
+.tile-airport-sock { transform-origin: 70px 34px; animation: deck-airport-sock 2.6s ease-in-out infinite alternate; }
+.tile-airport-wind path { stroke-dasharray: 46 200; animation: deck-airport-wind 5s linear infinite; }
+.tile-airport-wind path:nth-child(2) { animation-duration: 6.5s; animation-delay: -2s; }
+.tile-airport-wind path:nth-child(3) { animation-duration: 5.6s; animation-delay: -3.6s; }
+@keyframes deck-airport-land { 0% { transform: translate(-30px, 6px) rotate(6deg); opacity: 0; } 8% { opacity: 1; } 55% { transform: translate(300px, 60px) rotate(2deg); } 90% { transform: translate(470px, 62px) rotate(0); opacity: 1; } 100% { transform: translate(520px, 62px) rotate(0); opacity: 0; } }
+@keyframes deck-airport-sock { from { transform: rotate(-4deg); } to { transform: rotate(7deg); } }
+@keyframes deck-airport-wind { from { stroke-dashoffset: 246; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .tile-airport-plane, .tile-airport-sock, .tile-airport-wind path { animation: none; } .tile-airport-plane { transform: translate(250px, 50px) rotate(3deg); } .tile-airport-wind path { stroke-dasharray: none; stroke-opacity: .35; } }
 .deck-pal-section { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; color: var(--stone-400); padding: 8px 12px 4px; }
 .deck-pal-empty { padding: 14px 12px; font-size: 13px; color: var(--stone-500); }
 .deck-pal-item {

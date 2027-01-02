@@ -5553,3 +5553,12 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **Sichtprüfung:** ein vertrauter Talort in den Alpen, heute und morgen früh.
 - [ ] **Im Juni neu anlernen** (V-WF-1): im Sommer 2026 war die neue Tabelle 0,04 K schlechter.
 - [ ] **Entscheiden: was als Nächstes verbessert wird** (`audit/fusion-ideen.md`).
+
+## 168. FS — Flughafenwetter (`audit/flughafen-seite.md`, `audit/flughafen-daten.md`), 2027-01-02
+
+- [x] **Datenstrang live** (Jan 01.01.2027: „Ja, mach das.“): `airport/v1/` auf Cloudflare, Workflow `airport.yml` in `buscosun-pipeline`.
+- [x] **METAR und TAF an** (Jan 02.01.2027: „Nehme Metar ich habe die Lizenz geklärt“): `AIRPORT_METAR=1`.
+- [ ] **Push von `main`** mit der Seite `/flughafenwetter`, der Kachel auf der Startseite und dem neu gebauten Teilmodul der Edge Function (`netlify/edge-shared/shareParser.js`, nur der Name der neuen Seite und ihrer Flughäfen). Rückweg: den Commit zurücknehmen.
+- [ ] **V-FS-1, ansehen auf echtem Telefon (auch iPhone/Safari):** Karte schieben und zoomen, einen Flughafen öffnen, alle sechs Teile, Radar abspielen.
+- [ ] **V-FS-2, entscheiden:** eigene Suchseiten je Flughafen („Flughafenwetter Frankfurt“)?
+- [ ] **V-FD-2, optional:** kostenloser Schlüssel von adsb.lol als Secret `ADSB_LOL_KEY`; damit werden mehr Starts erfasst.

@@ -56,6 +56,27 @@ const ROUTE_TEXTS: Readonly<Record<string, RouteText>> = {
       { label: 'Vertikalschnitt der Atmosphäre', href: '/atmosphaere/querschnitt' },
     ],
   },
+  '/flughafenwetter': {
+    body: [
+      'Die Karte zeigt jeden Flughafen mit einem Flugzeug in der Farbe seines Wetters: blau für ruhig, gelb für spürbar, rot für rau. Umschalten lässt sie sich auf Regenradar, Wind und Wolken. Ein Klick öffnet das Dossier mit sechs Teilen: Jetzt, Bahnen, Radar, Himmel, Ausblick und Flüge.',
+      'Unter „Bahnen“ liegen die Start- und Landebahnen auf dem Luftbild, gefärbt nach dem Seitenwind, der gerade auf sie trifft. Welche Richtung benutzt wird, liest buscosun aus den Flugbewegungen der letzten 90 Minuten ab; ohne Flüge steht dort die Richtung mit Gegenwind. „Himmel“ zeigt Wolkenhöhen, Höhenwind, Nullgradgrenze und den letzten Wetterballon, „Ausblick“ die nächsten 48 Stunden und sieben Tage.',
+      'Wind, Temperatur und Feuchte stammen von der nächsten Messstation des Wetterdienstes, wenn sie höchstens acht Kilometer entfernt liegt, sonst aus der Meldung des Flughafens (METAR). Sicht, Wolken und Luftdruck kommen aus dieser Meldung, ersatzweise von den Sensoren des Deutschen Wetterdienstes. Jeder Wert nennt am Ende der Seite Herkunft, Entfernung und Uhrzeit; fehlt er, steht dort „keine Daten“.',
+      'Unter „Landungen“ steht, welchen Wind Verkehrsflugzeuge beim Anflug und beim Steigflug gemessen haben, von oben bis zum Boden. Die Flugdaten sammeln freiwillige Empfänger von adsb.lol; die Liste ist deshalb nicht vollständig.',
+      'Grenzen: Die Stufen ruhig, spürbar und rau, der Zustand der Bahn und die Enteisung sind aus dem Wetter gerechnet und keine amtlichen Grenzen. Ob ein Flug startet, entscheiden Fluggesellschaft und Flugsicherung. Für die Flugvorbereitung ist die Seite nicht gemacht.',
+    ],
+    facts: [
+      { label: 'Quellen', text: 'Messnetze von DWD, GeoSphere Austria und MeteoSchweiz · Flughafenmeldungen METAR und TAF · Radar · buscosun Fusion · adsb.lol (ODbL)' },
+      { label: 'Aktualisierung', text: 'Messwerte alle 10 Minuten, Flüge alle 5 Minuten, Radar alle 5 Minuten, Flughafenmeldungen halbstündlich' },
+      { label: 'Abdeckung', text: '41 Flughäfen in Deutschland, Österreich und der Schweiz' },
+      { label: 'Grenze', text: 'nicht für die Flugvorbereitung; Flugliste nicht vollständig; Stufen sind keine amtlichen Grenzen' },
+    ],
+    official: { text: 'Das amtliche Flugwetter für die Luftfahrt gibt in Deutschland der', label: 'Deutsche Wetterdienst', href: 'https://www.dwd.de/DE/fachnutzer/luftfahrt/luftfahrt_node.html' },
+    links: [
+      { label: 'Amtliche Warnungen auf buscosun', href: '/warnungen' },
+      { label: 'Regenradar', href: '/regenradar' },
+      { label: 'Vertikalschnitt der Atmosphäre', href: '/atmosphaere/querschnitt' },
+    ],
+  },
   '/buscosun-fusion': {
     body: [
       'Ein Wettermodell rechnet auf einem geglätteten Gitter und kennt weder dein Tal noch die Messung von eben. buscosun Fusion ist das Postprocessing dazwischen: Es bündelt Modelle von DWD, ECMWF, GeoSphere Austria und MeteoSchweiz sowie Radar und stündlich neue Kurzfristläufe, rechnet bekannte Fehler heraus, bringt den Wert auf die tatsächliche Geländehöhe, schließt ihn an die nächsten Messungen an und liefert eine Spanne statt eines Scheinwerts.',

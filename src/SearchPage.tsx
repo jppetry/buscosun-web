@@ -34,6 +34,7 @@ import GlacierIcon from './GlacierIcon';
 import SeaIcon from './SeaIcon';
 import RoadIcon from './RoadIcon';
 import EventIcon from './EventIcon';
+import AirportIcon from './AirportIcon';
 import RouteHikerIcon from './RouteHikerIcon';
 import { DachMapPreview } from './DachMapPreview';
 // DACH-Karte im Hintergrund lazy: hält den Startseiten-Bundle schlank (eigener Chunk).
@@ -97,6 +98,7 @@ const FEATURE: Record<string, FeatureInfo> = {
   road:       { id: 'road',       eyebrow: 'Autobahnwetter', title: 'Ist die Strecke glatt?' },
   sea:        { id: 'sea',        eyebrow: 'Seewetter',     title: 'Wie wird es auf dem Wasser?' },
   glacier:    { id: 'glacier',    eyebrow: 'Gletscher',     title: 'Wie geht es dem Eis?' },
+  airport:    { id: 'airport',    eyebrow: 'Flughafenwetter', title: 'Wie ist das Wetter am Flughafen?' },
   event:      { id: 'event',      eyebrow: 'Eventplaner',   title: 'Passt das Wetter zu deinem Fest?' },
   fusion:     { id: 'fusion',     eyebrow: 'Methodik',      title: 'Was zwischen Wettermodell und Vorhersage passiert' },
   feedback:   { id: 'feedback',   eyebrow: 'Feedback',      title: 'Ideen & Vorschläge' },
@@ -112,7 +114,7 @@ const FEATURE: Record<string, FeatureInfo> = {
  * stehen als handgelegtes Raster im JSX und lassen sich nicht zählen.
  */
 /** Vorhersage (Konfidenz & Modelle) und Event-Planung sind gelöscht (Jan, 2026-11-11). */
-const TOOL_TILE_COUNT = 13;
+const TOOL_TILE_COUNT = 14;
 /** Autobahnwetter- und Seewetter-Kachel zählen, solange ihr Flag an ist (`ROAD_LIVE`/`SEA_LIVE`; `?road=0`, `?sea=0` blenden aus). */
 const toolTileCount = () => TOOL_TILE_COUNT - (roadFlagFrom() ? 0 : 1) - (seaFlagFrom() ? 0 : 1) - (glacierFlagFrom() ? 0 : 1) - (evFlagFrom() ? 0 : 1);
 
@@ -131,6 +133,7 @@ const PALETTE: PaletteEntry[] = [
   { num: '11', label: 'Seewetter',              hint: 'Küste · Segeln · Kiten · Wellen', feature: FEATURE.sea },
   { num: '12', label: 'Gletscherbericht',      hint: 'Schmelze · Schneegrenze · Messreihen', feature: FEATURE.glacier },
   { num: '13', label: 'Eventplaner',            hint: 'Ablauf · Wetter · Plan B',   feature: FEATURE.event },
+  { num: '14', label: 'Flughafenwetter',        hint: 'Seitenwind · Sicht · Landungen', feature: FEATURE.airport },
 ];
 
 // ============================================================================
@@ -422,6 +425,18 @@ const TILE_PLAN = (
       <p className="tile-desc">Hochzeit, Grillabend oder etwas anderes: Ablauf, Wetter und Plan B an einem Ort.</p>
     </div>
     <EventIcon />
+  </>
+);
+
+// Flughafenwetter: Streifen über die ganze Rasterbreite wie der Eventplaner, rechts die Bahn mit Windsack und landendem Flugzeug.
+const TILE_AIRPORT = (
+  <>
+    <div className="tile-plan-text">
+      <div className="tile-eyebrow">FLUGHAFENWETTER</div>
+      <div className="tile-title tile-title-lg">Wie ist das Wetter am Flughafen?</div>
+      <p className="tile-desc">41 Flughäfen in DACH: Seitenwind je Bahn, Sicht, Wolken, Radar und der Wind, den Flugzeuge gerade messen.</p>
+    </div>
+    <AirportIcon />
   </>
 );
 
@@ -775,6 +790,7 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
       {/* Desktop: 13 · GLETSCHER · 12 · SEEWETTER · 08 · GLOBUS · 09 · FEEDBACK, darunter 06 · HISTORIE und 07 · 3D-WETTER.
           ≤ 1024 px unverändert: 06 · 07 · 08 · 09, Seewetter und Gletscher am Ende. */}
       {glacierTile}{roadFlagFrom() && tile(['planen'], 'tile-road t-half', FEATURE.road, 'Autobahn Monitor öffnen', TILE_ROAD)}{seaTile}
+      {tile(['planen'], 'tile-plan tile-airport', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
       {evFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.event, 'Eventplaner öffnen', TILE_PLAN)}
 
       {/* 08 · GLOBUS */}
@@ -889,6 +905,7 @@ function DeckFooter({ onOpenFeature }: { onOpenFeature: (f: FeatureInfo) => void
               {roadFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.road)}>Autobahnwetter</button></>)}
               {seaFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.sea)}>Seewetter</button></>)}
               {glacierFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.glacier)}>Gletscher</button></>)}
+              <br /><button type="button" onClick={() => onOpenFeature(FEATURE.airport)}>Flughafenwetter</button>
               {evFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.event)}>Eventplaner</button></>)}
             </div>
           </div>

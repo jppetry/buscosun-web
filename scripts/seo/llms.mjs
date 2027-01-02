@@ -85,6 +85,8 @@ ${link('/waldbrand', 'Brandradar DACH')}: EU-Gefahrenindex, aktive Brände aus S
 ${fireRegions}${link('/seewetter', 'Seewetter Nord- und Ostsee')}: Seegang aus dem DWD-Küstenmodell, Wind und Böen an ${seaSubs.length} Spots, je Spot eine URL
   (${seaSubs.slice(0, 4).map((x) => site.url + x.path).join(', ')} …), Wasserstand der BSH-Pegel, Seewetterbericht im Wortlaut.
   Kein amtliches Warnprodukt (${site.url}/methodik/seewetter-quellen/, ${site.url}/wissen/seewetterbericht/).
+${link('/flughafenwetter', 'Flughafenwetter DACH')}: Wind und Seitenwind je Bahn, Sicht, Wolken, Radar und Vorhersage an 41 Flughäfen, dazu der
+  von Flugzeugen gemessene Wind (adsb.lol, nicht vollständig). Kein amtliches Flugwetter, nicht für die Flugvorbereitung.
 ${link('/gletscher', 'Gletscher-Monitor DACH')}: rund 2 100 Gletscher mit Inventarfläche und Bezugsjahr, Messreihen, Sentinel-2-Szenen und einem Schmelzindex
   ohne Einheit; jede Zahl trägt ihre Herkunft. Kein amtliches Produkt, keine Tourenfreigabe (${site.url}/methodik/gletscher-daten/).
 ${glacierAtlas ? `${link('/gletscher-atlas/', 'Gletscher-Atlas DACH')}: Zahl der Gletscher je Land, Ranglisten, amtliche Angaben im Wortlaut; ${glacierAtlas.pages} Steckbriefe
