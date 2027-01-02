@@ -11,7 +11,7 @@ Stand 02.01.2027. Auftrag Jan: „baue das Feature mit Feature Karte auf Startse
 | `/flughafenwetter/landungen` (`?art=starts`) | letzte Landungen und Starts mit dem gemessenen Wind |
 | `/flughafenwetter/<iata>` (`?b=bahnen`, `radar`, `himmel`, `ausblick`, `fluege`) | Dossier in sechs Teilen |
 
-Unbekannte Kürzel zeigen die 404-Seite. `/flughafen` und `/flugwetter` leiten um. Auf der Startseite liegt die Kachel 08 als Streifen über die ganze Breite.
+Unbekannte Kürzel zeigen die 404-Seite. `/flughafen` und `/flugwetter` leiten um. Auf der Startseite steht die Kachel „Flughafenwetter“ im Format von Waldbrand und Gletscher (Jan 02.01.2027): auf dem Desktop als vierte Kachel im Kopf, auf Tablet und Telefon neben Seewetter. Damit keine Lücke entsteht, geht auf dem Tablet die Tourenplanung über die ganze Breite, und auf dem Telefon schließt die Historie in voller Breite ab.
 
 ## 2. Dateien (`src/airport/`)
 

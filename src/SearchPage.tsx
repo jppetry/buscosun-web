@@ -295,11 +295,12 @@ function Hero({ onSelect, onOpenFeature, inputRef, tour, activeCat, onCatChange,
 function HeroQuad({ activeCat, onOpenFeature }: { activeCat: 'alle' | Category; onOpenFeature: (f: FeatureInfo) => void }) {
   const tile = makeTile(activeCat, onOpenFeature);
   return (
-    <div className="deck-quad" aria-label="Werkzeuge · Waldbrand, Nowcast, Gletscher">
+    <div className="deck-quad" aria-label="Werkzeuge · Waldbrand, Gletscher, Nowcast, Flughafenwetter">
       {tile(['erkunden'], 'tile-fire q-tile', FEATURE.fire, 'Brandradar öffnen', TILE_FIRE)}
       {/* Jan 2026-11-13: Gletscher and Regenradar swapped places (all widths; narrow widths via `order` in SearchPage.css). */}
       {glacierFlagFrom() && tile(['planen'], 'tile-glacier q-tile', FEATURE.glacier, 'Gletscherbericht öffnen', TILE_GLACIER)}
       {tile(['radar'], 'tile-nowcast q-tile', FEATURE.nowcast, 'Regenradar / Nowcast öffnen', TILE_NOWCAST)}
+      {tile(['planen'], 'tile-airport q-tile', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
     </div>
   );
 }
@@ -428,15 +429,19 @@ const TILE_PLAN = (
   </>
 );
 
-// Flughafenwetter: Streifen über die ganze Rasterbreite wie der Eventplaner, rechts die Bahn mit Windsack und landendem Flugzeug.
+// Flughafenwetter: kompakte Kachel wie Brandradar und Gletscherbericht, gleiche Größe (Jan 02.01.2027).
 const TILE_AIRPORT = (
   <>
-    <div className="tile-plan-text">
-      <div className="tile-eyebrow">FLUGHAFENWETTER</div>
-      <div className="tile-title tile-title-lg">Wie ist das Wetter am Flughafen?</div>
-      <p className="tile-desc">41 Flughäfen in DACH: Seitenwind je Bahn, Sicht, Wolken, Radar und der Wind, den Flugzeuge gerade messen.</p>
+    <div className="tile-eyebrow">FLUGHÄFEN</div>
+    <div className="tile-airport-art">
+      <AirportIcon />
     </div>
-    <AirportIcon />
+    <div>
+      <div className="tile-title tile-title-sm">Flughafenwetter</div>
+      <p className="tile-desc sm">
+        41 Flughäfen in DACH: Wind je Bahn, Sicht, Radar und Landungen.
+      </p>
+    </div>
   </>
 );
 
@@ -790,7 +795,8 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
       {/* Desktop: 13 · GLETSCHER · 12 · SEEWETTER · 08 · GLOBUS · 09 · FEEDBACK, darunter 06 · HISTORIE und 07 · 3D-WETTER.
           ≤ 1024 px unverändert: 06 · 07 · 08 · 09, Seewetter und Gletscher am Ende. */}
       {glacierTile}{roadFlagFrom() && tile(['planen'], 'tile-road t-half', FEATURE.road, 'Autobahn Monitor öffnen', TILE_ROAD)}{seaTile}
-      {tile(['planen'], 'tile-plan tile-airport', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
+      {/* Flughafenwetter: auf Desktop im Hero (HeroQuad), sonst hier. */}
+      {narrow && tile(['planen'], 'tile-airport t-half', FEATURE.airport, 'Flughafenwetter öffnen', TILE_AIRPORT)}
       {evFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.event, 'Eventplaner öffnen', TILE_PLAN)}
 
       {/* 08 · GLOBUS */}
