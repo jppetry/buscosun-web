@@ -1,6 +1,6 @@
 # Sternennacht: Entwurf
 
-Stand 02.01.2027. Wartet auf Jans Freigabe. Klickbarer Entwurf: https://claude.ai/artifact/2xunZQHAtKfYz2kNVCufx6 (privat, Wegwerf-Muster: Aussehen und Bedienung gelten, der Code nicht). Bei Widersprüchen gilt dieses Dokument.
+Stand 02.01.2027. Freigegeben von Jan am 02.01.2027. Klickbarer Entwurf: https://claude.ai/artifact/2xunZQHAtKfYz2kNVCufx6 (privat, Wegwerf-Muster: Aussehen und Bedienung gelten, der Code nicht). Bei Widersprüchen gilt dieses Dokument.
 
 Kennzeichnung: **[Jan]** = von Jan so gewünscht. **[Vorschlag]** = Festlegung im Entwurf, Jan kann sie ändern. „Sternennacht“ ist ein Arbeitsname. [Vorschlag]
 

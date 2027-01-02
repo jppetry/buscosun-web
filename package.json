@@ -117,6 +117,7 @@
     "verify:road-decode": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-road-decode.mjs",
     "verify:ab": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-ab.ts",
     "verify:event": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-event.ts",
+    "verify:stars": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-stars.ts",
     "verify:airport": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-airport.ts",
     "verify:sky": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-sky.ts",
     "verify:road-contract": "node --experimental-strip-types --import ./scripts/lib/register-ts.mjs scripts/verify-road-contract.mjs",
