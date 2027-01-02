@@ -433,7 +433,7 @@ export const fusionProductBehind = (engine: { name?: unknown; version?: unknown 
  * before. E-FR-3 (Jan 06.10.2026): every part is switched on after its measurement (§8.4), not before. A new stand needs nothing
  * here — every part that is on follows it by itself; a new part is a new line. `?pf=cube` / `?pf=live` force all parts.
  */
-export type FusionPartId = 'route' | 'event' | 'section' | 'notify' | 'sea';
+export type FusionPartId = 'route' | 'event' | 'section' | 'notify' | 'sea' | 'stars';
 export interface FusionPart { id: FusionPartId; name: string; on: boolean; ref: string }
 export const FUSION_PARTS: readonly FusionPart[] = Object.freeze([
   // E-FR-7 (Jan 06.10.2026: „nutze es einfach, die Zeit ist erstmal nicht so wichtig"): on despite K2 cold (+0,7 s, §8.6).
@@ -448,6 +448,9 @@ export const FUSION_PARTS: readonly FusionPart[] = Object.freeze([
   // Phase AM (Jan 19.11.2026): wind and gusts at the sample points of a leg on /seewetter. This part has NO live path behind it
   // (`src/sea/seaTripData.ts`): off, `?pf=live` or a failed cube read is "keine Daten", never another model.
   { id: 'sea', name: 'Seewetter · Etappe', on: true, ref: 'audit/seewetter-ausfahrt.md §1.2' },
+  // Stargazing (Jan 02.01.2027): temperature, dew point and wind at a place for five nights; no live path behind it (`src/stars/snWeather.ts`).
+  // The chance of a clear sky does not come from here but straight from the cube, the same way as the map of the page.
+  { id: 'stars', name: 'Sternennacht · Ort', on: true, ref: 'docs/superpowers/specs/2027-01-02-sternennacht-design.md' },
 ] as const);
 export const fusionPartOn = (id: FusionPartId): boolean => FUSION_PARTS.find((p) => p.id === id)?.on === true;
 

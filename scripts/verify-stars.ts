@@ -12,6 +12,11 @@ import { judgeNight, nightName, snNights, type SnStep } from '../src/stars/snNig
 import { limitOf, skyAt } from '../src/stars/snSky.ts';
 import { dirName, objectNight, objectsOf, SN_OBJECTS } from '../src/stars/snObjects.ts';
 import { snEvents } from '../src/stars/snEvents.ts';
+import { cityOf, darkerNear, packLight, readLight, sbAt } from '../src/stars/snLight.ts';
+import { nightEntry, packNight, parseSkyIndex, readNight, SKY_GRID, skyStale, stepsAt } from '../src/stars/snMapFile.ts';
+import { snAxis } from '../src/stars/snCube.ts';
+import { districtsOf } from '../src/stars/snPlaces.ts';
+import { buildPlaceIndex } from '../src/fire/footprint/places.ts';
 import { cityBrightness, limitMag, moonGlow, skyBrightness, starCount, twilightGlow } from '../src/stars/snDark.ts';
 
 let bad = 0, n = 0;
@@ -152,6 +157,34 @@ ok('events: eclipse of the sun at the place', hmNear(sofi.fromMs!, 10, 8) && hmN
 const later = snEvents(U(2028, 5, 20, 12), MUC.lat, MUC.lon);
 ok('events: eclipses of the moon when it is up', later.filter((e) => e.id === 'mondfinsternis').map((e) => e.dateISO).join() === '2028-07-06,2028-12-31', later.map((e) => [e.id, e.dateISO]));
 ok('events: none of the moon in 2027', !evs.some((e) => e.id === 'mondfinsternis'));
+
+// --- files: night of the map
+const cells = SKY_GRID.rows * SKY_GRID.cols, chance = Array.from({ length: 3 }, (_, t) => Float32Array.from({ length: cells }, (_, i) => (i % 7 === 0 ? NaN : ((i * 31 + t * 17) % 101) / 100)));
+const packed = await packNight(chance), back = await readNight(packed);
+ok('map file: there and back within half a percent, gaps stay gaps', back.steps === 3 && chance.every((c, t) => c.every((v, i) => { const b = back.p[t * cells + i]; return Number.isNaN(v) ? b === 255 : Math.abs(b / 100 - v) <= 0.005001; })));
+const fails = async (f: () => Promise<unknown>) => { try { await f(); return false; } catch { return true; } };
+ok('map file: damaged files are refused', await fails(() => readNight(packed.slice(0, packed.length - 40))) && await fails(() => readNight(new Uint8Array(20))) && await fails(() => packNight([new Float32Array(5)])));
+const ptr = (run: string, runAt: string) => ({ run, runAt, path: '', manifest: '', sourceRun: run, sourceRunAt: runAt, ageH: 0, files: 1, bytes: 1 });
+const cubeIndex = { latestByTier: { t1: ptr('a', '2027-01-02T09:00:00Z'), t2: ptr('b', '2027-01-02T06:00:00Z'), t3: ptr('c', '2027-01-02T00:00:00Z') } } as never;
+const axis = snAxis(cubeIndex, U(2027, 0, 2, 9), U(2027, 0, 8, 12));
+ok('cube: one axis, hourly, three-hourly, six-hourly, no time twice', axis.every((a, i) => !i || a.ms > axis[i - 1].ms) && axis[0].ms === U(2027, 0, 2, 9) && axis.filter((a) => a.tier === 't1').length === 49 && axis.find((a) => a.tier === 't2')!.ms === U(2027, 0, 4, 12) && axis.find((a) => a.tier === 't3')!.ms === U(2027, 0, 7, 12), axis.map((a) => `${a.tier}${new Date(a.ms).toISOString().slice(8, 13)}`).filter((_, i) => i > 46));
+const entry = { run: '202701020955', runAt: '2027-01-02T09:00:00Z', nights: [{ date: '2027-01-02', file: 'n0.bin', steps: [U(2027, 0, 2, 15), U(2027, 0, 2, 16), U(2027, 0, 2, 17)], about: 0 }] }, idx = { schema: 1, updatedAt: 'x', runs: [entry] };
+ok('map index: read, refused, old', parseSkyIndex(idx)?.runs.length === 1 && parseSkyIndex({ schema: 2, runs: [entry] }) === null && parseSkyIndex({ schema: 1, runs: [{ ...entry, run: '../x' }] }) === null && parseSkyIndex({ schema: 1, runs: [{ ...entry, nights: [{ ...entry.nights[0], file: '../../a' }] }] }) === null && !skyStale(entry, U(2027, 0, 2, 20)) && skyStale(entry, U(2027, 0, 2, 22)) && nightEntry(parseSkyIndex(idx)!, '2027-01-02')?.night.file === 'n0.bin' && nightEntry(parseSkyIndex(idx)!, '2027-01-05') === null);
+const st = stepsAt(back, { ...entry.nights[0], about: 1 }, SKY_GRID.lat0 + 0.1 * 4, SKY_GRID.lon0 + 0.1 * 9);
+ok('map file: steps of a place, about from the named step on', st!.length === 3 && Math.abs(st![1].p! - chance[1][4 * SKY_GRID.cols + 9]) < 0.006 && !st![0].about && st![1].about && stepsAt(back, entry.nights[0], 40, 9) === null);
+
+// --- files: town light
+const light = await readLight(await packLight((lat, lon) => 22 - 4 * Math.exp(-((lat - 50) ** 2 + (lon - 10) ** 2) * 20)));
+ok('light: there and back', Math.abs(sbAt(light, 50, 10)! - 18) < 0.06 && Math.abs(sbAt(light, 50, 12)! - 22) < 0.06 && sbAt(light, 40, 10) === null);
+ok('light: brightness to light sum and back', Math.abs(cityBrightness(cityOf(18)) - 18) < 1e-6 && cityOf(22.1) === 0);
+const darker = darkerNear(light, 50, 10, () => true);
+ok('light: darker places only where it pays', darker.length >= 2 && darker.every((d, i) => d.km <= d.radius && (!i || d.stars > darker[i - 1].stars * 1.08)) && darkerNear(light, 52, 15, () => true).length === 0 && darkerNear(light, 50, 10, () => false).length === 0, darker);
+
+// --- districts
+const placesRaw = JSON.parse(readFileSync(new URL('../public/fire/places-dach.json', import.meta.url), 'utf8')), districts = districtsOf(buildPlaceIndex(placesRaw));
+ok('districts: German names', !placesRaw.districts.some((d: string) => /District|Wokrejs|^Geneva$|Rhodes|Bernese|Lucerne/.test(d)), placesRaw.districts.filter((d: string) => /District|Wokrejs|^Geneva$|Rhodes|Bernese|Lucerne/.test(d)).slice(0, 5));
+ok('districts: one country each, Baden twice, Neuchâtel once', districts.every((d) => d.places.every((p) => p.country === d.cc)) && districts.filter((d) => d.name === 'Bezirk Baden').map((d) => d.cc).sort().join() === 'AT,CH' && districts.filter((d) => /Neuenburg/.test(d.name)).length === 1 && districts.length > 500, districts.length);
+ok('districts: no official prefixes', !districts.some((d) => /^(Kreisfreie Stadt|Politischer Bezirk|Landeshauptstadt)/.test(d.name)));
 
 console.log(`verify:stars ${n - bad}/${n} ok`);
 if (bad) process.exit(1);

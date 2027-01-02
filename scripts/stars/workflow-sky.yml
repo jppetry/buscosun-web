@@ -1,0 +1,93 @@
+# sky — night files of the stargazing map (R2 line, pattern W). TEMPLATE: kept here, switched on only with Jan's yes.
+# To switch on, in `buscosun-pipeline`: this file → .github/workflows/sky.yml, scripts/stars/product-sky.json → products/sky.json,
+# first run `bin/bootstrap.mjs --product sky --from empty --key-prefix '' --live`, then repo variable SKY_R2=1.
+#
+# Producer: scripts/stars/build-night.mjs (buscosun-web, main). Input: point/ from R2. Output: sky/v1/<run>/n0..n4.bin and the pointer
+# sky/v1/index.json. The producer stops without a change when neither the cube runs nor the nights are new.
+name: sky
+
+on:
+  schedule:
+    - cron: '8 * * * *'
+  workflow_run:
+    workflows: [point]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: Dry run under _dry/ (deleted afterwards)
+        type: boolean
+        default: true
+
+concurrency:
+  group: r2-sky-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'live' }}
+  cancel-in-progress: false
+
+env:
+  OLD_LINE: '0'
+
+permissions:
+  contents: read
+
+jobs:
+  sky:
+    if: github.event_name == 'workflow_dispatch' || vars.SKY_R2 == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      KEY_PREFIX: ${{ github.event_name == 'workflow_dispatch' && inputs.dry && '_dry/' || '' }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+      R2_PUBLIC_BASE: ${{ vars.R2_PUBLIC_BASE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: pipeline
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Old-line guard
+        run: node pipeline/bin/old-line-guard.mjs
+
+      - name: Checkout producer (buscosun-web)
+        id: web
+        uses: ./pipeline/.github/actions/checkout-web
+        with:
+          path: ${{ runner.temp }}/app
+          ref: ${{ vars.WEB_REF }}
+          token: ${{ secrets.WEB_READ_TOKEN }}
+          paths: |
+            scripts
+            src
+            package.json
+
+      - name: Dry run — start state, a copy of the live product
+        if: env.KEY_PREFIX != ''
+        run: node pipeline/bin/bootstrap.mjs --product sky --key-prefix "$KEY_PREFIX"
+
+      - name: Inputs and own tree from R2
+        run: |
+          node pipeline/bin/inputs.mjs --dir data --prefixes point/ --out "$RUNNER_TEMP/inputs.json"
+          node pipeline/bin/materialize.mjs --product sky --dir data --key-prefix "$KEY_PREFIX"
+
+      - name: Compute
+        run: |
+          cd "$RUNNER_TEMP/app"
+          node --experimental-strip-types --disable-warning=ExperimentalWarning --import ./scripts/lib/register-ts.mjs \
+            scripts/stars/build-night.mjs --data="$GITHUB_WORKSPACE/data" --out="$GITHUB_WORKSPACE/data"
+
+      - name: Publish to R2
+        env:
+          WEB_SHA: ${{ steps.web.outputs.sha }}
+        run: |
+          INPUTS=$(node -e "const j=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));j.web=process.argv[2];process.stdout.write(JSON.stringify(j))" "$RUNNER_TEMP/inputs.json" "$WEB_SHA")
+          node pipeline/bin/publish.mjs --product sky --dir data --key-prefix "$KEY_PREFIX" --run "$GITHUB_RUN_ID" --inputs "$INPUTS"
+
+      - name: Dry run — delete the copy
+        if: always() && env.KEY_PREFIX != ''
+        run: node pipeline/bin/drop.mjs --product sky --key-prefix "$KEY_PREFIX"

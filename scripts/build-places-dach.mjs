@@ -3,6 +3,7 @@
  *
  *   node scripts/build-places-dach.mjs            # schreibt public/fire/places-dach.json
  *   node scripts/build-places-dach.mjs --min 2000 # andere Bevölkerungsschwelle
+ *   node scripts/build-places-dach.mjs --names    # nur die Kreisnamen der vorhandenen Datei eindeutschen, kein Abruf
  *
  * Quelle: GeoNames-Länderdumps DE/AT/CH (https://download.geonames.org/export/dump/,
  * CC BY 4.0). Warum ein statischer Auszug und keine Web-API: Nominatim erlaubt
@@ -20,15 +21,23 @@
  * Local-File-Header wird von Hand gelesen und mit zlib.inflateRawSync entpackt.
  * Netzabhängig; schreibt NUR public/fire/places-dach.json.
  */
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { germanDistrict } from './lib/district-names.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public', 'fire', 'places-dach.json');
 const MIN_POP = Number((process.argv.find((a) => a.startsWith('--min=')) ?? '').split('=')[1] || (process.argv.includes('--min') ? process.argv[process.argv.indexOf('--min') + 1] : 1500));
 const BASE = 'https://download.geonames.org/export/dump/';
+
+if (process.argv.includes('--names')) {
+  const old = JSON.parse(readFileSync(OUT, 'utf8')), names = old.districts.map(germanDistrict), n = names.filter((x, i) => x !== old.districts[i]).length;
+  writeFileSync(OUT, JSON.stringify({ ...old, districts: names }));
+  console.log(`→ ${OUT}: ${n} von ${names.length} Kreisnamen geändert, Orte unverändert`);
+  process.exit(0);
+}
 
 /** Alle Einträge eines Zips über das Central Directory (nur STORE/DEFLATE, kein ZIP64). */
 function unzip(buf) {
@@ -116,6 +125,7 @@ for (const cc of ['DE', 'AT', 'CH']) {
     // Rückfall eine Ebene höher (kreisfreie Städte in DE ohne ADM3, CH-Kantone ohne Bezirke).
     if (!district && lvl > 1) district = admNames.get(`${lvl - 1}:${[f[10], f[11], f[12]].slice(0, lvl - 1).join('.')}`) ?? null;
     if (!district) district = admNames.get(`1:${f[10]}`) ?? null;
+    if (district) district = germanDistrict(district);
     places.push([
       Math.round(Number(f[4]) * 1000) / 1000, Math.round(Number(f[5]) * 1000) / 1000,
       (GERMAN_NAME[f[1]] ?? f[1]).slice(0, 48), district ? idx(district.slice(0, 48)) : -1, cc, Number(f[14]),

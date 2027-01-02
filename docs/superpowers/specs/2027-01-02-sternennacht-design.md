@@ -31,7 +31,7 @@ Aufbau: erst die Karte zum Anklicken, dann Dossiers, wie bei den bestehenden Kar
 
 | | Idee | Vorteil | Nachteil |
 |---|---|---|---|
-| **A** | Ein Lauf im Daten-Repo schreibt aus dem Punkt-Cube eine kleine Nachtdatei für die Karte. Der einzelne Ort kommt direkt aus Fusion | schnell am Telefon, fünf Nächte, Karte und Ort haben dieselbe Quelle | ein zusätzlicher Lauf, der überwacht werden muss |
+| **A** | Ein Lauf in der Daten-Pipeline schreibt aus dem Punkt-Cube eine kleine Nachtdatei für die Karte. Der einzelne Ort kommt direkt aus Fusion | schnell am Telefon, fünf Nächte, Karte und Ort haben dieselbe Quelle | ein zusätzlicher Lauf, der überwacht werden muss |
 | B | Der Browser fragt viele Orte einzeln ab, wie im klickbaren Entwurf | kein neuer Lauf | langsam, zwischen den Orten nur geschätzt |
 | C | Karte nur für heute, aus der vorhandenen Wolkenkarte | kaum Aufwand | keine Planung fürs Wochenende |
 
@@ -129,7 +129,7 @@ Nicht berücksichtigt und in der Herkunft genannt: Schnee, Dunst, Lampen direkt 
 
 Alles liegt wie bisher bei Cloudflare. Keine neue Datenbank, kein neuer Dienst.
 
-**Nachtdatei**: Raster 0,1° über DE, AT und CH, je Nacht eine Datei mit der Chance (ein Byte je Zelle und Zeitstufe) in den echten Zeitstufen. Ziel: höchstens 100 KB je Nacht, geladen wird nur die gewählte. Geschrieben unter einem eigenen Pfad `sky/v1/` mit Zeiger, im Takt des Punkt-Cubes. Vorlage für Ablauf, Auslöser, Zeiger und Aufräumen ist `scripts/road/road-forecast.mjs` mit `workflow-road-fc.yml`. Die Eingangswerte werden direkt aus dem Cube gelesen (`decodeCubeChunk`, `cubeSeriesFrom`), eine Fusionsrechnung je Zelle ist nicht nötig. Überwacht wie die anderen Läufe (`health-watch.yml`).
+**Nachtdatei**: Raster 0,1° über DE, AT und CH, je Nacht eine Datei mit der Chance (ein Byte je Zelle und Zeitstufe) in den echten Zeitstufen. Ziel: höchstens 100 KB je Nacht, geladen wird nur die gewählte. Geschrieben unter einem eigenen Pfad `sky/v1/` mit Zeiger, im Takt des Punkt-Cubes. Der Lauf gehört in `buscosun-pipeline` nach dem Muster von `citytemp.yml` (Vorlagen `scripts/stars/workflow-sky.yml` und `product-sky.json`). Die Eingangswerte werden direkt aus dem Cube gelesen (`decodeCubeChunk`, `cubeSeriesFrom`), eine Fusionsrechnung je Zelle ist nicht nötig. Überwacht wie die anderen Läufe (`health-watch.yml`).
 
 **Stadtlicht-Datei**: Helligkeit im Raster von 1/60° (rund 1,8 × 1,2 km), ein Byte je Zelle. Die Daten kommen direkt von der NASA. Dafür braucht es ein kostenloses NASA-Konto (Earthdata), das Jan anlegt. Nutzungsbedingungen vor dem Bau auf der NASA-Seite selbst nachlesen, bisher nur aus zweiter Hand bestätigt. Der Falchi-Weltatlas scheidet aus (nicht für kommerzielle Nutzung).
 
@@ -180,7 +180,7 @@ Erledigt am 02.01.2027, Bericht `audit/sternennacht-wolken.md`. „Klar“ nach 
 
 1. Dieses Konzept freigeben. Erledigt.
 2. Ein kostenloses NASA-Konto (Earthdata) anlegen, bevor das Stadtlicht gebaut wird.
-3. Dem neuen Lauf im Daten-Repo `buscosun-data` zustimmen, wenn er fertig zum Einschalten ist.
+3. Dem neuen Lauf in `buscosun-pipeline` zustimmen (das alte Daten-Repo `buscosun-data` ist seit R2 abgelöst), wenn er fertig zum Einschalten ist.
 
 ## Später
 
