@@ -62,6 +62,12 @@ const sunFor = (o: SnObject, mag: number) => (o.id === 'merkur' ? -7 : mag < -2 
 const lowest = (o: SnObject) => (o.id === 'merkur' ? 3 : 6);
 const reach = (o: SnObject, limit: number) => limit + (o.tool === 'Fernglas' ? 2.5 : 0);
 
+/** Where it stands and whether it can be seen there under a clear sky. */
+export function seenAt(o: SnObject, p: SnPlace, ms: number, limit: number): { alt: number; az: number; mag: number; ok: boolean } {
+  const w = whereIs(o, p, ms);
+  return { ...w, ok: skyAt(p.lat, p.lon, ms).sun < sunFor(o, w.mag) && w.alt > lowest(o) && w.mag < reach(o, limit) };
+}
+
 export interface SnSample { ms: number; alt: number; az: number; sun: number; limit: number; p: number | null; dark: boolean; ok: boolean }
 /** `windows` = when it can be seen if the sky is clear, `best` = high up and with the best chance, `top` = highest point of the night. */
 export interface SnSeen { o: SnObject; samples: SnSample[]; windows: { a: number; b: number }[]; best: SnSample | null; top: SnSample; worth: number }

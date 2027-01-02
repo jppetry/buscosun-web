@@ -10,6 +10,9 @@ var FUSION_EXPLAINER_LIVE = true;
 // src/event/evFlag.ts
 var EV_LIVE = false;
 
+// src/stars/snFlag.ts
+var SN_LIVE = false;
+
 // src/map/layerTypes.ts
 var ALL_LAYER_KEYS = [
   "wind",
@@ -826,6 +829,21 @@ var ROUTES = [
       description: "Hochzeit, Grillabend oder etwas anderes: Ablauf, Wetter je Programmpunkt, Aufgaben und Plan B für Orte in Deutschland, Österreich und der Schweiz.",
       h1: "Plane dein Fest mit dem Wetter",
       noindex: !EV_LIVE,
+      updated: "2027-01-02"
+    }
+  },
+  {
+    // Sternennacht (docs/superpowers/specs/2027-01-02-sternennacht-design.md): nur mit `?sn=1`, noindex und ohne Sitemap, bis Jan `SN_LIVE` umlegt.
+    id: "sternennacht",
+    path: "/sternennacht",
+    aliases: [],
+    featureId: "stars",
+    subs: null,
+    meta: {
+      title: "Sternennacht: Siehst du heute die Sterne?",
+      description: "Chance auf klaren Himmel in fünf Nächten, Dunkelheit und was am Himmel steht: für jeden Ort in Deutschland, Österreich und der Schweiz.",
+      h1: "Siehst du heute die Sterne?",
+      noindex: !SN_LIVE,
       updated: "2027-01-02"
     }
   },

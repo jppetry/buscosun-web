@@ -1,6 +1,8 @@
 /** Stargazing — districts from the place list (`public/fire/places-dach.json`), and whether a point lies in Germany, Austria or Switzerland. */
 import { DACH_PREVIEW_KS, DACH_PREVIEW_LAT1, DACH_PREVIEW_LON0, DACH_PREVIEW_PATHS, DACH_PREVIEW_S } from '../dachPreviewPaths';
-import type { Place, PlaceIndex } from '../fire/footprint/places';
+import { nearestPlace, type Place, type PlaceIndex } from '../fire/footprint/places';
+import { mod } from './snAstro';
+import { kmBetween } from './snLight';
 
 export type SnCountry = 'DE' | 'AT' | 'CH';
 export const COUNTRY_NAME: Record<SnCountry, string> = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz' };
@@ -34,4 +36,28 @@ export function countryAt(lat: number, lon: number): SnCountry | null {
     if (inside) return cc;
   }
   return null;
+}
+
+/** Marks of the map. `label` = side of the name that stays free. */
+export interface SnKnown { name: string; sub: string; cc: SnCountry; lat: number; lon: number; park: boolean; label: 'l' | 'r' | 't' | 'b' }
+const known = (name: string, cc: SnCountry, lat: number, lon: number, label: SnKnown['label'], park = ''): SnKnown => ({ name, sub: park || COUNTRY_NAME[cc], cc, lat, lon, park: !!park, label });
+export const SN_KNOWN: readonly SnKnown[] = [
+  known('Hamburg', 'DE', 53.55, 9.99, 'r'), known('Berlin', 'DE', 52.52, 13.405, 'r'), known('Köln', 'DE', 50.938, 6.96, 't'), known('Frankfurt', 'DE', 50.11, 8.68, 'b'),
+  known('München', 'DE', 48.137, 11.575, 't'), known('Wien', 'AT', 48.208, 16.372, 't'), known('Zürich', 'CH', 47.377, 8.54, 'r'), known('Innsbruck', 'AT', 47.268, 11.393, 'b'),
+  known('Sternenpark Rhön', 'DE', 50.498, 9.938, 'r', 'Sternenpark an der Wasserkuppe'), known('Westhavelland', 'DE', 52.73, 12.21, 'l', 'Sternenpark bei Gülpe'), known('Eifel', 'DE', 50.585, 6.44, 'b', 'Sternenpark im Nationalpark'),
+  known('Winklmoosalm', 'DE', 47.66, 12.58, 'b', 'Sternenpark in den Chiemgauer Alpen'), known('Spiekeroog', 'DE', 53.77, 7.7, 't', 'Sterneninsel in der Nordsee'), known('Attersee-Traunsee', 'AT', 47.8, 13.62, 'r', 'Sternenpark im Salzkammergut'), known('Gantrisch', 'CH', 46.71, 7.45, 'b', 'Sternenpark in den Berner Voralpen'),
+];
+
+const SIDE = ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'];
+/** Compass direction from a to b in degrees. */
+export const bearing = (aLat: number, aLon: number, bLat: number, bLon: number): number => mod(Math.atan2((bLon - aLon) * Math.cos((aLat + bLat) * Math.PI / 360), bLat - aLat) * 180 / Math.PI, 360);
+/** What a tapped point is called: a mark of the map, a place, „Nahe …“, or only „Dein Punkt“. */
+export function pointName(idx: PlaceIndex | null, lat: number, lon: number): { name: string; sub: string } {
+  const k = SN_KNOWN.find((p) => kmBetween(p.lat, p.lon, lat, lon) < 0.3);
+  if (k) return { name: k.name, sub: k.sub };
+  const p = idx && nearestPlace(idx, lat, lon);
+  if (!p) return { name: 'Dein Punkt', sub: 'abseits der Orte' };
+  if (p.distanceKm >= 1.5) return { name: `Nahe ${p.name}`, sub: `${Math.round(p.distanceKm)} km ${SIDE[Math.round(bearing(p.lat, p.lon, lat, lon) / 45) % 8]} von ${p.name}` };
+  const d = p.district ? districtName(p.district) : '';
+  return { name: p.name, sub: d && !d.includes(p.name) ? d : COUNTRY_NAME[p.country as SnCountry] ?? '' };
 }

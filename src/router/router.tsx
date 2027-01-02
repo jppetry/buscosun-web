@@ -170,6 +170,7 @@ export function createAppRouter() {
         { path: sub('seewetter'), ...page(() => import('./pages/SeaRoute')) },
         { path: sub('gletscher'), ...page(() => import('./pages/GlacierRoute')) },
         { path: sub('eventplaner'), ...page(() => import('./pages/EventRoute')) },
+        { path: sub('sternennacht'), ...page(() => import('./pages/StarsRoute')) },
         { path: sub('buscosun-fusion'), ...page(() => import('./pages/FusionExplainerRoute')) },
         { path: sub('feedback'), ...page(() => import('./pages/FeedbackRoute')) },
         { path: sub('validierung'), ...page(() => import('./pages/ValidationRoute')) },

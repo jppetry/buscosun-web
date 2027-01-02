@@ -34,6 +34,7 @@ import GlacierIcon from './GlacierIcon';
 import SeaIcon from './SeaIcon';
 import RoadIcon from './RoadIcon';
 import EventIcon from './EventIcon';
+import StarsIcon from './StarsIcon';
 import RouteHikerIcon from './RouteHikerIcon';
 import { DachMapPreview } from './DachMapPreview';
 // DACH-Karte im Hintergrund lazy: hält den Startseiten-Bundle schlank (eigener Chunk).
@@ -60,6 +61,8 @@ import { seaFlagFrom, rememberSeaFlag } from './sea/seaFlag';
 import { glacierFlagFrom, rememberGlacierFlag } from './glacier/glacierFlag';
 // Eventplaner: Kachel, Palette und Fußlink nur mit `?ev=1`, bis Jan `EV_LIVE` umlegt.
 import { evFlagFrom, rememberEvFlag } from './event/evFlag';
+// Sternennacht: Kachel, Palette und Fußlink nur mit `?sn=1`, bis Jan `SN_LIVE` umlegt.
+import { snFlagFrom, rememberSnFlag } from './stars/snFlag';
 // Phase FX-UI (audit/fusion-erklaerung.md): the preview replaces the block "Fundament" while the flag is on; lazy, so the start bundle only carries the flag reader.
 import { fxFlagFrom, rememberFxFlag } from './fusionExplainer/fxFlag';
 const FundamentPreview = lazy(() => import('./fusionExplainer/FundamentPreview'));
@@ -98,6 +101,7 @@ const FEATURE: Record<string, FeatureInfo> = {
   sea:        { id: 'sea',        eyebrow: 'Seewetter',     title: 'Wie wird es auf dem Wasser?' },
   glacier:    { id: 'glacier',    eyebrow: 'Gletscher',     title: 'Wie geht es dem Eis?' },
   event:      { id: 'event',      eyebrow: 'Eventplaner',   title: 'Passt das Wetter zu deinem Fest?' },
+  stars:      { id: 'stars',      eyebrow: 'Sternennacht',  title: 'Siehst du heute die Sterne?' },
   fusion:     { id: 'fusion',     eyebrow: 'Methodik',      title: 'Was zwischen Wettermodell und Vorhersage passiert' },
   feedback:   { id: 'feedback',   eyebrow: 'Feedback',      title: 'Ideen & Vorschläge' },
   validation: { id: 'validation', eyebrow: 'Validierung',   title: 'Wie gut ist der KI-Nowcast wirklich?' },
@@ -112,9 +116,9 @@ const FEATURE: Record<string, FeatureInfo> = {
  * stehen als handgelegtes Raster im JSX und lassen sich nicht zählen.
  */
 /** Vorhersage (Konfidenz & Modelle) und Event-Planung sind gelöscht (Jan, 2026-11-11). */
-const TOOL_TILE_COUNT = 13;
+const TOOL_TILE_COUNT = 14;
 /** Autobahnwetter- und Seewetter-Kachel zählen, solange ihr Flag an ist (`ROAD_LIVE`/`SEA_LIVE`; `?road=0`, `?sea=0` blenden aus). */
-const toolTileCount = () => TOOL_TILE_COUNT - (roadFlagFrom() ? 0 : 1) - (seaFlagFrom() ? 0 : 1) - (glacierFlagFrom() ? 0 : 1) - (evFlagFrom() ? 0 : 1);
+const toolTileCount = () => TOOL_TILE_COUNT - (roadFlagFrom() ? 0 : 1) - (seaFlagFrom() ? 0 : 1) - (glacierFlagFrom() ? 0 : 1) - (evFlagFrom() ? 0 : 1) - (snFlagFrom() ? 0 : 1);
 
 interface PaletteEntry { num: string; label: string; hint: string; feature: FeatureInfo; }
 const PALETTE: PaletteEntry[] = [
@@ -131,6 +135,7 @@ const PALETTE: PaletteEntry[] = [
   { num: '11', label: 'Seewetter',              hint: 'Küste · Segeln · Kiten · Wellen', feature: FEATURE.sea },
   { num: '12', label: 'Gletscherbericht',      hint: 'Schmelze · Schneegrenze · Messreihen', feature: FEATURE.glacier },
   { num: '13', label: 'Eventplaner',            hint: 'Ablauf · Wetter · Plan B',   feature: FEATURE.event },
+  { num: '14', label: 'Sternennacht',           hint: 'Klarer Himmel · Planeten · Sternschnuppen', feature: FEATURE.stars },
 ];
 
 // ============================================================================
@@ -139,7 +144,7 @@ const PALETTE: PaletteEntry[] = [
 export default function SearchPage({ onSelect, onOpenFeature }: Props) {
   const tour = useIntroTour();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  useEffect(() => { rememberRoadFlag(); rememberSeaFlag(); rememberGlacierFlag(); rememberEvFlag(); rememberFxFlag(); }, []);
+  useEffect(() => { rememberRoadFlag(); rememberSeaFlag(); rememberGlacierFlag(); rememberEvFlag(); rememberSnFlag(); rememberFxFlag(); }, []);
   const [activeCat, setActiveCat] = useState<'alle' | Category>('alle');
   const narrow = useMediaQuery(NARROW_QUERY);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -422,6 +427,18 @@ const TILE_PLAN = (
       <p className="tile-desc">Hochzeit, Grillabend oder etwas anderes: Ablauf, Wetter und Plan B an einem Ort.</p>
     </div>
     <EventIcon />
+  </>
+);
+
+// Sternennacht: gleicher flacher Streifen wie der Eventplaner, rechts ein Stück Nachthimmel.
+const TILE_STARS = (
+  <>
+    <div className="tile-plan-text">
+      <div className="tile-eyebrow">STERNENNACHT</div>
+      <div className="tile-title tile-title-lg">Siehst du heute die Sterne?</div>
+      <p className="tile-desc">Klarer Himmel, Dunkelheit und was gerade zu sehen ist, für jeden Ort und fünf Nächte.</p>
+    </div>
+    <StarsIcon />
   </>
 );
 
@@ -776,6 +793,7 @@ function BentoGrid({ activeCat, onOpenFeature, narrow }: { activeCat: 'alle' | C
           ≤ 1024 px unverändert: 06 · 07 · 08 · 09, Seewetter und Gletscher am Ende. */}
       {glacierTile}{roadFlagFrom() && tile(['planen'], 'tile-road t-half', FEATURE.road, 'Autobahn Monitor öffnen', TILE_ROAD)}{seaTile}
       {evFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.event, 'Eventplaner öffnen', TILE_PLAN)}
+      {snFlagFrom() && tile(['planen'], 'tile-plan', FEATURE.stars, 'Sternennacht öffnen', TILE_STARS)}
 
       {/* 08 · GLOBUS */}
       {tile(['erkunden'], 'tile-globus t-half', FEATURE.globe, '3D-Globus öffnen',
@@ -890,6 +908,7 @@ function DeckFooter({ onOpenFeature }: { onOpenFeature: (f: FeatureInfo) => void
               {seaFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.sea)}>Seewetter</button></>)}
               {glacierFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.glacier)}>Gletscher</button></>)}
               {evFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.event)}>Eventplaner</button></>)}
+              {snFlagFrom() && (<><br /><button type="button" onClick={() => onOpenFeature(FEATURE.stars)}>Sternennacht</button></>)}
             </div>
           </div>
           {/* Rechtsseiten werden vom SEO-Generator als echte Pfade erzeugt →
@@ -945,7 +964,7 @@ function CommandPalette({ open, onClose, onOpenFeature }: {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const entries = PALETTE.filter((p) => (p.feature.id !== 'road' || roadFlagFrom()) && (p.feature.id !== 'sea' || seaFlagFrom()) && (p.feature.id !== 'glacier' || glacierFlagFrom()) && (p.feature.id !== 'event' || evFlagFrom()));
+    const entries = PALETTE.filter((p) => (p.feature.id !== 'road' || roadFlagFrom()) && (p.feature.id !== 'sea' || seaFlagFrom()) && (p.feature.id !== 'glacier' || glacierFlagFrom()) && (p.feature.id !== 'event' || evFlagFrom()) && (p.feature.id !== 'stars' || snFlagFrom()));
     if (!q) return entries;
     return entries.filter((p) => `${p.label} ${p.hint} ${p.feature.eyebrow}`.toLowerCase().includes(q));
   }, [query]);

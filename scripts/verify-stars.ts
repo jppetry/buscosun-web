@@ -15,7 +15,11 @@ import { snEvents } from '../src/stars/snEvents.ts';
 import { cityOf, darkerNear, packLight, readLight, sbAt } from '../src/stars/snLight.ts';
 import { nightEntry, packNight, parseSkyIndex, readNight, SKY_GRID, skyStale, stepsAt } from '../src/stars/snMapFile.ts';
 import { snAxis } from '../src/stars/snCube.ts';
-import { districtsOf } from '../src/stars/snPlaces.ts';
+import { countryAt, districtsOf, pointName, SN_KNOWN } from '../src/stars/snPlaces.ts';
+import { SN_LIVE, snFlagFrom } from '../src/stars/snFlag.ts';
+import { snParse, snUrl } from '../src/stars/snView.ts';
+import { mapView, starShare } from '../src/stars/snDrawMap.ts';
+import { rankDistricts, startMs } from '../src/stars/snRank.ts';
 import { buildPlaceIndex } from '../src/fire/footprint/places.ts';
 import { cityBrightness, limitMag, moonGlow, skyBrightness, starCount, twilightGlow } from '../src/stars/snDark.ts';
 
@@ -185,6 +189,45 @@ const placesRaw = JSON.parse(readFileSync(new URL('../public/fire/places-dach.js
 ok('districts: German names', !placesRaw.districts.some((d: string) => /District|Wokrejs|^Geneva$|Rhodes|Bernese|Lucerne/.test(d)), placesRaw.districts.filter((d: string) => /District|Wokrejs|^Geneva$|Rhodes|Bernese|Lucerne/.test(d)).slice(0, 5));
 ok('districts: one country each, Baden twice, Neuchâtel once', districts.every((d) => d.places.every((p) => p.country === d.cc)) && districts.filter((d) => d.name === 'Bezirk Baden').map((d) => d.cc).sort().join() === 'AT,CH' && districts.filter((d) => /Neuenburg/.test(d.name)).length === 1 && districts.length > 500, districts.length);
 ok('districts: no official prefixes', !districts.some((d) => /^(Kreisfreie Stadt|Politischer Bezirk|Landeshauptstadt)/.test(d.name)));
+
+// --- switch and address
+ok('flag: off until Jan says so, query beats storage', SN_LIVE === false && !snFlagFrom('', null) && snFlagFrom('?sn=1', '0') && !snFlagFrom('?sn=0', '1') && snFlagFrom('', '1') && snFlagFrom('', null, true));
+{
+  const there = (u: string) => snUrl(snParse(u.split('?')[1] ?? ''));
+  ok('address: every page comes back as it went', ['/sternennacht', '/sternennacht?ansicht=licht', '/sternennacht?ort=50.498,9.938&himmel=1', '/sternennacht?ort=50.498,9.938&nacht=2027-01-03&objekt=jupiter', '/sternennacht?ort=47.377,8.54&termin=perseiden-2027-08-12'].every((u) => there(u) === u));
+  ok('address: a name with odd characters survives', snParse(snUrl({ ...snParse(''), page: 'place', at: { lat: 50, lon: 10, name: 'Bad & Öd, 5 %' } }).split('?')[1]).at?.name === 'Bad & Öd, 5 %');
+  const odd = snParse('?ort=99,999&nacht=gestern&ansicht=quatsch&himmel=1');
+  ok('address: nonsense falls back', odd.at === null && odd.date === null && odd.layer === 'sterne' && odd.page === 'place');
+  ok('address: unknown object or broken place is the map', snParse('?objekt=quatsch').page === 'map' && snParse('?ort=abc').at === null && snParse('?ort=,').at === null);
+}
+// --- places
+ok('places: 8 cities and 7 parks, all inside their country', SN_KNOWN.length === 15 && SN_KNOWN.filter((p) => p.park).length === 7 && SN_KNOWN.every((p) => (p.name === 'Winklmoosalm' ? countryAt(p.lat, p.lon) !== null : countryAt(p.lat, p.lon) === p.cc)), SN_KNOWN.filter((p) => countryAt(p.lat, p.lon) !== p.cc).map((p) => p.name));
+{
+  const idx = buildPlaceIndex({ source: '', stamp: null, districts: ['Landkreis Fulda', 'Kreisfreie Stadt Gera'], places: [[50.5, 9.9, 'Gersfeld', 0, 'DE', 5000], [50.88, 12.08, 'Gera', 1, 'DE', 90000]] });
+  ok('point: at a place it has its name and district', JSON.stringify(pointName(idx, 50.505, 9.905)) === JSON.stringify({ name: 'Gersfeld', sub: 'Landkreis Fulda' }), pointName(idx, 50.505, 9.905));
+  ok('point: between places it says how far and where', pointName(idx, 50.59, 9.9).name === 'Nahe Gersfeld' && pointName(idx, 50.59, 9.9).sub === '10 km nördlich von Gersfeld', pointName(idx, 50.59, 9.9));
+  ok('point: a town that is its own district names the country', pointName(idx, 50.88, 12.08).sub === 'Deutschland', pointName(idx, 50.88, 12.08));
+  ok('point: far from everything or without a list', pointName(idx, 53, 7).name === 'Dein Punkt' && pointName(null, 53, 7).name === 'Dein Punkt');
+}
+// --- start of the clock, districts
+{
+  const now = U(2027, 0, 2, 12), night = snNights(now, 50.5, 9.9)[0], flat = (p: number): SnStep[] => Array.from({ length: 30 }, (_, i) => ({ ms: U(2027, 0, 2, 12) + i * 3_600_000, p, about: false }));
+  const steps = flat(0.1).map((s) => (s.ms >= U(2027, 0, 3, 1) && s.ms <= U(2027, 0, 3, 3) ? { ...s, p: 0.9 } : s)), j = judgeNight(night, steps, limitOf(5, 50.5, 9.9), now, now);
+  ok('clock: starts in the middle of the good time', startMs(night, j, now) === U(2027, 0, 3, 2), new Date(startMs(night, j, now)).toISOString());
+  ok('clock: in the dark it starts now, on a quarter hour', startMs(night, j, U(2027, 0, 2, 21, 7)) === U(2027, 0, 2, 21, 0), new Date(startMs(night, j, U(2027, 0, 2, 21, 7))).toISOString());
+  ok('clock: without a forecast in the middle of the dark time', Math.abs(startMs(night, null, now) - (night.darkFrom + night.darkTo) / 2) <= 450_000);
+  const idx = buildPlaceIndex({ source: '', stamp: null, districts: ['Nord', 'Süd', 'Klein'], places: [[53, 10, 'N1', 0, 'DE', 9], [53.1, 10.1, 'N2', 0, 'DE', 9], [53.3, 10.4, 'N3', 0, 'DE', 9], [48, 10, 'S1', 1, 'DE', 9], [48.1, 10.1, 'S2', 1, 'DE', 9], [50, 8, 'K', 2, 'DE', 9]] });
+  const light = { data: (await readLight(await packLight((la, lo) => (la > 53.2 && lo > 10.3 ? 21.8 : 21)))).data };
+  const rows = rankDistricts(districtsOf(idx), { light, date: night.dateISO, n: 0, stepsAt: (la) => flat(la > 50.5 ? 0.9 : 0.2), runMs: now, nowMs: now });
+  ok('districts: the best first, weather of the middle place, darkest place named', rows[0].name === 'Nord' && rows[0].mid.name === 'N2' && rows[0].dark.name === 'N3' && rows[0].judge.stage === 'gut' && rows[1].judge.stage === 'dicht', rows.map((r) => [r.name, r.mid.name, r.dark.name, r.judge.stage]));
+  ok('districts: none without a forecast', rankDistricts(districtsOf(idx), { light, date: night.dateISO, n: 0, stepsAt: () => null, runMs: now, nowMs: now }).length === 0);
+}
+// --- map
+ok('map: no stars where it is likely cloudy, all with a good chance', starShare(11) === 0 && starShare(70) === 1 && starShare(90) === 1 && Math.abs(starShare(45) - 0.5) < 1e-9 && starShare(NaN) === 1, [starShare(11), starShare(45), starShare(70)]);
+{
+  const q = mapView(390, 712, { t: 118, b: 276, x: 14 }, { z: 1, cx: 0.5, cy: 0.5 });
+  ok('map: whole map inside the free area of a phone', q.y >= 118 - 1e-6 && q.x >= 14 - 1e-6 && q.x + 189.8 * q.s <= 390 - 14 + 0.5 && q.y + 245 * q.s <= 712 - 276 + 0.5, q);
+}
 
 console.log(`verify:stars ${n - bad}/${n} ok`);
 if (bad) process.exit(1);
