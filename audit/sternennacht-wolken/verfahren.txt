@@ -1,0 +1,48 @@
+
+Nacht 0: 106830 Stunden, klar 0.196
+Regel Cube             gleich oft gesagt: stimmt 0.698 | Ziel 80 %: gesagt 0.082 stimmt 0.790 gefunden 0.330 | Brier 0.0969
+Regel Station          gleich oft gesagt: stimmt 0.705 | Ziel 80 %: gesagt 0.091 stimmt 0.797 gefunden 0.370 | Brier 0.0981
+einfach Cube           gleich oft gesagt: stimmt 0.723 | Ziel 80 %: gesagt 0.107 stimmt 0.796 gefunden 0.436 | Brier 0.0897
+einfach Cube+Station   gleich oft gesagt: stimmt 0.758 | Ziel 80 %: gesagt 0.132 stimmt 0.798 gefunden 0.536 | Brier 0.0816
+Bäume Cube             gleich oft gesagt: stimmt 0.731 | Ziel 80 %: gesagt 0.110 stimmt 0.796 gefunden 0.445 | Brier 0.0863
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.763 | Ziel 80 %: gesagt 0.135 stimmt 0.800 gefunden 0.552 | Brier 0.0798
+
+Nacht 1: 222956 Stunden, klar 0.212
+Regel Cube             gleich oft gesagt: stimmt 0.605 | Ziel 80 %: gesagt 0.045 stimmt 0.772 gefunden 0.163 | Brier 0.1255
+Regel Station          gleich oft gesagt: stimmt 0.610 | Ziel 80 %: gesagt 0.062 stimmt 0.792 gefunden 0.233 | Brier 0.1145
+einfach Cube           gleich oft gesagt: stimmt 0.625 | Ziel 80 %: gesagt 0.008 stimmt 0.578 gefunden 0.022 | Brier 0.1069
+einfach Cube+Station   gleich oft gesagt: stimmt 0.648 | Ziel 80 %: gesagt 0.098 stimmt 0.796 gefunden 0.368 | Brier 0.0993
+Bäume Cube             gleich oft gesagt: stimmt 0.632 | Ziel 80 %: gesagt 0.077 stimmt 0.789 gefunden 0.286 | Brier 0.1037
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.655 | Ziel 80 %: gesagt 0.109 stimmt 0.798 gefunden 0.411 | Brier 0.0971
+
+Nacht 2: 103150 Stunden, klar 0.213
+Regel Cube             gleich oft gesagt: stimmt 0.567 | Ziel 80 %: gesagt 0.017 stimmt 0.765 gefunden 0.061 | Brier 0.1395
+Regel Station          gleich oft gesagt: stimmt 0.583 | Ziel 80 %: gesagt 0.039 stimmt 0.776 gefunden 0.142 | Brier 0.1222
+einfach Cube           gleich oft gesagt: stimmt 0.597 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1159
+einfach Cube+Station   gleich oft gesagt: stimmt 0.623 | Ziel 80 %: gesagt 0.060 stimmt 0.786 gefunden 0.222 | Brier 0.1094
+Bäume Cube             gleich oft gesagt: stimmt 0.600 | Ziel 80 %: gesagt 0.030 stimmt 0.724 gefunden 0.103 | Brier 0.1151
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.622 | Ziel 80 %: gesagt 0.071 stimmt 0.797 gefunden 0.266 | Brier 0.1089
+
+Nacht 3: 71882 Stunden, klar 0.204
+Regel Cube             gleich oft gesagt: stimmt 0.522 | Ziel 80 %: gesagt 0.000 stimmt 0.400 gefunden 0.000 | Brier 0.1471
+Regel Station          gleich oft gesagt: stimmt 0.543 | Ziel 80 %: gesagt 0.017 stimmt 0.786 gefunden 0.065 | Brier 0.1262
+einfach Cube           gleich oft gesagt: stimmt 0.560 | Ziel 80 %: gesagt 0.006 stimmt 0.744 gefunden 0.021 | Brier 0.1205
+einfach Cube+Station   gleich oft gesagt: stimmt 0.586 | Ziel 80 %: gesagt 0.027 stimmt 0.779 gefunden 0.105 | Brier 0.1145
+Bäume Cube             gleich oft gesagt: stimmt 0.540 | Ziel 80 %: gesagt 0.002 stimmt 0.420 gefunden 0.005 | Brier 0.1242
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.560 | Ziel 80 %: gesagt 0.016 stimmt 0.769 gefunden 0.060 | Brier 0.1198
+
+Nacht 4: 70318 Stunden, klar 0.204
+Regel Cube             gleich oft gesagt: stimmt 0.490 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1596
+Regel Station          gleich oft gesagt: stimmt 0.488 | Ziel 80 %: gesagt 0.013 stimmt 0.682 gefunden 0.045 | Brier 0.1339
+einfach Cube           gleich oft gesagt: stimmt 0.523 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1274
+einfach Cube+Station   gleich oft gesagt: stimmt 0.542 | Ziel 80 %: gesagt 0.011 stimmt 0.700 gefunden 0.038 | Brier 0.1230
+Bäume Cube             gleich oft gesagt: stimmt 0.489 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1334
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.516 | Ziel 80 %: gesagt 0.001 stimmt 0.632 gefunden 0.004 | Brier 0.1284
+
+Nacht 5: 34526 Stunden, klar 0.200
+Regel Cube             gleich oft gesagt: stimmt 0.399 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1959
+Regel Station          gleich oft gesagt: stimmt 0.418 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1479
+einfach Cube           gleich oft gesagt: stimmt 0.458 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1359
+einfach Cube+Station   gleich oft gesagt: stimmt 0.447 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1432
+Bäume Cube             gleich oft gesagt: stimmt 0.407 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1455
+Bäume Cube+Station     gleich oft gesagt: stimmt 0.403 | Ziel 80 %: gesagt 0.000 stimmt nan gefunden 0.000 | Brier 0.1466
