@@ -79,7 +79,7 @@ Die nächsten 12 Monate: Sternschnuppen (Quadrantiden, Lyriden, Perseiden, Gemin
 
 ## Urteil
 
-**Chance auf klaren Himmel** = Wahrscheinlichkeit, dass höchstens 3 von 8 Achteln des Himmels bedeckt sind, in Prozent. Ein einfaches statistisches Verfahren (logistische Regression) macht sie aus Wolken in drei Höhen, Gesamtbedeckung, freiem Himmel nach der Regel (1 − tief) × (1 − mittel) × (1 − 0,55 × hoch), Abstand von Temperatur und Taupunkt, Wind und Feuchte in 925, 850 und 700 hPa. Geeicht an 105 Archivtagen, je Abstand eigene Zahlen, dazwischen gleitend. Die Seite sagt nie „klar“, sondern eine von drei Stufen. [Jan]
+**Chance auf klaren Himmel** = Wahrscheinlichkeit, dass höchstens 3 von 8 Achteln des Himmels bedeckt sind, in Prozent. Ein einfaches statistisches Verfahren (logistische Regression) macht sie aus Wolken in drei Höhen, Gesamtbedeckung, freiem Himmel nach der Regel (1 − tief) × (1 − mittel) × (1 − 0,55 × hoch), Abstand von Temperatur und Taupunkt, Wind und Feuchte in 850 und 700 hPa. Geeicht an 105 Archivtagen, je Abstand eigene Zahlen, dazwischen gleitend. Die Seite sagt nie „klar“, sondern eine von drei Stufen. [Jan]
 
 | Stufe | Chance | tatsächlich klar, heute bis vierte Folgenacht |
 |---|---|---|
