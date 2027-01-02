@@ -7,6 +7,11 @@ import { readFileSync } from 'node:fs';
 import { clearShare, nightAhead } from '../src/stars/snClear.ts';
 import { snCell, snChance, snHit, snStage, type SnInput } from '../src/stars/snChance.ts';
 import { altAz, moonAt, moonShadow, planetAt, sidereal, solarEclipse, solarLongitude, sunAt, type SnPlanet } from '../src/stars/snAstro.ts';
+import { snHm, snHour } from '../src/stars/snTime.ts';
+import { judgeNight, nightName, snNights, type SnStep } from '../src/stars/snNight.ts';
+import { limitOf, skyAt } from '../src/stars/snSky.ts';
+import { dirName, objectNight, objectsOf, SN_OBJECTS } from '../src/stars/snObjects.ts';
+import { snEvents } from '../src/stars/snEvents.ts';
 import { cityBrightness, limitMag, moonGlow, skyBrightness, starCount, twilightGlow } from '../src/stars/snDark.ts';
 
 let bad = 0, n = 0;
@@ -81,5 +86,72 @@ ok('dark: darker sky, more stars', limitMag(22) > limitMag(20) && Math.abs(limit
 ok('dark: all light adds up', skyBrightness({ city: 0, moonAlt: 50, ill: 1, sunAlt: -40 }) < skyBrightness({ city: 0, moonAlt: -5, ill: 1, sunAlt: -40 }));
 
 // --- summary
+// --- night
+const MUC = { lat: 48.137, lon: 11.575 }, HAM = { lat: 53.55, lon: 9.99 };
+const five = snNights(U(2027, 0, 2, 16), MUC.lat, MUC.lon), five1 = snNights(U(2027, 0, 3, 0), MUC.lat, MUC.lon);
+ok('night: tonight and four more', five.length === 5 && five.map((n) => n.dateISO).join() === '2027-01-02,2027-01-03,2027-01-04,2027-01-05,2027-01-06');
+ok('night: one in the morning still belongs to the running night', five1[0].dateISO === '2027-01-02' && snNights(U(2027, 0, 3, 9), MUC.lat, MUC.lon)[0].dateISO === '2027-01-03');
+ok('night: names', five.map(nightName).join('|') === 'Heute Nacht|Morgen|Mo auf Di|Di auf Mi|Mi auf Do', five.map(nightName));
+const hmNear = (ms: number, h: number, m: number) => { const [a, b] = snHm(ms).split(':').map(Number); return Math.abs(a * 60 + b - h * 60 - m) <= 3; };
+ok('night: sunset and sunrise in Munich on 2 January (16:31, 8:04)', hmNear(five[0].setMs, 16, 31) && hmNear(five[0].riseMs, 8, 4), [snHm(five[0].setMs), snHm(five[0].riseMs)]);
+ok('night: dark between 12° down and 12° up', Math.abs(skyAt(MUC.lat, MUC.lon, five[0].darkFrom).sun + 12) < 0.05 && Math.abs(skyAt(MUC.lat, MUC.lon, five[0].darkTo).sun + 12) < 0.05 && !five[0].bright);
+const north = snNights(U(2027, 5, 21, 16), 54.78, 9.43)[0];
+ok('night: midsummer in the north stays bright, two hours around the lowest sun', north.bright && Math.abs(north.darkTo - north.darkFrom - 7_200_000) < 60_000 && skyAt(54.78, 9.43, (north.darkFrom + north.darkTo) / 2).sun < skyAt(54.78, 9.43, north.darkFrom).sun, north);
+const spring = snNights(U(2027, 2, 27, 15), MUC.lat, MUC.lon)[0], autumn = snNights(U(2027, 9, 30, 12), MUC.lat, MUC.lon)[0];
+// sunrise from the NOAA worksheet, computed separately
+ok('night: clock change in spring and autumn', snHm(U(2027, 2, 28, 0, 30)) === '1:30' && snHm(U(2027, 2, 28, 1, 30)) === '3:30' && snHm(U(2027, 9, 31, 1, 30)) === '2:30' && hmNear(spring.riseMs, 7, 3) && hmNear(autumn.riseMs, 6, 56), [snHm(spring.riseMs), snHm(autumn.riseMs)]);
+ok('night: full hours without minutes', snHour(U(2027, 0, 2, 20)) === '21' && snHour(U(2027, 0, 2, 20, 30)) === '21:30');
+
+const run = U(2027, 0, 2, 15), n0 = five[0], HR = 3_600_000, at0 = (utc: number) => U(2027, 0, 2, utc);
+const steps = (f: (ms: number) => number | null, every = 1, about = false): SnStep[] => Array.from({ length: Math.ceil(20 / every) }, (_, i) => ({ ms: U(2027, 0, 2, 15) + i * every * HR, p: f(U(2027, 0, 2, 15) + i * every * HR), about }));
+const dark6 = () => 6, pale = () => 5, judge = (f: (ms: number) => number | null, limit = dark6, every = 1, about = false, now = at0(15)) => judgeNight(n0, steps(f, every, about), limit, run, now);
+const inH = (ms: number, a: number, b: number) => ms >= at0(a) && ms <= at0(b);
+const two = judge((ms) => (inH(ms, 20, 22) || inH(ms, 26, 28) ? 0.8 : 0.4));
+ok('verdict: two windows in one sentence', two.stage === 'gut' && two.sentence === 'Gute Chance von 21 bis 23 und von 3 bis 5 Uhr.', two);
+ok('verdict: three windows, the two best are named', judge((ms) => (inH(ms, 18, 20) || inH(ms, 23, 24) || inH(ms, 26, 29) ? 0.8 : 0.1)).sentence === 'Gute Chance von 19 bis 21 und von 3 bis 6 Uhr.', judge((ms) => (inH(ms, 18, 20) || inH(ms, 23, 24) || inH(ms, 26, 29) ? 0.8 : 0.1)).sentence);
+ok('verdict: the whole night', judge(() => 0.9).sentence === 'Die ganze Nacht gute Chance.', judge(() => 0.9).sentence);
+ok('verdict: open', judge((ms) => (ms === at0(26) ? 0.6 : 0.35)).sentence === 'Offen, am ehesten gegen 3 Uhr.' && judge((ms) => (ms === at0(26) ? 0.6 : 0.35)).stage === 'offen');
+ok('verdict: one good half hour is not a window', judge((ms) => (ms === at0(26) ? 0.72 : 0.35)).stage === 'offen');
+ok('verdict: overcast', judge(() => 0.1).sentence === 'Eher bedeckt.' && judge(() => 0.1).stars === 0 && judge(() => 0.1).stage === 'dicht');
+ok('verdict: three-hourly values say "etwa" and full hours', judge((ms) => (inH(ms, 21, 27) ? 0.9 : 0.1), dark6, 3, true).sentence === 'Gute Chance etwa von 22 bis 4 Uhr.', judge((ms) => (inH(ms, 21, 27) ? 0.9 : 0.1), dark6, 3, true).sentence);
+ok('verdict: missing values are never a chance', judge(() => null).stage === null && judge(() => null).sentence === 'Für diese Nacht fehlt die Vorhersage.' && judge(() => null).stars === 0 && judgeNight(n0, [], dark6, run, at0(15)).stage === null);
+ok('verdict: a gap is not bridged', judge((ms) => (inH(ms, 20, 21) || inH(ms, 24, 25) ? 0.9 : inH(ms, 22, 23) ? null : 0.1)).windows.length === 2);
+ok('verdict: only what is still to come counts', judge((ms) => (inH(ms, 17, 22) ? 0.9 : 0.1), dark6, 1, false, at0(25)).stage === 'dicht' && judge((ms) => (inH(ms, 17, 22) ? 0.9 : 0.1), dark6, 1, false, at0(25)).windows.length === 0);
+ok('verdict: three, two, one star', judge(() => 0.9).stars === 3 && judge(() => 0.9, pale).stars === 2 && judge(() => 0.9, () => 4).stars === 1 && judge((ms) => (inH(ms, 20, 22) ? 0.9 : 0.4)).stars === 2 && judge(() => 0.5).stars === 1);
+ok('verdict: how often it held', two.hit === 81 && judgeNight(five[3], steps(() => 0.9).map((x) => ({ ...x, ms: x.ms + 72 * HR })), dark6, run, at0(15)).hit === 76);
+ok('verdict: town and moon take stars away', limitOf(0, MUC.lat, MUC.lon)(at0(23)) > limitOf(2000, MUC.lat, MUC.lon)(at0(23)) + 1);
+
+// --- objects
+const obj = (id: string) => SN_OBJECTS.find((o) => o.id === id)!;
+const seen = (id: string, ms: number, place = MUC) => { const n = snNights(ms, place.lat, place.lon)[0]; return objectNight(obj(id), place, n, limitOf(2, place.lat, place.lon), () => 0.8); };
+const jan = U(2027, 0, 2, 16), jul = U(2027, 6, 5, 16);
+ok('objects: 28 of them, each with a hint', SN_OBJECTS.length === 28 && SN_OBJECTS.every((o) => o.find.length > 30), SN_OBJECTS.length);
+ok('objects: Orion in January, not in July', seen('orion', jan).windows.length > 0 && seen('orion', jul).windows.length === 0);
+ok('objects: Scorpius in July, not in December', seen('skorpion', jul).windows.length > 0 && seen('skorpion', U(2027, 11, 5, 16)).windows.length === 0);
+ok('objects: the swan high in July', seen('schwan', jul).top.alt > 70);
+ok('objects: Sirius never in July', seen('sirius', jul).windows.length === 0);
+ok('objects: the plough is always there', [0, 2, 4, 6, 8, 10].every((m) => seen('wagen', U(2027, m, 5, 16)).windows.length > 0));
+const merkur = Array.from({ length: 360 }, (_, d) => seen('merkur', U(2027, 0, 2 + d, 15)).samples.filter((x) => x.ok)), days = merkur.filter((x) => x.length);
+ok('objects: a few minutes before dawn are not worth a line', !objectsOf(MUC, five[0], limitOf(0, MUC.lat, MUC.lon), () => 0.8).some((x) => x.o.id !== 'merkur' && x.windows.reduce((a, w) => a + w.b - w.a, 0) < HR));
+ok('objects: Mercury only now and then and only in twilight', days.length > 15 && days.length < 150 && days.every((d) => d.every((x) => x.alt < 16 && x.sun > -15)), [days.length, Math.max(...days.flat().map((x) => x.alt)), Math.min(...days.flat().map((x) => x.sun))]);
+const town = objectsOf(MUC, five[0], limitOf(5000, MUC.lat, MUC.lon), () => 0.8), land = objectsOf(MUC, five[0], limitOf(0, MUC.lat, MUC.lon), () => 0.8);
+ok('objects: no window without length', land.every((x) => x.o.id === 'merkur' || x.windows.every((w) => w.b > w.a)));
+ok('objects: list only what can be seen, more of it in the country', land.length > town.length && land.every((x) => x.best) && !town.some((x) => x.o.id === 'milchstrasse') && land.some((x) => x.o.id === 'milchstrasse') && !land.some((x) => x.o.id === 'skorpion'), [town.map((x) => x.o.id), land.map((x) => x.o.id)]);
+const words = /\b(links|rechts|linke\w*|rechte\w*|Winter\w*|Sommer(?!dreieck)\w*|Frühling\w*|Frühjahr\w*|Herbst\w*|Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|heute|morgen|zurzeit)\b/i;
+ok('objects: hints hold all year', SN_OBJECTS.every((o) => !words.test(o.find) && !(o.see ?? []).some((t) => words.test(t))), SN_OBJECTS.filter((o) => words.test(o.find) || (o.see ?? []).some((t) => words.test(t))).map((o) => o.id));
+ok('objects: directions', dirName(0) === 'Norden' && dirName(100) === 'Osten' && dirName(225) === 'Südwesten' && dirName(350) === 'Norden');
+
+// --- events
+const evs = snEvents(jan, MUC.lat, MUC.lon), ev = (id: string) => evs.find((e) => e.id === id);
+ok('events: twelve months in order', evs.every((e, i) => !i || e.ms >= evs[i - 1].ms) && evs.every((e) => e.ms > jan - 86_400_000 && e.ms < jan + 367 * 86_400_000), evs.map((e) => [e.id, e.dateISO]));
+ok('events: oppositions to the day', ev('jupiter')?.dateISO === '2027-02-11' && ev('mars')?.dateISO === '2027-02-19' && ev('saturn')?.dateISO === '2027-10-18', [ev('jupiter'), ev('mars'), ev('saturn')].map((e) => e?.dateISO));
+ok('events: nights of the meteors', [ev('quadrantiden'), ev('lyriden'), ev('perseiden'), ev('geminiden')].map((e) => e?.dateISO).join() === '2027-01-03,2027-04-22,2027-08-12,2027-12-14', [ev('quadrantiden'), ev('lyriden'), ev('perseiden'), ev('geminiden')].map((e) => [e?.dateISO, e?.when]));
+ok('events: the moon ruins the Geminids, not the Quadrantids', /stark/.test(ev('geminiden')!.moon!) && /nicht/.test(ev('quadrantiden')!.moon!), [ev('geminiden')?.moon, ev('quadrantiden')?.moon]);
+const sofi = ev('sonnenfinsternis')!, sofiH = snEvents(jan, HAM.lat, HAM.lon).find((e) => e.id === 'sonnenfinsternis')!;
+ok('events: eclipse of the sun at the place', hmNear(sofi.fromMs!, 10, 8) && hmNear(sofi.toMs!, 12, 17) && Math.abs(sofi.covered! - 0.505) < 0.01 && sofiH.covered! < 0.35 && /Schutzbrille/.test(sofi.text), [sofi, sofiH.covered]);
+const later = snEvents(U(2028, 5, 20, 12), MUC.lat, MUC.lon);
+ok('events: eclipses of the moon when it is up', later.filter((e) => e.id === 'mondfinsternis').map((e) => e.dateISO).join() === '2028-07-06,2028-12-31', later.map((e) => [e.id, e.dateISO]));
+ok('events: none of the moon in 2027', !evs.some((e) => e.id === 'mondfinsternis'));
+
 console.log(`verify:stars ${n - bad}/${n} ok`);
 if (bad) process.exit(1);
