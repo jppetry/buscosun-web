@@ -1,6 +1,7 @@
 /**
  * Event planner — visibility. Free of imports: the start page, the shared rail and the route load it. Until Jan switches `EV_LIVE` on,
  * tile, palette entry, rail icon and page exist only with `?ev=1` (remembered in `localStorage.ev`); `?ev=0` hides them again.
+ * After switching: `npm run edge:share` (the share bundle carries the value).
  */
 export const EV_LIVE = false as boolean;
 

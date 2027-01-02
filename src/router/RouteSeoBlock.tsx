@@ -18,6 +18,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { canonicalPath, indexableSubRoutes, routeForPath, ROUTE_TEXT_IDS } from './routes';
+import { ROUTE_LEADS } from './routeLeads';
 import type { SeoText } from '../seo/layerSeoTexts';
 import type { RouteText } from '../seo/routeTexts';
 import { staticPageFor } from '../seo/staticPage';
@@ -86,7 +87,7 @@ export default function RouteSeoBlock() {
   const { def, sub } = match;
   const t = text && text.path === path ? text.text : null;
   const h1 = sub ? (t?.h1 ?? sub.title) : def.meta.h1;
-  const lead = sub ? (t?.lead ?? sub.description) : def.meta.lead;
+  const lead = sub ? (t?.lead ?? sub.description) : ROUTE_LEADS[def.id];
   const subs = indexableSubRoutes(def);
   const siblings = sub ? subs.filter((x) => x.sub.slug !== sub.slug) : subs;
   const Heading = ownH1 ? 'h1' : 'p';

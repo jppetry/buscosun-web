@@ -1,6 +1,6 @@
 # Eventplaner: Entwurf
 
-Stand 01.01.2027. Freigegeben von Jan am 01.01.2027, mit neuer Kachel auf der Startseite. Bauplan: `docs/superpowers/plans/2027-01-01-eventplaner.md`. Klickbarer Entwurf: https://claude.ai/artifact/QRDj2A5kbCiyirAKxZ3fdx (privat). Bei Widersprüchen gilt dieses Dokument.
+Stand 01.01.2027. Freigegeben von Jan am 01.01.2027, mit neuer Kachel auf der Startseite. Gebaut am 02.01.2027, sichtbar nur mit `?ev=1`, bis Jan `EV_LIVE` in `src/event/evFlag.ts` umlegt (danach `npm run edge:share`). Bauplan: `docs/superpowers/plans/2027-01-01-eventplaner.md`. Klickbarer Entwurf: https://claude.ai/artifact/QRDj2A5kbCiyirAKxZ3fdx (privat). Bei Widersprüchen gilt dieses Dokument.
 
 Kennzeichnung: **[Jan]** = von Jan so gewünscht oder ausgewählt. **[Vorschlag]** = Festlegung im Entwurf, Jan kann sie ändern.
 

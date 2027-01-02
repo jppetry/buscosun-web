@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { ROUTE_LEADS } from '../src/router/routeLeads.ts';
 import { ATMOSPHERE_RETIRED_SLUGS, CROSS_ALIASES, ROUTES, ROUTE_BY_ID, SITE_URL, routeForPath, verifyRoutes, aliasTarget, indexableSubRoutes } from '../src/router/routes.ts';
 // SEO/GEO 2026 (E1): Layer-Katalog = eine Quelle für Dock, Sub-Routen-Shells, gerenderten Inhalt.
 import { verifyLayerCatalog, LAYER_CATALOG } from '../src/map/layerCatalog.ts';
@@ -50,6 +51,7 @@ const add = (name, ok, detail) => checks.push({ name, ok, detail });
 
 // --- (1) Eingebettete Selbstverifikation ------------------------------------
 for (const c of verifyRoutes().checks) add(`[routes] ${c.name}`, c.ok, c.detail);
+add('[routes] jede Route hat einen Lead ab 25 Wörtern', ROUTES.every((r) => (ROUTE_LEADS[r.id] ?? '').split(' ').length >= 25));
 for (const c of verifyUrlState().checks) add(`[urlState] ${c.name}`, c.ok, c.detail);
 for (const c of verifyLegacyHash().checks) add(`[legacy] ${c.name}`, c.ok, c.detail);
 for (const c of verifyPlaceSlug().checks) add(`[placeSlug] ${c.name}`, c.ok, c.detail);

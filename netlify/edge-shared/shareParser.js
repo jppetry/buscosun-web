@@ -7,6 +7,9 @@
 // src/fusionExplainer/fxFlag.ts
 var FUSION_EXPLAINER_LIVE = true;
 
+// src/event/evFlag.ts
+var EV_LIVE = false;
+
 // src/map/layerTypes.ts
 var ALL_LAYER_KEYS = [
   "wind",
@@ -607,8 +610,7 @@ var ROUTES = [
     meta: {
       title: "Wetter DE · AT · CH",
       description: "DACH-Wetter: Karte, Regenradar, Tourenplanung, Historie, Atmosphäre und Brandradar — höhenkorrigiert, ohne Tracker.",
-      h1: "Wetter für Deutschland, Österreich & die Schweiz",
-      lead: "buscosun ist eine kostenlose, tracker-freie Wetter-Web-App für Deutschland, Österreich und die Schweiz: interaktive Wetterkarte, Regenradar, Tourenplanung, Klimahistorie, Atmosphäre und Brandradar — aus amtlichen Quellen (DWD, GeoSphere Austria, MeteoSwiss), über ein Geländemodell höhenkorrigiert, ohne Konto und ohne Werbung."
+      h1: "Wetter für Deutschland, Österreich & die Schweiz"
     }
   },
   {
@@ -622,8 +624,7 @@ var ROUTES = [
     meta: {
       title: "Interaktive Wetterkarte DACH",
       description: "Wind, Niederschlag, Temperatur, Wolken, Böen, Gewitter und amtliche Warnungen für Deutschland, Österreich und die Schweiz auf einer Karte — aus DWD, GeoSphere und MeteoSchweiz.",
-      h1: "Interaktive Wetterkarte für Deutschland, Österreich und die Schweiz",
-      lead: "Die Wetterkarte von buscosun legt Wind, Niederschlagsradar, höhenkorrigierte Temperatur, Bewölkung, Böen, Gewitterpotenzial, Blitze, Stationen und amtliche Warnungen als frei kombinierbare Layer über eine flüssige Vektorkarte — mit Zeit-Schieber (beim Start auf die nächsten zwei Stunden begrenzt, beim ersten Ziehen bis 48 Stunden) und Modellwahl je Land, aus amtlichen Quellen, ohne Konto und ohne Tracker."
+      h1: "Interaktive Wetterkarte für Deutschland, Österreich und die Schweiz"
     }
   },
   {
@@ -636,8 +637,7 @@ var ROUTES = [
     meta: {
       title: "Amtliche Unwetterwarnungen DE · AT · CH",
       description: "Amtliche Wetterwarnungen von DWD, GeoSphere Austria und MeteoSchweiz wortwörtlich auf der Karte — alle 5 Minuten neu, mit Zeit-Schieber.",
-      h1: "Amtliche Unwetterwarnungen für Deutschland, Österreich und die Schweiz",
-      lead: "buscosun zeigt die amtlichen Wetterwarnungen des Deutschen Wetterdienstes, von GeoSphere Austria und von MeteoSchweiz als Flächen auf der Karte — Überschrift, Beschreibung und Handlungshinweis wortwörtlich aus der amtlichen Meldung, alle fünf Minuten aktualisiert, mit dem Zeit-Schieber für die kommenden Stunden. Fällt eine Quelle aus, nennt die Karte das fehlende Land."
+      h1: "Amtliche Unwetterwarnungen für Deutschland, Österreich und die Schweiz"
     }
   },
   {
@@ -650,8 +650,7 @@ var ROUTES = [
     meta: {
       title: "Regenradar & Nowcast DACH",
       description: "Gemessenes Niederschlagsradar für Deutschland, Österreich und die Schweiz mit Nowcast bis 2 Stunden — RADOLAN, INCA und MeteoSchweiz, minutengenau.",
-      h1: "Regenradar für Deutschland, Österreich und die Schweiz",
-      lead: "Das Regenradar von buscosun zeigt den gemessenen Niederschlag der drei Landesradare — RADOLAN-RV in Deutschland, INCA in Österreich, das MeteoSchweiz-Radar in der Schweiz — als Animation mit Rückblick und amtlichem Nowcast bis zu zwei Stunden voraus, inklusive Regen, Schnee, Hagel und Sturmzellen."
+      h1: "Regenradar für Deutschland, Österreich und die Schweiz"
     }
   },
   {
@@ -672,8 +671,7 @@ var ROUTES = [
     meta: {
       title: "Tourenplanung — Wetter entlang der Route",
       description: "GPX hochladen und das Wetter Kilometer für Kilometer entlang deiner Rad-, Wander- oder E-Bike-Tour sehen — mit Zeitplan und Höhenprofil.",
-      h1: "Wetter entlang deiner Route",
-      lead: "Die Tourenplanung von buscosun liest eine GPX-Datei ein und berechnet für jeden Streckenabschnitt, welches Wetter dich zur voraussichtlichen Ankunftszeit erwartet — Temperatur, Wind, Regen und Böen, höhenkorrigiert über das Geländemodell, für Wandern, Rennrad, Gravel und E-Bike."
+      h1: "Wetter entlang deiner Route"
     }
   },
   {
@@ -686,8 +684,7 @@ var ROUTES = [
     meta: {
       title: "Wetterarchiv & Klima seit 1940",
       description: "Wie hat sich das Wetter an deinem Ort verändert? Rückblick und Klimatrends seit 1940 aus Reanalyse- und Stationsdaten.",
-      h1: "Wetterarchiv: Wie hat sich das Wetter bei dir verändert?",
-      lead: "Das Wetterarchiv von buscosun zeigt für jeden Ort in der DACH-Region, wie Temperatur, Niederschlag und Extremtage sich seit 1940 entwickelt haben — als Rückblick auf einzelne Jahre und Monate und als langfristige Veränderung gegenüber der Referenzperiode."
+      h1: "Wetterarchiv: Wie hat sich das Wetter bei dir verändert?"
     }
   },
   {
@@ -709,7 +706,6 @@ var ROUTES = [
       title: "Die Atmosphäre über dir — Vertikalschnitt & Höhenwind",
       description: "Wind, Temperatur und Wolken vom Tal bis über die Gipfel als Vertikalschnitt für jeden Ort in DE, AT und CH. Kein amtliches Flugwetter.",
       h1: "Die Atmosphäre über dir",
-      lead: "Die Atmosphäre-Ansicht von buscosun zeigt, was sich über dem Gelände in der Höhe abspielt: Du wählst einen Ort und siehst den Vertikalschnitt durch Berg und Tal mit Wind, Temperatur, Wolken und den Böen am Boden, Stunde für Stunde und mit genannter Herkunft. Kein amtliches Flugwetter.",
       updated: "2027-01-01"
     }
   },
@@ -722,8 +718,7 @@ var ROUTES = [
     meta: {
       title: "3D-Globus — das Wetter der ganzen Erde",
       description: "Live-Wind, Temperatur und Druck weltweit auf einem drehbaren 3D-Globus aus GFS-Daten — bis 5 Tage voraus.",
-      h1: "Das Wetter der ganzen Erde",
-      lead: "Der 3D-Globus von buscosun zeigt das globale Windfeld als animierte Partikel auf einer drehbaren Erdkugel, dazu Temperatur und Luftdruck aus dem amerikanischen GFS-Modell — für jede Stunde bis fünf Tage voraus, direkt im Browser ohne Plugin."
+      h1: "Das Wetter der ganzen Erde"
     }
   },
   {
@@ -765,8 +760,7 @@ var ROUTES = [
     meta: {
       title: "Waldbrand aktuell: Karte, Gefahr & aktive Brände in DE, AT, CH",
       description: "Waldbrand-Karte für DE, AT und CH: Feuerwettergefahr nach EU-Index, aktive Brände aus Satellitendaten der letzten 24 Stunden, Trockenheit, Brände seit 2020. Keine amtliche Warnung.",
-      h1: "Waldbrandgefahr und aktive Brände in Deutschland, Österreich und der Schweiz",
-      lead: "Das Brandradar von buscosun zeigt, wo in Deutschland, Österreich und der Schweiz gerade Feuer brennen und wie hoch die Feuerwettergefahr ist: aktive Brände aus Satellitendaten, von EFFIS kartierte Brandflächen, den europäischen Feuerwetterindex bis zu neun Tage voraus, Bodentrockenheit und die Brände jeder Saison seit 2020. Kein amtliches Warnprodukt — amtlich sind DWD und Länder, in der Schweiz die Kantone."
+      h1: "Waldbrandgefahr und aktive Brände in Deutschland, Österreich und der Schweiz"
     }
   },
   {
@@ -783,7 +777,6 @@ var ROUTES = [
       title: "Autobahnwetter — Glätte und Fahrbahntemperatur aktuell",
       description: "Glatt, nass, windig, neblig oder tiefe Sonne? Das Wetter auf deutschen Autobahnen: Fahrbahntemperatur und Fahrbahnzustand alle 15 Minuten, mit Prognose bis 48 h.",
       h1: "Autobahnwetter: Glätte und Fahrbahnzustand an deutschen Autobahnen",
-      lead: "Das Autobahnwetter von buscosun zeigt, welches Wetter dich auf der Strecke erwartet: Fahrbahn, Wind, Sicht und tiefe Sonne zur Ankunftszeit an jeder Stelle, dazu als Zusatz Stau, Sperrungen und Baustellen der Autobahn GmbH. Fahrbahntemperatur, Fahrbahnzustand und Wasserfilm messen die Glättemeldeanlagen alle 15 Minuten; dazu kommen eine Gefahren-Leiste für Glätte, Aquaplaning, Nebel und Seitenwind und das Straßenwetter bis 48 Stunden voraus. Kein amtliches Warnprodukt.",
       noindex: !ROAD_INDEXABLE
     }
   },
@@ -803,7 +796,6 @@ var ROUTES = [
       title: "Seewetter Nord- und Ostsee: Wind, Wellen, Seewetterbericht",
       description: `Wind, Böen und Wellenhöhe stündlich bis 78 h für ${SEA_SPOT_COUNT} Spots an Nord- und Ostsee, Wasserstand der BSH-Pegel und der DWD-Seewetterbericht im Wortlaut.`,
       h1: "Seewetter für Nord- und Ostsee: Wind, Wellen und Wasserstand",
-      lead: `Seegang mit Windsee und Dünung an Nord- und Ostsee aus dem Küstenwellenmodell CWAM des DWD, Wind und Böen an ${SEA_SPOT_COUNT} Spots aus buscosun Fusion, Wasserstand an den Pegeln des BSH, Seewetterbericht und Warnstatus des Seewetterdienstes Hamburg im Wortlaut — stündlich bis 78 Stunden, jeder Spot mit eigener Seite. Kein amtliches Warnprodukt, keine Sicherheitsbewertung.`,
       updated: "2026-11-02"
     }
   },
@@ -819,8 +811,22 @@ var ROUTES = [
     meta: {
       title: "Gletscher DACH — Lage, Schmelze und Messreihen",
       description: "Rund 2 200 Gletscher in Deutschland, Österreich und der Schweiz: amtliche Zahlen, Längen- und Massenreihen, Herkunft an jedem Wert.",
-      h1: "Gletscher: Wie geht es dem Eis?",
-      lead: "Alle rund 2 200 Gletscher in DE, AT und CH an einem Ort: Inventare mit Bezugsjahr, Längen- und Massenreihen der Messnetze, Satellitenszenen, ein Schmelzindex ohne Einheit und amtliche Berichte im Wortlaut. Jeder Wert nennt seine Herkunft (gemessen, Satellit, Modell, amtlich). Kein amtliches Warnprodukt, keine Tourenfreigabe."
+      h1: "Gletscher: Wie geht es dem Eis?"
+    }
+  },
+  {
+    // Eventplaner (docs/superpowers/specs/2027-01-01-eventplaner-design.md): nur mit `?ev=1`, noindex und ohne Sitemap, bis Jan `EV_LIVE` umlegt.
+    id: "eventplaner",
+    path: "/eventplaner",
+    aliases: [],
+    featureId: "event",
+    subs: null,
+    meta: {
+      title: "Eventplaner: dein Fest und das Wetter",
+      description: "Hochzeit, Grillabend oder etwas anderes: Ablauf, Wetter je Programmpunkt, Aufgaben und Plan B für Orte in Deutschland, Österreich und der Schweiz.",
+      h1: "Plane dein Fest mit dem Wetter",
+      noindex: !EV_LIVE,
+      updated: "2027-01-02"
     }
   },
   {
@@ -835,7 +841,6 @@ var ROUTES = [
       title: "buscosun Fusion — was zwischen Wettermodell und Vorhersage passiert",
       description: "Wie buscosun Fusion mehrere Wettermodelle bündelt, bekannte Fehler herausrechnet, aufs echte Gelände umrechnet, an Messungen anschließt und eine ehrliche Spanne liefert.",
       h1: "Was zwischen Wettermodell und deiner Vorhersage passiert",
-      lead: "buscosun Fusion ist unser Postprocessing: Es bündelt mehrere Wettermodelle, rechnet ihre bekannten Fehler heraus, bringt sie auf die echte Lage deines Ortes und schließt sie an aktuelle Messungen an. Heraus kommt kein Scheinwert, sondern eine ehrliche Spanne. Kein amtliches Warnprodukt.",
       noindex: !FUSION_EXPLAINER_LIVE
     }
   },
@@ -848,8 +853,7 @@ var ROUTES = [
     meta: {
       title: "Feedback — Ideen & Vorschläge",
       description: "Ideen, Wünsche und Fehlerberichte an buscosun — ohne Konto, ohne Tracker.",
-      h1: "Ideen & Vorschläge für buscosun",
-      lead: "buscosun wächst mit dem, was Nutzerinnen und Nutzer im DACH-Raum wirklich brauchen. Hier kannst du Ideen, Wünsche und Fehlerberichte hinterlassen — ohne Konto, ohne Tracker, ohne Formularzwang."
+      h1: "Ideen & Vorschläge für buscosun"
     }
   },
   {
@@ -861,8 +865,7 @@ var ROUTES = [
     meta: {
       title: "Validierung — wie gut ist der KI-Nowcast?",
       description: "Messwerte statt Versprechen: wie gut der buscosun-Nowcast gegen das gemessene Radar abschneidet.",
-      h1: "Wie gut ist der KI-Nowcast wirklich?",
-      lead: "Diese Seite legt offen, wie gut der Nowcast von buscosun im Vergleich zum gemessenen Radar abschneidet — mit den Kennzahlen, die auch die Wetterdienste verwenden, und ohne die Fälle zu verschweigen, in denen er danebenliegt. Beim Aufruf rechnet sie ein echtes Hindcast: aus beobachteten RADOLAN-Analysen wird vorhergesagt und gegen die spätere Beobachtung verifiziert — Brier Skill Score, Kalibrierungsfehler, Trefferquote und Reliability-Diagramm je Vorlaufminute."
+      h1: "Wie gut ist der KI-Nowcast wirklich?"
       // SEO/GEO 2026 (E3): indexierbar — die Seite ist der Beleg für die Nowcast-Aussagen.
     }
   },
@@ -876,7 +879,6 @@ var ROUTES = [
       title: "Mobile-Primitives — Testroute",
       description: "Interne Testroute für die mobilen UI-Bausteine.",
       h1: "Mobile-Primitives — Testroute",
-      lead: "Interne Testroute für die mobilen UI-Bausteine von buscosun. Diese Seite ist nicht für Suchmaschinen bestimmt und zeigt keine Wetterdaten, sondern die Bedienelemente in ihren Zuständen.",
       noindex: true
     }
   }

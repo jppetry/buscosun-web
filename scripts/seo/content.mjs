@@ -34,6 +34,7 @@ const OG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public
 import { ogCardPath } from '../../src/share/ogCard.ts';
 import { routeText } from '../../src/seo/routeTexts.ts';
 import { ROUTE_BY_ID, metaForPath } from '../../src/router/routes.ts';
+import { ROUTE_LEADS } from '../../src/router/routeLeads.ts';
 // Phase SA (audit/seo-autobahnwetter.md): Zahlen je Autobahn für die Übersicht der Autobahnwetter-Shell (nur Build, nie Bundle).
 import { ROAD_SEO_FACTS, ROAD_SEO_STATE_NAME } from '../../src/road/roadSeoFacts.ts';
 // Phase SS (audit/seewetter-seo.md): Steckbriefe der Seewetter-Spots für das Verzeichnis auf /seewetter.
@@ -1295,7 +1296,7 @@ export function renderRouteRootContent(route, extraHtml = '') {
   return `<div id="seo-fallback">
       <nav aria-label="Brotkrumen"><a href="/">Start</a> › ${escapeHtml(route.meta.title)}</nav>
       <h1>${escapeHtml(route.meta.h1)}</h1>
-      <p>${escapeHtml(route.meta.lead)}</p>
+      <p>${escapeHtml(ROUTE_LEADS[route.id])}</p>
       ${seoTextBlock(routeText(route.path))}
       ${subList}
       ${coastList}
