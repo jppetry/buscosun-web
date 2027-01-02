@@ -16,6 +16,9 @@
  * `--build-geo`: (re)builds `static/geo.json` from the tile servers (whenever the city list changes; a missing file is
  * rebuilt by itself); with `--publish` it is pushed together with the run. Without `--publish` the run is written to
  * `--out` (default: a temp file).
+ * After the cities the run computes every place page (`PLACES_ALL`, contract `placesContract.mjs`) into `places/*.json`
+ * next to `latest.json`. That part never blocks the cities: any failure there is logged and the files stay as they were
+ * (the pages show nothing older than three hours). `CITYTEMP_PLACES=0` switches it off.
  * Exit 0 = published / built / switched off (`CITYTEMP=0`), 3 = run NOT published (too many cities failed, stage not
  * read), 1 = error.
  */
@@ -37,6 +40,9 @@ import {
 import {
   CITY_TEMPS_DIR, CITY_TEMPS_FILE, CITY_TEMPS_GEO_PATH, CITY_TEMPS_STEPS, CITY_TEMPS_MIN_CITIES, makeCityTemps, cityTempCode, parseCityTemps,
 } from '../../src/sources/cityTemps.ts';
+
+import { PLACES_ALL } from '../seo/places.mjs';
+import { PLACES_GEO_PATH, placeFiles, placesHash } from './placesContract.mjs';
 
 const H = 3_600_000;
 const PUSH_RETRIES = 6;
@@ -120,6 +126,46 @@ export async function buildRun({ dataDir, nowMs = Date.now(), geoDoc, log = () =
   return { doc, stats };
 }
 
+/**
+ * The place pages: `{ files, note }`; `files` is empty when the part is not usable. The geo cache is rebuilt by itself
+ * when it is missing or the list of places changed (seeded with what is there).
+ */
+export async function buildPlaces({ dataDir, nowMs, places = PLACES_ALL, maxMs = 8 * 60_000, log = () => {} }) {
+  const T0 = Date.now();
+  const files = [];
+  installNodeShims();
+  const points = places.map((p) => ({ id: p.slug, lat: p.lat, lon: p.lon, country: p.country }));
+  const geoFile = join(dataDir, CITY_TEMPS_DIR, PLACES_GEO_PATH);
+  let geoDoc = existsSync(geoFile) ? JSON.parse(readFileSync(geoFile, 'utf8')) : null;
+  const hash = placesHash(places);
+  if (geoDoc?.places !== hash) {
+    log(`${PLACES_GEO_PATH}: ${geoDoc ? 'Ortsliste geändert' : 'fehlt'} — wird gebaut`);
+    const { entries, failed } = await buildGeo(points, { log, seed: geoDoc?.entries ?? [], concurrency: 12 });
+    geoDoc = { schema: 1, product: 'citytemp-geo', places: hash, builtAt: new Date().toISOString(), note: 'Wie geo.json, für die Ortsseiten — nur für den Producer.', failed: failed.map((f) => f.id), entries };
+    files.push({ rel: PLACES_GEO_PATH, text: JSON.stringify(geoDoc) + '\n' });
+    log(`${PLACES_GEO_PATH}: ${entries.length} Einträge, ${failed.length} Orte unvollständig · ${((Date.now() - T0) / 1000).toFixed(0)} s`);
+  }
+  const t0Ms = Math.floor(nowMs / H) * H;
+  const cache = geoBackend(geoDoc);
+  const io = { ...makeIo({ store: dirStore(dataDir), cache, nowMs }), obs: obsHookOf(dataDir, nowMs).obs };
+  const series = {}, failed = [];
+  let noStage = 0;
+  for (const p of points) {
+    if (Date.now() - T0 > maxMs) { failed.push({ id: p.id, error: 'Zeitgrenze' }); continue; }
+    const r = await computeCity(p, io, t0Ms);
+    if (r.error) { failed.push({ id: p.id, error: r.error }); continue; }
+    if (!r.stage) { noStage++; continue; }
+    series[p.id] = r.series;
+  }
+  const ok = Object.keys(series).length;
+  const note = `${ok}/${points.length} Ortsseiten · ${failed.length} ohne Ergebnis${noStage ? ` · ${noStage} ohne Stufe fs` : ''}${cache.counts.terrainMiss || cache.counts.z0Miss ? ` · nicht vorab: Gelände ${cache.counts.terrainMiss}, z0 ${cache.counts.z0Miss}` : ''} · ${((Date.now() - T0) / 1000).toFixed(1)} s`;
+  log(note);
+  for (const f of failed.slice(0, 5)) log(`  ohne Ergebnis: ${f.id} — ${f.error}`);
+  if (ok >= points.length * (1 - MAX_FAILED_SHARE)) files.push(...placeFiles({ places, series, issuedAtMs: nowMs, t0Ms, steps: CITY_TEMPS_STEPS, engine: { name: FUSION_NAME, version: FUSION_CURRENT } }));
+  else log('Ortsseiten NICHT geschrieben (zu viele ohne Ergebnis)');
+  return { files, note, ok, failed };
+}
+
 /** May this run be published? */
 export function publishVerdict({ doc, stats }) {
   const reasons = [];
@@ -195,13 +241,19 @@ async function main() {
   const verdict = publishVerdict(built);
   if (!verdict.ok) { log(`Lauf NICHT veröffentlicht: ${verdict.reasons.join(' · ')}`); process.exit(3); }
   const text = JSON.stringify(built.doc) + '\n';
+  let placeOut = [];
+  if (process.env.CITYTEMP_PLACES !== '0') {
+    try { placeOut = (await buildPlaces({ dataDir: flags.data, nowMs, log })).files; } catch (e) { log(`Ortsseiten ausgefallen: ${String(e?.message ?? e).split('\n')[0]} — die Städte gehen trotzdem hinaus`); }
+  }
   if (!flags.publish) {
     const out = typeof flags.out === 'string' ? flags.out : join(mkdtempSync(join(tmpdir(), 'citytemp-')), CITY_TEMPS_FILE);
     writeAtomic(out, text);
+    // Next to `latest.json`: the workflow's `--out` lies in the product tree, which is published as a whole.
+    for (const f of placeOut) writeAtomic(join(dirname(out), f.rel), f.text);
     log(`gebaut nach ${out} (${(text.length / 1024).toFixed(1)} KB, ohne --publish)`);
     return;
   }
-  files.push({ rel: CITY_TEMPS_FILE, text });
+  files.push(...placeOut, { rel: CITY_TEMPS_FILE, text });
   const r = publish({ repoDir: flags.data, files, message: `citytemp: ${new Date(built.doc.t0Ms).toISOString().slice(0, 13)}Z (${built.stats.ok} Städte, ${FUSION_NAME})`, remote: flags.remote || 'origin', branch: flags.branch || 'main', log });
   log(r.noop ? 'nichts zu committen' : `veröffentlicht ${r.commit.slice(0, 7)} (Versuch ${r.attempt}) · ${(text.length / 1024).toFixed(1)} KB`);
 }
