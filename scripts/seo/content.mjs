@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
-import { nearestPlaces, toSlug } from './places.mjs';
+import { toSlug } from './places.mjs';
 import { crumbsFor } from './regions.mjs';
 // Phase 3: Orte der zweiten Welle stehen nicht in der Ortstabelle der App (`placeSlugs.json`); ihr Karten-Link trägt den Ort
 // in der Query — exakt so, wie ihn `mapPathForPlace` für einen freien Ort schreibt (`verify:routing` prüft die Parität).
@@ -18,14 +18,12 @@ import { mapPathForPlaceDefault, buildRadarUrl } from '../../src/router/urlState
 import { DASH_VIEW_KEY, DASH_VIEW_DASHBOARD } from '../../src/dashboard/viewKey.ts';
 const TABLE_SLUGS = new Set(JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'router', 'placeSlugs.json'), 'utf8')).map((r) => r[0]));
 const freePlace = (p) => ({ name: p.name, lat: p.lat, lon: p.lon, country: p.country });
-import { climateSection, sunSection, unknownsSection, climateHighlights, placeDescription, CLIMA_YEARS } from './climate.mjs';
-import {
-  climateOf, climateSourceLabel, placeLeadV3, placeDescriptionV3, lageSection, climateSectionV3, sunSectionV3, placeFaqsV3,
-  unknownsSectionV3, moduleBlocks, neighbourFindings, sourcesLine, geonamesCreditFor, placeJsonLdExtras, seaPlaceLinks,
-} from './placeContent.mjs';
+import { CLIMA_YEARS } from './climate.mjs';
+import { climateOf, climateSourceLabel, seaPlaceLinks } from './placeContent.mjs';
 import { verificationMetaTags } from './verification.mjs';
-// Phase WBS: Ortsseiten verlinken die Waldbrand-Seite ihres Bundeslands/Kantons (nur, wenn es sie gibt).
-import { fireRegionLinkForPlace } from './fireRegions.mjs';
+import { ARTICLE_SNIPPETS, EXPLAINER_SNIPPETS, TOOL_SNIPPETS } from './snippets.mjs';
+import { sceneOf } from './scenes.mjs';
+import { PICTURES, cards, ctaBox, hubPage, labelOf, moreSection, n0, n1, placeName, readingPage, seoTitle } from './ui.mjs';
 
 const OG_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'og');
 /** SEO/GEO 2026 (E4): eigenes OG-Bild nur, wenn die PNG existiert — sonst die Bereichs-Karte (E10 erzeugt die Bilder). */
@@ -54,7 +52,6 @@ export const SITE = {
   description: 'DACH-Wetter aus amtlichen Quellen (DWD · GeoSphere · MeteoSwiss), höhenkorrigiert und ohne Tracker: interaktive Karte, Regenradar, Tourenplanung, 6-Stunden-Nowcast, Atmosphäre, Lawinen-Deeplinks und mehr.',
 };
 
-const FLAG = { DE: '🇩🇪', AT: '🇦🇹', CH: '🇨🇭' };
 const COUNTRY_NAME = { DE: 'Deutschland', AT: 'Österreich', CH: 'Schweiz' };
 const LOCALE = { DE: 'de-DE', AT: 'de-AT', CH: 'de-CH' };
 
@@ -63,12 +60,6 @@ export function escapeHtml(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
-
-/** 4 Nachkommastellen ohne Nachlauf-Nullen — identisch zu `fmt(r4(…), 4)` in src/router/urlState.ts. */
-const coord4 = (n) => {
-  const s = (Math.round(n * 1e4) / 1e4).toFixed(4);
-  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
-};
 
 /**
  * Deep link into the app at the place: the weather map with its own start settings (precipitation + wind active,
@@ -81,22 +72,15 @@ export function mapPermalink(place, extra = []) {
   return mapPathForPlaceDefault(freePlace(place), slug, extra);
 }
 
+/** The rain radar at the place (SH1: readable slug like the weather map). */
+export function radarPermalink(place) {
+  const land = String(place.country).toLowerCase();
+  return TABLE_SLUGS.has(place.slug) ? `/regenradar/${place.slug}${land === 'de' ? '' : `?land=${land}`}` : buildRadarUrl(freePlace(place), { slug: toSlug(place.name), inTable: false }, null);
+}
+
 /** The same place in the dashboard view (`ansicht=dashboard`). */
 export function dashboardPermalink(place) {
   return mapPermalink(place, [[DASH_VIEW_KEY, DASH_VIEW_DASHBOARD]]);
-}
-
-/** Höhenband (Richtwert) aus der Höhe. */
-function elevationBand(ele) {
-  if (ele >= 1500) return 'Hochgebirgslage';
-  if (ele >= 800) return 'Berglage';
-  if (ele >= 400) return 'Hügel-/Mittelgebirgslage';
-  return 'Tieflage';
-}
-
-const COASTAL_REGIONS = new Set(['Schleswig-Holstein', 'Mecklenburg-Vorpommern', 'Bremen', 'Hamburg']);
-function isAlpine(place) {
-  return place.ele >= 800 && (place.country !== 'DE' || place.region === 'Bayern');
 }
 
 /** Datenquellen je Land (ehrlich, deckungsgleich mit der App). */
@@ -104,83 +88,6 @@ function sourcesFor(country) {
   if (country === 'DE') return 'DWD (ICON-D2/MOSMIX, RADOLAN-RV, Satelliten-Blitze, UV, Pollen, amtliche Warnungen)';
   if (country === 'AT') return 'GeoSphere Austria (C-LAEF, INCA, TAWES) + ICON-D2 im Grenzbereich';
   return 'MeteoSwiss (SMN, rzc-Radar) + GeoSphere C-LAEF + ICON-D2 im Grenzbereich';
-}
-
-/** Aus echten Attributen abgeleitete Faktensätze (kein Live-Wert). */
-export function placeFacts(place) {
-  const facts = [];
-  facts.push(`${place.name} liegt in ${place.region} (${COUNTRY_NAME[place.country]}) auf rund ${place.ele} m Höhe — eine ${elevationBand(place.ele)}.`);
-  facts.push(`Die Wettervorhersage für ${place.name} stützt sich auf ${sourcesFor(place.country)} und wird mit einem digitalen Geländemodell höhenkorrigiert.`);
-  if (isAlpine(place)) {
-    facts.push(`Aufgrund der Höhenlage sind Schneefallgrenze, Höhenwind und – im Alpenraum – Föhn für ${place.name} relevant; buscosun erkennt Föhnlagen heuristisch.`);
-  }
-  if (COASTAL_REGIONS.has(place.region)) {
-    facts.push(`In der küstennahen Lage von ${place.name} bestimmen Wind, Böen und Seewettereinfluss das Tagesgeschehen.`);
-  }
-  if (place.country === 'DE') {
-    facts.push(`Für ${place.name} stehen UV-Index, Pollenflug und amtliche DWD-Unwetterwarnungen zur Verfügung.`);
-  } else {
-    facts.push(`UV wird für ${place.name} per Klarhimmel-Modell geschätzt; Pollen sind optional über Open-Meteo/CAMS zuschaltbar (kein amtlicher AT/CH-Feed).`);
-  }
-  return facts;
-}
-
-/** Kurzes Quellen-Label je Land (für den Lead). */
-function shortSource(country) {
-  if (country === 'DE') return 'DWD (ICON-D2, MOSMIX, RADOLAN)';
-  if (country === 'AT') return 'GeoSphere Austria (C-LAEF, INCA) + ICON-D2';
-  return 'MeteoSwiss (Radar) + GeoSphere C-LAEF + ICON-D2';
-}
-
-/** Extrahierbarer 40–60-Wort-Direktantwort-Lead (GEO). Nur stabile Fakten. */
-export function placeLead(place) {
-  const base =
-    `Das Wetter für ${place.name} (${place.region}, ${COUNTRY_NAME[place.country]}, rund ${place.ele} m — ${elevationBand(place.ele)}) ` +
-    `zeigt buscosun höhenkorrigiert aus amtlichen Quellen: ${shortSource(place.country)}. ` +
-    `Temperaturen werden über ein digitales Geländemodell auf die tatsächliche Höhe umgerechnet; Karte, Stundenverlauf und 6-Stunden-Nowcast sind kostenlos und ohne Tracker abrufbar.`;
-  const alpine = isAlpine(place)
-    ? ` Für die Höhenlage von ${place.name} sind zudem Schneefallgrenze, Höhenwind und – im Alpenraum – Föhn relevant.`
-    : '';
-  return base + alpine;
-}
-
-/** Zitierbare FAQ (GEO) — klar beantwortbare Fragen. */
-export function placeFaqs(place) {
-  const faqs = [];
-  faqs.push({
-    q: `Woher kommen die Wetterdaten für ${place.name}?`,
-    a: `Aus amtlichen Quellen: ${sourcesFor(place.country)}. Die Werte werden für die Höhe von ${place.name} (rund ${place.ele} m) korrigiert.`,
-  });
-  faqs.push({
-    q: `Ist die Vorhersage für ${place.name} höhenkorrigiert?`,
-    a: `Ja. buscosun rechnet die Temperatur über ein digitales Geländemodell und eine ortsabhängige Lapse-Rate auf die tatsächliche Höhe von ${place.name} um.`,
-  });
-  faqs.push({
-    q: `Gibt es eine Pollenvorhersage für ${place.name}?`,
-    a: place.country === 'DE'
-      ? `Ja, für ${place.name} liefert der DWD-Pollenflug-Gefahrenindex Werte für die wichtigsten Arten.`
-      : `Für ${place.name} gibt es keinen amtlichen Pollen-Feed; optional lässt sich eine CAMS-Pollenvorhersage (Open-Meteo) zuschalten.`,
-  });
-  if (isAlpine(place)) {
-    faqs.push({
-      q: `Zeigt buscosun den Lawinenlagebericht für ${place.name}?`,
-      a: `buscosun modelliert keine Lawinengefahr, verlinkt aber für ${place.name} direkt den amtlichen Lawinenlagebericht (${place.country === 'CH' ? 'SLF' : place.country === 'AT' ? 'lawinen.report' : 'Lawinenwarndienst Bayern'}) sowie den europäischen EAWS-Dienst.`,
-    });
-  }
-  faqs.push({
-    q: `Kostet buscosun etwas?`,
-    a: `Nein. buscosun ist kostenlos nutzbar, setzt keine Tracker ein und funktioniert direkt im Browser.`,
-  });
-  return faqs;
-}
-
-export function metaFor(place) {
-  const title = `Wetter ${place.name} — ${place.region} | ${SITE.name}`;
-  // SEO/GEO 2026 (E8): eigene Description je Ort. Vorher stand auf allen 138 Seiten derselbe
-  // Satz — für Google ein Duplikat-Signal, für einen Menschen ohne Informationswert. Die
-  // Klimakennzahlen unterscheiden die Orte inhaltlich, nicht nur durch den Namen.
-  const description = placeDescriptionV3(place);
-  return { title, description, locale: LOCALE[place.country] };
 }
 
 // --- JSON-LD ----------------------------------------------------------------
@@ -328,6 +235,7 @@ export const DEFAULT_OG_IMAGE = '/og/home.png';
 export function headBlock({ title, description, canonicalPath, locale, ogImage, jsonLd, noindex, ogTitle }) {
   const url = SITE.url + canonicalPath;
   const ogt = ogTitle || title;
+  const picture = /^https:/.test(ogImage || '') ? ogImage : SITE.url + (ogImage || DEFAULT_OG_IMAGE);
   return `    <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(title)}</title>
@@ -341,11 +249,11 @@ export function headBlock({ title, description, canonicalPath, locale, ogImage, 
     <meta property="og:description" content="${escapeHtml(description)}" />
     <meta property="og:url" content="${url}" />
     <meta property="og:locale" content="${(locale || 'de-DE').replace('-', '_')}" />
-    <meta property="og:image" content="${SITE.url}${ogImage || DEFAULT_OG_IMAGE}" />
+    <meta property="og:image" content="${picture}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(ogt)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
-    <meta name="twitter:image" content="${SITE.url}${ogImage || DEFAULT_OG_IMAGE}" />
+    <meta name="twitter:image" content="${picture}" />
     <!-- E10c: Auto-Discovery des Feeds. Er existierte, aber keine Seite verwies darauf —
          Feed-Reader und Aggregatoren konnten ihn deshalb nicht finden. -->
     <link rel="alternate" type="application/rss+xml" title="buscosun — Wetterwissen &amp; Wetterlagen" href="/feed.xml" />
@@ -353,136 +261,8 @@ export function headBlock({ title, description, canonicalPath, locale, ogImage, 
     ${entityScripts()}`;
 }
 
-export const PAGE_CSS = `:root{--sand:#FAF6EA;--ink:#2C2A26;--stone:#5C5447;--terra:#C97B47;--terra-ink:#96521F;--border:#E0D6BE}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--sand);color:var(--ink);line-height:1.6}
-.wrap{max-width:760px;margin:0 auto;padding:2rem 1.25rem 4rem}
-a{color:var(--terra-ink)}nav.bc{font-size:.85rem;color:var(--stone);margin-bottom:1.5rem}nav.bc a{color:var(--stone)}
-h1{font-size:2rem;margin:.2rem 0 .3rem}.sub{color:var(--stone);margin:0 0 .6rem}
-p.lead{font-size:1.05rem;margin:0 0 1.2rem}
-.cta{display:inline-block;background:var(--ink);color:#fff;text-decoration:none;font-weight:600;padding:.7rem 1.2rem;border-radius:999px;margin:.5rem 0 1.5rem}
-.cta:hover{background:var(--terra)}
-.cta-row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0 1.5rem}.cta-row .cta{margin:0}
-.cta-alt{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}.cta-alt:hover{color:#fff;box-shadow:none}
-section{margin:1.8rem 0}h2{font-size:1.2rem;border-bottom:1px solid var(--border);padding-bottom:.3rem}
-ul.facts{padding-left:1.1rem}details{border:1px solid var(--border);border-radius:10px;padding:.6rem .9rem;margin:.5rem 0;background:#fff}
-summary{font-weight:600;cursor:pointer}.links{display:flex;flex-wrap:wrap;gap:.5rem}
-.links a{display:inline-block;background:#fff;border:1px solid var(--border);border-radius:999px;padding:.35rem .8rem;text-decoration:none;color:var(--ink);font-size:.9rem}
-footer{margin-top:3rem;font-size:.8rem;color:var(--stone);border-top:1px solid var(--border);padding-top:1rem}
-table{border-collapse:collapse;width:100%;font-size:.88rem;margin:.6rem 0;background:#fff}
-th,td{text-align:left;padding:.4rem .55rem;border-bottom:1px solid var(--border)}
-th{font-weight:600;background:rgba(224,214,190,.35)}
-td+td,th+th{text-align:right}
-p.note{font-size:.85rem;color:var(--stone)}`;
-
-/**
- * Vollständige statische Geo-Seite (semantisch, crawlbar, GEO-zitierbar).
- *
- * Ortsseiten v3: Jeder Satz ist aus Daten abgeleitet (`placeContent.mjs`); Allgemeines steht zentral unter
- * /methodik/ortsseiten/ und /faq/. Module (Seewetter, Autobahn, Gletscher) erscheinen nur, wenn der Ort passt
- * und die Zielseite live und indexierbar ist.
- */
-export function renderPlacePage(place) {
-  const meta = metaFor(place);
-  const canonicalPath = `/wetter/${place.slug}/`;
-  const faqs = placeFaqsV3(place);
-  const neighbors = nearestPlaces(place, 6);
-  const mods = moduleBlocks(place);
-  const findings = neighbourFindings(place);
-  const pageUrl = `${SITE.url}${canonicalPath}`;
-  const webPage = mods.mentions.length
-    ? { '@context': 'https://schema.org', '@type': 'WebPage', name: meta.title, url: pageUrl, about: { '@type': 'Place', name: place.name }, mentions: mods.mentions }
-    : null;
-  const head = headBlock({
-    title: meta.title, description: meta.description, canonicalPath, locale: meta.locale,
-    ogImage: '/og/wetter-default.png',
-    jsonLd: [
-      { ...placeJsonLd(place), containedInPlace: { '@type': 'AdministrativeArea', name: place.region }, ...placeJsonLdExtras(place, mods.blocks) },
-      datasetJsonLd(place), breadcrumbJsonLd(place), faqJsonLd(faqs), webPage, webAppJsonLd(),
-    ].filter(Boolean),
-  });
-
-  const faqItems = faqs.map((f) => `<details><summary>${escapeHtml(f.q)}</summary><p>${escapeHtml(f.a)}</p></details>`).join('\n      ');
-  const neighborLinks = neighbors.map((n) => `<a href="/wetter/${n.slug}/">${escapeHtml(n.name)} <span>(${n.distKm} km)</span></a>`).join('\n        ');
-  const compare = findings.length ? `<p>${findings.map(escapeHtml).join(' ')}</p>\n        ` : '';
-  // E8: Vorher zeigten alle sechs Knöpfe auf „/" — sechs identische Links ohne Ziel.
-  // Jetzt führt jeder in die passende Ansicht, wo möglich mit dem Ort in der Query.
-  const placeQuery = new URLSearchParams([
-    ['ort', place.name], ['olat', coord4(place.lat)], ['olon', coord4(place.lon)], ['land', String(place.country).toLowerCase()],
-  ]).toString();
-  const featureLinks = [
-    ['Wetterkarte', mapPermalink(place)],
-    // SH1: Das Regenradar trägt den Ort wie die Wetterkarte als Pfad-Slug
-    // (`/regenradar/muenchen`). Die übrigen Ansichten bekommen ihre Slug-Form in
-    // SH3–SH5, wenn ihr Zustand vom Fragment in die Query wandert.
-    ['Regenradar', TABLE_SLUGS.has(place.slug) ? `/regenradar/${place.slug}` + (String(place.country).toLowerCase() === 'de' ? '' : `?land=${String(place.country).toLowerCase()}`) : buildRadarUrl(freePlace(place), { slug: toSlug(place.name), inTable: false }, null)],
-    ['Wetter entlang einer Tour', '/tourenplanung'],
-    ['Atmosphäre & Höhenwind', `/atmosphaere/querschnitt?${placeQuery}`],
-    ['Wetterarchiv & Klima', `/wetterarchiv?${placeQuery}`],
-    ['Waldbrandgefahr', '/waldbrand'],
-    ...(fireRegionLinkForPlace(place) ? [[escapeHtml(fireRegionLinkForPlace(place).label), fireRegionLinkForPlace(place).path]] : []),
-  ].map(([label, href]) => `<a href="${href}">${label}</a>`).join(' · ');
-  const knowledgeLinks = relevantExplainersFor(place, EXPLAINERS, 3)
-    .map((e) => `<a href="/wissen/${e.slug}/">${escapeHtml(e.title)}</a>`).join('\n        ');
-  const moduleHtml = mods.blocks.map((b) => `      <section>\n        <h2>${escapeHtml(b.h2)}</h2>\n        ${b.html}\n      </section>\n`).join('\n');
-
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-body{background:var(--sand) url(/seo-bg-dach.svg) no-repeat center top/max(100vw,1300px) auto}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen">${crumbsFor(place).map((c, i, a) => (i === a.length - 1 ? escapeHtml(c.name) : `<a href="${c.path}">${escapeHtml(c.name)}</a>`)).join(' › ')}</nav>
-      <h1>Wetter ${escapeHtml(place.name)}</h1>
-      <p class="sub">${FLAG[place.country]} ${escapeHtml(place.region)} · ${COUNTRY_NAME[place.country]} · rund ${place.ele} m</p>
-      <p class="lead">${escapeHtml(placeLeadV3(place))}</p>
-      <p class="cta-row"><a class="cta" href="${escapeHtml(dashboardPermalink(place))}">Wetter-Dashboard für ${escapeHtml(place.name)}</a> <a class="cta cta-alt" href="${escapeHtml(mapPermalink(place))}">Interaktive Wetterkarte für ${escapeHtml(place.name)}</a></p>
-
-${lageSection(place)}
-${climateSectionV3(place)}${sunSectionV3(place)}${moduleHtml}
-      <section>
-        <h2>Häufige Fragen zum Wetter in ${escapeHtml(place.name)}</h2>
-        ${faqItems}
-        <p class="note">Allgemeine Fragen zu Datenquellen, Höhenkorrektur und Kosten beantwortet die <a href="/faq/">zentrale FAQ</a>.</p>
-      </section>
-
-${unknownsSectionV3(place)}
-      <section>
-        <h2>Wetter in der Umgebung</h2>
-        ${compare}<div class="links">
-        ${neighborLinks}
-        </div>
-      </section>
-
-      <section>
-        <h2>Wetterwissen für ${escapeHtml(place.name)}</h2>
-        <div class="links">
-        ${knowledgeLinks}
-        </div>
-      </section>
-
-      <p class="note">Weiter mit ${escapeHtml(place.name)}: ${featureLinks}</p>
-
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Quellen dieser Seite: ${escapeHtml(sourcesLine(place, mods.blocks))}.${geonamesCreditFor(place)} Keine Tracker, keine Werbung.
-        Hinweis: Diese Seite nennt stabile Standort-Fakten; aktuelle Messwerte und Vorhersagen liefert die interaktive App. buscosun gibt keine amtlichen Warnungen heraus.
-      </footer>
-    </main>
-  </body>
-</html>
-`;
-}
-
-/** Crawlbarer Inhalts-Block, der in #root der Home-index.html injiziert wird
- *  (React ersetzt ihn beim Mount — inhaltsgleich, kein Cloaking). */
-/** Querverweise einer Funktionsseite auf verwandte Ansichten; Ziele hinter `noindex` fallen bis zur Freigabe weg. */
-function seeAlsoSection(tool) {
-  const open = (tool.seeAlso || []).filter((l) => !metaForPath(l.href.replace(/\/$/, '')).noindex || l.href.startsWith('/wetter/') || l.href.startsWith('/funktionen/') || l.href.startsWith('/fuer/'));
-  if (!open.length) return '';
-  return `      <section>\n        <h2>Passend dazu</h2>\n        <div class="links">\n        ${open.map((l) => `<a href="${l.href}">${escapeHtml(l.label)}</a>`).join('\n        ')}\n        </div>\n      </section>\n`;
-}
+/** Further reading of a tool page; targets behind `noindex` are left out until they are released. */
+const seeAlso = (tool) => (tool.seeAlso || []).filter((l) => /^\/(wetter|funktionen|fuer)\//.test(l.href) || !metaForPath(l.href.replace(/\/$/, '')).noindex).map((l) => [l.href, l.label, labelOf(l.href).kurz]);
 
 /** Die Nischen auf der Startseite: nur Routen, die indexierbar sind; eine gesperrte Seite bewirbt die Startseite nicht. */
 function homeNicheLinks() {
@@ -531,7 +311,6 @@ export function renderHomeRootContent(places) {
 // --- Explainer (/wissen/) ---------------------------------------------------
 
 import { PLACES } from './places.mjs';
-import { EXPLAINERS } from './explainers.mjs';
 
 const PLACE_BY_SLUG = Object.fromEntries(PLACES.map((p) => [p.slug, p]));
 
@@ -574,15 +353,17 @@ function explainerBreadcrumbJsonLd(ex) {
   };
 }
 
-function metaForExplainer(ex) {
-  const title = `${ex.title} — einfach erklärt | ${SITE.name}`;
-  // Description aus der Direktantwort (auf ~155 Zeichen gekürzt).
-  let d = ex.answer.replace(/\s+/g, ' ').trim();
-  if (d.length > 155) d = d.slice(0, 152).replace(/\s+\S*$/, '') + '…';
-  return { title, description: d };
+const MONTH = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+/** 2026-11-01 → 1. November 2026 */
+export const longDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${d}. ${MONTH[m - 1]} ${y}`; };
+const snippet = (table, slug) => { const s = table[slug]; if (!s) throw new Error(`no search text for "${slug}" in scripts/seo/snippets.mjs`); return s; };
+const sourceList = (list) => (list || []).map((s) => `<a href="${s.url}" rel="nofollow noopener" target="_blank">${escapeHtml(s.name)}</a>`).join(', ');
+/** Places as a comparison list (name, region, height, yearly mean). */
+function placeList(slugs, title) {
+  const list = (slugs || []).map((slug) => PLACE_BY_SLUG[slug]).filter(Boolean);
+  return list.length ? `<section class="band"><div class="in"><h2>${escapeHtml(title)}</h2><ul class="near cols">${list.map((p) => `<li><a href="/wetter/${p.slug}/">${escapeHtml(placeName(p))}</a><span>${escapeHtml(p.region)}, ${n0(p.ele)} m</span><b>${n1(climateOf(p).meanTemp)} °C</b></li>`).join('')}</ul><p class="note">Rechts das Jahresmittel der Temperatur. Auf jeder Ortsseite stehen die Temperatur jetzt und der Verlauf für 48 Stunden.</p></div></section>` : '';
 }
 
-/** Vollständige/Scaffold-Explainer-Seite (semantisch, crawlbar, GEO-zitierbar). */
 /**
  * Zielgruppen-Seiten, die auf diese Erklärung verweisen (SEO/GEO 2026, E10).
  * Abgeleitet aus den Links, die in den Seiten selbst stehen — keine zweite, von Hand
@@ -596,126 +377,80 @@ export function audiencesLinkingTo(explainerSlug, audiences) {
   });
 }
 
+/** The app view that shows the phenomenon right now: the button in the middle of an explainer. */
+const EXPLAINER_VIEW = {
+  foehn: ['Weht gerade Föhn?', 'Der Vertikalschnitt zeigt den Wind vom Tal bis über den Kamm.', '/atmosphaere/querschnitt'],
+  temperaturinversion: ['Ist es oben gerade wärmer?', 'Der Vertikalschnitt zeigt die Temperatur vom Boden bis in die Höhe.', '/atmosphaere/querschnitt'],
+  'nebel-hochnebel-nebelobergrenze': ['Wo liegen heute die Wolken?', 'Der Vertikalschnitt zeigt die Bewölkung über dem Gelände.', '/atmosphaere/querschnitt'],
+  thermik: ['Wie ist die Luft geschichtet?', 'Der Vertikalschnitt zeigt Temperatur, Wind und Wolken über dem Gelände.', '/atmosphaere/querschnitt'],
+  talwind: ['Wie weht der Wind gerade?', 'Der Vertikalschnitt zeigt den Wind über dem Tal.', '/atmosphaere/querschnitt'],
+  'skew-t': ['Die Atmosphäre als Bild', 'Der Vertikalschnitt zeigt Wind, Temperatur und Wolken über dem Gelände.', '/atmosphaere/querschnitt'],
+  schneefallgrenze: ['Wo schneit es gerade?', 'Die Wetterkarte zeigt Regen, Schnee und Temperatur.', '/wetterkarte'],
+  'gewitter-unwetter': ['Ist ein Gewitter in der Nähe?', 'Das Regenradar zeigt, wohin die Niederschläge ziehen.', '/regenradar'],
+  'gewitterzellen-konrad': ['Ziehen gerade Gewitter durch?', 'Das Regenradar zeigt die aktuellen Niederschläge.', '/regenradar'],
+  'hagel-meshs-poh': ['Ziehen gerade Gewitter durch?', 'Das Regenradar zeigt die aktuellen Niederschläge.', '/regenradar'],
+  'regenradar-radolan-inca-rzc': ['Kommt Regen?', 'Das Regenradar zeigt die Messung und die nächsten Stunden.', '/regenradar'],
+  'windboeen-sturm': ['Wie stark weht es?', 'Die Wetterkarte zeigt Wind und Böen für die nächsten Tage.', '/wetterkarte/wind'],
+  'windgrenzwerte-arbeit-drohne': ['Wie stark weht es?', 'Die Wetterkarte zeigt Wind und Böen für die nächsten Tage.', '/wetterkarte/wind'],
+  'fire-weather-index': ['Wie hoch ist der Index heute?', 'Das Brandradar zeigt den europäischen Feuerwetterindex als Karte.', '/waldbrand/gefahrenindex'],
+  'waldbrandwarnstufen-de-at-ch': ['Wie ist die Lage in deiner Region?', 'Feuerwetter heute und die zuständige Stelle je Bundesland und Kanton.', '/waldbrandgefahr/'],
+  'thermalanomalien-firms': ['Was sieht der Satellit gerade?', 'Das Brandradar zeigt die Wärmepunkte der letzten 24 Stunden.', '/waldbrand/aktive-braende'],
+  klimastreifen: ['Die Streifen für deinen Ort', 'Das Wetterarchiv zeigt jeden Ort seit 1940.', '/wetterarchiv'],
+  'kenntage-hitzetage-frosttage': ['Wie viele Hitzetage hatte dein Ort?', 'Das Wetterarchiv zeigt jeden Ort seit 1940.', '/wetterarchiv'],
+  trockenperioden: ['Wie trocken war es bei dir?', 'Das Wetterarchiv zeigt jeden Ort seit 1940.', '/wetterarchiv'],
+  'wachstumsgradtage-heizgradtage': ['Wie warm war das Jahr bei dir?', 'Das Wetterarchiv zeigt jeden Ort seit 1940.', '/wetterarchiv'],
+  'seegang-wellenhoehe': ['Wie hoch sind die Wellen?', 'Seewetter zeigt Seegang und Wind für Nord- und Ostsee.', '/seewetter'],
+  seewetterbericht: ['Was sagt der Seewetterbericht heute?', 'Seewetter zeigt ihn im Wortlaut, dazu Wind und Seegang.', '/seewetter'],
+};
+const DEFAULT_VIEW = ['Und das Wetter bei dir?', 'Karte, Regen und Vorhersage für jeden Ort.', '/wetterkarte'];
+const viewBox = (slug) => { const [t, text, path] = EXPLAINER_VIEW[slug] ?? DEFAULT_VIEW; return ctaBox(t, text, path, `${labelOf(path).label} öffnen`); };
+
 export function renderExplainerPage(ex, allBySlug, audiences = []) {
-  const meta = metaForExplainer(ex);
-  const canonicalPath = `/wissen/${ex.slug}/`;
-  const noindex = ex.status !== 'full';
+  const meta = snippet(EXPLAINER_SNIPPETS, ex.slug);
   const head = headBlock({
-    title: meta.title, description: meta.description, canonicalPath, locale: 'de-DE', noindex,
-    ogImage: explainerOgImage(ex),
+    title: seoTitle(meta.title), description: meta.description, canonicalPath: `/wissen/${ex.slug}/`, locale: 'de-DE', noindex: ex.status !== 'full', ogImage: explainerOgImage(ex),
     jsonLd: [articleJsonLd(ex), faqJsonLd(ex.faqs || []), explainerBreadcrumbJsonLd(ex)],
   });
-
-  const sections = (ex.sections || [])
-    .map((s) => `      <section id="${s.id}">\n        <h2>${escapeHtml(s.h2)}</h2>\n        ${s.html}\n      </section>`)
-    .join('\n');
-  const faqItems = (ex.faqs || [])
-    .map((f) => `<details><summary>${escapeHtml(f.q)}</summary><p>${escapeHtml(f.a)}</p></details>`).join('\n      ');
-  const relExplainers = (ex.relatedExplainers || [])
-    .map((slug) => allBySlug[slug]).filter(Boolean)
-    .map((r) => `<a href="/wissen/${r.slug}/">${escapeHtml(r.title)}</a>`).join('\n        ');
-  const relPlaces = (ex.relatedPlaces || [])
-    .map((slug) => PLACE_BY_SLUG[slug]).filter(Boolean)
-    .map((p) => `<a href="/wetter/${p.slug}/">Wetter ${escapeHtml(p.name)}</a>`).join('\n        ');
-  const sources = (ex.sources || [])
-    .map((s) => `<li><a href="${s.url}" rel="nofollow noopener" target="_blank">${escapeHtml(s.name)}</a></li>`).join('\n        ');
-  const relAudiences = audiencesLinkingTo(ex.slug, audiences).slice(0, 4)
-    .map((a) => `<a href="/fuer/${a.slug}/">${escapeHtml(a.title)}</a>`).join('\n        ');
-  const stubNote = noindex
-    ? '<p class="sub">Dieser Beitrag wird laufend ausgebaut. Die Kurzantwort oben fasst das Wichtigste bereits zusammen.</p>'
-    : '';
-
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.answer{font-size:1.1rem;background:#fff;border:1px solid var(--border);border-left:4px solid var(--terra);border-radius:10px;padding:1rem 1.1rem;margin:0 0 1.5rem}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › <a href="/wissen/">Wetterwissen</a> › ${escapeHtml(ex.title)}</nav>
-      <h1>${escapeHtml(ex.h1)}</h1>
-      <p class="answer">${escapeHtml(ex.answer)}</p>
-      ${stubNote}
-${sections}
-      <section>
-        <h2>Häufige Fragen</h2>
-        ${faqItems}
-      </section>
-${relExplainers ? `      <section>\n        <h2>Verwandte Themen</h2>\n        <div class="links">\n        ${relExplainers}\n        </div>\n      </section>` : ''}
-${relAudiences ? `      <section>\n        <h2>Für wen das zählt</h2>\n        <div class="links">\n        ${relAudiences}\n        </div>\n      </section>` : ''}
-${relPlaces ? `      <section>\n        <h2>Passende Orte</h2>\n        <div class="links">\n        ${relPlaces}\n        </div>\n      </section>` : ''}
-${sources ? `      <section>\n        <h2>Quellen</h2>\n        <ul>\n        ${sources}\n        </ul>\n      </section>` : ''}
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss.
-        buscosun erklärt Wetterphänomene und gibt keine amtlichen Warnungen heraus.
-      </footer>
-    </main>
-  </body>
-</html>
-`;
-}
-
-/** /wissen/-Hub: Index aller Explainer (volle zuerst, Scaffolds dezent). */
-export function renderWissenHub(explainers) {
-  const card = (e) => `<a href="/wissen/${e.slug}/" class="card${e.status === 'full' ? '' : ' stub'}">
-        <strong>${escapeHtml(e.title)}</strong>
-        <span>${escapeHtml(metaForExplainer(e).description)}</span>
-      </a>`;
-  const full = explainers.filter((e) => e.status === 'full').map(card).join('\n      ');
-  const stubs = explainers.filter((e) => e.status !== 'full').map(card).join('\n      ');
-  const head = headBlock({
-    title: `Wetterwissen — Phänomene einfach erklärt | ${SITE.name}`,
-    description: 'Föhn, Temperaturinversion, Nebelobergrenze, Thermik, Schneefallgrenze und mehr — meteorologische Phänomene der DACH-Region verständlich und faktenbasiert erklärt.',
-    canonicalPath: '/wissen/', locale: 'de-DE', ogImage: '/og/wissen.png',
-    jsonLd: [{
-      '@context': 'https://schema.org', '@type': 'CollectionPage',
-      name: 'Wetterwissen', url: SITE.url + '/wissen/',
-      description: 'Meteorologie-Explainer der DACH-Region.',
-    }],
+  const related = [...(ex.relatedExplainers || []).filter((s) => allBySlug[s]).map((s) => `/wissen/${s}/`), ...audiencesLinkingTo(ex.slug, audiences).map((a) => `/fuer/${a.slug}/`)].slice(0, 8);
+  return readingPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Wetterwissen', path: '/wissen/' }, { name: ex.title }], h1: ex.h1, lead: ex.answer, scene: sceneOf(ex.slug),
+    sections: ex.sections || [], cta: viewBox(ex.slug), faqs: ex.faqs, faqTitle: `Häufige Fragen zu ${ex.title}`,
+    after: `${placeList(ex.relatedPlaces, 'Passende Orte')}${moreSection('Weiterlesen', related)}`,
+    sources: `${ex.sources?.length ? `Quellen: ${sourceList(ex.sources)}. ` : ''}Zuletzt inhaltlich geändert am ${longDate(ex.dateModified)}.`,
   });
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.cards{display:grid;gap:.8rem}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.3rem;background:#fff;border:1px solid var(--border);border-radius:10px;padding:.9rem 1rem;text-decoration:none;color:var(--ink)}
-.card strong{color:var(--terra)}.card span{font-size:.85rem;color:var(--stone)}.card.stub{opacity:.7}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Wetterwissen</nav>
-      <h1>Wetterwissen</h1>
-      <p class="lead">Meteorologische Phänomene der DACH-Region — Föhn, Inversion, Nebelobergrenze, Thermik, Schneefallgrenze und mehr — verständlich, faktenbasiert und mit Quellen erklärt. buscosun erklärt nur und gibt keine amtlichen Warnungen heraus.</p>
-      <h2>Ausführliche Beiträge</h2>
-      <div class="cards">
-      ${full}
-      </div>
-      <h2>Weitere Themen (im Aufbau)</h2>
-      <div class="cards">
-      ${stubs}
-      </div>
-    </main>
-  </body>
-</html>
-`;
 }
 
-/** Für Ortsseiten: bis zu n Explainer, die zum Ort passen (alpin → Föhn etc.). */
-export function relevantExplainersFor(place, explainers, n = 3) {
-  const alpine = place.ele >= 800 && (place.country !== 'DE' || place.region === 'Bayern');
-  const order = alpine
-    ? ['foehn', 'schneefallgrenze', 'temperaturinversion', 'nebel-hochnebel-nebelobergrenze']
-    : ['temperaturinversion', 'nebel-hochnebel-nebelobergrenze', 'modellvergleich-unsicherheit', 'gewitter-unwetter'];
-  const bySlug = Object.fromEntries(explainers.map((e) => [e.slug, e]));
-  return order.map((s) => bySlug[s]).filter(Boolean).slice(0, n);
+const WISSEN_GROUPS = [
+  ['Berge und Täler', ['foehn', 'temperaturinversion', 'nebel-hochnebel-nebelobergrenze', 'schneefallgrenze', 'talwind', 'thermik', 'hoehenkorrektur-lapse-rate']],
+  ['Gewitter, Wind und Regen', ['gewitter-unwetter', 'gewitterzellen-konrad', 'hagel-meshs-poh', 'windboeen-sturm', 'windgrenzwerte-arbeit-drohne', 'regenradar-radolan-inca-rzc']],
+  ['Vorhersage verstehen', ['modellvergleich-unsicherheit', 'skew-t']],
+  ['Meer und Küste', ['seewetterbericht', 'seegang-wellenhoehe']],
+  ['Feuer und Trockenheit', ['waldbrandwarnstufen-de-at-ch', 'fire-weather-index', 'thermalanomalien-firms', 'trockenperioden']],
+  ['Klima in Zahlen', ['klimastreifen', 'kenntage-hitzetage-frosttage', 'wachstumsgradtage-heizgradtage']],
+  ['Licht und Körper', ['goldene-blaue-stunde', 'lichtverschmutzung-bortle', 'biowetter']],
+];
+const breadcrumb = (items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ name: 'Start', path: '/' }, ...items].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: SITE.url + c.path })) });
+const itemList = (paths) => ({ '@type': 'ItemList', numberOfItems: paths.length, itemListElement: paths.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: SITE.url + p, name: labelOf(p).label })) });
+
+/** /wissen/: all explainers by subject. */
+export function renderWissenHub(explainers) {
+  const paths = explainers.map((e) => `/wissen/${e.slug}/`), grouped = new Set(WISSEN_GROUPS.flatMap(([, s]) => s));
+  const rest = explainers.map((e) => e.slug).filter((s) => !grouped.has(s));
+  const description = `${explainers.length} Wetterthemen verständlich erklärt: Föhn, Inversion, Nebelobergrenze, Schneefallgrenze, Gewitter, Wind und mehr. Mit Zahlen, Schaubildern und Quellen.`;
+  const head = headBlock({
+    title: seoTitle('Wetterwissen: Föhn, Nebel, Gewitter und mehr erklärt'), description, canonicalPath: '/wissen/', locale: 'de-DE', ogImage: '/og/wissen.png',
+    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Wetterwissen', url: SITE.url + '/wissen/', description, mainEntity: itemList(paths) }, breadcrumb([{ name: 'Wetterwissen', path: '/wissen/' }])],
+  });
+  return hubPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Wetterwissen' }], h1: 'Wetterwissen',
+    lead: 'Warum wird es bei Föhn so warm, ab welcher Höhe scheint über dem Nebel die Sonne, und was braucht ein Gewitter? Hier stehen die Antworten, mit Zahlen, Schaubildern und Quellen. Jede Seite beginnt mit der kurzen Antwort und geht danach ins Detail.',
+    main: [...WISSEN_GROUPS, ...(rest.length ? [['Weitere Themen', rest]] : [])].map(([t, slugs], i) => `<section${i % 2 ? ' class="band"' : ''}><div class="in"><h2>${t}</h2>${cards(slugs.filter((s) => paths.includes(`/wissen/${s}/`)).map((s) => `/wissen/${s}/`))}</div></section>`).join('\n      ')
+      + `\n      ${moreSection('Nachschlagen', ['/glossar/', '/methodik/', '/fuer/', '/faq/'])}`,
+  });
 }
 
 // --- Tool-Landingpages (/funktionen/) ---------------------------------------
 
-import { EXPLAINERS_BY_SLUG } from './explainers.mjs';
 
 /** OG/Hero-Bild je Tool (volle = eigenes PNG, Scaffold = Kategorie-Default). */
 export function toolOgImage(tool) {
@@ -751,66 +486,25 @@ function toolBreadcrumbJsonLd(tool) {
   };
 }
 
-function metaForTool(tool) {
-  const title = `${tool.title} — buscosun-Funktion`;
-  let d = tool.answer.replace(/\s+/g, ' ').trim();
-  if (d.length > 155) d = d.slice(0, 152).replace(/\s+\S*$/, '') + '…';
-  return { title, description: d };
-}
+/** Day of the screenshots; part of the file name because R2 serves them as immutable. */
+const SHOT_DATE = '2027-01-02';
+/** Screenshot of the view, 1280 × 800, on R2 under seo/v1/app/ (audit/seo-redesign.md says how to retake it); the og picture is only a text card. */
+const toolPicture = (tool) => `<figure class="shot"><img src="${PICTURES}/app/${tool.slug}-${SHOT_DATE}.webp" alt="Bildschirmfoto: ${escapeHtml(tool.title)} auf buscosun" width="1280" height="800" fetchpriority="high"><figcaption>Bildschirmfoto vom ${longDate(SHOT_DATE)}</figcaption></figure>`;
 
-/** Tool-Landingpage (Wertversprechen + Datenbasis im rohen HTML, Live-Canvas
- *  ist nur Enhancement; CTA öffnet das Tool in der App). */
+/** Tool page: what the view shows, how to use it, what it cannot do. */
 export function renderToolPage(tool) {
-  const meta = metaForTool(tool);
-  const canonicalPath = `/funktionen/${tool.slug}/`;
-  const noindex = tool.status !== 'full';
-  const ogImage = toolOgImage(tool);
+  const meta = snippet(TOOL_SNIPPETS, tool.slug);
   const head = headBlock({
-    title: meta.title, description: meta.description, canonicalPath, locale: 'de-DE', noindex,
-    ogImage,
+    title: seoTitle(meta.title), description: meta.description, canonicalPath: `/funktionen/${tool.slug}/`, locale: 'de-DE', noindex: tool.status !== 'full', ogImage: toolOgImage(tool),
     jsonLd: [softwareApplicationJsonLd(tool), faqJsonLd(tool.faqs || []), toolBreadcrumbJsonLd(tool)],
   });
-  const bullets = (tool.bullets || []).map((b) => `<li>${escapeHtml(b)}</li>`).join('\n        ');
-  const sections = (tool.sections || [])
-    .map((s) => `      <section id="${s.id}">\n        <h2>${escapeHtml(s.h2)}</h2>\n        ${s.html}\n      </section>`).join('\n');
-  const faqItems = (tool.faqs || [])
-    .map((f) => `<details><summary>${escapeHtml(f.q)}</summary><p>${escapeHtml(f.a)}</p></details>`).join('\n      ');
-  const relExplainers = (tool.relatedExplainers || [])
-    .map((slug) => EXPLAINERS_BY_SLUG[slug]).filter(Boolean)
-    .map((r) => `<a href="/wissen/${r.slug}/">${escapeHtml(r.title)}</a>`).join('\n        ');
-  const stubNote = noindex
-    ? '<p class="sub">Diese Funktionsseite wird ausgebaut; die Kurzbeschreibung oben fasst das Wichtigste zusammen.</p>' : '';
-
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.hero{width:100%;height:auto;border:1px solid var(--border);border-radius:12px;margin:0 0 1.2rem;background:#fff}
-.answer{font-size:1.1rem;margin:0 0 1.2rem}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › <a href="/funktionen/">Funktionen</a> › ${escapeHtml(tool.title)}</nav>
-      <h1>${escapeHtml(tool.h1)}</h1>
-      <img class="hero" src="${ogImage}" width="1200" height="630" alt="${escapeHtml(tool.title)} — buscosun" />
-      <p class="answer">${escapeHtml(tool.answer)}</p>
-      <a class="cta" href="${tool.deepLink}">${escapeHtml(tool.title)} in buscosun öffnen →</a>
-      ${stubNote}
-${bullets ? `      <section>\n        <h2>Auf einen Blick</h2>\n        <ul class="facts">\n        ${bullets}\n        </ul>\n      </section>` : ''}
-${sections}
-      <section>
-        <h2>Häufige Fragen</h2>
-        ${faqItems}
-      </section>
-${seeAlsoSection(tool)}${relExplainers ? `      <section>\n        <h2>Passendes Wetterwissen</h2>\n        <div class="links">\n        ${relExplainers}\n        </div>\n      </section>` : ''}
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss. Kostenlos, ohne Tracker.
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+  const open = `<p class="btns"><a class="btn" href="${tool.deepLink}">${escapeHtml(tool.title)} öffnen</a></p>`;
+  const sections = [...(tool.bullets?.length ? [{ h2: 'Auf einen Blick', html: `<ul class="facts">${tool.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` }] : []), ...(tool.sections || [])];
+  return readingPage({
+    head, active: 'tools', crumb: [{ name: 'Start', path: '/' }, { name: 'Werkzeuge', path: '/funktionen/' }, { name: tool.title }], h1: tool.h1, lead: tool.answer, top: open, side: toolPicture(tool),
+    sections, faqs: tool.faqs, faqTitle: `Häufige Fragen: ${tool.title}`,
+    after: `${moreSection('Passend dazu', seeAlso(tool))}${moreSection('Wetterwissen dazu', (tool.relatedExplainers || []).map((s) => `/wissen/${s}/`))}`,
+  });
 }
 
 /**
@@ -820,58 +514,10 @@ ${seeAlsoSection(tool)}${relExplainers ? `      <section>\n        <h2>Passendes
  * OG-Bild und ohne CTA — das sind Pflicht- und Informationsseiten, keine
  * Marketingflächen. Seiteninhalte liegen in `legal.mjs`.
  */
-export function renderLegalPage(page) {
-  const canonicalPath = `/${page.slug}/`;
-  const head = headBlock({
-    title: `${page.title} | ${SITE.name}`,
-    description: page.description,
-    canonicalPath,
-    locale: 'de-DE',
-    jsonLd: [{
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Start', item: `${SITE.url}/` },
-        { '@type': 'ListItem', position: 2, name: page.title, item: SITE.url + canonicalPath },
-      ],
-      // V-104: /lizenzen/ ergänzt einen CreativeWork-Block mit sourceOrganization,
-      // damit auch KI-Assistenten die Frage „woher hat die App ihre Daten?"
-      // strukturiert beantwortet bekommen.
-    }, ...(page.extraJsonLd ? [page.extraJsonLd] : [])],
-  });
-  const sections = page.sections
-    .map((s) => `      <section>\n        <h2>${escapeHtml(s.h2)}</h2>\n        ${s.html}\n      </section>`)
-    .join('\n');
-
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-h3{font-size:1rem;margin:1.1rem 0 .3rem}
-address{font-style:normal;line-height:1.7}
-code{font-size:.82em;background:#fff;border:1px solid var(--border);border-radius:4px;padding:.05rem .3rem}
-section ul{padding-left:1.1rem}
-mark.todo{background:#FDECEC;color:#9B2C2C;font-weight:600;padding:.05rem .35rem;border-radius:4px}
-table{border-collapse:collapse;width:100%;font-size:.86rem;margin:.4rem 0}
-th,td{text-align:left;vertical-align:top;padding:.4rem .55rem;border-bottom:1px solid var(--border)}
-th{font-weight:600;white-space:nowrap}
-section li{margin-bottom:.5rem}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › ${escapeHtml(page.title)}</nav>
-      <h1>${escapeHtml(page.h1)}</h1>
-      <p class="lead">${escapeHtml(page.lead)}</p>
-${sections}
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}.
-        <a href="/ueber/">Über buscosun</a> · <a href="/methodik/">Methodik</a> · <a href="/ohne-tracker/">Ohne Tracker</a> · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a> · <a href="/lizenzen/">Quellen &amp; Lizenzen</a> · <a href="/kontakt/">Kontakt</a>
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+export function renderLegalPage(pg) {
+  const canonicalPath = `/${pg.slug}/`;
+  const head = headBlock({ title: seoTitle(pg.title), description: pg.description, canonicalPath, locale: 'de-DE', jsonLd: [breadcrumb([{ name: pg.title, path: canonicalPath }]), ...(pg.extraJsonLd ? [pg.extraJsonLd] : [])] });
+  return readingPage({ head, crumb: [{ name: 'Start', path: '/' }, { name: pg.title }], h1: pg.h1, lead: pg.lead, sections: pg.sections, wide: true });
 }
 
 /**
@@ -879,18 +525,17 @@ ${sections}
  * Direktantwort-Lead, Abschnitte, FAQ, verwandte Seiten; TechArticle/AboutPage +
  * FAQPage + BreadcrumbList. `hub` = { path, name } für Brotkrumen (null = Wurzel).
  */
-export function renderArticlePage(page, { hub = null, updated, ogImage } = {}) {
-  const canonicalPath = hub ? `${hub.path}${page.slug}/` : `/${page.slug}/`;
+export function renderArticlePage(article, { hub = null, updated, ogImage, active = 'wissen' } = {}) {
+  const canonicalPath = hub ? `${hub.path}${article.slug}/` : `/${article.slug}/`;
+  const meta = snippet(ARTICLE_SNIPPETS, canonicalPath);
+  const pg = { ...article, h1: meta.h1 ?? article.h1, description: meta.description };
   const url = SITE.url + canonicalPath;
-  const type = page.jsonLdType ?? 'TechArticle';
-  const crumbs = [{ '@type': 'ListItem', position: 1, name: 'Start', item: SITE.url + '/' }];
-  if (hub) crumbs.push({ '@type': 'ListItem', position: 2, name: hub.name, item: SITE.url + hub.path });
-  crumbs.push({ '@type': 'ListItem', position: crumbs.length + 1, name: page.title, item: url });
+  const changed = pg.dateModified ?? updated;
   const jsonLd = [
     {
-      '@context': 'https://schema.org', '@type': type,
-      headline: page.h1, name: page.title, description: page.description, url, mainEntityOfPage: url,
-      inLanguage: 'de-DE', datePublished: page.datePublished ?? updated, dateModified: page.dateModified ?? updated,
+      '@context': 'https://schema.org', '@type': pg.jsonLdType ?? 'TechArticle',
+      headline: pg.h1, name: pg.title, description: pg.description, url, mainEntityOfPage: url,
+      inLanguage: 'de-DE', datePublished: pg.datePublished ?? updated, dateModified: changed,
       author: { '@type': 'Organization', name: SITE.name, url: SITE.url + '/' },
       publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url + '/' },
       isAccessibleForFree: true,
@@ -898,132 +543,50 @@ export function renderArticlePage(page, { hub = null, updated, ogImage } = {}) {
       speakable: { '@type': 'SpeakableSpecification', cssSelector: ['h1', '.lead'] },
       image: [SITE.url + (ogImage || DEFAULT_OG_IMAGE)],
     },
-    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs },
-    ...(page.faqs?.length ? [faqJsonLd(page.faqs)] : []),
+    breadcrumb([...(hub ? [hub] : []), { name: pg.title, path: canonicalPath }]),
+    ...(pg.faqs?.length ? [faqJsonLd(pg.faqs)] : []),
   ];
-  const head = headBlock({ title: `${page.title} | ${SITE.name}`, description: page.description, canonicalPath, locale: 'de-DE', ogImage, jsonLd });
-  const sections = page.sections.map((sec) => `      <section${sec.id ? ` id="${sec.id}"` : ''}>\n        <h2>${escapeHtml(sec.h2)}</h2>\n        ${sec.html}\n      </section>`).join('\n');
-  const faqs = page.faqs?.length ? `      <section>\n        <h2>Häufige Fragen</h2>\n        ${page.faqs.map((f) => `<details><summary>${escapeHtml(f.q)}</summary><p>${escapeHtml(f.a)}</p></details>`).join('\n        ')}\n      </section>` : '';
-  const related = page.related?.length ? `      <section>\n        <h2>Weiterlesen</h2>\n        <div class="links">${page.related.map((r) => `<a href="${r}">${escapeHtml(r.replace(/^\//, '').replace(/\/$/, '').replace(/-/g, ' '))}</a>`).join('')}</div>\n      </section>` : '';
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-h3{font-size:1rem;margin:1.1rem 0 .3rem}
-code{font-size:.82em;background:#fff;border:1px solid var(--border);border-radius:4px;padding:.05rem .3rem}
-section ul{padding-left:1.1rem}section li{margin-bottom:.5rem}
-table{border-collapse:collapse;width:100%;font-size:.86rem;margin:.4rem 0}
-th,td{text-align:left;vertical-align:top;padding:.4rem .55rem;border-bottom:1px solid var(--border)}
-th{font-weight:600}
-.meta{font-size:.8rem;color:var(--stone)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a>${hub ? ` › <a href="${hub.path}">${escapeHtml(hub.name)}</a>` : ''} › ${escapeHtml(page.title)}</nav>
-      <h1>${escapeHtml(page.h1)}</h1>
-      <p class="lead">${escapeHtml(page.answer)}</p>
-      <p class="meta">Stand: ${escapeHtml(page.dateModified ?? updated)} · Alle Zahlen stammen aus dem Quellcode von buscosun (Konstanten und Schwellen), nicht aus Marketingtexten.</p>
-${sections}
-${faqs}
-${related}
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss. Keine Tracker, keine Werbung.
-        <a href="/ueber/">Über buscosun</a> · <a href="/methodik/">Methodik</a> · <a href="/lizenzen/">Quellen &amp; Lizenzen</a> · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a>
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+  const head = headBlock({ title: seoTitle(meta.title), description: pg.description, canonicalPath, locale: 'de-DE', ogImage, jsonLd });
+  return readingPage({
+    head, active, crumb: [{ name: 'Start', path: '/' }, ...(hub ? [hub] : []), { name: pg.title }], h1: pg.h1, lead: pg.answer,
+    meta: `<p class="note">Stand ${longDate(changed)}. Die Zahlen zu buscosun stammen direkt aus dem Programmcode.</p>`,
+    sections: pg.sections, faqs: pg.faqs, after: moreSection('Weiterlesen', pg.related || []),
+  });
 }
 
-/** /methodik/-Hub. */
+/** /methodik/: how the numbers are made. */
 export function renderMethodikHub(pages, updated) {
+  const description = `Höhenkorrektur, Quellenmix, Regenradar, Tourenplanung, Brandradar und Wettermodelle: ${pages.length} Seiten über die Rechenwege von buscosun, mit allen Grenzen.`;
+  const paths = pages.map((pg) => `/methodik/${pg.slug}/`);
   const head = headBlock({
-    ogImage: ogImageOr('methodik', DEFAULT_OG_IMAGE),
-    title: `Methodik — wie buscosun rechnet | ${SITE.name}`,
-    description: 'Höhenkorrektur, Quellenmix, Radar-Nowcast, Tourenplanung, E-Bike-Reichweite, Brandradar, Wettermodelle — die Rechenwege von buscosun mit Konstanten und Grenzen.',
-    canonicalPath: '/methodik/', locale: 'de-DE',
-    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Methodik', url: SITE.url + '/methodik/', description: 'Die Rechenwege von buscosun, offengelegt.', dateModified: updated }],
+    ogImage: ogImageOr('methodik', DEFAULT_OG_IMAGE), title: seoTitle('Methodik: So rechnet buscosun das Wetter'), description, canonicalPath: '/methodik/', locale: 'de-DE',
+    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Methodik', url: SITE.url + '/methodik/', description, dateModified: updated, mainEntity: itemList(paths) }, breadcrumb([{ name: 'Methodik', path: '/methodik/' }])],
   });
-  const cards = pages.map((pg) => `<a href="/methodik/${pg.slug}/" class="card"><strong>${escapeHtml(pg.title)}</strong><span>${escapeHtml(pg.description)}</span></a>`).join('\n      ');
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.cards{display:grid;gap:.8rem}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.3rem;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;text-decoration:none;color:var(--ink)}
-.card span{font-size:.88rem;color:var(--stone)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Methodik</nav>
-      <h1>Wie buscosun rechnet</h1>
-      <p class="lead">Jede Zahl auf buscosun hat einen Rechenweg — und jeder Rechenweg hat Grenzen. Diese Seiten legen beides offen: Quellen, Formeln, Schwellen und Konstanten, wie sie im Quellcode stehen, sowie das, was das Verfahren nicht kann. Ohne Werbetexte, ohne Scheingenauigkeit.</p>
-      <div class="cards">
-      ${cards}
-      </div>
-      <section><h2>Verwandt</h2><div class="links"><a href="/ueber/">Über buscosun</a><a href="/ohne-tracker/">Ohne Tracker</a><a href="/lizenzen/">Quellen &amp; Lizenzen</a><a href="/wissen/">Wetterwissen</a><a href="/validierung">Validierung</a></div></section>
-      <footer>${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></footer>
-    </main>
-  </body>
-</html>
-`;
+  return hubPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Methodik' }], h1: 'So rechnet buscosun',
+    lead: 'Jede Zahl auf buscosun hat einen Rechenweg, und jeder Rechenweg hat Grenzen. Diese Seiten legen beides offen: welche Quellen einfließen, welche Formeln und Schwellen gelten und was das Verfahren nicht kann.',
+    main: `<section><div class="in">${cards(paths, 'three')}</div></section>
+      ${moreSection('Mehr über buscosun', ['/ueber/', '/ohne-tracker/', '/lizenzen/', '/validierung'])}`,
+  });
 }
 
-/** /funktionen/-Hub. */
+/** /funktionen/: all tools. */
 export function renderFunktionenHub(tools) {
-  const card = (t) => `<a href="/funktionen/${t.slug}/" class="card${t.status === 'full' ? '' : ' stub'}">
-        <strong>${escapeHtml(t.title)}</strong>
-        <span>${escapeHtml(metaForTool(t).description)}</span>
-      </a>`;
-  const full = tools.filter((t) => t.status === 'full').map(card).join('\n      ');
-  const stubs = tools.filter((t) => t.status !== 'full').map(card).join('\n      ');
+  const description = `${tools.length} Wetterwerkzeuge in einer App: Wetterkarte, Regenradar, Tourenplanung, Wetterarchiv, Seewetter, Brandradar und mehr. Kostenlos und ohne Tracker.`;
+  const paths = tools.map((t) => `/funktionen/${t.slug}/`);
   const head = headBlock({
-    title: `Funktionen — was buscosun kann | ${SITE.name}`,
-    description: 'Alle buscosun-Funktionen im Überblick: interaktive Wetterkarte, Vertikalschnitt der Atmosphäre, Tourenplanung, Nowcast, Globus und Historie — kostenlos und ohne Tracker.',
-    canonicalPath: '/funktionen/', locale: 'de-DE', ogImage: '/og/funktionen.png',
-    jsonLd: [{
-      '@context': 'https://schema.org', '@type': 'CollectionPage',
-      name: 'buscosun-Funktionen', url: SITE.url + '/funktionen/',
-    }],
+    title: seoTitle('Wetterkarte, Regenradar und mehr: alle Werkzeuge'), description, canonicalPath: '/funktionen/', locale: 'de-DE', ogImage: '/og/funktionen.png',
+    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'buscosun-Funktionen', url: SITE.url + '/funktionen/', description, mainEntity: itemList(paths) }, breadcrumb([{ name: 'Werkzeuge', path: '/funktionen/' }])],
   });
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.cards{display:grid;gap:.8rem}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.3rem;background:#fff;border:1px solid var(--border);border-radius:10px;padding:.9rem 1rem;text-decoration:none;color:var(--ink)}
-.card strong{color:var(--terra)}.card span{font-size:.85rem;color:var(--stone)}.card.stub{opacity:.7}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Funktionen</nav>
-      <h1>buscosun-Funktionen</h1>
-      <p class="lead">Alle Werkzeuge von buscosun auf einen Blick — interaktive Wetterkarte, Vertikalschnitt der Atmosphäre, Tourenplanung, Nowcast, Globus und Wetterhistorie. Alles höhenkorrigiert, aus amtlichen Quellen, kostenlos und ohne Tracker.</p>
-      <h2>Ausführlich vorgestellt</h2>
-      <div class="cards">
-      ${full}
-      </div>
-      <h2>Weitere Funktionen</h2>
-      <div class="cards">
-      ${stubs}
-      </div>
-    </main>
-  </body>
-</html>
-`;
+  return hubPage({
+    head, active: 'tools', crumb: [{ name: 'Start', path: '/' }, { name: 'Werkzeuge' }], h1: 'Alle Werkzeuge',
+    lead: 'Wetterkarte, Regenradar, Tourenplanung und mehr: Hier steht zu jedem Werkzeug, was es zeigt, woher die Daten kommen und wo seine Grenzen liegen. Alles läuft im Browser, kostenlos und ohne Anmeldung.',
+    main: `<section><div class="in">${cards(paths, 'three')}</div></section>
+      ${moreSection('Passend dazu', ['/fuer/', '/wetter/', '/wissen/', '/methodik/'])}`,
+  });
 }
 
 // --- Event-/Wetterlage-Artikel (/wetterlage/) -------------------------------
-
-/** Deutsches Datum (TT.MM.JJJJ) für sichtbare Zeitstempel. */
-function deDate(iso) {
-  const [y, m, d] = iso.split('-');
-  return `${d}.${m}.${y}`;
-}
 
 export function newsArticleJsonLd(ev) {
   const url = `${SITE.url}/wetterlage/${ev.slug}/`;
@@ -1056,97 +619,36 @@ function eventBreadcrumbJsonLd(ev) {
   };
 }
 
-function metaForEvent(ev) {
-  let d = ev.dek.replace(/\s+/g, ' ').trim();
-  if (d.length > 155) d = d.slice(0, 152).replace(/\s+\S*$/, '') + '…';
-  return { title: `${ev.title} | ${SITE.name}`, ogTitle: ev.ogTitle || ev.title, description: d };
-}
-
-/** Event-/Wetterlage-Artikel (Discover/News-tauglich, Text komplett im rohen HTML). */
+/** Wetterlage article: the whole text in the raw HTML. */
 export function renderEventPage(ev) {
-  const meta = metaForEvent(ev);
-  const canonicalPath = `/wetterlage/${ev.slug}/`;
-  const noindex = ev.status !== 'full';
-  // OG-Titel separat optimiert → headBlock baut OG aus `title`; daher hier
-  // headBlock mit ogTitle-überschreibendem Twist: wir nutzen den optimierten
-  // OG-Titel als headBlock-title-Quelle für OG, behalten aber den <title>.
+  const text = snippet(ARTICLE_SNIPPETS, `/wetterlage/${ev.slug}/`);
   const head = headBlock({
-    title: meta.title, description: meta.description, canonicalPath, locale: 'de-DE', noindex,
-    ogTitle: meta.ogTitle, ogImage: ev.hero.url,
-    jsonLd: [newsArticleJsonLd(ev), eventBreadcrumbJsonLd(ev)],
+    title: seoTitle(text.title), description: text.description, canonicalPath: `/wetterlage/${ev.slug}/`, locale: 'de-DE', noindex: ev.status !== 'full',
+    ogTitle: ev.ogTitle || ev.title, ogImage: ev.hero.url, jsonLd: [newsArticleJsonLd(ev), eventBreadcrumbJsonLd(ev)],
   });
-  const sections = (ev.sections || [])
-    .map((s) => `      <section id="${s.id}">\n        <h2>${escapeHtml(s.h2)}</h2>\n        ${s.html}\n      </section>`).join('\n');
-  const relPlaces = (ev.relatedPlaces || [])
-    .map((slug) => PLACE_BY_SLUG[slug]).filter(Boolean)
-    .map((p) => `<a href="/wetter/${p.slug}/">Wetter ${escapeHtml(p.name)}</a>`).join('\n        ');
-  const relExplainers = (ev.relatedExplainers || [])
-    .map((slug) => EXPLAINERS_BY_SLUG[slug]).filter(Boolean)
-    .map((r) => `<a href="/wissen/${r.slug}/">${escapeHtml(r.title)}</a>`).join('\n        ');
-
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.hero{width:100%;height:auto;border:1px solid var(--border);border-radius:12px;margin:.4rem 0 1rem;background:#fff}
-.byline{font-size:.85rem;color:var(--stone);margin:0 0 1rem}.dek{font-size:1.15rem;margin:0 0 1.2rem}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › <a href="/wetterlage/">Wetterlage</a> › ${escapeHtml(ev.section)}</nav>
-      <article>
-        <h1>${escapeHtml(ev.h1)}</h1>
-        <p class="byline">${escapeHtml(SITE.name)} · Veröffentlicht am <time datetime="${ev.datePublished}">${deDate(ev.datePublished)}</time>${ev.dateModified !== ev.datePublished ? ` · Aktualisiert am <time datetime="${ev.dateModified}">${deDate(ev.dateModified)}</time>` : ''}</p>
-        <img class="hero" src="${ev.hero.url}" width="${ev.hero.w}" height="${ev.hero.h}" alt="${escapeHtml(ev.hero.alt)}" />
-        <p class="dek">${escapeHtml(ev.dek)}</p>
-${sections}
-${relPlaces ? `        <section>\n          <h2>Betroffene Orte</h2>\n          <div class="links">\n        ${relPlaces}\n          </div>\n        </section>` : ''}
-${relExplainers ? `        <section>\n          <h2>Hintergrund</h2>\n          <div class="links">\n        ${relExplainers}\n          </div>\n        </section>` : ''}
-      </article>
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss.
-        Einordnung einer Wetterlage, keine amtliche Warnung. Verbindliche Warnungen geben die staatlichen Wetterdienste heraus.
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+  const changed = ev.dateModified !== ev.datePublished ? `, aktualisiert am <time datetime="${ev.dateModified}">${longDate(ev.dateModified)}</time>` : '';
+  return readingPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Wetterlagen', path: '/wetterlage/' }, { name: ev.section }], h1: text.h1 ?? ev.h1, lead: ev.dek,
+    meta: `<p class="byline">Vom <time datetime="${ev.datePublished}">${longDate(ev.datePublished)}</time>${changed}</p>`,
+    sections: ev.sections || [], after: `${placeList(ev.relatedPlaces, 'Betroffene Orte')}${moreSection('Hintergrund', (ev.relatedExplainers || []).map((s) => `/wissen/${s}/`))}`,
+    note: 'Der Beitrag ordnet eine Wetterlage ein und ist keine amtliche Warnung. Verbindliche Warnungen geben die staatlichen Wetterdienste heraus.',
+  });
 }
 
-/** /wetterlage/-Hub (Liste der Event-Artikel, neueste zuerst). */
+/** /wetterlage/: articles, newest first. */
 export function renderWetterlageHub(events) {
   const sorted = [...events].sort((a, b) => (a.datePublished < b.datePublished ? 1 : -1));
-  const items = sorted.map((e) => `<a href="/wetterlage/${e.slug}/" class="card">
-        <strong>${escapeHtml(e.title)}</strong>
-        <span>${deDate(e.datePublished)} · ${escapeHtml(metaForEvent(e).description)}</span>
-      </a>`).join('\n      ');
+  const description = 'Besondere Wetterlagen in Deutschland, Österreich und der Schweiz eingeordnet: was passiert ist, welche Orte betroffen waren und wie es dazu kam.';
   const head = headBlock({
-    title: `Wetterlagen — aktuelle Einordnungen | ${SITE.name}`,
-    description: 'Einordnung markanter Wetterlagen in der DACH-Region: Hintergründe, betroffene Orte und meteorologische Erklärungen — faktenbasiert, ohne amtliche Warnungen zu implizieren.',
-    canonicalPath: '/wetterlage/', locale: 'de-DE', ogImage: '/og/wetterlage.png',
-    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Wetterlagen', url: SITE.url + '/wetterlage/' }],
+    title: seoTitle('Wetterlagen: Was war da los am Himmel?'), description, canonicalPath: '/wetterlage/', locale: 'de-DE', ogImage: '/og/wetterlage.png',
+    jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Wetterlagen', url: SITE.url + '/wetterlage/', description }, breadcrumb([{ name: 'Wetterlagen', path: '/wetterlage/' }])],
   });
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.cards{display:grid;gap:.8rem}.card{display:flex;flex-direction:column;gap:.3rem;background:#fff;border:1px solid var(--border);border-radius:10px;padding:.9rem 1rem;text-decoration:none;color:var(--ink)}
-.card strong{color:var(--terra)}.card span{font-size:.85rem;color:var(--stone)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Wetterlage</nav>
-      <h1>Wetterlagen</h1>
-      <p class="lead">Einordnung markanter Wetterlagen in der DACH-Region — Hintergründe, betroffene Orte und die Meteorologie dahinter. buscosun erklärt die Lage und gibt keine amtlichen Warnungen heraus.</p>
-      <div class="cards">
-      ${items}
-      </div>
-    </main>
-  </body>
-</html>
-`;
+  return hubPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Wetterlagen' }], h1: 'Wetterlagen',
+    lead: 'Besondere Wetterlagen in Deutschland, Österreich und der Schweiz, im Rückblick eingeordnet: was passiert ist, welche Orte betroffen waren und wie es meteorologisch dazu kam. Amtliche Warnungen stehen in der Warnkarte.',
+    main: `<section><div class="in">${cards(sorted.map((e) => [`/wetterlage/${e.slug}/`, e.title, `${longDate(e.datePublished)}. ${labelOf(`/wetterlage/${e.slug}/`).kurz}`]), 'three')}</div></section>
+      ${moreSection('Zum Weiterlesen', ['/warnungen', '/wissen/', '/wetterarchiv', '/glossar/'])}`,
+  });
 }
 
 // --- App-Routen-Shells (Phase RT1) -------------------------------------------

@@ -15,6 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { verifyFireRegions } from './verifyFireRegions.mjs';
 import { gitLastmod, historyUnreliable } from './gitDate.mjs';
 import { SITEMAP_SOURCES, SITEMAP_ALWAYS_USED } from './sitemapSources.mjs';
+import { PLACES_ALL } from './places.mjs';
+import { placesHash } from '../citytemp/placesContract.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DIST = join(ROOT, 'dist');
@@ -378,8 +380,8 @@ console.log('\nOrtsseiten v2:');
     const rel = `wetter/${slug}/index.html`;
     const html = read(rel);
     if (words(html) < 650) thin.push(`${slug} (${words(html)})`);
-    if (!/Klima in .* im Jahresverlauf/.test(html) || !/<table>/.test(html)) noClimate.push(slug);
-    if (!/Sonnenzeiten in /.test(html)) noSun.push(slug);
+    if (!/Klima (in|auf) .* im Jahresverlauf/.test(html) || !/<table>/.test(html)) noClimate.push(slug);
+    if (!/Sonnenzeiten (in|auf) /.test(html)) noSun.push(slug);
     if (!/Was wir für .* nicht wissen/.test(html)) noUnknown.push(slug);
     if (!/"temporalCoverage"/.test(html)) noCoverage.push(slug);
     const d = (html.match(/name=["']description["'][^>]*content=["']([^"']+)["']/i) || [])[1] || '';
@@ -389,6 +391,8 @@ console.log('\nOrtsseiten v2:');
   if (thin.length) fail('wetter/', `${thin.length} Ortsseiten unter 650 Wörtern: ${thin.slice(0, 3).join(', ')}`);
   else ok('wetter/', 'jede Ortsseite ≥ 650 Wörter');
   if (noClimate.length) fail('wetter/', `ohne Klimatabelle: ${noClimate.slice(0, 3).join(', ')}`); else ok('wetter/', 'Klimatabelle auf jeder Ortsseite');
+  const grammar = ['garmisch-zugspitze', 'brocken', 'juist'].filter((s) => / in (die |der |den |dem )?(Garmisch )?(Zugspitze|Brocken|Juist)/.test(read(`wetter/${s}/index.html`) ?? ''));
+  if (grammar.length) fail('wetter/', `„in“ statt „auf“ bei Gipfel oder Insel: ${grammar.join(', ')}`); else ok('wetter/', 'Gipfel und Inseln mit „auf“');
   if (noSun.length) fail('wetter/', `ohne Sonnenzeiten: ${noSun.slice(0, 3).join(', ')}`); else ok('wetter/', 'Sonnenzeiten auf jeder Ortsseite');
   if (noUnknown.length) fail('wetter/', `ohne „Was wir nicht wissen": ${noUnknown.slice(0, 3).join(', ')}`); else ok('wetter/', 'Lücken-Abschnitt auf jeder Ortsseite');
   if (noCoverage.length) fail('wetter/', `Dataset ohne temporalCoverage: ${noCoverage.slice(0, 3).join(', ')}`); else ok('wetter/', 'Dataset nennt den Klimazeitraum');
@@ -568,6 +572,49 @@ console.log('\nGletscherseiten (Phase GLS):');
 // Phase WBS: Waldbrandgefahr nach Land und Region (Liste aus scripts/seo/fireRegions.mjs).
 console.log('\nWaldbrandgefahr nach Region:');
 verifyFireRegions({ DIST, read, ok, fail, jsonLdBlocks });
+
+// Redesign (audit/seo-redesign.md): every static page shares one shell, fits a search result and links only to pages that exist.
+console.log('\nGemeinsame Hülle der statischen Seiten:');
+{
+  const pages = [];
+  (function walk(dir, rel) {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) { if (!['assets', 'seo-assets', '_gl', 'fonts', 'og', 'airport'].includes(e.name)) walk(join(dir, e.name), `${rel}${e.name}/`); } else if (e.name === 'index.html' && rel) pages.push(rel);
+    }
+  })(DIST, '');
+  const text = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  const redirects = new Set([...read('_redirects').matchAll(/^(\/\S*)\s/gm)].map((m) => m[1]));
+  const bad = { shell: [], title: [], description: [], twice: [], words: [], dead: [], overlong: [] };
+  const titles = new Map();
+  let shells = 0;
+  for (const rel of pages) {
+    const html = read(`${rel}index.html`);
+    if (!html.includes('/seo-assets/seo-')) { bad.shell.push(rel); continue; }
+    shells++;
+    const title = text((html.match(/<title>([^<]*)<\/title>/) || [])[1] || ''), desc = text((html.match(/name="description" content="([^"]*)"/) || [])[1] || '');
+    if (!title || title.length > 62) bad.title.push(`${rel} (${title.length})`);
+    if (desc.length < 70 || desc.length > 160) bad.description.push(`${rel} (${desc.length})`);
+    if (titles.has(title)) bad.twice.push(`${rel} = ${titles.get(title)}`); else titles.set(title, rel);
+    const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+    if (/undefined|\bNaN\b|\[object |>null</.test(main.replace(/<[^>]*>/g, '>'))) bad.words.push(rel);
+    for (const [, href] of html.matchAll(/<a\b[^>]*\shref="(\/[^"#?]*)/g)) {
+      if (!href.endsWith('/') || href === '/') continue; // app routes have no trailing slash; verify:routing owns them
+      if (!existsSync(join(DIST, href, 'index.html')) && !redirects.has(href)) bad.dead.push(`${rel} → ${href}`);
+    }
+  }
+  const report = (list, good, msg) => (list.length ? fail('statisch', `${list.length}× ${msg}: ${list.slice(0, 4).join(', ')}`) : ok('statisch', good));
+  report(bad.shell, `${shells} Seiten in der gemeinsamen Hülle`, 'ohne gemeinsame Hülle');
+  report(bad.title, 'jeder Titel ≤ 62 Zeichen', 'Titel fehlt oder zu lang');
+  report(bad.twice, 'jeder Titel einmalig', 'Titel doppelt');
+  report(bad.description, 'jede Description 70 bis 160 Zeichen', 'Description zu kurz oder zu lang');
+  report(bad.words, 'kein „undefined", „NaN" oder „null" im Text', 'Platzhalter im Text');
+  report(bad.dead, 'kein toter Link auf eine statische Seite', 'toter Link');
+  const files = readdirSync(join(DIST, 'seo-assets')), js = files.find((f) => f.endsWith('.js')), size = Buffer.byteLength(read(`seo-assets/${js}`));
+  if (size > 16_000) fail('seo-assets', `${js} hat ${size} Byte (höchstens 16.000)`); else ok('seo-assets', `Skript ${size} Byte`);
+  // The pictures on R2 are rendered per place: a new or moved place needs its picture first (scripts/seo/relief/export-points.mjs).
+  const want = placesHash(PLACES_ALL), have = JSON.parse(readFileSync(join(ROOT, 'scripts', 'seo', 'data', 'relief-maps.json'), 'utf8')).places;
+  if (want !== have) fail('relief-maps.json', `Ortsliste ${want} passt nicht zu den Reliefbildern (${have}); neue Orte erst rendern und hochladen`); else ok('relief-maps.json', 'Reliefbilder passen zur Ortsliste');
+}
 
 const homeApps = jsonLdBlocks(read('index.html')).filter((b) => /"@type":"WebApplication"/.test(b)).length;
 if (homeApps !== 1) fail('index.html', `erwartet genau 1× WebApplication, gefunden ${homeApps}`);

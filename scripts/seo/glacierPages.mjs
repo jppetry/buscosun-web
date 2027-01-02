@@ -18,7 +18,8 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SITE, escapeHtml, headBlock, PAGE_CSS, entityScripts, SITE_ID, ORG_ID, DEFAULT_OG_IMAGE } from './content.mjs';
+import { SITE, escapeHtml, headBlock, longDate, entityScripts, SITE_ID, ORG_ID, DEFAULT_OG_IMAGE } from './content.mjs';
+import { crumbs as crumbNav, fitting, page, scrollTables, seoTitle } from './ui.mjs';
 import { PLACES_ALL } from './places.mjs';
 import { GLACIER_REGIONS } from '../../src/glacier/glacierContract.ts';
 import { R2_DATA_BASE } from '../../src/sources/dataBase.ts';
@@ -367,9 +368,6 @@ export function glacierRedirectLines() {
 }
 
 // --- Atlas ---------------------------------------------------------------------------------------------------------------
-const ATLAS_CSS = `${PAGE_CSS}
-.wrap{max-width:900px}blockquote{margin:.8rem 0;padding:.2rem .9rem;border-left:3px solid var(--terra);background:#fff}
-blockquote p{margin:.4rem 0}td a{color:var(--terra-ink)}.num{white-space:nowrap}`;
 const sum = GLACIER_DATA?.sums ?? {};
 /** „Bezugsjahr 2023“ bzw. „Bezugsjahre 2013–2018“. */
 const refYearsText = (y) => `${/[–-]/.test(String(y)) ? 'Bezugsjahre' : 'Bezugsjahr'} ${y}`;
@@ -380,32 +378,19 @@ const atlasUpdated = () => latestDate(PAGE_GLACIERS);
 function atlasPage({ path, title, description, h1, lead, crumbsList, body, jsonLd = [], updated }) {
   const url = SITE.url + path;
   const bc = { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbsList.map(([n, p], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE.url + (p ?? path) })) };
-  const page = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url, description, inLanguage: 'de', dateModified: updated };
-  const head = headBlock({ title: `${title} | ${SITE.name}`, description, canonicalPath: path, locale: 'de-DE', ogImage: ogCardPath('gletscher') || DEFAULT_OG_IMAGE, jsonLd: [page, bc, ...jsonLd] });
-  const nav = crumbsList.map(([n, p]) => (p ? `<a href="${p}">${esc(n)}</a>` : esc(n))).join(' › ');
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${ATLAS_CSS}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen">${nav}</nav>
-      <h1>${esc(h1)}</h1>
-      <p class="lead">${esc(lead)}</p>
-      <p class="note">Daten: Gletscher-Build ${esc(GLACIER_DATA.build)}, Stand der Seite ${deDate(updated)}. Inventare haben je Land andere Bezugsjahre; Flächen verschiedener Jahre werden nicht addiert, ohne das zu sagen.</p>
-${body}
-      <footer>
-        ${esc(SITE.name)} — Gletscher-Monitor DACH. Kein amtliches Produkt, keine Tourenfreigabe. Amtliche Gletscherberichte: <a href="https://www.glamos.ch/" rel="noopener">GLAMOS</a> (CH), <a href="https://www.alpenverein.at/" rel="noopener">Österreichischer Alpenverein</a> (AT), <a href="https://badw.de/" rel="noopener">Bayerische Akademie der Wissenschaften</a> (DE).
-        <a href="/gletscher">Gletscher-Karte</a> · <a href="/methodik/gletscher-daten/">Methodik</a> · <a href="/lizenzen/">Quellen &amp; Lizenzen</a> · <a href="/impressum/">Impressum</a>
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+  const collection = { '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url, description, inLanguage: 'de', dateModified: updated };
+  const head = headBlock({ title: seoTitle(title), description, canonicalPath: path, locale: 'de-DE', ogImage: ogCardPath('gletscher') || DEFAULT_OG_IMAGE, jsonLd: [collection, bc, ...jsonLd] });
+  return page({
+    head, active: 'orte',
+    main: `      <section class="art tint"><div class="in">${crumbNav(crumbsList.map(([name, p]) => ({ name, path: p })))}<h1>${esc(h1)}</h1>
+        <p class="lead">${esc(lead)}</p>
+        <p class="note">Stand der Daten ${longDate(updated)}. Die Inventare der Länder haben verschiedene Bezugsjahre; Flächen verschiedener Jahre werden nicht addiert, ohne das zu sagen.</p></div></section>
+${scrollTables(body)}`,
+    sources: `Amtliche Gletscherberichte: <a href="https://www.glamos.ch/" rel="noopener">GLAMOS</a> (CH), <a href="https://www.alpenverein.at/" rel="noopener">Österreichischer Alpenverein</a> (AT), <a href="https://badw.de/" rel="noopener">Bayerische Akademie der Wissenschaften</a> (DE). Gletscher-Build ${esc(GLACIER_DATA.build)}. <a href="/methodik/gletscher-daten/">Methodik der Gletscherdaten</a>.`,
+    note: 'Der Gletscher-Atlas ist kein amtliches Produkt und keine Tourenfreigabe.',
+  });
 }
-const section = (h2, html, id) => `      <section${id ? ` id="${id}"` : ''}>\n        <h2>${esc(h2)}</h2>\n        ${html}\n      </section>`;
+const section = (h2, html, id) => `      <section${id ? ` id="${id}"` : ''}><div class="in">\n        <h2>${esc(h2)}</h2>\n        ${html}\n      </div></section>`;
 const officialItems = (pred) => [...OFFICIAL.values()].filter(pred).sort((a, b) => (a.date < b.date ? 1 : -1));
 const glacierRow = (g) => [
   linkOf(g), `<span class="num">${km2(g.area.km2)} km²</span>`, esc(String(g.area.refYear)), `<span class="num">${n0(g.z[0])}–${n0(g.z[2])} m</span>`,
@@ -442,8 +427,8 @@ export function renderAtlasHub() {
         <p class="note">Nur einjährige Messintervalle, die 2023 oder später enden (letzter Stand der Reihen). Ein einzelnes Jahr kann von Abbrüchen oder dem Zerfall der Zunge geprägt sein.</p>`, 'rueckzug') : '',
     massRows.length ? section(`Massenbilanz im Haushaltsjahr ${hydroYear(maxMassYear)}`, `${table(['Gletscher', 'Land', 'Jahresbilanz', 'Gleichgewichtslinie'], massRows.map((g) => [linkOf(g), COUNTRY_LABEL[g.country], `<span class="num">${mWe(g.mass.last.ba)} m w. e.</span>`, g.mass.last.ela ? `${n0(g.mass.last.ela)} m` : '–']))}
         <p class="note">Glaziologisch gemessene Jahresbilanzen aus dem Datensatz des WGMS (Fluctuations of Glaciers, 2026-02-10). Eine Bilanz von ${MINUS}1 m w. e. heißt: Über die ganze Fläche ist eine Wasserschicht von einem Meter verloren gegangen.</p>`, 'bilanz') : '',
-    section('Gletscher nach Land und Region', COUNTRY_ORDER.map((c) => `<h3><a href="${countryPath(c)}">${COUNTRY_LABEL[c]}</a></h3><div class="links">${ATLAS_REGIONS.filter((r) => GLACIER_REGIONS[r].country === c).map((r) => `<a href="${regionPath(r)}">${esc(regionLabel(r))}</a>`).join('') || pagesOf(c).map((g) => linkOf(g)).join(' · ')}</div>`).join('\n        '), 'regionen'),
-    section('Daten und Grenzen', `<p>Flächen und Höhen stammen aus den Inventaren (Schweiz: SGI2023 des Messnetzes GLAMOS, frühere Umrisse über die GLIMS Glacier Database; Österreich: AGI 5 und GI4; Deutschland: Bayerische Akademie der Wissenschaften und RGI 6.2), Längen- und Massenreihen aus dem Datensatz des WGMS und für Österreich vom Gletschermessdienst des Alpenvereins, die Projektionen aus GloGEM (Zekollari et al. 2024). Der Gletscher-Monitor rechnet zusätzlich einen Schmelzindex aus Wettermodellen und liest Sentinel-2-Szenen aus; diese Werte stehen im interaktiven Steckbrief und tragen ihr eigenes Zeichen. <a href="/methodik/gletscher-daten/">Methodik</a> · <a href="/lizenzen/">Lizenzen</a> · <a href="/gletscher">Zur Gletscher-Karte</a></p>`, 'daten'),
+    section('Gletscher nach Land und Region', COUNTRY_ORDER.map((c) => `<h3><a href="${countryPath(c)}">${COUNTRY_LABEL[c]}</a></h3><div class="links">${ATLAS_REGIONS.filter((r) => GLACIER_REGIONS[r].country === c).map((r) => `<a href="${regionPath(r)}">${esc(regionLabel(r))}</a>`).join('') || pagesOf(c).map((g) => linkOf(g)).join('')}</div>`).join('\n        '), 'regionen'),
+    section('Daten und Grenzen', `<p>Flächen und Höhen stammen aus den Inventaren (Schweiz: SGI2023 des Messnetzes GLAMOS, frühere Umrisse über die GLIMS Glacier Database; Österreich: AGI 5 und GI4; Deutschland: Bayerische Akademie der Wissenschaften und RGI 6.2), Längen- und Massenreihen aus dem Datensatz des WGMS und für Österreich vom Gletschermessdienst des Alpenvereins, die Projektionen aus GloGEM (Zekollari et al. 2024). Der Gletscher-Monitor rechnet zusätzlich einen Schmelzindex aus Wettermodellen und liest Sentinel-2-Szenen aus; diese Werte stehen im interaktiven Steckbrief und tragen ihr eigenes Zeichen. Mehr dazu: <a href="/methodik/gletscher-daten/">Methodik</a>, <a href="/lizenzen/">Lizenzen</a> und die <a href="/gletscher">Gletscher-Karte</a>.</p>`, 'daten'),
   ].filter(Boolean).join('\n');
   const dataset = {
     '@context': 'https://schema.org', '@type': 'Dataset', name: 'Gletscher-Monitor DACH: Gletscherkennzahlen für Schweiz, Österreich und Deutschland',
@@ -458,9 +443,9 @@ export function renderAtlasHub() {
   };
   return atlasPage({
     path: ATLAS_PATH, updated: atlasUpdated(),
-    title: 'Gletscher-Atlas DACH: alle Gletscher in Schweiz, Österreich, Deutschland',
+    title: 'Gletscher-Atlas: alle Gletscher in CH, AT und DE',
     description: `${n0(GLACIER_DATA.counts.catalog)} Gletscher in CH, AT und DE: Zahl je Land, größte Gletscher, Rückzug und Massenbilanz zuletzt, amtliche Angaben im Wortlaut.`,
-    h1: 'Gletscher-Atlas: alle Gletscher in der Schweiz, in Österreich und Deutschland',
+    h1: 'Gletscher-Atlas der Alpen',
     lead: countLead(),
     crumbsList: [['Start', '/'], ['Gletscher', '/gletscher'], ['Gletscher-Atlas', null]],
     body, jsonLd: [dataset],
@@ -474,12 +459,12 @@ const DE_SCHNEEFERNER = {
 };
 const COUNTRY_TEXT = {
   CH: {
-    title: 'Gletscher in der Schweiz: Liste, Fläche, Rückgang und Massenbilanz',
+    title: 'Gletscher in der Schweiz: Liste, Fläche, Rückgang',
     h1: 'Gletscher in der Schweiz: Inventar, Messreihen und Eisverlust',
     lead: () => { const a = [...pagesOf('CH')].sort((x, y) => y.area.km2 - x.area.km2)[0]; return `Das Schweizer Gletscherinventar SGI2023 führt ${n0(sum.CH.n)} Gletscher mit zusammen ${n0(sum.CH.km2)} km² (${refYearsText(sum.CH.refYears)}); ${n0(sum.CH.classA)} davon sind größer als 1 km². Größter Gletscher: ${glacierNames(a).primary} mit ${km2(a.area.km2)} km² (Bezugsjahr ${a.area.refYear}). Die Jahresberichte gibt das Messnetz GLAMOS heraus; buscosun zeigt die Reihen, die GLAMOS an den WGMS meldet, und zitiert die Berichte wörtlich.`; },
   },
   AT: {
-    title: 'Gletscher in Österreich: Liste, Fläche, Rückgang und Messreihen',
+    title: 'Gletscher in Österreich: Liste, Fläche, Rückgang',
     h1: 'Gletscher in Österreich: Inventar, Messreihen und Rückgang',
     lead: () => {
       const [a, b] = [...pagesOf('AT')].sort((x, y) => y.area.km2 - x.area.km2);
@@ -551,7 +536,7 @@ export function renderAtlasRegion(r) {
   ].join('\n');
   return atlasPage({
     path: regionPath(r), updated: latestDate(rows.filter((g) => g.tier).length ? rows.filter((g) => g.tier) : rows),
-    title: `Gletscher ${label} (${COUNTRY_LABEL[c]}): Liste mit Fläche und Messreihen`,
+    title: fitting([`Gletscher ${label}: Liste mit Fläche und Höhe`, `Gletscher ${label}: Liste und Fläche`], 60),
     description: `${n0(rows.length)} benannte Gletscher ${c === 'CH' ? 'der Region' : 'der Gebirgsgruppe'} ${label}: Fläche mit Bezugsjahr, Höhe, Längen- und Massenreihen.`.slice(0, 160),
     h1: c === 'CH' ? `Gletscher der Region ${label}` : `Gletscher: ${label}`,
     lead, body,

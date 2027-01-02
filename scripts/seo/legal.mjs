@@ -217,7 +217,7 @@ export const LEGAL_PAGES = [
     slug: 'kontakt',
     title: 'Kontakt',
     h1: 'Kontakt',
-    description: 'Kontaktmöglichkeit für Fragen, Fehlermeldungen und Hinweise zu buscosun.',
+    description: 'So erreichst du buscosun: Kontakt für Fragen, Fehlermeldungen, Hinweise und Ideen zur Wetter-App.',
     lead: 'Fragen, Fehler, Datenlücken — Rückmeldungen sind willkommen.',
     get sections() { return kontaktSections(); },
   },

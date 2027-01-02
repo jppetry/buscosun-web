@@ -12,7 +12,8 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { headBlock, PAGE_CSS, SITE, escapeHtml } from './content.mjs';
+import { headBlock, SITE, escapeHtml } from './content.mjs';
+import { cards, crumbs as crumbNav, foldout, page, scrollTables, seoTitle } from './ui.mjs';
 import { REGIONS as WEATHER_REGIONS, countryPath as weatherCountryPath } from './regions.mjs';
 import {
   fireData, FIRE_BASE, FIRE_COUNTRIES, FIRE_OFFICIAL, MIN_REGION_EVENTS, fireCountryPath,
@@ -128,64 +129,27 @@ leg.src="${GWIS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER="+st.l
 var bs=f.querySelectorAll("button");for(var j=0;j<bs.length;j++){var b=bs[j];var dd=b.getAttribute("data-d");if(dd!==null&&dd>1)b.textContent=lab(+dd);b.onclick=function(){var x=this,g=x.parentNode.querySelectorAll("button");for(var k=0;k<g.length;k++)g[k].setAttribute("aria-pressed",g[k]===x?"true":"false");if(x.hasAttribute("data-d"))st.d=+x.getAttribute("data-d");else st.l=x.getAttribute("data-l");set()}}
 set()})(figs[i])})()</script>`;
 
-const CSS = `${PAGE_CSS}
-.fwi{margin:1.2rem 0;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.6rem}
-.fwi-stage{position:relative;width:100%;background:#F3EEDF;border-radius:8px;overflow:hidden}
-.fwi-stage img,.fwi-stage svg{position:absolute;inset:0;width:100%;height:100%}
-.fwi-stage path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}.fwi-stage path.t{stroke:#5C5447;stroke-width:.8;opacity:.55}.fwi-stage path.b{stroke:#2C2A26;stroke-width:2}
-.fwi-msg{position:absolute;left:.8rem;right:.8rem;bottom:.6rem;margin:0;font-size:.85rem;color:var(--stone);background:rgba(250,246,234,.92);padding:.4rem .6rem;border-radius:8px}
-.fwi-ctl{display:flex;flex-direction:column;gap:.4rem;margin:.6rem 0 .3rem}.fwi-ctl div{display:flex;flex-wrap:wrap;gap:.35rem}
-.fwi-ctl button{min-height:44px;min-width:44px;padding:.3rem .7rem;border:1px solid var(--border);border-radius:999px;background:var(--sand);color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer}
-.fwi-ctl button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
-.fwi-legend{display:block;max-width:100%;height:auto;margin:.3rem 0}
-figcaption{font-size:.8rem;color:var(--stone)}
-.notice{border-left:4px solid var(--terra);background:#fff;padding:.6rem .9rem;border-radius:0 10px 10px 0;margin:1rem 0}
-.bars{display:grid;grid-template-columns:repeat(8,1fr);gap:.3rem;align-items:end;height:140px;margin:.8rem 0 .2rem}
-.bars span{display:block;background:var(--terra);border-radius:4px 4px 0 0;min-height:2px;position:relative}
-.bars span b{position:absolute;top:-1.3em;left:0;right:0;text-align:center;font-size:.72rem;font-weight:600;color:var(--ink)}
-.bars-x{display:grid;grid-template-columns:repeat(8,1fr);gap:.3rem;font-size:.72rem;color:var(--stone);text-align:center}
-.cards{display:grid;gap:.6rem;grid-template-columns:1fr}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.2rem;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.7rem .9rem;text-decoration:none;color:var(--ink)}
-.card span{font-size:.85rem;color:var(--stone)}
-.cta-row{display:flex;flex-wrap:wrap;gap:.5rem}.cta-row .cta{margin:.3rem 0}
-h3{font-size:1rem;margin:1.2rem 0 .2rem}`;
-
 // ------------------------------------------------------------------ Bausteine
 
 function crumbJson(items) {
   return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: SITE.url + c.path })) };
 }
 
-const SOURCES_LINE = 'Satellitendetektionen: NASA FIRMS / LANCE (VIIRS 375 m), gebündelt im Brandarchiv von buscosun · Brandflächen: EFFIS Rapid Damage Assessment (Copernicus EMS) · Feuerwetter: Copernicus EMS GWIS / ECMWF (CC BY 4.0) · Ortsnamen: GeoNames (CC BY 4.0) · Anlagenstandorte: E-PRTR (EEA), Marktstammdatenregister, BFE · Grenzen: Natural Earth (gemeinfrei)';
+const SOURCES_LINE = 'Satellitendetektionen NASA FIRMS / LANCE (VIIRS 375 m), gebündelt im Brandarchiv von buscosun; Brandflächen EFFIS Rapid Damage Assessment (Copernicus EMS); Feuerwetter Copernicus EMS GWIS / ECMWF (CC BY 4.0); Ortsnamen GeoNames (CC BY 4.0); Anlagenstandorte E-PRTR (EEA), Marktstammdatenregister, BFE; Grenzen Natural Earth (gemeinfrei)';
 
 function pageShell({ title, description, path, crumbs, h1, sub, lead, body, jsonLd, locale }) {
   const head = headBlock({ title, description, canonicalPath: path, locale, ogImage: OG, jsonLd: [...jsonLd, crumbJson(crumbs)] });
-  const nav = crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.name) : `<a href="${c.path}">${esc(c.name)}</a>`)).join(' › ');
   const D = fireData();
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${CSS}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen">${nav}</nav>
-      <h1>${esc(h1)}</h1>
-      <p class="sub">${sub}</p>
-      <p class="lead">${esc(lead)}</p>
-      <p class="notice"><strong>Keine amtliche Warnung.</strong> buscosun zeigt Satellitendaten und den EU-Feuerwetterindex. Maßgeblich sind der DWD und die Landesbehörden (DE), Bezirkshauptmannschaften und Länder (AT), die Kantone mit waldbrandgefahr.ch (CH). Bei Feuer: Notruf 112 — in Österreich Feuerwehr 122, in der Schweiz 118.</p>
-${body}
-      <footer>
-        ${esc(SITE.name)} — ${esc(SITE.tagline)}. Quellen dieser Seite: ${esc(SOURCES_LINE)}.
-        Stand der Saisonauswertung: ${esc(deDay(D.season.evaluated))}. NASA rät, FIRMS-Daten nicht für taktische Entscheidungen vor Ort zu nutzen; eine Detektion ist keine Einsatzmeldung, kleine Brände fehlen dem Satelliten systematisch.
-        Rechenwege: <a href="/methodik/brandradar-detektion-und-brandnarben/">Methodik des Brandradars</a>. Keine Tracker, keine Werbung.
-      </footer>
-    </main>
-    ${FWI_SCRIPT}
-  </body>
-</html>
-`;
+  return page({
+    head, active: 'orte', tail: FWI_SCRIPT,
+    main: `      <section class="art tint"><div class="in">${crumbNav(crumbs)}<h1>${esc(h1)}</h1>
+        <p class="lead">${esc(lead)}</p>
+        <p class="sub">${sub}</p>
+        <p class="notice"><strong>Keine amtliche Warnung.</strong> buscosun zeigt Satellitendaten und den EU-Feuerwetterindex. Maßgeblich sind der DWD und die Landesbehörden (DE), Bezirkshauptmannschaften und Länder (AT), die Kantone mit waldbrandgefahr.ch (CH). Bei Feuer: Notruf 112, in Österreich Feuerwehr 122, in der Schweiz 118.</p></div></section>
+${scrollTables(body).replace(/<section>/g, '<section><div class="in">').replace(/<\/section>/g, '</div></section>')}`,
+    sources: `Quellen dieser Seite: ${esc(SOURCES_LINE)}. Stand der Saisonauswertung: ${esc(deDay(D.season.evaluated))}. <a href="/methodik/brandradar-detektion-und-brandnarben/">Methodik des Brandradars</a>.`,
+    note: 'NASA rät, FIRMS-Daten nicht für taktische Entscheidungen vor Ort zu nutzen; eine Detektion ist keine Einsatzmeldung, kleine Brände fehlen dem Satelliten systematisch.',
+  });
 }
 
 /** Monatsbalken März–Oktober. */
@@ -217,14 +181,14 @@ function largestTable(list) {
 
 function officialHtml(country, regionOfficial) {
   const o = FIRE_OFFICIAL[country];
-  const links = [...(regionOfficial ? [regionOfficial.link] : []), ...o.links].map((l) => `<a href="${l.href}" rel="noopener">${esc(l.label)}</a>`).join(' · ');
+  const links = [...(regionOfficial ? [regionOfficial.link] : []), ...o.links].map((l) => `<a href="${l.href}" rel="noopener">${esc(l.label)}</a>`).join(', ');
   return `<p>${esc(o.who)}</p>
         ${regionOfficial ? `<p>${esc(regionOfficial.text)}</p>` : ''}
         <p>Amtliche Quellen: ${links}.</p>
         <p><strong>${esc(o.emergency)}</strong></p>`;
 }
 
-const APP_LINKS = `<div class="cta-row"><a class="cta" href="/waldbrand/gefahrenindex">Gefahrenindex als Karte →</a><a class="cta" href="/waldbrand/aktive-braende">Aktive Brände der letzten 24 h →</a></div>`;
+const APP_LINKS = '<div class="cta-row"><a class="btn" href="/waldbrand/gefahrenindex">Gefahrenindex als Karte</a><a class="btn line" href="/waldbrand/aktive-braende">Aktive Brände der letzten 24 Stunden</a></div>';
 
 /** Satz über die Saisonzahlen einer Region oder eines Landes (zitierbarer Lead). */
 function seasonSentence(inName, st, season) {
@@ -254,7 +218,7 @@ function seasonSection(inName, st, season, { sites = true } = {}) {
   if (st.events) facts.push(`<li><strong>${n0(st.singles)} von ${n0(st.events)}</strong> Ereignissen (${singlesShare} %) bestehen aus einer einzigen Detektion. Ob Wald, Feld oder Grasfläche gebrannt hat, sagt die Detektion allein nicht; als bestätigt gilt ein Brand hier nur mit EFFIS-Kartierung.</li>`);
   if (sites && st.sites) facts.push(`<li><strong>Nicht mitgezählt:</strong> ${plural(st.sites, 'Ereignis', 'Ereignisse')} auf bekannten Anlagenstandorten (Stahl- und Zementwerke, Kraftwerke, Raffinerien), die der Satellit dauerhaft warm sieht.</li>`);
   if (st.nrt) facts.push(`<li>${plural(st.nrt, 'Ereignis trägt', 'Ereignisse tragen')} noch Echtzeit-Detektionen; die nachträgliche Standardverarbeitung kann sie verschieben oder streichen.</li>`);
-  if (st.districts.length) facts.push(`<li><strong>Schwerpunkte nach ${st.districtWord}</strong> (${st.districtWord} des nächstgelegenen Orts): ${st.districts.map(([d, n]) => `${esc(d)} ${n0(n)}`).join(' · ')}.</li>`);
+  if (st.districts.length) facts.push(`<li><strong>Schwerpunkte nach ${st.districtWord}</strong> (${st.districtWord} des nächstgelegenen Orts): ${st.districts.map(([d, n]) => `${esc(d)} ${n0(n)}`).join(', ')}.</li>`);
   if (facts.length) parts.push(`<ul class="facts">\n          ${facts.join('\n          ')}\n        </ul>`);
   if (st.effis.n) parts.push(`<h3>Von EFFIS kartierte Brandflächen</h3>\n        ${effisTable(st.effis.top)}${st.effis.n > st.effis.top.length ? `\n        <p class="note">Die ${st.effis.top.length} größten von ${st.effis.n}. Die Fläche stammt aus der Schnellkartierung des EU-Dienstes und kann sich ändern.</p>` : ''}`);
   if (st.largest.length) parts.push(`<h3>Ereignisse mit den meisten Detektionen</h3>\n        ${largestTable(st.largest)}\n        <p class="note">Viele Detektionen heißen viele Überflüge mit Wärmesignal — ein Maß für Dauer und Ausdehnung, keine Flächenangabe. Ortsangabe: nächstgelegener Ort laut GeoNames.</p>`);
@@ -262,7 +226,7 @@ function seasonSection(inName, st, season, { sites = true } = {}) {
 }
 
 function regionTable(regions) {
-  const rows = regions.map((r) => `<tr><td>${r.hasPage ? `<a href="${r.path}">${esc(r.name)}</a>` : esc(r.name)}</td><td>${n0(r.stats.events)}</td><td>${r.stats.effis.n ? `${n0(r.stats.effis.n)} · ${n0(r.stats.effis.ha)} ha` : '—'}</td><td>${n0(r.stats.sites)}</td></tr>`).join('');
+  const rows = regions.map((r) => `<tr><td>${r.hasPage ? `<a href="${r.path}">${esc(r.name)}</a>` : esc(r.name)}</td><td>${n0(r.stats.events)}</td><td>${r.stats.effis.n ? `${n0(r.stats.effis.n)} (${n0(r.stats.effis.ha)} ha)` : '–'}</td><td>${n0(r.stats.sites)}</td></tr>`).join('');
   return `<table><thead><tr><th>Region</th><th>Brandereignisse</th><th>EFFIS-kartiert</th><th>Anlagen (nicht gezählt)</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -281,8 +245,7 @@ function regionPage(r) {
   const lead = `${seasonSentence(r.inName, st, season)} ${OFFICIAL_CLAUSE[r.country]}; die Karte unten zeigt die Feuerwettergefahr nach dem EU-Index für heute und die nächsten acht Tage.`;
   const neighbours = C.regions.filter((x) => x !== r && x.hasPage);
   const crumbs = [{ name: 'Start', path: '/' }, { name: 'Waldbrandgefahr', path: FIRE_BASE }, { name: c.name, path: C.path }, { name: r.name, path: r.path }];
-  const effisPart = st.effis.n ? `${st.effis.n} kartierte Brandfläche${st.effis.n === 1 ? '' : 'n'} (${n0(st.effis.ha)} ha)` : 'keine EFFIS-Kartierung';
-  const description = `Waldbrandgefahr ${r.inName}: EU-Feuerwetterindex heute bis +8 Tage, wer die amtliche Stufe festlegt, Saison ${season.year}: ${n0(st.events)} Brandereignisse, ${effisPart}.`;
+  const description = `Waldbrandgefahr ${r.inName} heute: Feuerwetter-Karte mit Vorschau bis +8 Tage, zuständige Stelle und ${plural(st.events, 'Brandereignis', 'Brandereignisse')} der Saison ${season.year}.`;
   // Wetter-Regionsseiten gibt es erst ab drei Orten (regions.mjs); sonst führt der Link auf die Länderseite.
   const wx = WEATHER_REGIONS.find((x) => x.country === r.country && x.name === r.name && x.hasPage);
   const weatherLink = wx ? `<a href="${wx.path}">Wetter ${esc(r.inName)}</a>` : `<a href="${weatherCountryPath(r.country)}">Wetter ${esc(C.inName)}</a>`;
@@ -306,25 +269,22 @@ function regionPage(r) {
 
       <section>
         <h2>Häufige Fragen</h2>
-        <h3>Wie hoch ist die Waldbrandgefahr ${esc(r.inName)} heute?</h3>
-        <p>Die amtliche Einschätzung kommt ${r.country === 'CH' ? 'vom Kanton, gesammelt auf waldbrandgefahr.ch' : r.country === 'AT' ? 'von den Bezirkshauptmannschaften und dem Land' : r.official ? 'von der zuständigen Landesstelle (Link oben) und dem DWD' : 'vom DWD (Waldbrandgefahrenindex) und den Landesbehörden'}. Das Bild oben zeigt dazu die Feuerwettergefahr nach dem EU-Index für heute und die kommenden Tage; es ersetzt die amtliche Stufe nicht.</p>
-        <h3>Wo hat es ${esc(r.inName)} ${season.year} gebrannt?</h3>
-        <p>${st.effis.n ? `Die größten von EFFIS kartierten Brandflächen stehen in der Tabelle oben, angeführt von ${esc(placeLabel(st.effis.top[0].place))} (${n0(st.effis.top[0].ha)} ha).` : 'EFFIS hat in dieser Saison keine Brandfläche kartiert.'} Alle ${n0(st.events)} Satelliten-Ereignisse mit Ort, Zeitraum und Wetterlage zeigt die <a href="/waldbrand/historie">Waldbrand-Historie</a> im Brandradar.</p>
-        <h3>Was tun bei einem Waldbrand?</h3>
-        <p>${esc(FIRE_OFFICIAL[r.country].emergency)} Den Standort möglichst genau angeben, den Bereich zügig über breite Wege verlassen, Zufahrten frei halten und den Anweisungen der Einsatzkräfte folgen.</p>
+        <div class="faq">${foldout(`Wie hoch ist die Waldbrandgefahr ${esc(r.inName)} heute?`, `<p>Die amtliche Einschätzung kommt ${r.country === 'CH' ? 'vom Kanton, gesammelt auf waldbrandgefahr.ch' : r.country === 'AT' ? 'von den Bezirkshauptmannschaften und dem Land' : r.official ? 'von der zuständigen Landesstelle (Link oben) und dem DWD' : 'vom DWD (Waldbrandgefahrenindex) und den Landesbehörden'}. Das Bild oben zeigt dazu die Feuerwettergefahr nach dem EU-Index für heute und die kommenden Tage; es ersetzt die amtliche Stufe nicht.</p>`, 'q', true)}
+        ${foldout(`Wo hat es ${esc(r.inName)} ${season.year} gebrannt?`, `<p>${st.effis.n ? `Die größten von EFFIS kartierten Brandflächen stehen in der Tabelle oben, angeführt von ${esc(placeLabel(st.effis.top[0].place))} (${n0(st.effis.top[0].ha)} ha).` : 'EFFIS hat in dieser Saison keine Brandfläche kartiert.'} Alle ${n0(st.events)} Satelliten-Ereignisse mit Ort, Zeitraum und Wetterlage zeigt die <a href="/waldbrand/historie">Waldbrand-Historie</a> im Brandradar.</p>`, 'q')}
+        ${foldout(`Was tun bei einem Waldbrand?`, `<p>${esc(FIRE_OFFICIAL[r.country].emergency)} Den Standort möglichst genau angeben, den Bereich zügig über breite Wege verlassen, Zufahrten frei halten und den Anweisungen der Einsatzkräfte folgen.</p>`, 'q')}</div>
       </section>
 
       <section>
         <h2>Weitere ${esc(c.regionsWord)}</h2>
         <div class="links">${neighbours.map((x) => `<a href="${x.path}">${esc(x.name)}</a>`).join('\n        ')}</div>
-        <p class="note"><a href="${C.path}">Waldbrandgefahr ${esc(c.name)}</a> · <a href="${FIRE_BASE}">Alle Länder und Regionen</a> · ${weatherLink} · <a href="/wissen/waldbrandwarnstufen-de-at-ch/">Waldbrandstufen in DE, AT und CH erklärt</a> · <a href="/wissen/fire-weather-index/">Fire Weather Index erklärt</a></p>
+        <p class="note">Mehr dazu: <a href="${C.path}">Waldbrandgefahr ${esc(c.name)}</a>, <a href="${FIRE_BASE}">alle Länder und Regionen</a>, ${weatherLink}, <a href="/wissen/waldbrandwarnstufen-de-at-ch/">Waldbrandstufen in DE, AT und CH erklärt</a>, <a href="/wissen/fire-weather-index/">Fire Weather Index erklärt</a></p>
       </section>`;
   const url = SITE.url + r.path;
   return pageShell({
-    title: `Waldbrandgefahr ${r.name}: Karte heute & Brandbilanz ${season.year} | ${SITE.name}`,
+    title: seoTitle(`Waldbrandgefahr ${r.name} heute: Karte und Stufen`),
     description, path: r.path, crumbs, locale: c.locale,
     h1: `Waldbrandgefahr ${r.inName}`,
-    sub: `${c.flag} ${esc(c.regionWord)} · ${esc(c.name)} · Saison ${season.year}: ${n0(st.events)} Brandereignisse · Feuerwetter täglich neu`,
+    sub: `${esc(c.regionWord)} ${esc(C.inName)}. Das Feuerwetter unten ist jeden Tag neu.`,
     lead, body,
     jsonLd: [{
       '@context': 'https://schema.org', '@type': 'WebPage', name: `Waldbrandgefahr ${r.inName}`, url, description, inLanguage: 'de',
@@ -352,8 +312,8 @@ function countryPage(code) {
   const top = C.regions.filter((r) => r.stats.events > 0).slice(0, 3);
   const lead = `${seasonSentence(C.inName, st, season)}${compare} Am häufigsten registriert: ${top.map((r) => `${r.name} (${n0(r.stats.events)})`).join(', ')}.`;
   const crumbs = [{ name: 'Start', path: '/' }, { name: 'Waldbrandgefahr', path: FIRE_BASE }, { name: C.name, path: C.path }];
-  const description = `Waldbrandgefahr ${C.inName}: wer die amtliche Stufe festlegt, EU-Feuerwetterindex heute bis +8 Tage und die Saison ${season.year} nach ${C.regionWord}: ${n0(st.events)} Brandereignisse, ${n0(st.effis.n)} kartierte Brandflächen.`;
-  const cards = withPage.map((r) => `<a class="card" href="${r.path}"><strong>${esc(r.name)}</strong><span>${n0(r.stats.events)} Brandereignisse${r.stats.effis.n ? ` · ${n0(r.stats.effis.n)} kartiert (${n0(r.stats.effis.ha)} ha)` : ''}</span></a>`).join('\n          ');
+  const description = `Waldbrandgefahr ${C.inName} heute: Feuerwetter-Karte, wer die amtliche Stufe festlegt und ${n0(st.events)} Brandereignisse der Saison ${season.year} nach ${C.regionWord}.`;
+  const list = cards(withPage.map((r) => [r.path, r.name, `${plural(r.stats.events, 'Brandereignis', 'Brandereignisse')}${r.stats.effis.n ? `, ${n0(r.stats.effis.n)} kartiert (${n0(r.stats.effis.ha)} ha)` : ''}`]), 'three');
   const small = C.regions.filter((r) => !r.hasPage);
   const body = `
       <section>
@@ -370,10 +330,8 @@ function countryPage(code) {
 
       <section>
         <h2>${esc(C.regionsWord)} mit eigener Seite</h2>
-        <div class="cards">
-          ${cards}
-        </div>
-        ${small.length ? `<p class="note">Ohne eigene Seite (weniger als ${MIN_REGION_EVENTS} Ereignisse und keine EFFIS-Kartierung): ${small.map((r) => `${esc(r.name)} ${n0(r.stats.events)}`).join(' · ')}.</p>` : ''}
+        ${list}
+        ${small.length ? `<p class="note">Ohne eigene Seite (weniger als ${MIN_REGION_EVENTS} Ereignisse und keine EFFIS-Kartierung): ${small.map((r) => `${esc(r.name)} ${n0(r.stats.events)}`).join(', ')}.</p>` : ''}
       </section>
 
       <section>
@@ -386,15 +344,15 @@ function countryPage(code) {
       </section>
 
       <section>
-        <h2>Weiter</h2>
-        <p class="note">${Object.keys(FIRE_COUNTRIES).filter((k) => k !== code).map((k) => `<a href="${fireCountryPath(k)}">Waldbrandgefahr ${esc(FIRE_COUNTRIES[k].name)}</a>`).join(' · ')} · <a href="${FIRE_BASE}">Übersicht DE · AT · CH</a> · <a href="/waldbrand">Brandradar</a> · <a href="/wissen/waldbrandwarnstufen-de-at-ch/">Waldbrandstufen erklärt</a></p>
+        <h2>Weiterlesen</h2>
+        ${cards([...Object.keys(FIRE_COUNTRIES).filter((k) => k !== code).map((k) => [fireCountryPath(k), `Waldbrandgefahr ${FIRE_COUNTRIES[k].name}`, 'Karte, Zuständigkeit und Saisonbilanz']), '/waldbrand', '/wissen/waldbrandwarnstufen-de-at-ch/'])}
       </section>`;
   const url = SITE.url + C.path;
   return pageShell({
-    title: `Waldbrandgefahr ${C.name}: Karte, Stufen & Brandbilanz ${season.year} | ${SITE.name}`,
+    title: seoTitle(`Waldbrandgefahr ${C.name} heute: Karte und Stufen`),
     description, path: C.path, crumbs, locale: C.locale,
     h1: `Waldbrandgefahr ${C.inName}`,
-    sub: `${C.flag} ${C.regions.length} ${esc(C.regionsWord)} · Saison ${season.year}: ${n0(st.events)} Brandereignisse · Feuerwetter täglich neu`,
+    sub: `Mit allen ${C.regions.length} ${esc(C.regionsDat)}. Das Feuerwetter unten ist jeden Tag neu.`,
     lead, body,
     jsonLd: [{
       '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Waldbrandgefahr ${C.inName}`, url, description, inLanguage: 'de', dateModified: season.generatedAt,
@@ -415,7 +373,7 @@ function hubPage() {
   const description = `Waldbrandgefahr nach Bundesland und Kanton: EU-Feuerwetterindex heute bis +8 Tage, amtliche Stellen je Land, Saison ${season.year} aus Satellitendaten für DE, AT und CH.`;
   const dachPolys = all.flatMap((C) => C.polygons);
   const countryBlocks = all.map((C) => `<section>
-        <h2>${C.flag} <a href="${C.path}">Waldbrandgefahr ${esc(C.name)}</a></h2>
+        <h2><a href="${C.path}">Waldbrandgefahr ${esc(C.name)}</a></h2>
         <p>${esc(FIRE_OFFICIAL[C.code].who)}</p>
         ${regionTable(C.regions)}
       </section>`).join('\n\n      ');
@@ -436,13 +394,13 @@ function hubPage() {
       <section>
         <h2>So entstehen die Zahlen</h2>
         <p>Grundlage ist das Brandarchiv von buscosun: Wärmepunkte des VIIRS-Sensors aus dem NASA-System FIRMS, gebündelt zu Ereignissen, wenn sie näher als zwei Kilometer beieinander liegen und höchstens 48 Stunden auseinander. Standorte, an denen der Satellit dauerhaft Wärme sieht — Stahl- und Zementwerke, Kraftwerke, Raffinerien —, zählen nicht mit. Ein Ereignis ist eine Satellitenmessung, keine Einsatzmeldung der Feuerwehr: Kleine Brände fehlen systematisch, Felder und Grasflächen zählen mit, und bestätigt ist ein Brand hier nur, wenn der EU-Dienst EFFIS eine Fläche kartiert hat. Die Zuordnung zu Bundesland oder Kanton nutzt vereinfachte Grenzen.</p>
-        <p class="note">Mehr dazu: <a href="/methodik/brandradar-detektion-und-brandnarben/">Methodik des Brandradars</a> · <a href="/waldbrand/thermalanomalien">Thermalanomalien: Anlagen statt Brände</a> · <a href="/wissen/waldbrandwarnstufen-de-at-ch/">Waldbrandstufen in DE, AT und CH</a> · <a href="/wissen/fire-weather-index/">Fire Weather Index</a></p>
+        <p class="note">Mehr dazu: <a href="/methodik/brandradar-detektion-und-brandnarben/">Methodik des Brandradars</a>, <a href="/waldbrand/thermalanomalien">Thermalanomalien: Anlagen statt Brände</a>, <a href="/wissen/waldbrandwarnstufen-de-at-ch/">Waldbrandstufen in DE, AT und CH</a>, <a href="/wissen/fire-weather-index/">Fire Weather Index</a></p>
       </section>`;
   return pageShell({
-    title: `Waldbrandgefahr nach Bundesland & Kanton: Karte & Bilanz ${season.year} | ${SITE.name}`,
+    title: seoTitle('Waldbrandgefahr heute: Karte nach Bundesland und Kanton'),
     description, path: FIRE_BASE, crumbs, locale: 'de-DE',
     h1: 'Waldbrandgefahr nach Bundesland und Kanton',
-    sub: `🇩🇪 🇦🇹 🇨🇭 51 Regionen · Saison ${season.year}: ${n0(total)} Brandereignisse · Feuerwetter täglich neu`,
+    sub: 'Mit allen 51 Bundesländern und Kantonen. Das Feuerwetter unten ist jeden Tag neu.',
     lead, body,
     jsonLd: [{
       '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Waldbrandgefahr nach Bundesland und Kanton', url: SITE.url + FIRE_BASE, description, inLanguage: 'de', dateModified: season.generatedAt,

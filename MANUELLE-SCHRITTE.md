@@ -5562,3 +5562,9 @@ Auf Jans Wort (29.12.) committet und auf `main` gepusht. Kein neuer Schalter: de
 - [ ] **V-FS-1, ansehen auf echtem Telefon (auch iPhone/Safari):** Karte schieben und zoomen, einen Flughafen öffnen, alle sechs Teile, Radar abspielen.
 - [ ] **V-FS-2, entscheiden:** eigene Suchseiten je Flughafen („Flughafenwetter Frankfurt“)?
 - [ ] **V-FD-2, optional:** kostenloser Schlüssel von adsb.lol als Secret `ADSB_LOL_KEY`; damit werden mehr Starts erfasst.
+
+## 169. SR — Statische Suchseiten neu (`audit/seo-redesign.md`), 2027-01-02
+
+- [x] **Umbau aller Seiten, Bilder auf Cloudflare, Temperatur für 698 Orte, Push von `main`** (Jan 02.01.2027: „Ja mach das“). Rückweg: den Commit zurücknehmen.
+- [ ] **Ansehen auf echtem Telefon (auch iPhone/Safari):** `https://buscosun.com/wetter/garmisch-partenkirchen/`, `https://buscosun.com/wetter/deutschland/`, `https://buscosun.com/wissen/foehn/`; dazu einen Ort über die Lupe suchen.
+- [ ] **Search Console:** `https://buscosun.com/sitemap.xml` neu einreichen und nach drei bis vier Wochen Klicks und Impressionen vergleichen.

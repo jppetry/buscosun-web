@@ -1,204 +1,133 @@
 /**
- * Länder- und Regionsseiten der Ortsseiten (Phase 3): /wetter/<land>/ und /wetter/<land>/<region>/.
- * Kennzahlen kommen aus den Ortsdaten (`regions.mjs` → `placeContent.mjs`); keine Seite ist eine reine Linkliste.
+ * Overview pages of the places (audit/seo-redesign.md): /wetter/, /wetter/<land>/ and /wetter/<land>/<region>/.
+ * All numbers come from the place data (`regions.mjs` → `placeContent.mjs`); each page has its relief map and the
+ * comparison of its places, none is a mere list of links.
  */
-import { headBlock, PAGE_CSS, SITE, escapeHtml, faqJsonLd } from './content.mjs';
-import { COUNTRIES, REGIONS, regionsOf, countryPath, statsOf, MIN_REGION_PLACES } from './regions.mjs';
+import { headBlock, SITE, faqJsonLd } from './content.mjs';
+import { COUNTRIES, REGIONS, regionsOf, countryPath, statsOf } from './regions.mjs';
 import { climateSourceLabel, GEONAMES_CREDIT_HTML } from './placeContent.mjs';
 import { fireRegionLinkFor, fireCountryLink } from './fireRegions.mjs';
+import { PLACES_ALL } from './places.mjs';
+import { CDN, button, cards, crumbs, esc, faqSection, fitting, n0, n1, page, placeName, searchForm, seoTitle } from './ui.mjs';
+import { meanTint, placeMap } from './geoUi.mjs';
 
-const nf0 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
-const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const n0 = (v) => nf0.format(v), n1 = (v) => nf1.format(v);
-const esc = escapeHtml;
-const link = (p) => `<a href="/wetter/${p.slug}/">${esc(p.name)}</a>`;
+const link = (p) => `<a href="/wetter/${p.slug}/">${esc(placeName(p))}</a>`;
+const PRECONNECT = `\n    <link rel="preconnect" href="${CDN}">`;
+const inRegion = (r) => (r.country === 'CH' ? `im Kanton ${r.name}` : r.name === 'Saarland' ? 'im Saarland' : r.name === 'Burgenland' ? 'im Burgenland' : `in ${r.name}`);
+const inCountry = (code) => (code === 'CH' ? 'in der Schweiz' : `in ${COUNTRIES[code].name}`);
 
-const CSS = `${PAGE_CSS}
-table{font-size:.84rem}td:first-child,th:first-child{text-align:left}td+td,th+th{text-align:right}
-.cards{display:grid;gap:.6rem;grid-template-columns:1fr}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.2rem;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.7rem .9rem;text-decoration:none;color:var(--ink)}
-.card span{font-size:.85rem;color:var(--stone)}`;
+function sources(places, lakes) {
+  const s = [...new Set(places.map(climateSourceLabel)), 'Gelände: Mapzen und AWS Terrain Tiles', 'Landbedeckung: ESA WorldCover 2021 (CC BY 4.0)', lakes ? 'Grenzen und Seen: Natural Earth' : 'Grenzen: Natural Earth'];
+  return `Quellen dieser Seite: ${esc(s.join('; '))}; ${GEONAMES_CREDIT_HTML}.`;
+}
+const crumbJson = (items) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: SITE.url + c.path })) });
+const trail = (code, region) => [{ name: 'Start', path: '/' }, { name: 'Wetter', path: '/wetter/' }, ...(code ? [{ name: COUNTRIES[code].name, path: countryPath(code) }] : []), ...(region ? [{ name: region.name, path: region.path }] : [])];
 
-function sourcesLine(places, extra = []) {
-  const labels = new Set(places.map((p) => climateSourceLabel(p)));
-  labels.add('Gelände: Terrarium-Höhenkacheln (Mapzen/AWS Terrain Tiles)');
-  for (const e of extra) labels.add(e);
-  return [...labels].join(' · ');
+/** The opposites of a region or country: warmest, coldest, wettest, driest, sunniest. */
+function opposites(st) {
+  const rows = [['Am wärmsten', st.warmest, (r) => `${n1(r.mean)} °C`], ['Am kältesten', st.coldest, (r) => `${n1(r.mean)} °C`]];
+  if (st.wettest && st.wettest.p !== st.driest.p) rows.push(['Am nassesten', st.wettest, (r) => `${n0(r.rr)} mm`], ['Am trockensten', st.driest, (r) => `${n0(r.rr)} mm`], ['Am sonnigsten', st.sunniest, (r) => `${n0(r.sun)} h`]);
+  else rows.push(['Am höchsten', st.highest, (r) => `${n0(r.ele)} m`], ['Am tiefsten', st.lowest, (r) => `${n0(r.ele)} m`]);
+  return `<dl class="ext">${rows.map(([k, r, f]) => `<div><dt>${k}</dt><dd>${f(r)}</dd><dd>${link(r.p)}</dd></div>`).join('')}</dl><p class="note">Mittel der Jahre 1991 bis 2020: Temperatur im Jahresmittel, Niederschlag und Sonnenstunden im ganzen Jahr.</p>`;
 }
 
-function crumbJson(items) {
-  return {
-    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
-    itemListElement: items.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: SITE.url + c.path })),
-  };
+/** Comparison of all places; the script sorts it and adds the temperature of this hour. */
+function comparison(st) {
+  const raster = st.rasterN > 0, rows = [...st.rows].sort((a, b) => b.mean - a.mean);
+  const head = ['Ort', 'Höhe', 'Jahresmittel', 'Juli am Tag', 'Januar nachts', ...(raster ? ['Niederschlag', 'Sonne', 'Frosttage'] : [])];
+  const means = rows.map((r) => r.mean), lo = means[Math.round((means.length - 1) * 0.94)], hi = Math.max(means[Math.round((means.length - 1) * 0.03)], lo + 1);
+  const colour = (t) => meanTint(1 + Math.max(0, Math.min(1, (t - lo) / (hi - lo))) * 11.5);
+  const body = rows.map((r) => `<tr data-s="${r.p.slug}" data-mean="${r.mean.toFixed(2)}" data-ele="${r.ele}"${r.rr != null ? ` data-rr="${r.rr.toFixed(0)}" data-sun="${r.sun.toFixed(0)}"` : ''}><th scope="row">${link(r.p)}</th><td>${n0(r.ele)} m</td><td><i style="background:${colour(r.mean)}"></i>${n1(r.mean)} °C</td><td>${n1(r.tmaxJul)} °C</td><td>${n1(r.tminJan)} °C</td>${raster ? (r.rr != null ? `<td>${n0(r.rr)} mm</td><td>${n0(r.sun)} h</td><td>${n0(r.frost)}</td>` : '<td>–</td><td>–</td><td>–</td>') : ''}</tr>`).join('\n          ');
+  const sorts = [['mean', 'Wärme'], ['ele', 'Höhe'], ...(raster ? [['rr', 'Regen'], ['sun', 'Sonne']] : []), ['name', 'Name']];
+  return `<div class="pick sort" role="group" aria-label="Tabelle sortieren" hidden><span>Sortieren nach</span>${sorts.map(([k, l], i) => `<button type="button" value="${k}" aria-pressed="${!i}">${l}</button>`).join('')}</div>
+        <div class="tw numt"><table class="cmp"><thead><tr>${head.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>
+          ${body}
+        </tbody></table></div>`;
 }
 
-function pageShell({ title, description, path, crumbs, h1, sub, lead, body, sources, jsonLd, faqs }) {
-  const head = headBlock({
-    title, description, canonicalPath: path, locale: 'de-DE', ogImage: '/og/wetter-default.png',
-    jsonLd: [...jsonLd, crumbJson(crumbs), ...(faqs?.length ? [faqJsonLd(faqs)] : [])],
-  });
-  const nav = crumbs.map((c, i) => (i === crumbs.length - 1 ? esc(c.name) : `<a href="${c.path}">${esc(c.name)}</a>`)).join(' › ');
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${CSS}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen">${nav}</nav>
-      <h1>${esc(h1)}</h1>
-      <p class="sub">${sub}</p>
-      <p class="lead">${esc(lead)}</p>
-${body}
-      <footer>
-        ${esc(SITE.name)} — ${esc(SITE.tagline)}. Quellen dieser Seite: ${esc(sources)}. ${GEONAMES_CREDIT_HTML}. Keine Tracker, keine Werbung.
-        Hinweis: Die Werte sind Klimanormale 1991–2020 für die genannten Orte, keine Vorhersage; Rechenwege: <a href="/methodik/ortsseiten/">Methodik der Ortsseiten</a>. buscosun gibt keine amtlichen Warnungen heraus.
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+function collection({ name, path, description, about, items }) {
+  return { '@context': 'https://schema.org', '@type': 'CollectionPage', name, url: SITE.url + path, description, inLanguage: 'de', ...(about ? { about } : {}),
+    mainEntity: { '@type': 'ItemList', numberOfItems: items.length, itemListElement: items.map(([path2, n], i) => ({ '@type': 'ListItem', position: i + 1, url: SITE.url + path2, name: n })) } };
 }
 
-/** Zeilen der Vergleichstabelle (Orte einer Region). */
-function placeTable(st, raster) {
-  const head = raster
-    ? '<tr><th>Ort</th><th>Höhe</th><th>Jahresmittel</th><th>Ø Max. Juli</th><th>Ø Min. Januar</th><th>Niederschlag</th><th>Sonnenschein</th><th>Frosttage</th></tr>'
-    : '<tr><th>Ort</th><th>Höhe</th><th>Jahresmittel</th><th>Ø Max. Juli</th><th>Ø Min. Januar</th></tr>';
-  const body = st.rows.map((r) => `<tr><td>${link(r.p)}</td><td>${n0(r.ele)} m</td><td>${n1(r.mean)} °C</td><td>${n1(r.tmaxJul)} °C</td><td>${n1(r.tminJan)} °C</td>` +
-    (raster ? (r.rr != null ? `<td>${n0(r.rr)} mm</td><td>${n0(r.sun)} h</td><td>${n0(Math.round(r.frost))}</td>` : '<td>—</td><td>—</td><td>—</td>') : '') + '</tr>').join('');
-  return `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
-}
-
-function lageSentence(st, name) {
-  const w = [['tal', 'in Tal- oder Beckenlage'], ['hang', 'in Hanglage'], ['hoehe', 'in Höhen- oder Kuppenlage'], ['eben', 'im flachen Gelände']]
-    .filter(([k]) => st.lage[k] > 0).map(([k, t]) => `${st.lage[k]} ${t}`);
-  return `Von den ${st.n} Orten in ${name} liegen ${w.join(', ')}.`;
-}
-
-/** Regionsseite (Bundesland, Kanton). */
+/** Page of a federal state or canton. */
 export function renderRegionPage(region) {
-  const c = COUNTRIES[region.country];
-  const st = statsOf(region.places);
-  const raster = st.rasterN > 0;
-  const R = region.name;
-  let lead = `In ${R} liegen ${st.n} Orte von ${st.lowest.p.name} (${n0(st.lowest.ele)} m) bis ${st.highest.p.name} (${n0(st.highest.ele)} m). ` +
-    `Im Mittel der Jahre 1991 bis 2020 ist es in ${st.warmest.p.name} mit ${n1(st.warmest.mean)} °C Jahresmitteltemperatur am wärmsten und in ${st.coldest.p.name} mit ${n1(st.coldest.mean)} °C am kältesten.`;
-  if (raster && st.wettest && st.wettest.p !== st.driest.p) lead += ` Am meisten Niederschlag fällt in ${st.wettest.p.name} (${n0(st.wettest.rr)} mm im Jahr), am wenigsten in ${st.driest.p.name} (${n0(st.driest.rr)} mm); die meisten Sonnenstunden hat ${st.sunniest.p.name} (${n0(st.sunniest.sun)} h).`;
-  const facts = [
-    `<strong>Höhenlage:</strong> ${esc(st.lowest.p.name)} liegt mit ${n0(st.lowest.ele)} m am tiefsten, ${esc(st.highest.p.name)} mit ${n0(st.highest.ele)} m am höchsten — ein Unterschied von ${n0(st.highest.ele - st.lowest.ele)} m.`,
-    `<strong>Temperatur:</strong> Das Jahresmittel reicht von ${n1(st.coldest.mean)} °C (${esc(st.coldest.p.name)}) bis ${n1(st.warmest.mean)} °C (${esc(st.warmest.p.name)}).`,
+  const st = statsOf(region.places), c = COUNTRIES[region.country], R = region.name, at = inRegion(region), wet = st.wettest && st.wettest.p !== st.driest.p;
+  const W = placeName(st.warmest.p), K = placeName(st.coldest.p), H = placeName(st.highest.p), L = placeName(st.lowest.p);
+  const lead = `Wie warm ist es gerade ${at}, und wo ist es sonst am wärmsten, nassesten und sonnigsten? Die Karte zeigt ${st.n} Orte zwischen ${n0(st.lowest.ele)} m (${L}) und ${n0(st.highest.ele)} m (${H}). Im Jahresmittel liegen ${n1(st.warmest.mean - st.coldest.mean)} Grad zwischen ${W} und ${K}.`;
+  const lage = [['tal', 'in Tal- oder Beckenlage'], ['hang', 'in Hanglage'], ['hoehe', 'auf Höhen und Kuppen'], ['eben', 'im flachen Gelände']].filter(([k]) => st.lage[k]).map(([k, t]) => `${n0(st.lage[k])} ${t}`);
+  const facts = [`Von den ${st.n} Orten ${at} liegen ${lage.length > 1 ? `${lage.slice(0, -1).join(', ')} und ${lage.at(-1)}` : lage[0]}.`];
+  if (wet) facts.push(`In ${placeName(st.wettest.p)} fallen im Jahr ${n0(st.wettest.rr)} mm Niederschlag, in ${placeName(st.driest.p)} nur ${n0(st.driest.rr)} mm. Frost gibt es in ${placeName(st.mostFrost.p)} an ${n0(st.mostFrost.frost)} Tagen im Jahr, in ${placeName(st.leastFrost.p)} an ${n0(st.leastFrost.frost)}.`);
+  const lakes = st.lakes.length ? ` An einem großen See liegen ${st.lakes.map((r) => `${link(r.p)} (${esc(r.lake.name)})`).join(', ')}.` : '';
+  const faqs = [
+    { q: `Welcher Ort ${at} ist am wärmsten?`, a: `Unter den ${st.n} Orten dieser Seite ${W}: Das Jahresmittel liegt bei ${n1(st.warmest.mean)} °C (1991 bis 2020). Am kältesten ist es in ${K} mit ${n1(st.coldest.mean)} °C.` },
+    ...(wet ? [{ q: `Wo regnet es ${at} am meisten?`, a: `In ${placeName(st.wettest.p)}: Dort fallen ${n0(st.wettest.rr)} mm Niederschlag im Jahr (1991 bis 2020). Am trockensten ist ${placeName(st.driest.p)} mit ${n0(st.driest.rr)} mm.` },
+      { q: `Wo scheint ${at} am häufigsten die Sonne?`, a: `In ${placeName(st.sunniest.p)} mit ${n0(st.sunniest.sun)} Sonnenstunden im Jahr. Am wenigsten sind es in ${placeName(st.dullest.p)} mit ${n0(st.dullest.sun)} Stunden.` }] : []),
+    { q: `Welcher Ort ${at} liegt am höchsten?`, a: `${H} mit ${n0(st.highest.ele)} m. Am tiefsten liegt ${L} mit ${n0(st.lowest.ele)} m.` },
   ];
-  if (raster && st.wettest && st.wettest.p !== st.driest.p) {
-    facts.push(`<strong>Niederschlag:</strong> ${n0(st.driest.rr)} mm (${esc(st.driest.p.name)}) bis ${n0(st.wettest.rr)} mm (${esc(st.wettest.p.name)}) im Jahr.`);
-    facts.push(`<strong>Sonnenschein:</strong> ${n0(st.dullest.sun)} h (${esc(st.dullest.p.name)}) bis ${n0(st.sunniest.sun)} h (${esc(st.sunniest.p.name)}) im Jahr.`);
-    facts.push(`<strong>Frosttage:</strong> ${n0(Math.round(st.leastFrost.frost))} (${esc(st.leastFrost.p.name)}) bis ${n0(Math.round(st.mostFrost.frost))} (${esc(st.mostFrost.p.name)}) pro Jahr.`);
-  }
-  if (st.lakes.length) facts.push(`<strong>Am See:</strong> ${st.lakes.map((r) => `${link(r.p)} (${esc(r.lake.name)})`).join(', ')}.`);
+  const description = fitting([
+    `Temperatur jetzt an ${st.n} Orten ${at}, dazu der Vergleich: wo es am wärmsten ist, wo am meisten Regen fällt und wo die Sonne am längsten scheint.`,
+    `Temperatur jetzt an ${st.n} Orten ${at} und der Vergleich nach Wärme, Regen, Sonne und Höhe.`]);
+  const title = seoTitle(fitting([`Wetter ${R}: ${st.n} Orte auf der Karte im Vergleich`, `Wetter ${R}: ${st.n} Orte im Vergleich`, `Wetter ${R}: ${st.n} Orte`], 60));
+  const fire = fireRegionLinkFor(region.country, R), path = region.path, tr = trail(region.country, region);
   const others = regionsOf(region.country).filter((r) => r !== region && r.hasPage);
-  const faqs = [
-    { q: `Welcher Ort in ${R} ist am wärmsten?`, a: `Unter den ${st.n} Orten dieser Seite ${st.warmest.p.name}: Das Jahresmittel liegt bei ${n1(st.warmest.mean)} °C (Mittel 1991–2020). Am kältesten ist es in ${st.coldest.p.name} mit ${n1(st.coldest.mean)} °C.` },
-    { q: `Welcher Ort in ${R} liegt am höchsten?`, a: `${st.highest.p.name} mit ${n0(st.highest.ele)} m; am tiefsten liegt ${st.lowest.p.name} mit ${n0(st.lowest.ele)} m.` },
-  ];
-  if (raster && st.wettest && st.wettest.p !== st.driest.p) faqs.push({ q: `Wo regnet es in ${R} am meisten?`, a: `Unter den Orten mit Rasterdaten in ${st.wettest.p.name}: ${n0(st.wettest.rr)} mm Niederschlag im Jahr (1991–2020). Am wenigsten fällt in ${st.driest.p.name} mit ${n0(st.driest.rr)} mm.` });
-  const crumbs = [{ name: 'Start', path: '/' }, { name: 'Wetter', path: '/wetter/' }, { name: c.name, path: countryPath(region.country) }, { name: R, path: region.path }];
-  const url = SITE.url + region.path;
-  const faqHtml = faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ');
-  const body = `      <section>
-        <h2>Orte in ${esc(R)} im Vergleich</h2>
-        ${placeTable(st, raster)}
-        <p class="note">Klimanormale 1991–2020 je Ort; Jahresmittel aus den Monatsmaxima und -minima. Ein Klick führt zur Ortsseite mit Monatswerten, Sonnenzeiten und Lage im Gelände.</p>
-      </section>
-
-      <section>
-        <h2>${esc(R)} in Zahlen</h2>
-        <p>${esc(lageSentence(st, R))}</p>
-        <ul class="facts">
-          ${facts.map((f) => `<li>${f}</li>`).join('\n          ')}
-        </ul>
-      </section>
-
-      <section>
-        <h2>Häufige Fragen zu ${esc(R)}</h2>
-        ${faqHtml}
-      </section>
-
-      <section>
-        <h2>Weitere ${c.regions} in ${esc(c.name)}</h2>
-        <div class="links">${others.map((r) => `<a href="${r.path}">${esc(r.name)} <span>(${r.places.length})</span></a>`).join('\n        ')}</div>
-        <p class="note"><a href="${countryPath(region.country)}">Alle ${c.regions} in ${esc(c.name)}</a> · <a href="/wetter/">Wetter nach Ort</a>${fireRegionLinkFor(region.country, R) ? ` · <a href="${fireRegionLinkFor(region.country, R).path}">${esc(fireRegionLinkFor(region.country, R).label)}</a>` : ''}</p>
-      </section>`;
-  const description = lead.length <= 158 ? lead : `${R}: ${st.n} Orte von ${n0(st.lowest.ele)} bis ${n0(st.highest.ele)} m, Jahresmittel ${n1(st.coldest.mean)} bis ${n1(st.warmest.mean)} °C — Klima 1991–2020 im Vergleich.`;
-  return pageShell({
-    title: `Wetter in ${R} — ${st.n} Orte im Vergleich | ${SITE.name}`, description, path: region.path, crumbs,
-    h1: `Wetter in ${R}`, sub: `${c.flag} ${esc(c.name)} · ${st.n} Orte · ${n0(st.lowest.ele)}–${n0(st.highest.ele)} m`, lead, body,
-    sources: sourcesLine(region.places, st.lakes.length ? ['Seen: Natural Earth (gemeinfrei)'] : []),
-    faqs,
-    jsonLd: [{
-      '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Wetter in ${R}`, url, description, inLanguage: 'de',
-      about: { '@type': 'AdministrativeArea', name: R, containedInPlace: { '@type': 'Country', name: c.name } },
-      mainEntity: { '@type': 'ItemList', numberOfItems: st.n, itemListElement: st.rows.map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE.url}/wetter/${r.p.slug}/`, name: r.p.name })) },
-    }],
+  const head = headBlock({ title, description, canonicalPath: path, locale: 'de-DE', ogImage: '/og/wetter-default.png', jsonLd: [
+    collection({ name: `Wetter ${at}`, path, description, about: { '@type': 'AdministrativeArea', name: R, containedInPlace: { '@type': 'Country', name: c.name } }, items: st.rows.map((r) => [`/wetter/${r.p.slug}/`, placeName(r.p)]) }),
+    crumbJson(tr), faqJsonLd(faqs)] });
+  return page({
+    head, active: 'orte', preload: PRECONNECT, sources: sources(region.places, !!lakes),
+    main: `      <section class="in maphero"><div>${crumbs(tr.slice(1))}<h1>Wetter ${esc(at)}</h1><p class="lead">${esc(lead)}</p><p class="btns">${button('/wetterkarte', 'Wetterkarte öffnen')}${fire ? button(fire.path, fire.label, true) : ''}</p></div>
+        ${placeMap(`${region.country.toLowerCase()}-${region.slug}`, st.rows, { alt: `Geländekarte ${R} mit ${st.n} Orten, eingefärbt nach der mittleren Jahrestemperatur`, labels: 9 })}</section>
+      <section class="band"><div class="in"><h2>Die Gegensätze</h2>${opposites(st)}</div></section>
+      <section class="in"><h2>Alle ${st.n} Orte im Vergleich</h2>${comparison(st)}<p class="note">${facts.map(esc).join(' ')}${lakes} Klimawerte 1991 bis 2020, <a href="/methodik/ortsseiten/">so entstehen sie</a>.</p></section>
+      ${faqSection(`Häufige Fragen zum Wetter ${at}`, faqs)}
+      <section class="in"><h2>Weitere ${c.regions} ${inCountry(region.country)}</h2><ul class="regs">${others.map((r) => `<li><a href="${r.path}">${esc(r.name)}</a> <span>${r.places.length} Orte</span></li>`).join('')}</ul><p class="note"><a href="${countryPath(region.country)}">Alle Orte ${inCountry(region.country)}</a></p></section>`,
   });
 }
 
-/** Länderseite: Regionen mit Kennzahlen, kleine Regionen mit ihren Orten. */
+const regionList = (regs) => `<ul class="regs">${regs.map((r) => { const s = statsOf(r.places); return `<li><a href="${r.path}">${esc(r.name)}</a> <span>${s.n} Orte</span><small>${n0(s.lowest.ele)} bis ${n0(s.highest.ele)} m, im Jahresmittel ${n1(s.coldest.mean)} bis ${n1(s.warmest.mean)} °C</small></li>`; }).join('')}</ul>`;
+
+/** Page of a country: map, regions with numbers, small regions with their places. */
 export function renderCountryPage(code) {
-  const c = COUNTRIES[code];
-  const regs = regionsOf(code);
-  const all = regs.flatMap((r) => r.places);
-  const st = statsOf(all);
-  const lead = `Für ${c.name} zeigt buscosun ${st.n} Orte in ${regs.length} ${c.regions}, von ${st.lowest.p.name} (${n0(st.lowest.ele)} m) bis ${st.highest.p.name} (${n0(st.highest.ele)} m). ` +
-    `Das Jahresmittel der Temperatur (1991–2020) reicht von ${n1(st.coldest.mean)} °C in ${st.coldest.p.name} bis ${n1(st.warmest.mean)} °C in ${st.warmest.p.name}.` +
-    (st.rasterN > 0 && st.wettest ? ` Am meisten Niederschlag fällt unter diesen Orten in ${st.wettest.p.name} (${n0(st.wettest.rr)} mm im Jahr), am wenigsten in ${st.driest.p.name} (${n0(st.driest.rr)} mm).` : '');
-  const big = regs.filter((r) => r.hasPage);
-  const small = regs.filter((r) => !r.hasPage);
-  const cards = big.map((r) => {
-    const s = statsOf(r.places);
-    return `<a class="card" href="${r.path}"><strong>${esc(r.name)}</strong><span>${s.n} Orte · ${n0(s.lowest.ele)}–${n0(s.highest.ele)} m · Jahresmittel ${n1(s.coldest.mean)}–${n1(s.warmest.mean)} °C</span></a>`;
-  }).join('\n        ');
-  const smallHtml = small.length
-    ? `      <section>
-        <h2>Weitere Orte in ${esc(c.name)}</h2>
-        <p>${small.map((r) => `<strong>${esc(r.name)}:</strong> ${r.places.map(link).join(', ')}`).join(' · ')}</p>
-      </section>
-`
-    : '';
+  const c = COUNTRIES[code], regs = regionsOf(code), all = regs.flatMap((r) => r.places), st = statsOf(all), at = inCountry(code), path = countryPath(code), tr = trail(code);
+  const big = regs.filter((r) => r.hasPage), small = regs.filter((r) => !r.hasPage), fire = fireCountryLink(code);
+  const W = placeName(st.warmest.p), K = placeName(st.coldest.p);
+  const lead = `Die Temperatur jetzt an ${st.n} Orten ${at}, von ${placeName(st.lowest.p)} (${n0(st.lowest.ele)} m) bis ${placeName(st.highest.p)} (${n0(st.highest.ele)} m). Zu jedem Ort gibt es die nächsten 48 Stunden und das Klima im Jahresverlauf: Im Jahresmittel reicht die Spanne von ${n1(st.coldest.mean)} °C in ${K} bis ${n1(st.warmest.mean)} °C in ${W}.`;
   const faqs = [
-    { q: `Wie viele Orte zeigt buscosun in ${c.name}?`, a: `${st.n} Orte in ${regs.length} ${c.regions}, jeweils mit Klimatabelle 1991–2020, Sonnenzeiten und Lage im Gelände.` },
-    { q: `Welcher Ort in ${c.name} ist am wärmsten?`, a: `Unter den ${st.n} Orten ${st.warmest.p.name} mit ${n1(st.warmest.mean)} °C Jahresmitteltemperatur (1991–2020); am kältesten ist ${st.coldest.p.name} mit ${n1(st.coldest.mean)} °C.` },
+    { q: `Welcher Ort ${at} ist am wärmsten?`, a: `Unter den ${st.n} Orten dieser Seite ${W} mit ${n1(st.warmest.mean)} °C im Jahresmittel (1991 bis 2020). Am kältesten ist ${K} mit ${n1(st.coldest.mean)} °C.` },
+    ...(st.rasterN ? [{ q: `Wo regnet es ${at} am meisten?`, a: `Unter diesen Orten in ${placeName(st.wettest.p)} mit ${n0(st.wettest.rr)} mm Niederschlag im Jahr. Am wenigsten fällt in ${placeName(st.driest.p)} mit ${n0(st.driest.rr)} mm.` },
+      { q: `Wo scheint ${at} am häufigsten die Sonne?`, a: `In ${placeName(st.sunniest.p)} mit ${n0(st.sunniest.sun)} Sonnenstunden im Jahr, gemittelt über 1991 bis 2020.` }] : []),
+    { q: `Wie viele Orte zeigt buscosun ${at}?`, a: `${st.n} Orte in ${regs.length} ${code === 'CH' ? 'Kantonen' : 'Bundesländern'}, jeweils mit der Temperatur für 48 Stunden, dem Klima im Jahresverlauf, Sonnenzeiten und der Lage im Gelände. Für jeden anderen Ort öffnet die Suche der Wetterkarte die Vorhersage.` },
   ];
-  const crumbs = [{ name: 'Start', path: '/' }, { name: 'Wetter', path: '/wetter/' }, { name: c.name, path: countryPath(code) }];
-  const faqHtml = faqs.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('\n      ');
-  const body = `      <section>
-        <h2>${c.regions} in ${esc(c.name)}</h2>
-        <div class="cards">
-        ${cards}
-        </div>
-      </section>
-${smallHtml}
-      <section>
-        <h2>Häufige Fragen zu ${esc(c.name)}</h2>
-        ${faqHtml}
-      </section>
-
-      <section>
-        <p class="note"><a href="/wetter/">Wetter nach Ort — alle Länder</a>${fireCountryLink(code) ? ` · <a href="${fireCountryLink(code).path}">${esc(fireCountryLink(code).label)}</a>` : ''}</p>
-      </section>`;
-  const description = `Wetter in ${c.name}: ${st.n} Orte in ${regs.length} ${c.regions} mit Klima 1991–2020, Sonnenzeiten und Lage im Gelände — von ${n0(st.lowest.ele)} bis ${n0(st.highest.ele)} m.`;
-  return pageShell({
-    title: `Wetter in ${c.name} — ${st.n} Orte nach ${c.region} | ${SITE.name}`, description, path: countryPath(code), crumbs,
-    h1: `Wetter in ${c.name}`, sub: `${c.flag} ${st.n} Orte · ${regs.length} ${c.regions}`, lead, body,
-    sources: sourcesLine(all), faqs,
-    jsonLd: [{
-      '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Wetter in ${c.name}`, url: SITE.url + countryPath(code), description, inLanguage: 'de',
-      about: { '@type': 'Country', name: c.name },
-      mainEntity: { '@type': 'ItemList', numberOfItems: big.length, itemListElement: big.map((r, i) => ({ '@type': 'ListItem', position: i + 1, url: SITE.url + r.path, name: r.name })) },
-    }],
+  const title = seoTitle(`Wetter ${c.name}: ${st.n} Orte nach ${c.region}`);
+  const description = `Temperatur jetzt an ${st.n} Orten ${at}, sortiert nach ${code === 'CH' ? 'Kantonen' : 'Bundesländern'}. Mit Karte, den nächsten 48 Stunden und dem Klima im Jahresverlauf.`;
+  const head = headBlock({ title, description, canonicalPath: path, locale: 'de-DE', ogImage: '/og/wetter-default.png', jsonLd: [
+    collection({ name: `Wetter ${at}`, path, description, about: { '@type': 'Country', name: c.name }, items: big.map((r) => [r.path, r.name]) }), crumbJson(tr), faqJsonLd(faqs)] });
+  return page({
+    head, active: 'orte', preload: PRECONNECT, sources: sources(all, false),
+    main: `      <section class="in maphero${code === 'DE' ? ' tall' : ''}"><div>${crumbs(tr.slice(1))}<h1>Wetter ${at}</h1><p class="lead">${esc(lead)}</p>${searchForm('q')}${fire ? `<p class="often"><a href="${fire.path}">${esc(fire.label)}</a><a href="/wetterkarte">Wetterkarte</a><a href="/regenradar">Regenradar</a></p>` : ''}</div>
+        ${placeMap(code.toLowerCase(), st.rows, { alt: `Geländekarte ${c.name} mit ${st.n} Orten, eingefärbt nach der mittleren Jahrestemperatur`, labels: code === 'DE' ? 14 : 9, small: true })}</section>
+      <section class="band"><div class="in"><h2>${c.regions} ${at}</h2>${regionList(big)}${small.length ? `<h3>Weitere Orte</h3><p>${small.map((r) => `${esc(r.name)}: ${r.places.map(link).join(', ')}`).join('. ')}.</p>` : ''}</div></section>
+      <section class="in"><h2>Die Gegensätze</h2>${opposites(st)}</section>
+      ${faqSection(`Häufige Fragen zum Wetter ${at}`, faqs)}
+      <section class="in"><h2>Weitere Länder</h2>${cards([...Object.keys(COUNTRIES).filter((k) => k !== code).map((k) => [countryPath(k), COUNTRIES[k].name, `${PLACES_ALL.filter((p) => p.country === k).length} Orte mit Karte und Vergleich`]), ['/wetter/', 'Alle Orte', 'Suche und Karte für alle drei Länder'], ['/gletscher-atlas/', 'Gletscher-Atlas', 'Fläche, Länge und Massenbilanz in den Alpen']])}</section>`,
   });
 }
 
-export const REGION_PAGE_MIN = MIN_REGION_PLACES;
+/** /wetter/: search, map of all places, regions, complete list. */
+export function renderPlacesHub(updated) {
+  const st = statsOf(PLACES_ALL), path = '/wetter/', tr = trail();
+  const title = 'Wetter nach Ort: Deutschland, Österreich und Schweiz';
+  const description = `Temperatur jetzt an ${st.n} Orten, die nächsten 48 Stunden und das Klima im Jahresverlauf. Direkt suchen oder über Bundesland und Kanton auf der Karte finden.`;
+  const big = ['berlin', 'hamburg', 'muenchen', 'koeln', 'frankfurt-am-main', 'stuttgart', 'leipzig', 'wien', 'innsbruck', 'graz', 'zuerich', 'bern'].map((s) => PLACES_ALL.find((p) => p.slug === s)).filter(Boolean);
+  const head = headBlock({ title, description, canonicalPath: path, locale: 'de-DE', ogImage: '/og/wetter.png', jsonLd: [
+    { ...collection({ name: 'Wetter nach Ort', path, description, items: Object.keys(COUNTRIES).map((c) => [countryPath(c), COUNTRIES[c].name]) }), ...(updated ? { dateModified: updated } : {}) }, crumbJson(tr)] });
+  const lead = `Das Wetter an ${st.n} Orten in Deutschland, Österreich und der Schweiz: die Temperatur jetzt, die nächsten 48 Stunden und das Klima im Jahresverlauf, vom Strand bis auf die Zugspitze.`;
+  return page({
+    head, active: 'orte', preload: PRECONNECT, sources: sources(PLACES_ALL, false),
+    main: `      <section class="in maphero tall"><div>${crumbs(tr)}<h1>Wetter nach Ort</h1><p class="lead">${esc(lead)}</p>${searchForm('q')}<p class="often">${big.map(link).join('')}</p></div>
+        ${placeMap('dach', st.rows, { alt: `Geländekarte von Deutschland, Österreich und der Schweiz mit ${st.n} Orten, eingefärbt nach der mittleren Jahrestemperatur`, labels: 15, small: true })}</section>
+${Object.keys(COUNTRIES).map((code, i) => { const c = COUNTRIES[code], regs = regionsOf(code), all = regs.flatMap((r) => r.places).sort((a, b) => placeName(a).localeCompare(placeName(b), 'de')); return `      <section${i % 2 ? '' : ' class="band"'}><div class="in"><h2><a href="${countryPath(code)}">${c.name}</a></h2>${regionList(regs.filter((r) => r.hasPage))}<h3>Alle ${all.length} Orte von A bis Z</h3><ul class="all">${all.map((p) => `<li>${link(p)}</li>`).join('')}</ul></div></section>`; }).join('\n')}`,
+  });
+}
 export { REGIONS };

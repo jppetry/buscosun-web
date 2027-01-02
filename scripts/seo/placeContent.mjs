@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { nearestPlaces, PLACES_NEW, GEONAMES_BASE_SLUGS } from './places.mjs';
 import { COMPARE, TERRAIN } from './placeRules.mjs';
 import {
-  monthlyClimate as stationClimate, MONTHS, CLIMA_YEARS, CLIMA_STATION_COUNT, SUN_REFERENCE_YEAR, sunDay, monthlySun,
+  monthlyClimate as stationClimate, MONTHS, CLIMA_YEARS, CLIMA_STATION_COUNT, SUN_REFERENCE_YEAR, sunDay,
 } from './climate.mjs';
 import { ROUTE_BY_ID } from '../../src/router/routes.ts';
 import { SEA_LIVE } from '../../src/sea/seaFlag.ts';
@@ -50,9 +50,6 @@ const SUM = (a) => a.reduce((s, v) => s + v, 0);
  */
 export const RASTER_CLIMATE = process.env.SEO_RASTER !== '0';
 
-/** Sonnenzeiten-Tabelle: 'full' = zwölf Monate (Voreinstellung), 'key' = vier Stichtage. Siehe Übergabe Phase 1. */
-export const SUN_TABLE_MODE = process.env.SEO_SUN_MODE === 'key' ? 'key' : 'full';
-
 // ------------------------------------------------------------------ Modul-Gates
 
 /** Ein Block darf nur verlinken, wenn die Zielseite live UND indexierbar ist. Für Tests erzwingbar: SEO_FORCE_MODULES=road,glacier. */
@@ -72,7 +69,7 @@ export function climateOf(place) {
   let c;
   if (r) {
     const rows = MONTHS.map((month, i) => ({ month, tmax: r.tmax[i], tmin: r.tmin[i], rr: r.rr[i], sun: r.sun[i], wet: r.wet ? r.wet[i] : null }));
-    c = { kind: 'raster', src: r.src, rows, days: r.days, rrYear: SUM(r.rr), sunYear: SUM(r.sun), wetYear: r.wet ? SUM(r.wet) : null };
+    c = { kind: 'raster', src: r.src, rows, days: r.days, cellKm: r.cellKm, rrYear: SUM(r.rr), sunYear: SUM(r.sun), wetYear: r.wet ? SUM(r.wet) : null };
   } else {
     const { rows, nearestKm } = stationClimate(place);
     c = { kind: 'station', src: 'stations', rows: rows.map((x) => ({ month: x.month, tmax: x.tmax, tmin: x.tmin, rr: null, sun: null, wet: x.wetPct })), nearestKm };
@@ -98,7 +95,7 @@ const STATIONS = (() => {
   try { return JSON.parse(readFileSync(join(DATA, '..', '..', '..', 'public', 'climaGrid.json'), 'utf8')).stations; } catch { return []; }
 })();
 const hav = (la1, lo1, la2, lo2) => { const R = Math.PI / 180, h = Math.sin((la2 - la1) * R / 2) ** 2 + Math.cos(la1 * R) * Math.cos(la2 * R) * Math.sin((lo2 - lo1) * R / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
-function stationBasisText(place, c) {
+export function stationBasisText(place, c) {
   const near = STATIONS.map((st) => ({ st, km: hav(place.lat, place.lon, st.lat, st.lon) })).sort((a, b) => a.km - b.km).slice(0, 3);
   const nm = (x) => x.st.name.split(' / ')[0].trim();
   const list = near.map((x) => `${nm(x)} (${n0(Math.max(1, Math.round(x.km)))} km${x.st.elev != null ? `, ${n0(x.st.elev)} m` : ''})`).join(', ');
@@ -132,7 +129,7 @@ export function terrainOf(place) {
   return { ...t, relief, lage, above: Math.max(0, t.max - place.ele) };
 }
 
-function terrainSentences(place) {
+export function terrainSentences(place) {
   const t = terrainOf(place);
   if (!t) return [];
   const lower = Math.round(t.rank * 100), higher = 100 - lower;
@@ -148,12 +145,12 @@ function terrainSentences(place) {
   return out;
 }
 
-const AVALANCHE = {
+export const AVALANCHE = {
   DE: { name: 'Lawinenwarndienst Bayern', url: 'https://www.lawinenwarndienst-bayern.de/' },
   AT: { name: 'lawinen.report', url: 'https://www.lawinen.report/' },
   CH: { name: 'SLF', url: 'https://www.slf.ch/' },
 };
-const isAlpine = (p) => p.ele >= 800 && (p.country !== 'DE' || p.region === 'Bayern');
+export const isAlpine = (p) => p.ele >= 800 && (p.country !== 'DE' || p.region === 'Bayern');
 
 // ------------------------------------------------------------------ Module
 
@@ -247,131 +244,6 @@ export function neighbourFindings(place, max = 2) {
 
 // ------------------------------------------------------------------ Texte
 
-export function placeLeadV3(place) {
-  const c = climateOf(place);
-  const t = terrainOf(place);
-  const lageWord = t ? { eben: 'im flachen Gelände', tal: 'in einer Tal- oder Beckenlage', hang: 'in einer Hanglage', hoehe: 'in einer Höhen- oder Kuppenlage' }[t.lage] : null;
-  let s = `${place.name} (${place.region === place.name ? '' : `${place.region}, `}${COUNTRY_NAME[place.country]}) liegt auf rund ${n0(place.ele)} m${lageWord ? ` ${lageWord}` : ''}. `;
-  if (c.kind === 'raster') {
-    s += `Im Mittel der Jahre 1991 bis 2020 fallen dort ${n0(c.rrYear)} mm Niederschlag im Jahr, die Sonne scheint rund ${n0(c.sunYear)} Stunden, und es gibt ${n0(Math.round(c.days.frost))} Frost- sowie ${n0(Math.round(c.days.summer))} Sommertage. ` +
-      `Am wärmsten ist der ${c.warm.month} mit Tagesmaxima um ${n1(c.warm.tmax)} °C, am kältesten der ${c.cold.month} mit Tiefstwerten um ${n1(c.cold.tmin)} °C.`;
-  } else {
-    s += `Am wärmsten ist der ${c.warm.month} mit Tagesmaxima um ${n1(c.warm.tmax)} °C, am kältesten der ${c.cold.month} mit Tiefstwerten um ${n1(c.cold.tmin)} °C; am häufigsten regnet es im ${c.wettest.month} (an etwa ${n0(c.wettest.wet)} % der Tage).`;
-  }
-  return s;
-}
-
-export function placeDescriptionV3(place) {
-  const c = climateOf(place);
-  const base = `Wetter ${place.name} (${place.region}, ${n0(place.ele)} m)`;
-  const tail = ' — Vorhersage aus amtlichen Quellen, Klima 1991–2020, Sonnenzeiten, ohne Tracker.';
-  const variants = c.kind === 'raster'
-    ? [`${base}: ${n0(c.rrYear)} mm Niederschlag und ${n0(c.sunYear)} Sonnenstunden im Jahr, ${c.warm.month} bis ${n1(c.warm.tmax)} °C${tail}`,
-       `${base}: ${n0(c.rrYear)} mm Niederschlag, ${n0(c.sunYear)} Sonnenstunden, ${c.warm.month} bis ${n1(c.warm.tmax)} °C.`]
-    : [`${base}: ${c.warm.month} bis ${n1(c.warm.tmax)} °C, ${c.cold.month} um ${n1(c.cold.tmin)} °C${tail}`,
-       `${base}: ${c.warm.month} bis ${n1(c.warm.tmax)} °C, ${c.cold.month} um ${n1(c.cold.tmin)} °C.`];
-  return variants.find((v) => v.length <= 160) ?? variants[variants.length - 1];
-}
-
-export function lageSection(place) {
-  const sent = terrainSentences(place);
-  if (isAlpine(place)) {
-    const a = AVALANCHE[place.country];
-    sent.push(`Für den Lawinenlagebericht gilt in dieser Region der <a href="${a.url}" rel="nofollow noopener">${a.name}</a>; buscosun modelliert keine Lawinengefahr.`);
-  }
-  if (!sent.length) return '';
-  return `      <section>
-        <h2>Lage von ${esc(place.name)} im Gelände</h2>
-        <p>${sent.map((s) => (s.includes('<a ') ? s : esc(s))).join(' ')}</p>
-      </section>
-`;
-}
-
-function climateTable(place, c) {
-  const raster = c.kind === 'raster';
-  const head = raster
-    ? '<tr><th>Monat</th><th>Ø Maximum</th><th>Ø Minimum</th><th>Niederschlag</th><th>Sonnenschein</th></tr>'
-    : '<tr><th>Monat</th><th>Ø Maximum</th><th>Ø Minimum</th><th>Regenwahrscheinlichkeit</th></tr>';
-  const body = c.rows.map((r) => raster
-    ? `<tr><td>${r.month}</td><td>${n1(r.tmax)} °C</td><td>${n1(r.tmin)} °C</td><td>${n0(r.rr)} mm</td><td>${n0(r.sun)} h</td></tr>`
-    : `<tr><td>${r.month}</td><td>${n1(r.tmax)} °C</td><td>${n1(r.tmin)} °C</td><td>${n0(r.wet)} %</td></tr>`).join('');
-  return `<table><thead>${head}</thead><tbody>${body}</tbody></table>`;
-}
-
-export function climateSectionV3(place) {
-  const c = climateOf(place);
-  const items = [];
-  if (c.kind === 'raster') {
-    items.push(`<strong>Niederschlag:</strong> ${n0(c.rrYear)} mm im Jahr, am meisten im ${c.wettest.month} (${n0(c.wettest.rr)} mm), am wenigsten im ${c.driest.month} (${n0(c.driest.rr)} mm).`);
-    items.push(`<strong>Sonnenschein:</strong> ${n0(c.sunYear)} Stunden im Jahr, am meisten im ${c.sunniest.month} (${n0(c.sunniest.sun)} h), am wenigsten im ${c.dullest.month} (${n0(c.dullest.sun)} h).`);
-    const d = c.days;
-    items.push(`<strong>Kenntage im Jahr:</strong> ${n0(Math.round(d.frost))} Frosttage (Tiefstwert unter 0 °C), ${n0(Math.round(d.ice))} Eistage (Höchstwert unter 0 °C), ${n0(Math.round(d.summer))} Sommertage (ab 25 °C), ${n0(Math.round(d.hot))} heiße Tage (ab 30 °C)${d.snow != null ? `, ${n0(Math.round(d.snow))} Tage mit Schneedecke` : ''}.`);
-    if (c.wetYear != null) items.push(`<strong>Regentage:</strong> an etwa ${n0(Math.round(c.wetYear))} Tagen im Jahr fällt mindestens 1 mm Niederschlag.`);
-  } else {
-    items.push(`<strong>Niederschlag:</strong> Am häufigsten regnet es im ${c.wettest.month} (an etwa ${n0(c.wettest.wet)} % der Tage), am seltensten im ${c.driest.month} (${n0(c.driest.wet)} %).`);
-  }
-  const seasons = [['Winter', 'Dezember bis Februar', [11, 0, 1]], ['Frühling', 'März bis Mai', [2, 3, 4]], ['Sommer', 'Juni bis August', [5, 6, 7]], ['Herbst', 'September bis November', [8, 9, 10]]].map(([name, span, idx]) => {
-    const rs = idx.map((i) => c.rows[i]);
-    const avg = (k) => SUM(rs.map((r) => r[k])) / rs.length;
-    const tail = c.kind === 'raster' ? `${n0(SUM(rs.map((r) => r.rr)))} mm Niederschlag, ${n0(SUM(rs.map((r) => r.sun)))} Sonnenstunden` : `Regen an etwa ${n0(avg('wet'))} % der Tage`;
-    return `<li><strong>${name}</strong> (${span}): Höchstwerte im Mittel ${n1(avg('tmax'))} °C, Tiefstwerte ${n1(avg('tmin'))} °C, ${tail}.</li>`;
-  });
-  const t = terrainOf(place);
-  const cell = c.kind === 'raster' && t
-    ? `Die Werte gelten für eine Rasterzelle von etwa 1 km; deren mittlere Höhe liegt bei ${n0(t.mean1)} m, ${Math.abs(t.mean1 - place.ele) < 25 ? 'praktisch auf Ortshöhe' : `der Ort selbst bei ${n0(place.ele)} m`}.`
-    : c.kind === 'station' ? stationBasisText(place, c) : '';
-  return `      <section>
-        <h2>Klima in ${esc(place.name)} im Jahresverlauf</h2>
-        <p>Der ${c.warm.month} ist mit Tagesmaxima um ${n1(c.warm.tmax)} °C der wärmste Monat, im ${c.cold.month} fallen die Tiefstwerte im Mittel auf ${n1(c.cold.tmin)} °C; das Jahresmittel der Temperatur liegt bei etwa ${n1(c.meanTemp)} °C.</p>
-        ${climateTable(place, c)}
-        <ul class="facts">
-          ${items.map((i) => `<li>${i}</li>`).join('\n          ')}
-        </ul>
-        <p>Die vier Jahreszeiten im Mittel:</p>
-        <ul class="facts">
-          ${seasons.join('\n          ')}
-        </ul>
-        <p class="note">Quelle: ${esc(climateSourceLabel(place))}. ${esc(cell)} Mehr zu Herkunft und Grenzen: <a href="/methodik/ortsseiten/">Methodik der Ortsseiten</a>.</p>
-      </section>
-`;
-}
-
-const KEY_DATES = [['Frühlingsanfang', 2, 20], ['Sommeranfang', 5, 21], ['Herbstanfang', 8, 22], ['Winteranfang', 11, 21]];
-export function sunSectionV3(place) {
-  const t = terrainOf(place);
-  const shade = t && t.above >= 500
-    ? ` Das Gelände im Umkreis ragt bis zu ${n0(t.above)} m über ${esc(place.name)} hinaus; die Zeiten sind astronomisch und berücksichtigen diese Abschattung nicht; die Sonne kann hier früher hinter dem Grat verschwinden.` : '';
-  if (SUN_TABLE_MODE === 'full') {
-    const all = monthlySun(place);
-    const jun = all[5], dec = all[11];
-    const body = all.map((r) => `<tr><td>${r.month}</td><td>${r.sunrise ?? '—'}</td><td>${r.sunset ?? '—'}</td><td>${r.dayLength ?? '—'}</td><td>${r.goldenEvening ?? '—'}</td><td>${r.blueEvening ?? '—'}</td></tr>`).join('');
-    return `      <section>
-        <h2>Sonnenzeiten in ${esc(place.name)}</h2>
-        <p>Am längsten ist der Tag in ${esc(place.name)} um den 15. Juni mit ${jun.dayLength ?? '—'} (Sonnenaufgang ${jun.sunrise ?? '—'}, Sonnenuntergang ${jun.sunset ?? '—'}), am kürzesten um den 15. Dezember mit ${dec.dayLength ?? '—'}.</p>
-        <table>
-          <thead><tr><th>Monat (15.)</th><th>Aufgang</th><th>Untergang</th><th>Tageslänge</th><th>Goldene Stunde abends</th><th>Blaue Stunde abends</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-        <p class="note">Astronomisch berechnet, Referenzjahr ${SUN_REFERENCE_YEAR}, Ortszeit mit Sommerzeit; Definitionen der Stunden und Grenzen: <a href="/methodik/ortsseiten/">Methodik der Ortsseiten</a>.${shade}</p>
-      </section>
-`;
-  }
-  const rows = KEY_DATES.map(([label, m, d]) => ({ label, d: `${d}. ${MONTHS[m]}`, s: sunDay(place, m, d) }));
-  const body = rows.map((r) => `<tr><td>${r.label} (${r.d})</td><td>${r.s.sunrise ?? '—'}</td><td>${r.s.sunset ?? '—'}</td><td>${r.s.dayLength ?? '—'}</td><td>${n1(r.s.noonAltitude)}°</td><td>${r.s.goldenEvening ?? '—'}</td></tr>`).join('');
-  const sum = rows[1].s, win = rows[3].s;
-  const diff = sum.dayMinutes != null && win.dayMinutes != null ? sum.dayMinutes - win.dayMinutes : null;
-  return `      <section>
-        <h2>Sonne in ${esc(place.name)}</h2>
-        <p>Am Sommeranfang steht die Mittagssonne in ${esc(place.name)} ${n1(sum.noonAltitude)}° hoch, am Winteranfang nur ${n1(win.noonAltitude)}°; der Tag dauert ${sum.dayLength} gegenüber ${win.dayLength}${diff != null ? ` – ein Unterschied von ${Math.floor(diff / 60)} Stunden und ${diff % 60} Minuten` : ''}.</p>
-        <table>
-          <thead><tr><th>Stichtag</th><th>Aufgang</th><th>Untergang</th><th>Tageslänge</th><th>Sonnenhöhe mittags</th><th>Goldene Stunde abends</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-        <p class="note">Reine Astronomie, Referenzjahr ${SUN_REFERENCE_YEAR}, mitteleuropäische Zeit mit Sommerzeit.${shade}</p>
-      </section>
-`;
-}
-
 /** Datenbasierte Fragen — die allgemeinen stehen zentral unter /faq/. */
 export function placeFaqsV3(place) {
   const c = climateOf(place);
@@ -398,27 +270,6 @@ export function placeFaqsV3(place) {
   return f;
 }
 
-/** „Was wir für <Ort> nicht wissen" — nur Ortsbezogenes; Allgemeines steht in /methodik/ortsseiten/. */
-export function unknownsSectionV3(place) {
-  const c = climateOf(place), t = terrainOf(place);
-  const items = [];
-  if (c.kind === 'raster') {
-    items.push(`<strong>Auflösung:</strong> Die Klimawerte sind Mittel über eine Rasterzelle von etwa 1 km${t ? `; der Ort liegt auf ${n0(place.ele)} m, die Zelle im Mittel auf ${n0(t.mean1)} m` : ''}. Straßenzüge, Hinterhöfe und einzelne Hänge innerhalb der Zelle können abweichen.`);
-  } else {
-    items.push(`<strong>Stationsabstand:</strong> Die nächste der ${CLIMA_STATION_COUNT} Klimastationen liegt rund ${n0(c.nearestKm)} km von ${esc(place.name)} entfernt; die Tabelle ist daher eine Schätzung, keine Messreihe des Ortes.`);
-  }
-  if (t && t.above >= 500) items.push(`<strong>Gelände:</strong> Berge bis ${n0(t.max)} m im Umkreis von 10 km können die tatsächliche Sonnenzeit in ${esc(place.name)} gegenüber den astronomischen Zeiten verkürzen; das Klimaraster bildet Kaltluftseen und Inversionen nicht gesondert ab.`);
-  else if (t && t.lage === 'tal') items.push(`<strong>Beckenlage:</strong> Kaltluft und Nebel in Becken und Tälern bildet das Klimaraster nicht gesondert ab.`);
-  items.push(`Weitere Grenzen aller Ortsseiten (Radar, Warnungen, Pollen, UV): <a href="/methodik/ortsseiten/">Methodik der Ortsseiten</a>.`);
-  return `      <section>
-        <h2>Was wir für ${esc(place.name)} nicht wissen</h2>
-        <ul class="facts">
-          ${items.map((i) => `<li>${i}</li>`).join('\n          ')}
-        </ul>
-      </section>
-`;
-}
-
 /** Gegenrichtung (E): Orte, deren Seite einen Seewetter-Abschnitt trägt — für die Shell von /seewetter. Leer, solange der Block aus ist. */
 export function seaPlaceLinks(places) {
   if (!MODULE_OPEN.sea) return [];
@@ -434,10 +285,10 @@ export function sourcesLine(place, blocks) {
   const s = [];
   s.push(climateSourceLabel(place));
   s.push('Sonnenzeiten: eigene astronomische Berechnung');
-  if (TERR[place.slug]) s.push('Gelände: Terrarium-Höhenkacheln (Mapzen/AWS Terrain Tiles)');
+  if (TERR[place.slug]) s.push('Gelände: Mapzen und AWS Terrain Tiles');
   if (TERR[place.slug]?.lake) s.push('Seen: Natural Earth (gemeinfrei)');
   for (const b of blocks) for (const x of b.sources || []) s.push(x);
-  return [...new Set(s)].join(' · ');
+  return [...new Set(s)].join('; ');
 }
 
 export function placeJsonLdExtras(place, blocks) {

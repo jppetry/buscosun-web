@@ -12,8 +12,8 @@
  * im Kommentar der jeweiligen Seite. Seitenform identisch zu METHODIK_PAGES,
  * damit renderArticlePage aus content.mjs unverändert wiederverwendet wird.
  */
-import {
-  SITE, headBlock, PAGE_CSS, escapeHtml, DEFAULT_OG_IMAGE, renderArticlePage, ogImageOr } from './content.mjs';
+import { SITE, headBlock, DEFAULT_OG_IMAGE, ogImageOr, renderArticlePage } from './content.mjs';
+import { cards, hubPage, moreSection, seoTitle } from './ui.mjs';
 
 export const AUDIENCES_UPDATED = '2026-09-05';
 
@@ -569,52 +569,30 @@ export const AUDIENCES = [
   },
 ];
 
-/** /fuer/<slug>/ — nutzt den Artikel-Renderer der Methodik unverändert (gleiche Seitenform). */
+/** /fuer/<slug>/: same renderer as the methodology pages. */
 export function renderAudiencePage(page, updated) {
   // E10: eigene OG-Karte je Zielgruppe, solange sie existiert (sonst die Bereichs-Karte).
-  return renderArticlePage(page, { hub: { path: '/fuer/', name: 'Für wen' }, updated, ogImage: ogImageOr(`fuer-${page.slug}`, undefined) });
+  return renderArticlePage(page, { hub: { path: '/fuer/', name: 'Wetter nach Anwendung' }, updated, ogImage: ogImageOr(`fuer-${page.slug}`, undefined), active: 'tools' });
 }
 
-/** /fuer/-Hub: CollectionPage + BreadcrumbList, Karten je Zielgruppe — nach dem Muster von renderMethodikHub. */
+/** /fuer/: one card per use. */
 export function renderAudienceHub(pages, updated) {
   const canonicalPath = '/fuer/';
-  const description = 'Gleitschirm, Bergsport, Rad und E-Bike, Segeln, Drohne, Bau und Kran, Landwirtschaft, Events und Hochzeit, Foto und Astronomie, Feuerwehr, Wetterfühlige, Allergiker, Wintersport — was buscosun je Anwendung kann und was nicht.';
+  const description = 'Wetter für Gleitschirm, Bergtour, Rad, Segeln, Drohne, Baustelle, Landwirtschaft, Hochzeit und mehr: was buscosun für deinen Zweck zeigt und was nicht.';
+  const paths = pages.map((pg) => `/fuer/${pg.slug}/`);
   const jsonLd = [
-    { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Für wen', url: SITE.url + canonicalPath, description, inLanguage: 'de-DE', ...(updated ? { dateModified: updated } : {}) },
+    { '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Wetter nach Anwendung', url: SITE.url + canonicalPath, description, inLanguage: 'de-DE', ...(updated ? { dateModified: updated } : {}),
+      mainEntity: { '@type': 'ItemList', numberOfItems: pages.length, itemListElement: pages.map((pg, i) => ({ '@type': 'ListItem', position: i + 1, url: SITE.url + paths[i], name: pg.title })) } },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Start', item: SITE.url + '/' },
-      { '@type': 'ListItem', position: 2, name: 'Für wen', item: SITE.url + canonicalPath },
+      { '@type': 'ListItem', position: 2, name: 'Wetter nach Anwendung', item: SITE.url + canonicalPath },
     ] },
   ];
-  const head = headBlock({
-    title: `buscosun für …: Wetter nach Anwendung | ${SITE.name}`,
-    description, canonicalPath, locale: 'de-DE', ogImage: ogImageOr('fuer', DEFAULT_OG_IMAGE), jsonLd,
+  const head = headBlock({ title: seoTitle('Wetter für Bergtour, Drohne, Bau, Hochzeit und mehr'), description, canonicalPath, locale: 'de-DE', ogImage: ogImageOr('fuer', DEFAULT_OG_IMAGE), jsonLd });
+  return hubPage({
+    head, active: 'tools', crumb: [{ name: 'Start', path: '/' }, { name: 'Wetter nach Anwendung' }], h1: 'Wetter für das, was du vorhast',
+    lead: 'Dieselben Daten, aber nicht dieselbe Frage: Wer Gleitschirm fliegt, braucht den Höhenwind, auf dem Kran zählt die Böe in Arbeitshöhe, im Weinberg der Hagel und bei der Hochzeit der Plan B. Jede Seite sagt, welche Ansicht hilft, wie du sie nutzt und was buscosun dabei nicht kann.',
+    main: `<section><div class="in">${cards(paths, 'three')}</div></section>
+      ${moreSection('Passend dazu', ['/funktionen/', '/wissen/', '/wetter/', '/glossar/'])}`,
   });
-  const cards = pages.map((pg) => `<a href="/fuer/${pg.slug}/" class="card"><strong>${escapeHtml(pg.title)}</strong><span>${escapeHtml(pg.description)}</span></a>`).join('\n      ');
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-.cards{display:grid;gap:.8rem}@media(min-width:560px){.cards{grid-template-columns:1fr 1fr}}
-.card{display:flex;flex-direction:column;gap:.3rem;background:#fff;border:1px solid var(--border);border-radius:12px;padding:.9rem 1rem;text-decoration:none;color:var(--ink)}
-.card span{font-size:.88rem;color:var(--stone)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Für wen</nav>
-      <h1>buscosun für …: Wetter nach Anwendung</h1>
-      <p class="lead">Dieselben Daten, aber nicht dieselbe Frage: Ein Gleitschirmflieger braucht den Höhenwind, ein Kranführer die Böe auf Arbeitshöhe, ein Winzer den Hagel und die Bodenfeuchte, ein Hochzeitspaar den Plan B. Diese Seiten sagen je Anwendung, was buscosun konkret tut, wie man es nutzt — und was es ausdrücklich nicht kann: kein Briefing, keine Alarmierung, keine amtliche Warnung, keine Gesundheitsaussage. Die Länderunterschiede zwischen Deutschland, Österreich und der Schweiz stehen dabei, statt kaschiert zu werden.</p>
-      <div class="cards">
-      ${cards}
-      </div>
-      <section><h2>Verwandt</h2><div class="links"><a href="/funktionen/">Funktionen</a><a href="/methodik/">Methodik</a><a href="/wissen/">Wetterwissen</a><a href="/glossar/">Glossar</a><a href="/ueber/">Über buscosun</a><a href="/ohne-tracker/">Ohne Tracker</a></div></section>
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss. Keine Tracker, keine Werbung.
-        <a href="/ueber/">Über buscosun</a> · <a href="/methodik/">Methodik</a> · <a href="/lizenzen/">Quellen &amp; Lizenzen</a> · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a>
-      </footer>
-    </main>
-  </body>
-</html>
-`;
 }

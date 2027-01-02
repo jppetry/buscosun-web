@@ -48,8 +48,6 @@ function doyOf(monthIndex) {
   return cum[monthIndex] + 15;
 }
 
-const nf1 = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-export const fmt1 = (v) => nf1.format(v);
 
 /**
  * Monatliche Klimatologie für einen Ort: mittleres Tagesmaximum und -minimum sowie die
@@ -141,104 +139,4 @@ export function sunDay(place, monthIndex, day = 15) {
 
 export function monthlySun(place) {
   return MONTHS.map((_, m) => sunDay(place, m));
-}
-
-// --- Bausteine für die Ortsseite --------------------------------------------
-
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Wärmster und kältester Monat — Grundlage für Description und Direktantwort. */
-export function climateHighlights(place) {
-  const { rows, nearestKm } = monthlyClimate(place);
-  const warm = rows.reduce((a, b) => (b.tmax > a.tmax ? b : a));
-  const cold = rows.reduce((a, b) => (b.tmin < a.tmin ? b : a));
-  const wettest = rows.reduce((a, b) => (b.wetPct > a.wetPct ? b : a));
-  const driest = rows.reduce((a, b) => (b.wetPct < a.wetPct ? b : a));
-  return { rows, nearestKm, warm, cold, wettest, driest };
-}
-
-/** Klimatologie-Tabelle inklusive Herkunfts- und Grenzenhinweis. */
-export function climateSection(place) {
-  const { rows, nearestKm, warm, cold } = climateHighlights(place);
-  const head = `<tr><th>Monat</th><th>Ø Maximum</th><th>Ø Minimum</th><th>Regenwahrscheinlichkeit</th></tr>`;
-  const body = rows.map((r) =>
-    `<tr><td>${r.month}</td><td>${fmt1(r.tmax)} °C</td><td>${fmt1(r.tmin)} °C</td><td>${r.wetPct} %</td></tr>`).join('');
-  return `      <section>
-        <h2>Klima in ${esc(place.name)} im Jahresverlauf</h2>
-        <p>Im Mittel der Jahre ${CLIMA_YEARS[0]} bis ${CLIMA_YEARS[1]} ist der <strong>${warm.month}</strong> der wärmste Monat in ${esc(place.name)} (Tagesmaximum um ${fmt1(warm.tmax)} °C), am kältesten wird es im <strong>${cold.month}</strong> mit Tiefstwerten um ${fmt1(cold.tmin)} °C. Die Werte gelten für die Höhenlage von rund ${place.ele} m.</p>
-        <table>
-          <thead>${head}</thead>
-          <tbody>${body}</tbody>
-        </table>
-        <p class="note">Herkunft und Grenzen: Diese Tabelle ist eine <strong>Schätzung aus Stationsdaten</strong>, keine Messreihe von ${esc(place.name)}. Grundlage sind ${CLIMA_STATION_COUNT} Stationen im DACH-Raum (DWD-Messungen über Meteostat, ${CLIMA_YEARS[0]}–${CLIMA_YEARS[1]}); für jeden Ort werden die drei nächstgelegenen Stationen entfernungsgewichtet gemittelt und mit 6,5 K je Kilometer auf die Ortshöhe umgerechnet. Die nächste Station liegt rund ${Math.round(nearestKm)} km entfernt — je weiter, desto gröber die Schätzung. „Regenwahrscheinlichkeit" meint den Anteil der Tage mit messbarem Niederschlag, nicht die Regenmenge. Lokale Effekte wie Stadtwärme, Kaltluftseen oder Föhngassen bildet das Verfahren nicht ab.</p>
-      </section>
-`;
-}
-
-/** Sonnenzeiten-Tabelle (zeitlos, für Foto- und Tourenplanung). */
-export function sunSection(place) {
-  const rows = monthlySun(place);
-  const jun = rows[5], dec = rows[11];
-  const body = rows.map((r) =>
-    `<tr><td>${r.month}</td><td>${r.sunrise ?? '—'}</td><td>${r.sunset ?? '—'}</td><td>${r.dayLength ?? '—'}</td><td>${r.goldenEvening ?? '—'}</td><td>${r.blueEvening ?? '—'}</td></tr>`).join('');
-  return `      <section>
-        <h2>Sonnenzeiten in ${esc(place.name)}</h2>
-        <p>Am längsten ist der Tag in ${esc(place.name)} um den 15. Juni mit ${jun.dayLength ?? '—'} (Sonnenaufgang ${jun.sunrise ?? '—'}, Sonnenuntergang ${jun.sunset ?? '—'}), am kürzesten um den 15. Dezember mit ${dec.dayLength ?? '—'}. Die goldene Stunde am Abend beginnt, wenn die Sonne 6° über dem Horizont steht, und endet 4° darunter; daran schließt die blaue Stunde bis 6° unter dem Horizont an.</p>
-        <table>
-          <thead><tr><th>Monat (15.)</th><th>Aufgang</th><th>Untergang</th><th>Tageslänge</th><th>Goldene Stunde abends</th><th>Blaue Stunde abends</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-        <p class="note">Reine Astronomie für den 15. des Monats, Referenzjahr ${SUN_REFERENCE_YEAR}, mitteleuropäische Zeit mit Sommerzeit. Von Jahr zu Jahr verschieben sich die Zeiten um wenige Minuten. Berücksichtigt ist die Standard-Refraktion am Horizont (−0,833°), nicht die Abschattung durch Berge: In einem engen Tal verschwindet die Sonne früher hinter dem Grat.</p>
-      </section>
-`;
-}
-
-const AVALANCHE = {
-  DE: { name: 'Lawinenwarndienst Bayern', url: 'https://www.lawinenwarndienst-bayern.de/' },
-  AT: { name: 'lawinen.report', url: 'https://www.lawinen.report/' },
-  CH: { name: 'SLF', url: 'https://www.slf.ch/' },
-};
-
-/**
- * „Was wir für <Ort> nicht wissen" — die Lücken je Land und Lage, offen benannt (D-04).
- * Genau die Auskunft, die anderswo fehlt und die ein Sprachmodell zitieren kann.
- */
-export function unknownsSection(place, { alpine }) {
-  const items = [];
-  const c = place.country;
-  if (c === 'DE') {
-    items.push(`<strong>Radar:</strong> Das gemessene Niederschlagsbild reicht für ${esc(place.name)} bis zwei Stunden voraus (RADOLAN-RV). Danach beginnt Modellvorhersage, kein gemessener Regen mehr.`);
-    items.push(`<strong>Warnungen:</strong> Amtliche Unwetterwarnungen des DWD werden wörtlich angezeigt, nie umformuliert. buscosun gibt selbst keine Warnungen heraus.`);
-  } else if (c === 'AT') {
-    items.push(`<strong>Radar:</strong> Für ${esc(place.name)} liefert INCA (GeoSphere Austria) bis drei Stunden voraus. Danach beginnt Modellvorhersage.`);
-    items.push(`<strong>Warnungen:</strong> Für Österreich zeigt buscosun keine amtlichen Warnflächen — diese Lücke ist bekannt und wird nicht durch deutsche oder schweizerische Stufen ersetzt. Maßgeblich ist GeoSphere Austria.`);
-    items.push(`<strong>Waldbrandgefahr:</strong> Österreich veröffentlicht keine offene amtliche Waldbrandstufe; buscosun zeigt deshalb den europäischen Index und sagt das dazu.`);
-  } else {
-    items.push(`<strong>Radar:</strong> Das Schweizer Radarbild (rzc) zeigt die Gegenwart, aber keine eigene Vorhersage. Für ${esc(place.name)} endet das gemessene Bild deshalb beim aktuellen Zeitpunkt.`);
-    items.push(`<strong>Warnungen:</strong> Warnungen von MeteoSchweiz werden über MeteoAlarm wörtlich angezeigt. Die Stufen der drei Länder sind nicht ineinander umrechenbar und stehen deshalb nebeneinander.`);
-  }
-  if (c === 'DE') {
-    items.push(`<strong>Pollen und UV:</strong> Beides liegt für ${esc(place.name)} amtlich vom DWD vor (Pollenflug-Gefahrenindex, UV-Tageshöchstwert).`);
-  } else {
-    items.push(`<strong>Pollen und UV:</strong> Für ${esc(place.name)} gibt es keinen amtlichen Feed. UV wird über ein Klarhimmel-Modell geschätzt, Pollen sind nur als ausdrücklich zugeschaltete CAMS-Schätzung verfügbar — deutsche Werte werden nicht übertragen.`);
-  }
-  if (alpine) {
-    const a = AVALANCHE[c];
-    items.push(`<strong>Lawinen:</strong> buscosun modelliert keine Lawinengefahr. Für ${esc(place.name)} wird direkt der amtliche Lagebericht verlinkt (<a href="${a.url}" rel="nofollow noopener">${a.name}</a>).`);
-  }
-  items.push(`<strong>Wassertemperatur, Badegewässer, Straßenzustand:</strong> nicht Teil von buscosun — dafür sind Landesportale und Gesundheitsämter zuständig.`);
-  items.push(`<strong>Klimatabelle:</strong> geschätzt aus umliegenden Stationen (siehe oben), keine Messreihe von ${esc(place.name)} selbst.`);
-  return `      <section>
-        <h2>Was wir für ${esc(place.name)} nicht wissen</h2>
-        <ul class="facts">
-          ${items.map((i) => `<li>${i}</li>`).join('\n          ')}
-        </ul>
-      </section>
-`;
-}
-
-/** Eigene Description je Ort (vorher 138× wortgleich) — mit Region, Höhe und Klimakennzahl. */
-export function placeDescription(place, { warm, cold }) {
-  const d = `Wetter ${place.name} (${place.region}, ${place.ele} m): höhenkorrigierte Vorhersage aus amtlichen Quellen, Klima im Jahresverlauf (${warm.short} bis ${fmt1(warm.tmax)} °C, ${cold.short} um ${fmt1(cold.tmin)} °C), Sonnenzeiten und Radar — ohne Tracker.`;
-  return d.length <= 160 ? d : `Wetter ${place.name} (${place.region}, ${place.ele} m): höhenkorrigierte Vorhersage, Klima im Jahresverlauf (${warm.short} ${fmt1(warm.tmax)} °C, ${cold.short} ${fmt1(cold.tmin)} °C) und Sonnenzeiten.`;
 }

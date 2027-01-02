@@ -10,8 +10,11 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PLACES, PLACES_ALL, PLACES_NEW } from './seo/places.mjs';
-import { COUNTRIES, COUNTRY_SLUGS, REGIONS, regionsOf, countryPath } from './seo/regions.mjs';
-import { renderRegionPage, renderCountryPage } from './seo/regionPages.mjs';
+import { COUNTRIES, COUNTRY_SLUGS, REGIONS, countryPath } from './seo/regions.mjs';
+import { renderRegionPage, renderCountryPage, renderPlacesHub } from './seo/regionPages.mjs';
+import { renderPlacePage } from './seo/placePage.mjs';
+import { hubPage, moreSection, placeGrammar, registerLabels, searchForm, unknownLabels, writeSeoAssets } from './seo/ui.mjs';
+import { ARTICLE_SNIPPETS, EXPLAINER_SNIPPETS, TOOL_SNIPPETS } from './seo/snippets.mjs';
 import { EXPLAINERS, EXPLAINERS_BY_SLUG } from './seo/explainers.mjs';
 import { TOOLS } from './seo/tools.mjs';
 import { EVENTS } from './seo/events.mjs';
@@ -23,10 +26,10 @@ import { buildLlmsTxt, buildLlmsFullTxt } from './seo/llms.mjs';
 import { ogImageOr } from './seo/content.mjs';
 import { AUDIENCES, AUDIENCES_UPDATED, renderAudiencePage, renderAudienceHub } from './seo/audiences.mjs';
 import {
-  SITE, renderPlacePage, renderHomeRootContent, homeHeadExtras, escapeHtml, metaFor,
+  SITE, renderHomeRootContent, homeHeadExtras, escapeHtml,
   renderExplainerPage, renderWissenHub, renderToolPage, renderFunktionenHub,
   renderEventPage, renderWetterlageHub, renderLegalPage, routeHeadExtras, renderRouteRootContent,
-  subRouteHeadExtras, renderSubRouteRootContent, renderArticlePage, renderMethodikHub, collectionPageScripts,
+  subRouteHeadExtras, renderSubRouteRootContent, renderArticlePage, renderMethodikHub,
 } from './seo/content.mjs';
 // Phase RT1: die App-Routen-Tabelle (echtes TS-Modul, via --experimental-strip-types
 // + register-ts.mjs wie die Verifier) — Route-Shells + Sitemap aus EINER Quelle.
@@ -67,74 +70,41 @@ if (!existsSync(DIST)) {
 
 let pages = 0;
 
+// Shared styles, script and search list of the static pages, and the names under which pages link to each other.
+writeSeoAssets(DIST);
+const METHODIK = allMethodikPages();
+registerLabels([
+  ...EXPLAINERS.map((e) => [`/wissen/${e.slug}/`, { label: e.title, kurz: EXPLAINER_SNIPPETS[e.slug].kurz }]),
+  ...TOOLS.map((t) => [`/funktionen/${t.slug}/`, { label: t.title, kurz: TOOL_SNIPPETS[t.slug].kurz }]),
+  ...[['methodik', METHODIK], ['fuer', AUDIENCES], ['wetterlage', EVENTS]].flatMap(([dir, list]) => list.map((x) => [`/${dir}/${x.slug}/`, { label: x.title, kurz: ARTICLE_SNIPPETS[`/${dir}/${x.slug}/`]?.kurz }])),
+]);
+
 // 1) Geo-Seiten (erste und zweite Welle). Ein Ort darf nicht heißen wie eine Länderseite (/wetter/deutschland/ …).
 for (const p of PLACES_ALL) if (COUNTRY_SLUGS.has(p.slug)) throw new Error(`Ortsslug ${p.slug} kollidiert mit einer Länderseite`);
 if (new Set(PLACES_ALL.map((p) => p.slug)).size !== PLACES_ALL.length) throw new Error('doppelte Ortsslugs');
 for (const place of PLACES_ALL) {
   const dir = join(DIST, 'wetter', place.slug);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'index.html'), renderPlacePage(place), 'utf8');
+  writeFileSync(join(dir, 'index.html'), placeGrammar(renderPlacePage(place)), 'utf8');
   pages++;
 }
 
-// 2) /wetter/-Hub (Index aller Orte, gruppiert nach Land)
-function hubPage() {
-  const byCountry = (c, label, flag) => {
-    const items = PLACES_ALL.filter((p) => p.country === c)
-      .sort((a, b) => a.name.localeCompare(b.name, 'de'))
-      .map((p) => `<a href="/wetter/${p.slug}/">${escapeHtml(p.name)}</a>`).join('\n        ');
-    const regs = regionsOf(c).filter((r) => r.hasPage).map((r) => `<a href="${r.path}">${escapeHtml(r.name)} <span>(${r.places.length})</span></a>`).join('\n        ');
-    return `<section><h2>${flag} ${label}</h2>\n      <p><a href="${countryPath(c)}">Alle ${COUNTRIES[c].regions} in ${label}</a></p>\n      <div class="links">\n        ${regs}\n      </div>\n      <h3>Alle Orte</h3><div class="links">\n        ${items}\n      </div></section>`;
-  };
-  return `<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Wetter in DACH-Orten | ${SITE.name}</title>
-    <meta name="description" content="Wetter-Übersicht für Orte in Deutschland, Österreich und der Schweiz — höhenkorrigiert, aus amtlichen Quellen, ohne Tracker." />
-    <link rel="canonical" href="${SITE.url}/wetter/" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <meta name="theme-color" content="#2C2A26" />
-    <meta property="og:title" content="Wetter in DACH-Orten | ${SITE.name}" />
-    <meta property="og:image" content="${SITE.url}/og/wetter.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="${SITE.url}/og/wetter.png" />
-    ${collectionPageScripts('Wetter in DACH-Orten', '/wetter/', `Höhenkorrigierte Wetter-Landingpages für ${PLACES_ALL.length} Orte in Deutschland, Österreich und der Schweiz.`, PLACES_UPDATED)}
-    <style>:root{--sand:#FAF6EA;--ink:#2C2A26;--stone:#5C5447;--terra:#C97B47;--border:#E0D6BE}
-body{margin:0;font-family:system-ui,sans-serif;background:var(--sand);color:var(--ink);line-height:1.6}
-.wrap{max-width:820px;margin:0 auto;padding:2rem 1.25rem 4rem}h1{font-size:2rem}h2{font-size:1.15rem;border-bottom:1px solid var(--border);padding-bottom:.3rem;margin-top:2rem}
-.links{display:flex;flex-wrap:wrap;gap:.5rem}.links a{background:#fff;border:1px solid var(--border);border-radius:999px;padding:.35rem .8rem;text-decoration:none;color:var(--ink);font-size:.9rem}
-a{color:var(--terra)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav style="font-size:.85rem;color:var(--stone);margin-bottom:1rem"><a href="/" style="color:var(--stone)">Start</a> › Wetter</nav>
-      <h1>Wetter in DACH-Orten</h1>
-      <p>Höhenkorrigierte Vorhersage aus amtlichen Quellen (DWD · GeoSphere · MeteoSwiss) für ${PLACES_ALL.length} Orte in Deutschland, Österreich und der Schweiz.</p>
-      ${byCountry('DE', 'Deutschland', '🇩🇪')}
-      ${byCountry('AT', 'Österreich', '🇦🇹')}
-      ${byCountry('CH', 'Schweiz', '🇨🇭')}
-    </main>
-  </body>
-</html>
-`;
-}
+// 2) /wetter/-Hub (Suche, Länder, Regionen, alle Orte)
 mkdirSync(join(DIST, 'wetter'), { recursive: true });
-writeFileSync(join(DIST, 'wetter', 'index.html'), hubPage(), 'utf8');
+writeFileSync(join(DIST, 'wetter', 'index.html'), placeGrammar(renderPlacesHub(PLACES_UPDATED)), 'utf8');
 
 // 2b) Länder- und Regionsseiten (/wetter/<land>/ und /wetter/<land>/<region>/); Regionen unter MIN_REGION_PLACES Orten haben keine eigene Seite.
 let regionPages = 0;
 for (const code of Object.keys(COUNTRIES)) {
   const cdir = join(DIST, 'wetter', COUNTRIES[code].slug);
   mkdirSync(cdir, { recursive: true });
-  writeFileSync(join(cdir, 'index.html'), renderCountryPage(code), 'utf8');
+  writeFileSync(join(cdir, 'index.html'), placeGrammar(renderCountryPage(code)), 'utf8');
   regionPages++;
 }
 for (const r of REGIONS.filter((x) => x.hasPage)) {
   const rdir = join(DIST, 'wetter', COUNTRIES[r.country].slug, r.slug);
   mkdirSync(rdir, { recursive: true });
-  writeFileSync(join(rdir, 'index.html'), renderRegionPage(r), 'utf8');
+  writeFileSync(join(rdir, 'index.html'), placeGrammar(renderRegionPage(r)), 'utf8');
   regionPages++;
 }
 
@@ -191,7 +161,6 @@ if (operatorIncomplete()) {
 }
 
 // 2g) SEO/GEO 2026 (E3): /methodik/<slug>/ + Hub, /ueber/, /ohne-tracker/.
-const METHODIK = allMethodikPages();
 for (const pg of METHODIK) {
   const dir = join(DIST, 'methodik', pg.slug);
   mkdirSync(dir, { recursive: true });
@@ -220,38 +189,23 @@ writeFileSync(join(DIST, 'fuer', 'index.html'), renderAudienceHub(AUDIENCES, AUD
 
 // 2b) 404.html — echte Fehlerseite (Host muss sie mit HTTP 404 ausliefern,
 // siehe docs/seo-geo/your-actions.md). noindex, aber crawlbar verlinkt.
-function notFoundPage() {
-  return `<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
+const notFoundPage = () => hubPage({
+  head: `    <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Seite nicht gefunden (404) | ${SITE.name}</title>
+    <title>Seite nicht gefunden | ${SITE.name}</title>
     <meta name="robots" content="noindex, follow" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-    <meta name="theme-color" content="#2C2A26" />
-    <style>:root{--sand:#FAF6EA;--ink:#2C2A26;--stone:#5C5447;--terra:#C97B47;--border:#E0D6BE}
-body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--sand);color:var(--ink);line-height:1.6}
-.wrap{max-width:640px;margin:0 auto;padding:4rem 1.25rem;text-align:center}h1{font-size:2.2rem;margin:.2rem 0}
-.cta{display:inline-block;background:var(--ink);color:#fff;text-decoration:none;font-weight:600;padding:.7rem 1.2rem;border-radius:999px;margin:1rem .3rem}
-.cta:hover{background:var(--terra)}a{color:var(--terra)}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <h1>404 — Seite nicht gefunden</h1>
-      <p>Diese Seite gibt es nicht (mehr). Vielleicht suchst du das Wetter für einen Ort oder eine der Funktionen von ${SITE.name}.</p>
-      <a class="cta" href="/">Zur Startseite</a>
-      <a class="cta" href="/wetter/">Wetter nach Ort</a>
-    </main>
-  </body>
-</html>
-`;
-}
+    <meta name="theme-color" content="#FAF6EA" />`,
+  crumb: [{ name: 'Start', path: '/' }, { name: 'Nicht gefunden' }], h1: 'Diese Seite gibt es nicht',
+  lead: 'Vielleicht suchst du das Wetter für einen Ort? Gib den Namen ein, oder geh direkt zu einem der Werkzeuge.', top: searchForm('q404'),
+  main: moreSection('Oft gesucht', ['/wetterkarte', '/regenradar', '/wetter/', '/warnungen']),
+});
 writeFileSync(join(DIST, '404.html'), notFoundPage(), 'utf8');
 
 // 2i) Phase WBS: /waldbrandgefahr/ (Übersicht, drei Länder, Regionen ab 5 Brandereignissen oder einer EFFIS-Kartierung).
 // Ohne Saison-Index fällt nur dieser Teil weg (leere Liste).
 const FIRE_REGION_PATHS = writeFireRegionPages(DIST);
+
 
 // 3) sitemap.xml — lastmod je URL aus GIT: Datum des letzten Commits auf den Quelldateien
 // der Seitengruppe (`seo/gitDate.mjs`). Ohne belastbares Datum (flacher Clone, kein Git,
@@ -677,3 +631,4 @@ const fullTools = TOOLS.filter((t) => t.status === 'full').length;
 const fullEvents = EVENTS.filter((e) => e.status === 'full').length;
 const appUrls = sitemapPaths().length;
 console.log(`[seo] llms.txt + llms-full.txt, ${GLOSSARY.length} Glossar-Begriffe, ${AUDIENCES.length} Zielgruppen-Seiten, ${pages} Geo (${PLACES.length} + ${PLACES_NEW.length}), ${regionPages} Länder-/Regionsseiten, ${explainerPages} Explainer (${fullExplainers} idx), ${toolPages} Tools (${fullTools} idx), ${eventPages} Wetterlage (${fullEvents} idx), ${LEGAL_PAGES.length} Rechtsseiten + Hubs, ${METHODIK.length} Methodik + ${TRUST_PAGES.length} Vertrauensseiten, ${routeShells} App-Routen-Shells + ${subShells} Sub-Routen-Shells (${appUrls} URLs), sitemap-index + ${pageUrls.length} Seiten / ${placeUrls.length} + ${placeUrls2.length} Orte / ${seaUrls.length} Seewetter / ${glacierUrls.length} Gletscher (${glacierShells} Steckbrief-Shells, ${atlas.length} Atlas-Seiten), ${FIRE_REGION_PATHS.length} Waldbrand-Regionsseiten, feed.xml, sitemap-news.xml, Home angereichert. Build ${BUILD_DATE}.`);
+if (unknownLabels().length) console.warn(`[seo] no name for linked pages (ui.mjs ROUTE_LABEL): ${unknownLabels().join(', ')}`);

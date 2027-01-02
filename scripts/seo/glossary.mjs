@@ -9,7 +9,8 @@
  * CLAUDE.md (no official warnings, no "Tornado" wording, DACH asymmetries named).
  */
 
-import { SITE, headBlock, PAGE_CSS, escapeHtml, DEFAULT_OG_IMAGE, ogImageOr } from './content.mjs';
+import { SITE, headBlock, escapeHtml, longDate, DEFAULT_OG_IMAGE, ogImageOr } from './content.mjs';
+import { hubPage, moreSection, pathLinks, seoTitle } from './ui.mjs';
 
 export const GLOSSARY_UPDATED = '2026-09-05';
 
@@ -485,17 +486,12 @@ function letterOf(term) {
   return /[A-Z]/.test(folded) ? folded : '#';
 }
 
-/**
- * Full HTML for `/glossar/` — same skeleton and footer as `renderArticlePage`
- * in content.mjs. JSON-LD: DefinedTermSet + BreadcrumbList.
- */
+/** Full HTML for `/glossar/`. JSON-LD: DefinedTermSet + BreadcrumbList. */
 export function renderGlossaryPage(glossary, updated) {
   const canonicalPath = '/glossar/';
   const url = SITE.url + canonicalPath;
-  const title = 'Glossar: Wetter- und Brandradar-Begriffe';
-  const description =
-    `${glossary.length} Begriffe aus Meteorologie, Radar, Feuerwetter, Klima und Wettermodellen — kurz definiert, mit ` +
-    'den Konstanten und Grenzen, wie buscosun sie verwendet. Von CAPE über FWI und MESHS bis zur Nullgradgrenze.';
+  const title = 'Wetter-Glossar: Fachbegriffe einfach erklärt';
+  const description = `${glossary.length} Begriffe aus Wetter, Radar, Feuerwetter und Klima kurz erklärt, von CAPE über FWI und Nullgradgrenze bis Taupunkt, mit den Werten von buscosun.`;
   const setId = url + '#set';
   const jsonLd = [
     {
@@ -516,7 +512,7 @@ export function renderGlossaryPage(glossary, updated) {
       ],
     },
   ];
-  const head = headBlock({ title: `${title} | ${SITE.name}`, description, canonicalPath, locale: 'de-DE', ogImage: ogImageOr('glossar', DEFAULT_OG_IMAGE), jsonLd });
+  const head = headBlock({ title: seoTitle(title), description, canonicalPath, locale: 'de-DE', ogImage: ogImageOr('glossar', DEFAULT_OG_IMAGE), jsonLd });
 
   // A–Z jump list: only letters that actually occur.
   const letters = [...new Set(glossary.map((g) => letterOf(g.term)))];
@@ -530,51 +526,19 @@ export function renderGlossaryPage(glossary, updated) {
       ? `        </dl>\n        <h2 id="gl-${l === '#' ? 'num' : l}">${escapeHtml(l)}</h2>\n        <dl>\n`
       : '';
     lastLetter = l;
-    const links = g.links?.length
-      ? `<div class="links">${g.links.map((p) => `<a href="${p}">${escapeHtml(p.replace(/^\//, '').replace(/\/$/, '').replace(/[-/]/g, ' ').replace(/\?.*$/, ''))}</a>`).join('')}</div>`
-      : '';
+    const links = g.links?.length ? pathLinks(g.links) : '';
     return `${heading}        <dt id="${g.id}"><a href="#${g.id}" class="anchor" aria-label="Link zu ${escapeHtml(g.term)}">#</a> ${escapeHtml(g.term)}</dt>\n        <dd><p class="short">${escapeHtml(g.short)}</p>${g.html}${links}</dd>`;
   }).join('\n');
 
-  return `<!doctype html>
-<html lang="de">
-  <head>
-${head}
-    <style>${PAGE_CSS}
-h3{font-size:1rem;margin:1.1rem 0 .3rem}
-code{font-size:.82em;background:#fff;border:1px solid var(--border);border-radius:4px;padding:.05rem .3rem}
-section ul{padding-left:1.1rem}section li{margin-bottom:.5rem}
-.meta{font-size:.8rem;color:var(--stone)}
-.az{display:flex;flex-wrap:wrap;gap:.35rem;margin:1rem 0 1.5rem}
-.az a{display:inline-block;min-width:2.2rem;text-align:center;background:#fff;border:1px solid var(--border);border-radius:8px;padding:.3rem .4rem;text-decoration:none;color:var(--ink);font-weight:600}
-dl{margin:0}dt{font-weight:600;font-size:1.05rem;margin:1.4rem 0 .3rem;scroll-margin-top:1rem}
-dt .anchor{color:var(--stone);text-decoration:none;font-weight:400;margin-right:.2rem}dt .anchor:hover{color:var(--terra)}
-dd{margin:0 0 .6rem}dd p{margin:.2rem 0 .5rem}dd p.short{color:var(--stone);font-size:.95rem}
-dd .links{margin-top:.4rem}dd .links a{font-size:.82rem}
-dt:target{background:#fff;border-left:3px solid var(--terra);padding-left:.5rem}</style>
-  </head>
-  <body>
-    <main class="wrap">
-      <nav class="bc" aria-label="Brotkrumen"><a href="/">Start</a> › Glossar</nav>
-      <h1>Glossar: Wetter- und Brandradar-Begriffe</h1>
-      <p class="lead">${escapeHtml(description)}</p>
-      <p class="meta">Stand: ${escapeHtml(updated)} · ${glossary.length} Begriffe · Alle Zahlen zu buscosun stammen aus dem Quellcode (Konstanten und Schwellen), nicht aus Marketingtexten. buscosun gibt keine amtlichen Warnungen heraus.</p>
-      <nav class="az" aria-label="Alphabetische Sprungliste">${jump}</nav>
-      <section>
+  return hubPage({
+    head, active: 'wissen', crumb: [{ name: 'Start', path: '/' }, { name: 'Glossar' }], h1: 'Wetter-Glossar',
+    lead: `${glossary.length} Begriffe aus Wetter, Radar, Feuerwetter, Klima und Wettermodellen. Zu jedem Begriff steht zuerst ein Satz zum Nachschlagen, danach die Erklärung mit den Zahlen und Grenzen, die auf buscosun gelten.`,
+    top: `<nav class="az" aria-label="Alphabetische Sprungliste">${jump}</nav>
+        <p class="note">Stand ${longDate(updated)}. Die Zahlen zu buscosun stammen direkt aus dem Programmcode.</p>`,
+    main: `<section><div class="in gloss">
         <dl>
 ${items}
-        </dl>
-      </section>
-      <section>
-        <h2>Weiterlesen</h2>
-        <div class="links"><a href="/wissen/">Wissen</a><a href="/methodik/">Methodik</a><a href="/funktionen/">Funktionen</a><a href="/lizenzen/">Quellen &amp; Lizenzen</a></div>
-      </section>
-      <footer>
-        ${escapeHtml(SITE.name)} — ${escapeHtml(SITE.tagline)}. Datenbasis: Deutscher Wetterdienst (DWD, GeoNutzV) · GeoSphere Austria · MeteoSwiss. Keine Tracker, keine Werbung.
-        <a href="/ueber/">Über buscosun</a> · <a href="/methodik/">Methodik</a> · <a href="/lizenzen/">Quellen &amp; Lizenzen</a> · <a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a>
-      </footer>
-    </main>
-  </body>
-</html>
-`;
+        </dl></div></section>
+      ${moreSection('Weiterlesen', ['/wissen/', '/methodik/', '/funktionen/', '/lizenzen/'])}`,
+  });
 }

@@ -82,6 +82,22 @@ function sample(g, e, n) {
   return sw > 0 ? sv / sw : null;
 }
 
+/**
+ * Small islands can lie between the land cells (Juist): the nearest cell with a value within `maxKm`, null beyond it.
+ * The distance goes into the record (`cellKm`), the page names it.
+ */
+function nearestValid(g, e, n, maxKm = 15) {
+  const cx = Math.floor((e - g.x0) / g.cs), cy = Math.floor((g.y0 + g.nr * g.cs - n) / g.cs), R = Math.ceil(maxKm * 1000 / g.cs);
+  let best = null;
+  for (let y = Math.max(0, cy - R); y <= Math.min(g.nr - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(g.nc - 1, cx + R); x++) {
+    const v = g.data[y * g.nc + x];
+    if (v === g.nd) continue;
+    const km = Math.hypot(g.x0 + (x + 0.5) * g.cs - e, g.y0 + (g.nr - y - 0.5) * g.cs - n) / 1000;
+    if (km <= maxKm && (!best || km < best.km)) best = { v, km, x, y };
+  }
+  return best;
+}
+
 const DWD_MONTHLY = {
   tmax: ['air_temperature_max', (m) => `grids_germany_multi_annual_air_temp_max_1991-2020_${pad(m)}.asc.gz`],
   tmin: ['air_temperature_min', (m) => `grids_germany_multi_annual_air_temp_min_1991-2020_${pad(m)}.asc.gz`],
@@ -108,9 +124,13 @@ async function dwdPlaces(list) {
   for (const p of list) {
     const { e, n } = wgs84ToGk3(p.lat, p.lon);
     const rec = { src: 'dwd', period: [1991, 2020] };
-    for (const key of Object.keys(DWD_MONTHLY)) rec[key] = grids[key].map((g) => round((sample(g, e, n) ?? NaN) * SCALE[key], key === 'rr' ? 0 : 1));
+    let far = 0;
+    const at = (g) => { const v = sample(g, e, n); if (v != null) return v; const c = nearestValid(g, e, n); if (!c) return NaN; far = Math.max(far, c.km); return c.v; };
+    for (const key of Object.keys(DWD_MONTHLY)) rec[key] = grids[key].map((g) => round(at(g) * SCALE[key], key === 'rr' ? 0 : 1));
     rec.days = {};
-    for (const key of Object.keys(DWD_ANNUAL)) rec.days[key] = round((sample(grids[key], e, n) ?? NaN) * SCALE[key], 1);
+    for (const key of Object.keys(DWD_ANNUAL)) rec.days[key] = round(at(grids[key]) * SCALE[key], 1);
+    if (far > 0) rec.cellKm = round(far, 1);
+    if (rec.tmax.some((v) => v == null)) throw new Error(`DWD-Raster ohne Wert für ${p.slug}`);
     out[p.slug] = rec;
   }
   return out;
