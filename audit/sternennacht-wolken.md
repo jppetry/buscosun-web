@@ -12,7 +12,7 @@ Eine an Messungen geeichte **Chance auf klaren Himmel** hält dagegen, was sie s
 
 - 105 Archivtage vom 14.09. bis 29.12.2026 (07. und 08.12. fehlen), 219 Stationen mit gemessener Bewölkung, 643.356 Vergleiche in den Nächten 0 bis 6. Nur dunkle Stunden (Sonne tiefer als 12° unter dem Horizont).
 - Nacht 0 ist die beim Archivstand (meist gegen 23:15 UTC) laufende Nacht, Nacht 1 die nächste.
-- Gemessen klar: höchstens 3 von 8 Achteln. Die Werte 113 und 126 heißen „Himmel nicht erkennbar“ (alle 411 zugeordneten Fälle im DWD-Stundensatz so gekennzeichnet) und zählen als nicht klar.
+- Gemessen klar: höchstens 3 von 8 Achteln. Die Werte 113 und 126 heißen „Himmel nicht erkennbar“ (1.128 von 1.139 zugeordneten Fällen sind im DWD-Stundensatz so gekennzeichnet) und zählen als nicht klar.
 - Die Messwerte stimmen mit den amtlichen DWD-Stundendaten überein, ohne Zeitversatz. Der Auszug stimmt an zwei Tagen mit der Archivdatei überein (66.546 Vorhersagewerte, 5.088 Messwerte, 0 Abweichungen).
 
 ## Die Regel aus dem Entwurf
